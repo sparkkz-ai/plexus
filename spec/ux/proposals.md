@@ -1,0 +1,127 @@
+# Config proposals
+
+The config folder (`plexus.yaml`, `config/`, `custom/`) is outside the data folder, in its own git repository. Agents read it and never write it. An agent changes configuration with `config.propose`: it writes the proposed files into its own workspace, in a folder that mirrors the config layout, and the server validates them and records the proposal (data specification, documents section 13). This file specifies how the dashboard and the tray show a proposal and how the user approves or rejects it.
+
+A proposal has the state `proposed`, `applied` or `rejected`, and the tier `protected` or `custom` (API `Proposal`):
+
+| Tier | Files | Who decides |
+|---|---|---|
+| `protected` | Any file is `plexus.yaml` (send policy and approval modes, reviewers, plugins, packages, `proposals.custom`, retention) or `custom/ui/tokens.css` | The user, with `config.applyProposal` or `config.rejectProposal`. No setting changes this. |
+| `custom` | Only `config/settings.yaml`, `config/profile.md`, skills, role fragments, overlays and job types | With `proposals.custom: ask` (default), the user. With `auto`, the server applies and commits at once (`decision {by: policy, via: auto}`); the user reviews the commit afterwards. |
+
+A proposal that would change a protected Rules section is refused at `config.propose` and never appears here.
+
+## 1. List
+
+Route `#/settings/proposals` (Settings tab "Config proposals"). Data: `config.listProposals {state}`.
+
+```
+┌ Config proposals              Custom proposals: [ask ▾]   ← proposals.custom ┐
+│ [Proposed 1] [Applied] [Rejected]                                            │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ release-notes-skill   Add a release-notes skill        CUSTOM  1 file         │
+│   job node22 · run 3 · proposed by session 01JQ8M · 4 min ago      [Review]  │
+│ review-tone           Change the review tone fragment  AUTO    1 file applied │
+│   job parser-flake · applied by policy · commit 4f2a9c1            [View]    │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Field | Source (`Proposal`) |
+|---|---|
+| Name, reason | `name`, `reason` |
+| Tier badge | `tier`: `PROTECTED` or `CUSTOM`, with a text label; `AUTO` instead when `decision.via` is `auto` |
+| Files | Number of `files` |
+| Job, run, session | `job`, `run` (omitted when null), `proposed_by.session` (linked to the Sessions view) |
+| Age | `created` |
+| Decision | `decision.by` (`user` or `policy`), `decision.at`, `commit` for applied proposals |
+
+Tabs: Proposed (`state: [proposed]`, oldest first), Applied and Rejected (newest first). Empty Proposed tab: "No config proposals waiting. Agents propose changes to your configuration here."
+
+**The `proposals.custom` control.** The select next to the title shows the current value (`config.show {key: proposals.custom}`) and sets it with `config.set {key: proposals.custom, value}`, a user command. Choosing `auto` opens a confirm: "Agents will add or change skills, role fragments, overlays, job types and ordinary settings without asking you. Send policy, plugins, packages, retention and dashboard colours always need your approval. Each change is a commit in the config folder that you can review and revert." While the value is `auto`, the tab shows a notice with the same text in `--px-warn`.
+
+## 2. Proposal view
+
+Route `#/proposal/<id>`. Data: `config.listProposals {id}` (the `Proposal` with its diffs). The tray's proposal window shows the same parts (`tray.md` §5).
+
+```
+┌ Add a release-notes skill                                                   [×] ┐
+│ release-notes-skill · proposed · PROTECTED · job node22 · run 3 · session 01JQ8M│
+│ Always needs your approval: this proposal changes plexus.yaml.                  │
+├ custom/skills/release-notes/SKILL.md ──────────────────────── add ──────────────┤
+│ Open proposed file ↗                                                            │
+│  1 + ---                                                                        │
+│  2 + name: release-notes                                                        │
+│  3 + description: Draft release notes from merged pull requests.                │
+│  … + …                                                                          │
+├ plexus.yaml ─────────────────────────────────── modify · protected ─────────────┤
+│ Send policy, plugins, packages, approval or retention settings.                 │
+│ Open current file ↗   Open proposed file ↗                                      │
+│  12   send_policy:                                                              │
+│  13     github:                                                                 │
+│  14 -     mode: ask                                                             │
+│  14 +     mode: auto                                                            │
+├─────────────────────────────────────────────────────────────────────────────────┤
+│ SHA-256 9d2f6a…6a49  covers every proposed file                                 │
+│ [Apply]   [Reject…]                                                              │
+├ History ────────────────────────────────────────────────────────────────────────┤
+│ 11:02 proposed by session 01JQ8M                                                │
+└─────────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Part | Data | Rule |
+|---|---|---|
+| Header | `reason`, `name`, `state`, `tier`, `job`, `run`, `proposed_by` | The tier line reads: protected "Always needs your approval"; custom with `proposals.custom: ask` "Needs your approval"; applied by policy "Applied by policy: custom proposals are set to auto" |
+| File block | Each `files[]`: `path`, `change` (`add` or `modify`), `diff` | Files in the order the server returns them; `plexus.yaml` and `custom/ui/tokens.css` first, marked `protected`. A block's heading repeats `change` as text. |
+| Diff | `diff`, a unified diff against the config file now | Monospace, line numbers, `+` and `-` markers as text as well as colour (`--px-ok`, `--px-danger`). A new file is all additions. The diff is text, never rendered as Markdown or HTML. |
+| Protected note | Fixed text per file | `plexus.yaml`: "Send policy, plugins, packages, approval or retention settings."; `custom/ui/tokens.css`: "Dashboard colours used in this page." |
+| Links | `file.open {path, folder: config}` for a file that exists; `file.open {path}` for the proposed file in `jobs/<job>/runs/<run>/work/proposals/<name>/`, or `jobs/<job>/notes/proposals/<name>/` when `run` is null | The links open the files in the user's editor. The proposed files are in the agent workspace; the server recorded their hashes, so an edit to one makes Apply fail with `conflict`. |
+| Hash | `sha256` | Shown as the first 6 and last 4 characters; full value in `title` and a Copy button. It covers each proposed file's hash and the hash of the file it replaces. The page cannot recompute it; it sends the value it fetched. |
+| Decision | `decision {by, via, at, note}`, `commit` | Shown for `applied` and `rejected` |
+| History | `event.list {type: "proposal.state"}` events whose `data.proposal_id` is this proposal | `at`, `from → to`; oldest first |
+
+### 2.1 Actions
+
+| State | Buttons (command) |
+|---|---|
+| `proposed` | Apply (`config.applyProposal {id, confirm: sha256}`), Reject… (`config.rejectProposal {id, note}`) |
+| `applied` | none; the view shows `commit` and, for `decision.by: policy`, "Applied automatically. To review it, run `git show <commit>` in the config folder. To undo it, run `git revert <commit>`." with Copy for each command |
+| `rejected` | none; the view shows the note |
+
+- Apply is a single click for a `custom` proposal. For a `protected` proposal it opens a confirm that lists each protected file with its fixed text from the table above.
+- Reject opens a confirm with a required note ("Tell the proposing session why"). The note goes to the proposing session as a notice.
+- Apply and Reject are not bound to any key. Neither is available to contributions (`contributions.md` §3.3).
+- `conflict` on Apply:
+  - `details.current` set (the proposal changed since the page fetched it): the view reloads and shows "The proposal changed after you opened it. Review it again."
+  - `details.paths` set (a proposed file or a config file changed since the proposal was made): "These files changed since the proposal: <paths>. The agent must propose again." Reject stays available, and the note tells the agent why.
+- After Apply succeeds the view shows `applied` with the commit id. Changes to plugins or packages take effect as the matching user commands would; the page refetches `plugin.list` through the live feed.
+
+### 2.2 States
+
+| State | Shown |
+|---|---|
+| Loading | Skeleton blocks for the header and two files |
+| Not found | "Not found", with a link to the list |
+| Offline | Apply and Reject disabled |
+
+## 3. Needs-you and notifications
+
+An item of kind `proposal` (`README.md` §3.1) appears while the proposal is `proposed` and clears when it is applied or rejected. It opens `#/proposal/<id>`. A proposal applied by policy creates no item; it appears in the Applied tab. The tray notifies for `proposal` items (`tray.md` §7).
+
+## 4. Worked example
+
+1. A worker writes `jobs/node22/runs/3/work/proposals/release-notes-skill/custom/skills/release-notes/SKILL.md` with its file tools and calls `config.propose {name: "release-notes-skill", reason: "Add a release-notes skill"}`. The server validates the file and records the proposal with tier `custom`; `proposals.custom` is `ask`, so it waits.
+2. The header flag counts 1 (`proposal`); the tray notifies. The user opens the proposal, reads the diff (a new file), and clicks Apply. The page calls `config.applyProposal {id, confirm: <sha256>}`. The server writes `custom/skills/release-notes/SKILL.md` into the config folder, commits it, and sends the worker a notice.
+3. The user later sets `proposals.custom` to `auto`. A worker proposes a change to `custom/fragments/review-tone.md`. The server applies and commits it at once; the Applied tab shows it with AUTO and the commit id.
+4. A worker proposes a change to `plexus.yaml` that sets an outlet to `auto`. The proposal's tier is `protected`, so it waits even though `proposals.custom` is `auto`. The user reads the diff, rejects it with the note "Keep github on ask", and the worker receives the note.
+
+## 5. Acceptance scenarios
+
+UX-proposals-01. Given proposals in each state, then the Proposed tab lists the `proposed` ones oldest first, with tier badges as text, and the empty tab shows its text.
+UX-proposals-02. Given `proposals.custom` set to `auto` in the list's select, then a confirm shows before `config.set`.
+UX-proposals-03. Given a proposal with `plexus.yaml` and a skill, then `plexus.yaml` is the first file block, marked protected with its fixed text, and diffs are text with `+` and `-` markers.
+UX-proposals-04. Given Apply on a `custom` proposal, then `config.applyProposal` is called with the fetched `sha256`; on a `protected` one, a confirm lists the protected files first.
+UX-proposals-05. Given a `conflict` with `details.paths`, then the view names the paths, says the agent must propose again, and Reject stays available.
+UX-proposals-06. Given Reject, then a note is required before `config.rejectProposal`.
+UX-proposals-07. Given a proposal applied by policy, then it appears only in the Applied tab with AUTO and its commit, and the view offers the `git show` and `git revert` commands to copy.
+UX-proposals-08. Given offline, then Apply and Reject are disabled; no key applies or rejects.
+UX-proposals-09. Given a contributed renderer for an `action:*` kind, then the proposal view is still drawn by the core.

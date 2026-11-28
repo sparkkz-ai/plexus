@@ -1,0 +1,17 @@
+# config/settings.yaml: the user's settings (committed).
+timezone: Europe/London
+working_hours: {days: [mon, tue, wed, thu, fri], start: "08:30", end: "17:30"}
+jobs:
+  archive_after_days: 14
+board:
+  columns:
+    - {id: reviews, title: Reviews, match: {type: [review]}}
+    - {id: build, title: Build project, match: {labels_any: ["project:build"], status: [todo, active, waiting]}}
+backup:
+  warn_after_days: 7
+schedules:
+  poll:integration-github: {interval: 10m, working_hours: true}
+plugins:
+  integration-github:
+    user: example-dev
+    repos: [example-org/app, example-org/lib]

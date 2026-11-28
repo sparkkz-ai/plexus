@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "orca_bin": {"type": "string", "default": "orca"},
+    "worktree_root": {"type": "string", "description": "Absolute; worktrees Orca creates for Plexus must be under it"},
+    "agents": {"type": "object", "additionalProperties": {"type": "string"}, "default": {"claude-code": "claude"}, "description": "Runtime name to Orca agent id"}
+  }
+}

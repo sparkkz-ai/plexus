@@ -1,0 +1,126 @@
+# Sessions, runs and chat
+
+## 1. Sessions and runs
+
+Route `#/sessions`, with optional filters `?job=<id>`, `?state=live`. Data: `session.list {job?, state?, role?}` (each item carries its `lease`, `unacked` and `delivery_overdue`) and `run.list {job?}`.
+
+### 1.1 Wireframe
+
+```
+┌ Sessions   State [live ▾]  Job [any ▾]                                       ┐
+├ Roles ───────────────────────────────────────────────────────────────────────┤
+│ orchestrator          held by 01JQ7Y · live · host-orca · since 08:02        │
+│ job_orchestrator:node22  held by 01JQ8A · live · host-orca · since 09:40     │
+├ Sessions ────────────────────────────────────────────────────────────────────┤
+│ Id        Role              Job      Run  State   Host       Started  Unread  │
+│ 01JQ7Y…   orchestrator      —        —    live    host-orca  08:02    0       │
+│ 01JQ8A…   job_orchestrator  node22   —    live    host-orca  09:40    0       │
+│ 01JQ8M…   worker            node22   4    live    host-orca  10:50    1  [Release] │
+│ 01JQA1…   reviewer          —        —    live    host-orca  10:52    0  (3W1Z6Y0D) │
+│ 01JQ5C…   worker            parser…  2    lost    host-orca  Tue       0  [Release] │
+│ ⚠ 01JQ8M: a message is overdue (not acknowledged for 15 min)                  │
+├ Runs ────────────────────────────────────────────────────────────────────────┤
+│ Job     Run  Status   Tier     Session  Created  Ended   Result               │
+│ node22  4    running  deep     01JQ8M   10:50    —       —                    │
+│ node22  3    done     default  01JQ80   10:02    10:41   done   [Brief][Report] │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 1.2 Data shown
+
+| Field | Source | Notes |
+|---|---|---|
+| Roles | Sessions whose `lease` is not null: `orchestrator` or `job_orchestrator:<job>`, the holder, its `state` | A role with no live holder shows "no live holder" in `--px-warn` |
+| Session id | `id`, short form | Full id on hover and in a Copy button |
+| Role | `role`: `orchestrator`, `job_orchestrator`, `worker`, `poll`, `reviewer` | The reviewer row names the action it reviews (`action`, short id, linked to the approval view) |
+| Job, Run | `job` and `run` | Linked to the card popup and the run's brief |
+| State | `state`: `starting`, `live`, `ended`, `lost` | `lost` in `--px-warn` |
+| Host | `host`, the host plugin id | `host_ref` is opaque and is not shown |
+| Started | `started`, and `ended` for ended sessions | |
+| Unread | `unacked`: messages in the session's box (and its role box, for a lease holder) after the acknowledged position | A session with `delivery_overdue` true shows "a message is overdue (not acknowledged for <delivery.overdue_after>)" in `--px-danger` |
+| Runs | `run.list`: `job`, `run`, `status` (`planned`, `running`, `done`, `partial`, `failed`, `abandoned`), `tier`, `session`, `created`, `ended`; the report's `result` from `run.show {job, run}` on demand | |
+
+The default filter is `state=live`; "All" shows ended and lost sessions as `session.list` returns them.
+
+The server wakes a recipient of an unacknowledged message at 1, 5 and 15 minutes, then every 30 minutes (`core:delivery`). The page has no retry control. A message that stays unacknowledged beyond `delivery.overdue_after` is the needs-you item `failed_delivery`, which opens this view.
+
+### 1.3 Actions
+
+| Action | Shown when | Command | Confirm |
+|---|---|---|---|
+| Release | Session `live` or `lost`, role `worker` or `poll` | `session.release {session}` | "End session 01JQ8M (worker, node22 run 4)? Its worktree is kept." (`children` is `keep`.) |
+| Open brief, report | Run row | `run.show {job, run}`: read-only Markdown in the view | none |
+| Open card | Job cell | `#/card/job:<id>` | none |
+
+Coordinator sessions (orchestrator, job orchestrator) have no Release button in v1: ending a coordinator is a host action, and takeover is a lease change made by the new session (`session.takeover`).
+
+### 1.4 States
+
+Empty (no live sessions): "No agent sessions are running. Start the orchestrator in your agent host." When the host plugin is disabled (`plugin.list`), the view shows "Host plugin <id> is disabled. See Settings > Plugins." above the table, and states come from the registry only.
+
+## 2. Orchestrator chat panel
+
+A side panel (`README.md` §4), toggled by the header Chat button or `c`. The user's messages are of kind `chat` in the box `role:orchestrator`; the orchestrator's replies and sessions' questions are in the box `user`. Data: `mail.read {box: role:orchestrator, include_acked: true, limit: 50}` and `mail.read {box: user, include_acked: true, limit: 50}`, merged by `created`. The panel shows `chat` messages from the first box, and `question`, `answer` and `notice` messages from the second.
+
+### 2.1 Wireframe
+
+```
+┌ Chat with the orchestrator               ● 01JQ7Y live   [×] ┐
+├──────────────────────────────────────────────────────────────┤
+│                        Load earlier                          │
+│ You · 10:40                                                  │
+│ Start a worker on node22 to update the runner image.         │
+│                                                  ✓ read 10:40 │
+│ Orchestrator · 10:41                                         │
+│ Started run 4 on node22 (tier deep).                         │
+│ ┌ Question from worker 01JQ8M · node22 run 4 ─────────────┐  │
+│ │ Should the runner image pin 22.4 or track 22.x?         │  │
+│ │ [Reply…]                                                │  │
+│ └─────────────────────────────────────────────────────────┘  │
+├──────────────────────────────────────────────────────────────┤
+│ [Message the orchestrator…                               ]   │
+│ Words here do not approve actions unless chat approval is on │
+│ for that outlet.                       [Mark all read] [Send]│
+└──────────────────────────────────────────────────────────────┘
+```
+
+### 2.2 Rules
+
+- Send (`Ctrl+Enter`, `Cmd+Enter`, or the button) calls `mail.send {to: role:orchestrator, kind: chat, body}`. `Enter` adds a line. Messages are limited to 8,000 characters; the counter appears after 7,000.
+- The sender is set by the server from the credential. The page never sends a `from` field.
+- Each user message shows `◌ waiting` while `acked` is false and `✓ read` once its `seq` is at or below the box's acknowledged position (`Message.acked`). A message with `delivery_overdue` on the orchestrator session also shows `✕ not read after <delivery.overdue_after>` in `--px-danger`.
+- The panel header shows the orchestrator lease holder and its state (`session.list {lease: orchestrator}`). With no live holder it shows "Orchestrator not running. Messages wait in its mailbox." and Send stays enabled.
+- Messages from agents are rendered as Markdown with raw HTML disabled. A `job:<id>` or `action:<id>` reference in a message is linked to its popup or approval view.
+- A `question` message shows as a boxed item with the asking session, job and run. Reply opens a text box; Send calls `mail.send {to: session:<id>, kind: answer, reply_to: <message id>, body}`, then `mail.ack {box: user, upto: <that message's seq>}`.
+- Acknowledgement is one position per box. The needs-you item `question` stands for the messages in the `user` box after that position. "Mark all read" calls `mail.ack {box: user, upto: <last seq>}`. Opening the panel acknowledges nothing, so a question stays in needs-you until it is answered or marked read.
+- New messages arrive through the live feed. If the panel is scrolled to the bottom, it stays at the bottom; otherwise it shows "New messages ↓".
+- The draft text is kept per browser in `localStorage` (`px.chat.draft`) until sent.
+- When the host plugin's `wake` capability is `none` (`host.status`), the panel header shows "Read on the orchestrator's next turn".
+
+### 2.3 Chat approval
+
+The panel does not approve anything itself. When the orchestrator asks "Send it?" in chat:
+
+- If the outlet has chat approval on, the user's reply is relayed by the orchestrator through `outbox.approveFromChat`, and the approval view later shows it as in `inbox-outbox.md` §3.4. Only a session that holds the orchestrator or a job orchestrator lease may call it.
+- If it is off, the orchestrator points the user at the approval view. The submit already created the needs-you item `approval`. The user's words change nothing.
+
+### 2.4 States
+
+| State | Shown |
+|---|---|
+| Empty | "No messages yet. Ask the orchestrator to start, check or explain work." |
+| Loading | Three skeleton bubbles |
+| Offline | Send disabled; draft kept |
+
+## 3. Acceptance scenarios
+
+UX-sessions-chat-01. Given no live sessions, then the view reads "No agent sessions are running. Start the orchestrator in your agent host."
+UX-sessions-chat-02. Given a role with no live holder, then its row shows "no live holder" in `--px-warn`; given `delivery_overdue`, then the session row shows the overdue text in `--px-danger`.
+UX-sessions-chat-03. Given a live worker, when Release is confirmed, then `session.release` is called and the confirm said the worktree is kept; coordinator rows have no Release.
+UX-sessions-chat-04. Given a disabled host plugin, then the view shows "Host plugin <id> is disabled. See Settings > Plugins."
+UX-sessions-chat-05. Given a chat message sent with `Ctrl+Enter`, then `mail.send` carries `to`, `kind: chat` and `body` and no `from`; `Enter` adds a line.
+UX-sessions-chat-06. Given a sent message, then it shows `◌ waiting` until its `seq` is acknowledged, then `✓ read`.
+UX-sessions-chat-07. Given a `question` message, when the user replies, then `mail.send` answers with `reply_to` and `mail.ack` moves the `user` box to that message; opening the panel acknowledges nothing.
+UX-sessions-chat-08. Given agent text with raw HTML, then it is shown as text, not rendered.
+UX-sessions-chat-09. Given no orchestrator lease holder, then the header says messages wait in its mailbox and Send stays enabled.
+UX-sessions-chat-10. Given a draft and a reload, then the draft is still in the text box.

@@ -1,0 +1,161 @@
+# Host interface
+
+A host plugin starts, wakes, lists and ends agent sessions in one agent host. Schema: `schemas/host.schema.json`. The core owns the session registry, role leases and mailboxes; the host plugin owns only the mechanics of its host.
+
+## 1. Session references
+
+`spawn` and `whoami` return a `SessionRef` `{host, id, name, worktree?, data?}`. The core stores it as the session's `host_ref` and passes it back unchanged in `send`, `release` and `list`. The core reads `host`, `id`, `name` and `worktree` only. `data` is opaque to the core, at most 32 keys, and is where the plugin keeps what it needs later (for example a host-side group id).
+
+`name` must be unique among the host's live sessions. The core supplies it in `spawn` (section 5 gives the scheme); the plugin must use it as the host's display name where the host has one.
+
+## 2. Operations
+
+### 2.1 spawn
+
+Params: `{session, role, name, title?, prompt, placement, runtime, folder_files?, env, keep_open, parent?, takeover_of?}`.
+
+| Param | Rule |
+|---|---|
+| `session` | The core's session id, for the plugin's own records. The session itself is identified to the server by its token in `env` |
+| `role` | `job_orchestrator`, `worker` or `reviewer`. The orchestrator is always a session the user opens (2.5) |
+| `prompt` | First user turn for the session. Delivered verbatim |
+| `placement` | `folder {path}`, `worktree {path}` or `new_worktree {repo, branch, base?, root}` (the API spec's `Placement`, plus `root`, which the core sets as the data spec's `worktrees` table says). For `new_worktree` the plugin creates a worktree of `repo` on a new branch `branch` from `base`, at a path under `root`, and returns its absolute path in `ref.worktree`. The plugin must refuse (`invalid`) if `branch` already exists |
+| `runtime` | `{name, agent?, model, argv?, env?}`. With `runtime_launch: argv` the plugin runs `argv` with `runtime.env` added; with `agent` it starts the host's agent `agent` with model `model` |
+| `folder_files` | With `runtime_launch: agent` only. The plugin writes each file, relative to the placement folder, after the folder exists and before the agent starts. An existing file is overwritten only if its SHA-256 is in `replace_if`; otherwise spawn fails with `conflict` naming the file. In a git worktree, each written path is added to `<git dir>/info/exclude` |
+| `env` | Added to the session's environment exactly. It holds `PLEXUS_TOKEN`: the token `session.start` minted, bound to this session and its role (a reviewer token for role `reviewer`). The plugin must not write the token anywhere else, and must remove from the session's environment every variable with a session-identity prefix (README 3.2) that it did not receive in `env` |
+| `keep_open` | The session stays available for the user to type into after its task ends |
+| `parent` | The coordinator's ref. For sessions the server starts itself (reviewers), the ref of the orchestrator lease holder, or absent when no session holds it. The core never routes a reviewer's mail to this parent; it is only for hosts that require one |
+| `takeover_of` | The previous holder of the role, when this spawn is a takeover (section 4) |
+
+Result by capability `spawn`:
+
+| `spawn` | Result | Core behaviour |
+|---|---|---|
+| `cli` | `{ok, ref}` | Session `starting` → `live` when the session's first CLI call arrives |
+| `agent-tool` | `{ok, tool_call: {tool, input, id_from}}` | `session.start` returns the tool call (with `env` inside it) to the coordinator as `host_call`; `session.confirm(session, tool_result)` reads the id at JSON Pointer `id_from` and stores `{host, id, name}` |
+| `user` | `{ok, user_steps}` | `session.start` returns the text for the user as `instructions`; the new session registers itself (`session.register`, which calls `whoami`) |
+| `none` | `{ok:false, code:"unsupported"}` | `session.start` fails with `unsupported` |
+
+### 2.2 send
+
+Params `{ref, text}`. Wakes the session with one line of text from the core (at most 500 characters, no newline). The plugin must deliver `text` verbatim, as a new user turn if the session is idle, or queued for its next turn if it is running. Result `{ok:true}` means the host accepted it, not that the agent read it. The mailbox stays the record (design section 4).
+
+Failures: `not_found` (the host has no such session), `unavailable` (the host is not running), `unsupported` (`wake: none`).
+
+### 2.3 release
+
+Params `{ref, children, worktree}`. Ends the session.
+
+- `children: keep` (the core's default): if the host would also stop sessions this session started, the plugin must return `refused` and stop nothing.
+- `worktree: remove`: after the session ends, the plugin removes `ref.worktree` with its host's own tool, never with a force option and never deleting the branch. The core sends `remove` only after its own check that Plexus created the worktree, that it is under a known root, and that it is clean and merged.
+- Releasing a session that has already exited returns `{ok:true}`. Releasing an unknown session returns `not_found`.
+
+### 2.4 list
+
+Params `{}`. Result `{ok, sessions: [{ref, liveness}]}`, with `liveness` `running`, `idle` or `exited`. The plugin returns every session it can see in the host, whether or not Plexus started it; the core matches by `ref.id`.
+
+### 2.5 whoami
+
+Params `{env, pids?, takeover_of?}`. Identifies the calling session for a session the user opened (the orchestrator, or a `spawn: user` session). Such a session calls `session.register` with the agent file token. The CLI reads `whoami_env` from `host.status`, sends only the variables named there and its ancestor process ids, and the server forwards them to `whoami`. Result `{ok, ref, pid?}` or `not_found` when the caller is not in a host session. `pid` is the entry of `pids` that identified the session, returned by a plugin that identifies sessions by process. `takeover_of` has the meaning of section 4.
+
+`session.register` returns a token bound to the new session. The CLI or MCP server that called it caches the token in an owner-only file keyed by `ref.id` and finds it there on later calls from the same host session, by the `whoami_env` values or by `pid` (API `cli.md` section 2). The host plugin takes no part in this.
+
+## 3. Capabilities and degradation
+
+| Capability | Values | Core behaviour |
+|---|---|---|
+| `spawn` | `cli`, `agent-tool`, `user`, `none` | Section 2.1 |
+| `wake` | `live`, `none` | `none`: the core never calls `send`; messages wait in the mailbox, and the dashboard shows the chat panel as "read on next turn" |
+| `completion_push` | boolean | Section 3.1 |
+| `runtime_launch` | `argv`, `agent` | Which runtime output the core asks for (runtime.md 4) |
+| `runtimes` | runtime names | The core refuses to start if the selected runtime is not listed; doctor reports it |
+
+Any other operation the plugin lacks returns `unsupported`. `list` returning `unsupported` disables lost-session detection; doctor reports it.
+
+### 3.1 Completion and wake
+
+On `session.done` the core always writes `worker_done` to the coordinator's mailbox first.
+
+- `completion_push: false`: the core then calls `send` on the coordinator.
+- `completion_push: true`: the host itself tells the coordinator when the worker reports completion through the host's own mechanism (the host package's worker fragment tells the worker how). The core does not call `send` at once.
+- In both cases, a message that stays unacknowledged is woken by the scheduler entry `core:delivery` on its fixed schedule: 1, 5 and 15 minutes after the message, then every 30 minutes (data spec, `config.md` section 4). That schedule applies to every message, not only `worker_done`. With `wake: none`, the core never calls `send`.
+
+### 3.2 Liveness and lost sessions
+
+The core calls `list` every 60 s (scheduler entry `core:sessions-reconcile`) while any session it records as `starting` or `live` is on that host, and on demand from doctor. A recorded session absent from two consecutive successful `list` results, or `exited` in one, moves to `ended` if it called `session.done`, else to `lost`. A failed `list` changes nothing.
+
+## 4. Role lease and takeover
+
+Takeover is a change of role lease in the core. The host plugin is involved only to move host-side state the new session needs, such as a host's own message routing to the coordinator.
+
+1. The core acquires the lease for the new session (`session.takeover`, or a spawn or registration that takes it).
+2. It passes the previous holder's ref as `takeover_of` in `spawn`, or in `whoami` when the user opened the new session.
+3. The plugin moves host-side routing from `takeover_of` to the new session, if its host has any, before returning. Failure to move it returns `{ok:true, ref}` plus a log warning: the mailbox still works.
+4. The new session reads its mailbox from the acknowledged cursor.
+5. The core releases the old session with `children: keep`. If the plugin returns `refused`, the core leaves the old session running, marks it `ended` in the registry, and shows the user "close the old session in the host".
+
+Changing host (`host.use`, user credential) affects new spawns only. Each recorded session keeps `ref.host`; the core routes `send`, `release` and `list` for it to that host's plugin, which keeps running while it has live sessions.
+
+## 5. Names the core supplies
+
+| Session | `name` |
+|---|---|
+| Orchestrator | `plexus` |
+| Job orchestrator | `<job id>` |
+| Worker | `<job id>-r<run id>` with `/` replaced by `-` |
+| Reviewer | `review-<short action id>` |
+| Poll | `poll-<package id>-<source id>` (a poll run is launched by the server, not by a host; the name is passed to `runtime.launch`) |
+
+If the name is taken by a live session, the core adds `-2`, `-3`, and so on.
+
+## 6. Orca mapping (`host-orca`)
+
+Capabilities: `spawn: cli`, `wake: live`, `completion_push: true`, `runtime_launch: agent`, `runtimes: [claude-code]`. Manifest `whoami_env: [ORCA_AGENT_SESSION_ID, ORCA_TERMINAL_HANDLE]`; `env_passthrough: []`.
+
+| Operation | Orca CLI |
+|---|---|
+| spawn, `folder` or `worktree` | Write `folder_files`; `orca orchestration worker-start --spec-file <tmp> --worktree path:<path> --agent <runtime.agent> --model <runtime.model> --task-title <title or name> --display-name <name> [--keep-open] --from <parent.data.handle> --json` |
+| spawn, `new_worktree` | `orca worktree create --name <name> --repo path:<repo> --base-branch <base> --no-parent --json` (path under `root`, checked), `git -C <path> switch -c <branch>`, write `folder_files`, then as above with `--worktree path:<path>` |
+| spawn, no `parent` | `refused` with reason "Orca needs a coordinator session". For a reviewer, the action waits for the user (`awaiting: user`) and appears in needs-you |
+| send | `orca orchestration send --to dispatch:<ref.id> --subject Plexus --body <text>`, plus `--from <ref.data.from>` when the session has a parent; for a `whoami` ref of kind `chat`, `--to` names the chat session |
+| release | `orca orchestration worker-release --dispatch <ref.id>`. With `children: keep`, the plugin first runs `worker-list --json`; if the session has live children it uses `worker-abandon` instead, and returns `refused` if Orca refuses that. `worker-stop` is used only with `children: stop` |
+| release, `worktree: remove` | `orca worktree rm --worktree path:<ref.worktree> --json` (no `--force`, no `--delete-branch`) |
+| list | `orca orchestration worker-list --json`; Orca's `liveness` maps `running`→`running`, `ready` or `idle`→`idle`, `exited`→`exited` |
+| whoami | `ORCA_AGENT_SESSION_ID` → ref `{id: <that>, data: {kind: "chat", handle}}`; else `ORCA_TERMINAL_HANDLE` → `{id: <that>, data: {kind: "terminal", handle: <that>}}` |
+| takeover | `orca orchestration run-use --id <takeover_of.data.run> --from <new session's handle>`; the new ref keeps `data.run` |
+
+`ref` from spawn: `{host: "orca", id: <dispatch id>, name, worktree?, data: {run: <Run id from the receipt>, from: <parent's Orca handle>, handle: <this session's Orca handle from the receipt>}}`. A ref's `data.handle` is what the plugin passes as `--from` when that session is the `parent` of a new spawn. For a `whoami` ref, `handle` is `orca_session_id:<ORCA_AGENT_SESSION_ID>`.
+
+Folder files: for runtime `claude-code`, `.claude/settings.local.json` (runtime.md 6).
+
+## 7. Claude Code mapping (`host-claude-code`)
+
+Capabilities: `spawn: cli`, `wake: live`, `completion_push: false`, `runtime_launch: argv`, `runtimes: [claude-code]`. Manifest `whoami_env: []`; the plugin uses `pids`.
+
+| Operation | Mechanism |
+|---|---|
+| spawn | Run `runtime.argv` (from `runtime.launch` with `interactive: true`; runtime.md 6) with cwd = placement path. For `new_worktree`, the plugin first runs `git -C <repo> worktree add -b <branch> <root>/<name> <base>`. The process prints the background session id, which becomes `ref.id` |
+| send | Find the session record in `~/.claude/sessions/*.json` whose session id is `ref.id`, and write `text` to that session's input socket. If the record or socket is absent, `not_found` |
+| release | `claude stop <ref.id>`. The plugin never uses `claude rm`, which deletes the worktree; `worktree: remove` runs `git -C <repo> worktree remove <ref.worktree>` without `--force` |
+| list | `claude agents --json` for background sessions plus the records in `~/.claude/sessions/`; a record whose process is gone is `exited` |
+| whoami | Walk `pids` and return the first pid that has `~/.claude/sessions/<pid>.json`, with its session id as `ref.id` |
+| takeover | No host-side routing; nothing to move |
+
+The session socket format is Claude Code's own and is not a documented interface. The plugin's contract tests run against a recorded fixture; a mismatch at run time returns `unavailable`, and the mailbox still holds the message.
+
+## 8. Worked example: a worker on Orca
+
+The coordinator calls `session.start({job: "node22", run: "3", role: "worker", tier: "default", placement: {kind: "worktree", path: "/w/app-node22"}})`. The core calls `runtime.model({tier:"default"})` → `sonnet`, uses the `folder` files from `runtime.permissions({role:"worker", …})`, mints the session token, then:
+
+```json
+{"jsonrpc":"2.0","id":7,"method":"spawn","params":{
+ "session":"01JQ8M2Z7V5N7Q2M8W0B3D6F9H","role":"worker","name":"node22-3",
+ "prompt":"Run `plexus role worker`, then do the brief at /d/jobs/node22/runs/3/brief.md",
+ "placement":{"kind":"worktree","path":"/w/app-node22"},
+ "runtime":{"name":"claude-code","agent":"claude","model":"sonnet"},
+ "folder_files":[{"path":".claude/settings.local.json","content":"{…}","replace_if":[]}],
+ "env":{"PLEXUS_TOKEN":"pxa_…"},"keep_open":false,
+ "parent":{"host":"orca","id":"ctx_51a0","name":"node22","data":{"run":"run_77"}}}}
+```
+
+The parent ref above also carries `"handle":"orca_session_id:4e2c…"`, which the plugin passes as `--from`. Result: `{"ok":true,"ref":{"host":"orca","id":"ctx_9f13","name":"node22-3","data":{"run":"run_77","from":"orca_session_id:4e2c…","handle":"orca_session_id:b81d…"}}}`.

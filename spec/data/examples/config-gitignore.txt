@@ -1,0 +1,4 @@
+# .gitignore of the config folder, written by plexus init. The server rewrites it if a line is missing.
+/config/local.yaml
+/location.json
+.*.plexus-tmp-*

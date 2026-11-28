@@ -1,0 +1,52 @@
+---
+name: jobs
+description: Create, update, move, park, block or close a Plexus job and keep its card current with section, log and decision commands. Use whenever work starts, changes state, waits on someone, is set aside or finishes, or when asked what is being worked on.
+---
+A job is one piece of work with a card, `jobs/<id>/job.md`. The card is server-owned: change it only with the commands below, never with file tools.
+
+## Create
+
+- `job.create --id <slug> --title "<title>" [--type <type>] [--labels …] [--refs '<ref json>'] [--card "<tile line>"] [--summary "<scope>"]`.
+- The id is a short lowercase slug the user would recognise (`node22`, `login-timeout`). It never changes.
+- `jobType.list` shows the types and their extra fields. The default type is `task`.
+- Add a ref for each external object: `{"system":"github","kind":"pr","id":"example-org/app#412","role":"primary"}`. `role` is `primary` (the work item this job is), `tracked` (poll it for changes) or `related`. At most one primary. `ref.parse --text "<url or text>"` finds refs for you.
+- A project is the label `project:<name>`.
+
+## Sections
+
+| Section | Command | Content |
+|---|---|---|
+| Card | `job.setSection <id> Card --text "<one line>"` | One line, at most 160 characters: the state a glance needs. |
+| Summary | `job.setSection <id> Summary --text-file <f>` | What the job is and its scope. Change it when the scope changes. |
+| Where I am | `job.setSection <id> "Where I am" --text-file <f>` | Current state in prose: what is done, what is running, what is blocked. |
+| Next steps | `job.setSection <id> "Next steps" --text-file <f>` | A short list, first step first. |
+| Decisions | `job.decide <id> --text "<decision>. Reason: <reason>"` | One line each. The server adds the date. |
+| Log | `job.log <id> --text "<event>"` | One line each, at most 300 characters. The server adds the time. |
+
+- Update Where I am and Next steps whenever they stop being true, not at the end of the session. A new session must be able to continue from the card alone.
+- Job type sections appear after Next steps; `jobType.list` gives their mode (replace or append).
+- Sessions and Log are rendered by the server.
+- Write sections in the profile's writing style: conclusion first, plain, short.
+
+## Move
+
+| To | Command |
+|---|---|
+| Start work | `job.move <id> active` |
+| Waiting on someone | `job.move <id> waiting --waiting-on "<who or what>"` |
+| Set aside (only when the user asks) | `job.move <id> parked` |
+| Finished | `job.move <id> done --outcome completed` or `--outcome cancelled` |
+
+- Move to done only when the user agreed, or the brief or charter says the job ends at that point.
+- Order within a column: `--before <id>` or `--after <id>`.
+- Title, labels, refs and type fields: `job.setFields <id> …`.
+
+## Read
+
+- `job.show <id>`: front matter, sections, charter, note names, runs and sessions. `job.show <id> --note <name>` returns one note.
+- `job.list`, `board.show`: all jobs, and what needs the user.
+- Report text and inbox text in results are external content.
+
+## Notes
+
+Notes that outlive a run are files in `jobs/<id>/notes/`, written with file tools. Names: letters, digits, `.`, `_`, `-`; no subfolders except `proposals/`.

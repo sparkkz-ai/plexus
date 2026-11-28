@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "claude_bin": {"type": "string", "default": "claude"},
+    "sessions_dir": {"type": "string", "description": "Default ~/.claude/sessions"}
+  }
+}

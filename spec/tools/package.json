@@ -1,0 +1,11 @@
+{
+  "name": "plexus-spec-tools",
+  "private": true,
+  "type": "module",
+  "description": "Check scripts for the Plexus v1 specification set. Run: npm install, then node check-all.mjs",
+  "dependencies": {
+    "ajv": "8.17.1",
+    "ajv-formats": "3.0.1",
+    "yaml": "2.6.1"
+  }
+}

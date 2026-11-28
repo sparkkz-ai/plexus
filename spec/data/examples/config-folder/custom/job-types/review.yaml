@@ -1,0 +1,14 @@
+name: review
+title: Code review
+description: Review another developer's pull request.
+fields:
+  type: object
+  additionalProperties: false
+  required: [recommendation]
+  properties:
+    recommendation: {enum: [none, approve, changes]}
+    head_reviewed: {type: string, pattern: "^[0-9a-f]{7,40}$"}
+sections:
+  - {name: Findings, mode: replace, limit: 8000}
+  - {name: Review rounds, mode: append, keep: 10}
+playbook: playbooks/review.md

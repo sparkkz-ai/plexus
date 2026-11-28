@@ -1,0 +1,129 @@
+# Data spec: configuration reference
+
+The config folder, every configuration key, its default and where it may be set. Schemas: `schemas/plexus-yaml.schema.json` and `schemas/settings.schema.json`. This file is the only list of configuration keys; other specs refer to it.
+
+## 1. Files and layers
+
+All configuration files are in the config folder (section 6), which is its own git repository. Agents read it and never write it; the runtime permission files deny agent writes to the whole folder. An agent changes configuration only through a config proposal (documents.md, section 13).
+
+| File | In git | Holds | Changed by |
+|---|---|---|---|
+| `plexus.yaml` | yes | Folder identity and safety settings: format version, plugins, packages, send policy, reviewers, proposal approval, git commits, retention. | User-credential commands; applied protected-tier proposals; migrations; the user's editor. |
+| `config/settings.yaml` | yes | The user's other settings. | User-credential commands; applied proposals; the user's editor. |
+| `config/local.yaml` | no (ignored) | Settings for this machine only, such as the port and local paths. Same schema as settings.yaml. | User-credential commands; the user's editor. |
+| `config/profile.md` | yes | Profile prose for role instructions. | Applied proposals; the user's editor. |
+| `custom/**` | yes | The user layer (documents.md, section 12). | Applied proposals; the user's editor. |
+| `location.json` | no (ignored) | The data folder path (section 6). | `plexus init`, `plexus restore`. |
+
+The server commits every write it makes in the config folder, and commits the user's outstanding hand edits there in a separate commit before its next commit and at start-up (operations.md, section 2).
+
+**Settings merge.** The effective settings are built from these layers, lowest first. A higher layer wins.
+
+1. Core defaults (section 3).
+2. Each installed package, in install order: the `default` values in its config schema, applied under `plugins.<plugin-id>`.
+3. `config/settings.yaml`.
+4. `config/local.yaml`.
+5. Environment variables (section 5).
+
+Merge rules: mappings merge by key, recursively. A scalar, a list or `null` in a higher layer replaces the lower value whole. The merged result must validate against the settings schema; otherwise the server refuses to start, naming the key and its layer. Each `plugins.<id>` value must validate against that plugin's config schema; otherwise only that plugin fails to start (state `failed`, reason `config_invalid`; plugin spec README, section 3.4) and the server starts without it. `doctor` prints each effective value with the layer it came from.
+
+**plexus.yaml is not layered.** Its keys come only from the file plus the defaults in section 2. Neither `config/local.yaml` nor environment variables can change them.
+
+**Unknown keys** in any of the three YAML files are invalid.
+
+## 2. plexus.yaml keys
+
+| Key | Type | Default | Rule |
+|---|---|---|---|
+| `format_version` | integer | required | Equal to the server's format version, or the server migrates or refuses (operations.md, section 1). |
+| `migrations` | list of step ids | required | Ids of applied steps in order. The server appends to it. |
+| `host` | name | required | Plugin `host-<host>` must be in `plugins`. |
+| `runtime` | name | required | Plugin `runtime-<runtime>` must be in `plugins`. |
+| `plugins` | list of plugin ids | required | Enabled plugins. Each must be bundled with the core or provided by an installed package. |
+| `packages` | list | `[]` | Package ids in install order, as a bare id or `{id, source, version}`. Adding a package writes the object form, so a restore can reinstall. |
+| `send_policy` | map outlet → policy | `{}` | Outlet key is an integration name. See below. |
+| `send_policy.<outlet>.mode` | `ask` \| `review` \| `auto` | `ask` | |
+| `send_policy.<outlet>.actions` | map action name → mode | `{}` | Overrides `mode` for named actions. Names must be actions the integration declares. |
+| `send_policy.<outlet>.reviewer` | reviewer name | none | Required when `mode` or any `actions` value is `review`. Must be a key of `reviewers`. |
+| `send_policy.<outlet>.chat_approval` | boolean | `false` | |
+| `reviewers` | map name → `{skill, tier}` | `{}` | `tier` defaults to `default`. `skill` must resolve in the layer resolver. |
+| `proposals.custom` | `ask` \| `auto` | `ask` | Approval mode for custom-tier config proposals (documents.md, section 13). Protected-tier proposals always need the user; no key changes that. |
+| `git_commits` | boolean | `true` | `false` stops all commits by the server in both repositories (operations.md, section 2). |
+| `retention.attachments_days` | integer ≥ 1 | 90 | state.md, section 6. |
+| `retention.logs_days` | integer ≥ 1 | 90 | |
+| `retention.cache_days` | integer ≥ 1 | 30 | |
+| `retention.mail_days` | integer ≥ 1 | 90 | |
+| `retention.events_days` | integer ≥ 1 | 90 | |
+| `retention.inbox_days` | integer ≥ 1 | 90 | |
+| `retention.sessions_days` | integer ≥ 1 | 90 | |
+
+An outlet with no `send_policy` entry has `{mode: ask, actions: {}, chat_approval: false}`. The mode for an action is `actions[name]` if present, else `mode`.
+
+## 3. Settings keys (settings.yaml, local.yaml)
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `timezone` | IANA name or `system` | `system` | Zone for rendered dates, journal days and working hours. |
+| `working_hours` | `null` or `{days, start, end}` | `null` | `null` means always. `end` earlier than `start` spans midnight. |
+| `server.port` | integer 1024–65535 | 7420 | Loopback port. Usually set in local.yaml. |
+| `jobs.archive_after_days` | integer ≥ 0 | 14 | Days after `closed` before a done job moves to `archive/`. 0 archives at the next `core:archive` run. |
+| `jobs.default_type` | job type name | `task` | Type of a job created without one. |
+| `board.columns` | list of `{id, title, match}` | `[]` | Work columns. A card matches when every given criterion matches: `status`, `type`, `ref_system`, `ref_kind` (card has a ref with one of the values) and `labels_any` are "one of"; `labels_all` needs every label. `match` has no other criteria, and the board config has no saved filters: the dashboard keeps filters in the page address. The UX spec owns how columns are drawn. |
+| `backup.warn_after_days` | integer ≥ 1 | 7 | The header and `doctor` warn when the last backup is older, or none exists. |
+| `storage.warn_size_gb` | number > 0 | 2 | Size report warning threshold for the data folder. |
+| `review.decision_timeout_minutes` | integer ≥ 1 | 30 | An action awaiting a reviewer with no decision by then waits for the user instead. |
+| `sessions.start_timeout` | duration | `10m` | A session still `starting` after this is ended. |
+| `sessions.lost_after` | duration | `24h` | A session `lost` for this long is ended; its running run becomes `abandoned`. |
+| `delivery.overdue_after` | duration | `15m` | An unacknowledged message older than this is overdue and shown to the user. |
+| `git.author_name` | string | `Plexus` | Author and committer name of server commits. |
+| `git.author_email` | string | `plexus@localhost` | Author and committer email. |
+| `logs.max_file_mb` | integer ≥ 1 | 20 | A server log file is closed and a new one started at this size. |
+| `schedules.<entry-id>` | `{enabled?, interval?, cron?, working_hours?}` | per entry (section 4) | Overrides one scheduler entry. `interval` and `cron` are exclusive; giving one replaces the entry's default of either kind. |
+| `plugins.<plugin-id>` | object | from the plugin's schema | Plugin settings, validated by the plugin's config schema. Never secrets: a secret is named here and its value lives in the secret store. |
+
+## 4. Scheduler entries
+
+Entry ids: `core:<name>` for the core, `poll:<plugin-id>` for an integration's poll, `source:<package-id>/<name>` for an agent-run source. Packages and plugins declare their entries' default timing; the user overrides with `schedules.<entry-id>`.
+
+| Entry | Default | Working hours | Does |
+|---|---|---|---|
+| `core:archive` | cron `10 3 * * *` | no | Moves done jobs past `jobs.archive_after_days` to `archive/<yyyy>/`. |
+| `core:retention` | cron `30 3 * * *` | no | state.md, section 6. |
+| `core:backup-check` | interval `6h` | no | Shows the backup warning when the last backup is older than `backup.warn_after_days`. |
+| `core:size-report` | interval `6h` | no | Measures folder size by area; stores it in `meta.last_size_report`. |
+| `core:sessions-reconcile` | interval `1m` | no | Calls each host plugin's `list`; a session missing from two consecutive results becomes `lost`; applies `sessions.lost_after`. |
+| `core:delivery` | interval `1m` | no | Wakes recipients of unacknowledged messages: 1, 5 and 15 minutes after the message, then every 30 minutes. |
+| `core:timers` | interval `1m` | no | Applies `review.decision_timeout_minutes` and `sessions.start_timeout`. |
+| `core:refs-refresh` | interval `30m` | yes | Refreshes `ref_cache` for refs of jobs not done. |
+| `poll:<plugin-id>` | interval `15m` unless the plugin declares one | yes | Calls the integration's `poll`. |
+
+Cron expressions have five fields (minute, hour, day of month, month, day of week) in `timezone`. The minimum interval is `1m`.
+
+## 5. Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `PLEXUS_CONFIG_DIR` | Absolute path of the config folder. Overrides the platform default (section 6). |
+| `PLEXUS_DATA` | Absolute path of the data folder. Overrides `location.json` (section 6). |
+| `PLEXUS_TOKEN` | The session-bound credential a session passes to the CLI or MCP server; the session comes from the token. The host plugin sets it from the token `session.start` mints. For a hand-started session, the CLI and MCP server read the token from the session token cache (`<OS cache dir>/plexus/sessions/`, API `cli.md` section 2); setting `PLEXUS_TOKEN` there is an optional override. |
+| `PLEXUS_CONFIG__<PATH>` | Overrides a settings key. `<PATH>` is the key's segments upper-cased and joined by `__`, for example `PLEXUS_CONFIG__SERVER__PORT=7421`. Only keys whose segments match `[a-z0-9_]+` can be overridden, so `plugins.<id>` keys (ids contain hyphens) cannot. The value is parsed as a YAML 1.2 scalar or flow collection. |
+| `PLEXUS_SECRET_<NAME>` | A secret's value, with the environment-variable secret backend (section 7). |
+
+No other `PLEXUS_` name is read as a setting. An override for a key that does not exist makes start-up fail.
+
+## 6. Folder locations
+
+**Config folder.** `PLEXUS_CONFIG_DIR` if set; otherwise `~/Library/Application Support/plexus` on macOS, `%APPDATA%\plexus` on Windows, and `$XDG_CONFIG_HOME/plexus` or `~/.config/plexus` on Linux.
+
+**Data folder.** `PLEXUS_DATA` if set; otherwise the `data` value of `<config>/location.json` (`{"data": "/abs/path"}`), written by `plexus init` and `plexus restore` when the data folder is not the default; otherwise `~/plexus-data`.
+
+The CLI, MCP server, tray app and server all resolve both folders this way. v1 supports one config folder and one data folder per OS user.
+
+## 7. Secret store entries
+
+| Entry | Service | Account |
+|---|---|---|
+| User credential | `plexus` | `user-token` |
+| Integration secret `<name>` | `plexus` | `secret:<name>` |
+
+Secret names match `^[a-z][a-z0-9_]*$`. With the environment-variable backend, a secret `<name>` is read from `PLEXUS_SECRET_<NAME upper-cased>`; the user credential cannot use that backend. Secret values are never in either folder, so no config proposal can carry one.

@@ -1,0 +1,29 @@
+---
+result: <done | partial | failed>
+context: {used: "<n>%", fresh_recommended: <true | false>}
+---
+# Report: <job> run <run>
+
+## Result
+
+<done | partial | failed>: <one line>
+
+## What was done
+
+- <Fact, with file path, command, commit or action id.>
+
+## Evidence
+
+<Test output, command output or citations. Show failure output as it was printed.>
+
+## Open questions
+
+<Unresolved points, assumptions made, possible injections seen. "None." if none.>
+
+## Proposed outward actions
+
+<Each action drafted, with id and state, and anything others should see that was not drafted. "None." if none.>
+
+## Context
+
+<n>% used. Fresh session recommended: <yes | no>.

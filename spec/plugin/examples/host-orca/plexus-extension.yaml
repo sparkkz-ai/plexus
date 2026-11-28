@@ -1,0 +1,12 @@
+id: host-orca
+version: 1.0.0
+description: Run Plexus sessions in Orca
+requires: {plexus: ">=1.0 <2"}
+plugins:
+  - id: host-orca
+    interface: host
+    entry: {node: src/index.js}
+    whoami_env: [ORCA_AGENT_SESSION_ID, ORCA_TERMINAL_HANDLE]
+fragments:
+  - {file: fragments/orca-worker.md, roles: [worker]}
+config_schema: config.schema.json

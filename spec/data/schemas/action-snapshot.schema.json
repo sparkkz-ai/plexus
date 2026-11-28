@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/action-snapshot.schema.json",
+  "title": "Front matter of actions/<yyyy-mm>/<action-id>.md",
+  "description": "Written by the server only, after every state change of the action. The body is the exact content (documents.md, section 9).",
+  "type": "object",
+  "required": ["job", "integration", "action", "target", "summary", "state", "policy", "content_sha256", "drafted_by", "created", "approval", "result", "error", "attempts", "log"],
+  "additionalProperties": false,
+  "properties": {
+    "job": { "oneOf": [ { "$ref": "common.schema.json#/$defs/jobId" }, { "type": "null" } ] },
+    "integration": { "$ref": "common.schema.json#/$defs/slug", "description": "Integration name (outlet), e.g. github." },
+    "action": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$", "description": "Action name declared by the integration, e.g. pr.create." },
+    "target": { "type": "object", "description": "Validated against the action's target_schema." },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\n]+$" },
+    "state": { "enum": ["draft", "submitted", "sending", "sent", "failed", "rejected", "discarded"] },
+    "policy": { "enum": ["ask", "review", "auto"], "description": "The mode resolved for this action at submit time." },
+    "awaiting": { "enum": ["user", "reviewer"], "description": "Who a submitted action waits for. Present exactly while state is submitted." },
+    "chat_approval": { "type": "boolean", "description": "Whether the outlet allowed chat approval at submit time. Absent means false." },
+    "reviewer": { "$ref": "common.schema.json#/$defs/slug", "description": "Reviewer name when policy is review." },
+    "content_sha256": { "$ref": "common.schema.json#/$defs/sha256" },
+    "drafted_by": { "$ref": "common.schema.json#/$defs/actor" },
+    "created": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "submitted": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "sent": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "approval": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["by", "via", "at", "content_sha256"],
+          "additionalProperties": false,
+          "properties": {
+            "by": { "enum": ["user", "reviewer", "policy"] },
+            "via": { "enum": ["dashboard", "tray", "chat", "review", "auto"] },
+            "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+            "content_sha256": { "$ref": "common.schema.json#/$defs/sha256" },
+            "session": { "$ref": "common.schema.json#/$defs/ulid", "description": "Reviewer session (via review) or relaying session (via chat)." },
+            "reviewer": { "$ref": "common.schema.json#/$defs/slug" },
+            "words": { "type": "string", "minLength": 1, "maxLength": 2000 },
+            "note": { "type": "string", "maxLength": 2000 }
+          },
+          "allOf": [
+            { "if": { "properties": { "via": { "enum": ["dashboard", "tray"] } } }, "then": { "properties": { "by": { "const": "user" } } } },
+            { "if": { "properties": { "via": { "const": "chat" } } }, "then": { "required": ["words", "session"], "properties": { "by": { "const": "user" } } } },
+            { "if": { "properties": { "via": { "const": "review" } } }, "then": { "required": ["session", "reviewer"], "properties": { "by": { "const": "reviewer" } } } },
+            { "if": { "properties": { "via": { "const": "auto" } } }, "then": { "properties": { "by": { "const": "policy" } } } }
+          ]
+        }
+      ]
+    },
+    "rejection": {
+      "type": "object",
+      "required": ["by", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "by": { "enum": ["user", "reviewer"] },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "session": { "$ref": "common.schema.json#/$defs/ulid" },
+        "note": { "type": "string", "maxLength": 2000 }
+      }
+    },
+    "result": { "oneOf": [ { "type": "null" }, { "type": "object", "properties": { "url": { "type": "string" } } } ] },
+    "error": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "required": ["code", "reason"], "properties": { "code": { "type": "string" }, "reason": { "type": "string" } } }
+      ]
+    },
+    "attempts": { "type": "integer", "minimum": 0 },
+    "log": {
+      "description": "Every state change, oldest first. Mirrors actions_log.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["at", "to", "actor"],
+        "additionalProperties": false,
+        "properties": {
+          "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "from": { "enum": ["draft", "submitted", "sending", "sent", "failed", "rejected", "discarded"] },
+          "to": { "enum": ["draft", "submitted", "sending", "sent", "failed", "rejected", "discarded"] },
+          "actor": { "$ref": "common.schema.json#/$defs/actor" },
+          "note": { "type": "string", "maxLength": 300 }
+        }
+      }
+    }
+  },
+  "allOf": [
+    { "if": { "properties": { "state": { "const": "sent" } } }, "then": { "required": ["sent", "submitted"], "properties": { "approval": { "type": "object" }, "result": { "type": "object" } } } },
+    { "if": { "properties": { "state": { "const": "rejected" } } }, "then": { "required": ["rejection"] } },
+    { "if": { "properties": { "state": { "const": "submitted" } } }, "then": { "required": ["awaiting"] }, "else": { "not": { "required": ["awaiting"] } } },
+    { "if": { "properties": { "policy": { "const": "review" } } }, "then": { "required": ["reviewer"] } }
+  ]
+}

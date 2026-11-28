@@ -1,0 +1,169 @@
+# Runs, sessions and role leases
+
+A run is a brief in and a report out. A session is one agent conversation in a host. A role lease names the session that currently acts as a coordinator. The `sessions` table is the only record of sessions; card and charter Sessions sections are rendered from it. `run.json` is the only record of a run's state.
+
+## Run states
+
+```
+ run.create --> planned --worker session live--> running --run.report--> done | partial | failed
+                   |                               |
+                   +-----------run.abandon---------+--> abandoned
+                                                   +--worker session released or ended before a report
+```
+
+| Command | Effect | Rule |
+|---|---|---|
+| `run.create {job, brief, series?, tier?}` | local | Next number in the series (`<n>` or `<series>-<n>`, from 1). Writes `brief.md` and `run.json` with status `planned`. The job must not be archived (`conflict`). |
+| `run.report {job, run, result, context, body}` | local | Caller is the run's worker session, or the user. Run is `running`; otherwise `conflict`. The body must have the six headings and its Result must agree with `result` (data `documents.md` section 6.2); otherwise `invalid`. Writes `report.md` and sets the run status from `result`. A repeat with the same input changes nothing. |
+| `run.abandon {job, run, reason?}` | local | From `planned` or `running`. A `running` run's worker session is released first. |
+
+A run has at most one worker session that is not `ended`. Terminal run states never change. The brief is immutable once the run leaves `planned`.
+
+## Session states
+
+```
+            session.start | session.register | poll run | reviewer
+ (none) ------------------------------------------------------------> starting --spawn ok | session.confirm | register--> live
+                                                                         |                                                  |  ^
+                                   spawn fails | sessions.start_timeout   |              missing from two host lists in a row v  | in a host list again
+                                                                         v                                                 lost
+                                                                       ended <---session.release | sessions.lost_after--------+
+                                                                         ^
+                                                         live --session.release--+
+```
+
+`ended` records `end_reason`: `released`, `spawn_failed`, `start_timeout`, `lost`, `exited` (poll runs).
+
+### session.start
+
+`session.start {role, job?, run?, tier?, placement, name?, keep_open?, prompt?}`, effect local. Roles `worker` and `job_orchestrator`. The server alone starts `reviewer` and `poll` sessions. An orchestrator is started by the user and joins with `session.register`.
+
+| # | Step | Refusal or failure |
+|---|---|---|
+| 1 | Worker: the run exists and is `planned`. Job orchestrator: no `live` session holds `job_orchestrator:<job>`. | `conflict` |
+| 2 | Resolve the placement: `folder`, `worktree` (existing) or `new_worktree {repo, branch, base?}`. | `invalid` |
+| 3 | Runtime `model(tier)` and `permissions(role)` (plugin specification, `runtime.md`). | `invalid` for an unknown tier |
+| 4 | Insert the session `starting`, `parent` = the caller's session, `report_to` (below). Mint its session token (auth.md). | — |
+| 5 | Branch on the host's `spawn` capability (table below). | — |
+
+| Host `spawn` | Behaviour |
+|---|---|
+| `cli` | Call `spawn` with `env` holding `PLEXUS_TOKEN`. Ok: store `host_ref`; session `live`; a worker's run `running`. For `new_worktree`, record the worktree in `worktrees`. Not ok: session `ended` (`spawn_failed`), token revoked, run stays `planned`; reply mapped from the plugin's code. |
+| `agent-tool` | Reply with the host call (holding the token). The caller makes it, then `session.confirm {session, host_ref}` moves the session to `live` and the run to `running`. |
+| `user` | Reply with instructions for the user. The session joins with `session.register {session}` from inside it. |
+| `none` | Refused `unsupported` before step 4. |
+
+A session still `starting` after `sessions.start_timeout` (10 min, applied by `core:timers`) is `ended` with `start_timeout`; its run stays `planned`.
+
+`report_to`, the box that receives news about the session: the caller's role box if the caller holds a lease (`role:orchestrator` or `role:job_orchestrator:<job>`), else `session:<caller>`; `user` for a user call and for server-started sessions.
+
+### session.register
+
+For a session started outside the server, such as the orchestrator the user opens. `session.register {role, job?, run?, session?, env, pids?}`, effect local, called with the agent file token.
+
+1. The CLI (or MCP server) fills `env` with only the variables named in the host plugin's `whoami_env`, and `pids` with its ancestor process ids. The server calls `whoami(env, pids)` → `host_ref` and, for a host that identifies by process, `pid`. Not identified: `unsupported`.
+2. A non-ended session with that `host_ref` exists: return it with a new token, revoking the old one.
+3. `session` names a `starting` session from a `spawn: user` start: it becomes `live` with that `host_ref`.
+4. Otherwise insert the session `live` with `report_to: user`.
+5. For role `orchestrator` or `job_orchestrator`, take the lease if free; if a `live` session holds it, refuse `conflict` (use `session.takeover`).
+
+The result holds the session id, its token (auth.md) and `pid`. The caller writes the token to the session token cache, keyed by the host session id (API `cli.md` section 2). Later CLI and MCP calls from that host session find the entry by the `whoami_env` values or by `pid` and act as the session, with no restart and no environment change. The CLI deletes the entry after `session.done`.
+
+### session.done
+
+`session.done {session?}`, called by the session itself (default) or the user.
+
+| Role | Precondition | Effects |
+|---|---|---|
+| worker | The run has a report; otherwise `conflict` | Sets `done_at`. Message `worker_done {job, run, result}` to `report_to`. |
+| job_orchestrator | — | Sets `done_at`. `notice` with `session` and `job` set to `report_to`. |
+| others | — | `done_at` set; no message. |
+
+The session stays `live` until released. If the host's `completion_push` is true, the server writes the message and does not call `send`; otherwise the normal wake applies (mailbox.md).
+
+### session.release
+
+`session.release {session, children?}`. Allowed callers: the user; the session itself; its parent; the `orchestrator` lease holder; the server. Others: `forbidden`.
+
+1. An ended session is returned unchanged. Otherwise the state is `starting`, `live` or `lost`.
+2. Decide the worktree: `remove` only when the session's placement is a `worktrees` row and checks W1–W4 below all pass; else `keep`.
+3. If the session has a `host_ref`, call `release(ref, {children: keep | release, worktree})`. A refusal is `conflict` with `details.reason`; nothing changes.
+4. One transaction: session `ended` (`released`); a worker run still `running` becomes `abandoned`; leases it holds are freed; its token, or reviewer token, is revoked; a removed worktree gets `removed_at`.
+
+Unacknowledged messages in the session's box stay there and become overdue as usual (mailbox.md).
+
+### Reconciliation
+
+`core:sessions-reconcile` runs every minute, and once at start-up after plugins are ready. For each host plugin that is `ready` and supports `list`:
+
+| Registry state | Host `list` | Result |
+|---|---|---|
+| live | absent from two results in a row | `lost`; `notice` with `session` set to `report_to`. |
+| lost | present | `live`. |
+| lost for longer than `sessions.lost_after` (24 h) | absent | `ended` (`lost`); a `running` run becomes `abandoned`; leases freed; token revoked. |
+| starting | — | Unchanged; `sessions.start_timeout` applies. |
+
+A host plugin that is not `ready`, or returns `unsupported` for `list`, causes no change.
+
+## Role leases
+
+Lease keys: `orchestrator` and `job_orchestrator:<job-id>`. Each lease has one role box, `role:<lease key>`. A lease row is `{role, session, since, previous}`.
+
+| Command | Caller | Rule |
+|---|---|---|
+| `session.register` | a hand-started coordinator | Takes the free lease (above). |
+| `session.start {role: job_orchestrator}` | a coordinator or the user | The new session takes `job_orchestrator:<job>` when it becomes live, and the job's charter is created if absent. |
+| `session.takeover {role, job?}` | a session of that role (`orchestrator`, or `job_orchestrator` of that job) presenting its session token | Takes the lease whether free or held. The previous holder gets a `notice` with `session` set. The server calls the host plugin's `whoami` with `takeover_of` = the previous holder, so the host routes wake-ups to the caller. Taking a lease the caller holds changes nothing. |
+
+A session of another role is refused `forbidden`. A lease has no expiry; it ends when its holder ends or is taken over. While a session does not hold a lease it must not read that role box (`forbidden`) and must not call `outbox.approveFromChat` or `state.set` for it. The previous holder stops when it reads the takeover notice (roles.md).
+
+## Worktree removal
+
+Applied at release, by the core. Every check must pass; otherwise the host is told `worktree: keep` and the reply lists the failed checks. The release itself still succeeds.
+
+| # | Check |
+|---|---|
+| W1 | The placement has a `worktrees` row (Plexus created it) without `removed_at`. |
+| W2 | The worktree's real path is under the row's `root`. |
+| W3 | `git status --porcelain` in the worktree is empty. |
+| W4 | The branch is merged: `git merge-base --is-ancestor <branch> <base>`, or the job has a `pr` ref whose cached state is `merged`. |
+
+The host plugin removes a worktree without `--force` and never deletes a branch (plugin `host.md`). The core deletes the local branch afterwards only if it created it.
+
+## Events
+
+`run.created`, `run.status {from, to}`, `session.started {role, host, name}`, `session.state {from, to, reason?}`, `session.done`, `lease.changed {role, from_session, to_session}`, `message.created` for each message above.
+
+## Worked example
+
+1. Job orchestrator J (holds `job_orchestrator:node22`) calls `run.create {job: node22, brief}` → run `3`, `planned`.
+2. J calls `session.start {role: worker, job: node22, run: 3, placement: {kind: new_worktree, repo: ~/src/app, branch: feature/node22, base: main}}`. Host `spawn: cli`; spawn succeeds; worker W is `live` with `report_to: role:job_orchestrator:node22`; run `running`.
+3. W calls `run.report` (run `done`), then `session.done`; `worker_done` goes to `role:job_orchestrator:node22`.
+4. J2 takes over from J with `session.takeover {role: job_orchestrator, job: node22}` before J reads it. J gets a takeover notice. J2 reads the role box from its cursor and gets `worker_done`.
+5. J2 verifies the work and calls `session.release {session: W}`. W3 fails because of an untracked file: the host is told `worktree: keep`; W ends; the reply names W3.
+
+## Acceptance scenarios
+
+RS-01. Given a planned run and a `cli` host, when `session.start {role: worker}` succeeds, then the session is `live`, `host_ref` is stored, the run is `running`, and the spawn env holds `PLEXUS_TOKEN`.
+RS-02. Given a running run, when another worker session is started for it, then it is refused `conflict`.
+RS-03. Given a spawn that fails, then the session is `ended` (`spawn_failed`), its token is refused, and the run is `planned`.
+RS-04. Given an `agent-tool` host, when `session.start` runs, then it returns a host call and the session is `starting`; after `session.confirm` it is `live`; without confirm for 10 minutes it is `ended` (`start_timeout`).
+RS-05. Given a `none` host, then `session.start` is refused `unsupported` and no session row exists.
+RS-06. Given a worker whose run has no report, when it calls `session.done`, then it is refused `conflict`.
+RS-07. Given a worker with a `partial` report, when it calls `session.done`, then the run is `partial`, `worker_done` is in its `report_to` box, `done_at` is set, and the session is still `live`.
+RS-08. Given a host with `completion_push: true`, when a worker calls `session.done`, then `worker_done` is written and `send` is not called.
+RS-09. Given a live worker with a running run, when it is released, then the run is `abandoned` and the session `ended`.
+RS-10. Given a host plugin that refuses `release`, then `session.release` is refused `conflict` and the session stays `live`.
+RS-11. Given a live session absent from two consecutive host lists, then it is `lost` and `report_to` has a `notice`; absent from only one, it stays `live`; when it reappears, it is `live`.
+RS-12. Given a session lost for 25 hours, when reconciliation runs, then it is `ended` (`lost`) and its leases are freed.
+RS-13. Given a disabled host plugin, when reconciliation runs, then no session changes state.
+RS-14. Given `job_orchestrator:node22` held by live session A, when B, a job orchestrator of node22, calls `session.takeover`, then B holds the lease, A's box has a `notice`, and `whoami` received `takeover_of` = A.
+RS-15. Given A lost the lease to B, when A reads `role:job_orchestrator:node22`, then it is refused `forbidden`.
+RS-16. Given a worker session, when it calls `session.takeover {role: orchestrator}`, then it is refused `forbidden`.
+RS-17. Given `session.register` with env the host recognises, when called twice, then both calls return the same session id.
+RS-18. Given `session.register {role: orchestrator}` while a live session holds the lease, then it is refused `conflict`.
+RS-19. Given a release of a session whose worktree Plexus did not create, then the host is told `worktree: keep` and the reply names W1.
+RS-20. Given a clean, merged, Plexus-created worktree, when its session is released, then the host is told `worktree: remove` and the row has `removed_at`.
+RS-21. Given a done run, when `run.report` is called with a different body, then it is refused `conflict`.
+RS-22. Given a `spawn: user` start, when the user's session calls `session.register {session}`, then that session becomes `live`.
+RS-23. Given a hand-started orchestrator that ran `plexus session register --role orchestrator` with `PLEXUS_TOKEN` unset, when a later CLI call and an MCP tool call come from the same host session, then both act as that session (`auth.whoami` names it), the cache entry is owner-only, and a CLI call from another host session falls back to the file token.

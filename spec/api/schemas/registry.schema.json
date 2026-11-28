@@ -1,0 +1,55 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "plexus/api/registry.schema.json",
+ "title": "Plexus command registry file",
+ "type": "object",
+ "required": ["api", "version", "effects", "errors", "groups", "$defs", "commands"],
+ "properties": {
+  "$schema": {"type": "string"},
+  "api": {"type": "integer", "minimum": 1, "description": "API major version."},
+  "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+  "effects": {
+   "type": "object",
+   "description": "Effect class to the credential kinds that may call it.",
+   "additionalProperties": {"type": "array", "items": {"enum": ["agent", "reviewer", "user", "server"]}}
+  },
+  "errors": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "required": ["http", "exit"],
+    "properties": {"http": {"type": "integer"}, "http_unauthenticated": {"type": "integer"}, "exit": {"type": "integer"}}
+   }
+  },
+  "groups": {"type": "array", "items": {"type": "string"}},
+  "$defs": {"type": "object", "additionalProperties": {"type": "object"}},
+  "commands": {"type": "array", "items": {"$ref": "#/$defs/command"}}
+ },
+ "$defs": {
+  "command": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["name", "group", "cli", "positional", "summary", "effect", "callers", "transport", "args", "result", "errors", "idempotent", "paginated", "since", "example"],
+   "properties": {
+    "name": {"type": "string", "pattern": "^[a-z][a-zA-Z]*(\\.[a-z][a-zA-Z]*)?$", "description": "group-noun.verb, camelCase parts. Client-only commands have one part."},
+    "group": {"type": "string"},
+    "cli": {"type": "string", "description": "CLI words after 'plexus'; may contain one fixed --flag."},
+    "positional": {"type": "array", "items": {"type": "string"}, "description": "Args taken positionally, in order."},
+    "summary": {"type": "string"},
+    "effect": {"enum": ["read", "local", "review", "user", "client"]},
+    "callers": {"type": "array", "items": {"enum": ["agent", "reviewer", "user"]}, "description": "Credential kinds the server accepts. Default from effects; set explicitly only for exceptions."},
+    "transport": {"type": "array", "items": {"enum": ["cli", "mcp", "http"]}},
+    "args": {"type": "object", "description": "JSON Schema of the input object."},
+    "result": {"type": "object", "description": "JSON Schema of the result."},
+    "errors": {"type": "array", "items": {"type": "object", "required": ["code", "when"], "properties": {"code": {"type": "string"}, "when": {"type": "string"}}}},
+    "idempotent": {"enum": ["yes", "keyed", "no"]},
+    "paginated": {"type": "boolean"},
+    "text_args": {"type": "array", "items": {"type": "string"}, "description": "String args the CLI also accepts as --<arg>-file <path|->."},
+    "since": {"type": "string"},
+    "deprecated": {"type": "string", "description": "Version that deprecated it; removal only in the next API major."},
+    "notes": {"type": "string"},
+    "example": {"type": "object", "required": ["input", "output"], "properties": {"input": {}, "output": {}}}
+   }
+  }
+ }
+}

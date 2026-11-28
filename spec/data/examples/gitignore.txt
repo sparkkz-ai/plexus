@@ -1,0 +1,5 @@
+# .gitignore of the data folder, written by plexus init. The server rewrites it if a line is missing.
+/.plexus/
+/jobs/*/runs/*/attachments/
+/archive/*/*/runs/*/attachments/
+.*.plexus-tmp-*

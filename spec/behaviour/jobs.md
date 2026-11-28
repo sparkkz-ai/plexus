@@ -1,0 +1,95 @@
+# Job lifecycle
+
+A job moves freely between five statuses. Only `done` and `waiting` carry required fields. The server never changes a job's status by itself; its only automatic change is archiving a done job.
+
+## Statuses
+
+```
+           any status may move to any other status
+   +------+   +--------+   +---------+   +--------+   +------+
+   | todo |<->| active |<->| waiting |<->| parked |<->| done |
+   +------+   +--------+   +---------+   +--------+   +------+
+                                                         |  ^
+                     core:archive [closed + archive_after] v  | job.move out of done
+                                                     archived (folder in archive/)
+```
+
+The move rules are the data specification's (README section 5.1):
+
+| Move | Required input | Field changes |
+|---|---|---|
+| to `waiting` | `waiting_on`, 1–200 characters | set `waiting_on` |
+| out of `waiting` | — | remove `waiting_on` |
+| to `done` | `outcome`: `completed` or `cancelled` | set `outcome`; set `closed` to now |
+| out of `done` | — | remove `outcome` and `closed`; an archived job moves back to `jobs/<id>/` |
+
+`job.move {id, status?, outcome?, waiting_on?, before?, after?, add_labels?, remove_labels?, expect_rev?}`, effect local, does status, position and labels in one call. Its errors are in the registry. Without `before` or `after`, a job that changes column takes the last rank in it. The rank algorithm is the data specification's (README section 5.3); callers never send rank strings.
+
+## Creation
+
+`job.create {id?, title, type?, status?, labels?, refs?, fields?, card?, summary?}`, effect local.
+
+| Rule | Value |
+|---|---|
+| Id | Given, or derived from the title (data README section 4). Given id taken in `jobs/` or `archive/`: `conflict`. Derived id taken: `-2`, `-3`, … appended. |
+| Type | Default `jobs.default_type` (`task`). Must exist in the layer resolver: `invalid` otherwise. `fields` validate against the type. |
+| Status | Default `todo`. `done` is refused `invalid`. |
+| Rank | After the highest rank among jobs in `jobs/`. |
+| Card | Front matter, then the core sections, the type's sections, Decisions, Sessions, Log (data `documents.md` section 3.2). |
+| Folders | `jobs/<id>/` and `jobs/<id>/notes/`. |
+
+`inbox.accept` creates a job or adds a ref to one (intake.md).
+
+## Card sections
+
+| Section | Written by | Limits |
+|---|---|---|
+| Card, Summary, Where I am, Next steps, type replace sections | `job.setSection {id, section, text, mode?, expect_rev?}` | data `documents.md` section 1.5 |
+| Type append sections | `job.setSection` with `mode: append` | Compacted to `history.md` |
+| Decisions | `job.decide {id, text}` appends `- <yyyy-mm-dd> <text>` | 20 entries or 4,096 bytes; older entries move to `history.md` |
+| Sessions | Rendered from `sessions` | Open sessions, then the five most recently ended |
+| Log | Rendered from events with `card_log: yes`, and `job.log {id, text}` | 10 entries; older entries move to `history.md` |
+
+Rules:
+
+1. `expect_rev` that differs from the card's `rev` is refused `conflict` with `details.current_rev`; the file is unchanged. Without it the command changes only its section.
+2. `job.decide` text that starts with a date is refused `invalid`, because the server adds the date.
+3. An unknown section is refused `invalid`. Sessions and Log are generated: no command writes them, and a hand edit to them is overwritten at the next render.
+4. Compaction runs inside the appending command and moves the oldest entries to `history.md` in the same commit (data `documents.md` section 4).
+5. Title, labels, refs, type fields and type are changed with `job.setFields`. At most one ref has `role: primary`; otherwise `invalid`.
+6. `job.setCharter {id, text, expect_rev?}` writes the charter (data `documents.md` section 5). The charter exists once the job has had a job orchestrator.
+7. A card that a hand edit made invalid is handled as in zones.md.
+
+## Archive
+
+`core:archive`, daily:
+
+1. For each job with `status: done` and `closed` older than `jobs.archive_after_days` (14): skip it while it has a session that is not `ended`, an action that is not `sent` or `discarded`, or a `proposed` config proposal.
+2. Move `jobs/<id>/` to `archive/<yyyy of closed>/<id>/` with one `git mv` and one commit.
+3. Record `job.archived {path}`.
+
+Reads find archived jobs. Every write command on an archived job except `job.move` out of `done` is refused `conflict`, "job is archived; move it out of done first". `job.move` out of `done` moves the folder back and records `job.restored`.
+
+## Events
+
+`job.created`, `job.status {from, to, outcome?, waiting_on?}`, `job.updated {fields}`, `job.section {section}`, `job.log`, `job.decision`, `job.charter`, `job.archived`, `job.restored`.
+
+## Acceptance scenarios
+
+JOB-01. Given no job `node22`, when `job.create {id: node22, title: …}` runs, then `jobs/node22/job.md` exists with `status: todo` and the core sections, `jobs/node22/notes/` exists, and a `job.created` event is recorded.
+JOB-02. Given job `node22` in `archive/2026/`, when `job.create {id: node22}` runs, then it is refused `conflict`.
+JOB-03. Given an unknown type, when a job is created, then it is refused `invalid`.
+JOB-04. Given an active job, when `job.move` sets `waiting` without `waiting_on`, then it is refused `invalid`.
+JOB-05. Given a waiting job, when it moves to `active`, then `waiting_on` is removed.
+JOB-06. Given an active job, when it moves to `done` without `outcome`, then it is refused `invalid`; with `outcome: cancelled`, then `closed` is set.
+JOB-07. Given a done job, when it moves to `todo`, then `outcome` and `closed` are removed.
+JOB-08. Given a done job closed 15 days ago with all sessions ended and no open action, when `core:archive` runs, then the folder is at `archive/<year>/<id>/` in one commit.
+JOB-09. Given a done job closed 15 days ago with a live session, or a submitted action, or a proposed config proposal, when `core:archive` runs, then it is not moved.
+JOB-10. Given an archived job, when `job.setSection` runs, then it is refused `conflict`; when `job.move {status: todo}` runs, then the folder is back in `jobs/` and `job.restored` is recorded.
+JOB-11. Given a card whose `rev` changed since it was read, when `job.setSection` is called with the old `expect_rev`, then it is refused `conflict` and the file is unchanged.
+JOB-12. Given 20 Decisions entries, when `job.decide` adds one, then the card holds 20 and the oldest is in `history.md` in the same commit.
+JOB-13. Given a card with 10 Log entries, when an event with `card_log: yes` is recorded, then the card holds 10 and the oldest line is at the end of `## Log` in `history.md`.
+JOB-14. Given `job.decide` text "2027-03-02 use Node 22", then it is refused `invalid`.
+JOB-15. Given `job.setSection` on `Log` or `Sessions`, then it is refused `invalid`.
+JOB-16. Given two refs with `role: primary`, when `job.setFields` runs, then it is refused `invalid`.
+JOB-17. Given `job.move {before: X}` where X is in the target column, then the job sorts directly before X.

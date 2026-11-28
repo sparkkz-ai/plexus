@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["me", "repos"],
+  "additionalProperties": false,
+  "properties": {
+    "me": {"type": "string", "description": "The user's GitHub login"},
+    "repos": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"}, "minItems": 1},
+    "api_url": {"type": "string", "format": "uri", "default": "https://api.github.com"},
+    "allow_default_branch_push": {"type": "boolean", "default": false}
+  }
+}

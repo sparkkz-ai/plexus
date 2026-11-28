@@ -1,0 +1,12 @@
+id: integration-jira
+version: 0.1.0
+description: A Jira-like issue tracker - refs, poll and actions
+requires: {plexus: ">=1.0 <2"}
+plugins:
+  - id: integration-jira
+    interface: integration
+    entry: {node: src/index.js}
+job_types: [job-types/issue.yaml]
+config_schema: config.schema.json
+secrets:
+  - {name: tracker_token, description: "API token for the tracker account"}

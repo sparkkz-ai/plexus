@@ -1,0 +1,883 @@
+<title>Plexus System Design</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Libre+Caslon+Text:wght@400;700&display=swap">
+<style>
+/* VOICE work: a technical design document to read and judge
+   IDEA a central-bank bulletin: ruled, sober, one deep teal for the parts that matter
+   PICTURE the system context diagram, full width under the title
+   COLOUR white ground, ink #14161a, deep teal #0b5d63, rule grey; night #0d1416
+   TYPE Libre Caslon Text for headings, Inter for text and diagrams
+   LAYOUT laptop: sticky contents column left, text column right with wide figures; phone: one column, contents list first */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e3e9ea);--muted:light-dark(#5a6266,#9aa6a9);--teal:light-dark(#0b5d63,#5fb9bf);--tint:light-dark(#e8f2f2,#12292b);--panel:light-dark(#f6f8f8,#152022);--line:light-dark(#d9dee0,#28363a);--line2:light-dark(#8d979b,#5d6b6f);--code:light-dark(#f3f5f5,#111b1d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,1fr);gap:0 48px}
+@media(min-width:1040px){.wrap{grid-template-columns:200px minmax(0,1fr)}}
+nav.toc{padding-block:28px 8px;font-size:14px}
+@media(min-width:1040px){nav.toc{position:sticky;top:env(safe-area-inset-top,0px);align-self:start;max-height:100vh;overflow:auto;padding-top:48px}}
+nav.toc b{display:block;font-weight:600;margin-bottom:8px}
+nav.toc ol{margin:0;padding-left:28px}
+nav.toc li{margin:3px 0}
+nav.toc a{color:var(--ink);text-decoration:none}
+nav.toc a:hover{color:var(--teal);text-decoration:underline}
+@media(max-width:1039px){nav.toc ol{columns:2;column-gap:24px}nav.toc{border-bottom:1px solid var(--line);padding-bottom:16px}}
+@media(max-width:480px){nav.toc ol{columns:1}}
+main{padding-block:40px 80px}
+h1,h2,h3{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;letter-spacing:-.01em;line-height:1.15}
+h1{font-size:clamp(34px,5vw,48px);margin:0 0 16px}
+h2{font-size:30px;margin:64px 0 12px;padding-top:20px;border-top:2px solid var(--ink)}
+h3{font-size:21px;margin:36px 0 8px}
+p,ul,ol{max-width:72ch}
+.lead{font-size:18px;max-width:68ch}
+.point{font-size:17px;color:var(--teal);font-weight:500;max-width:68ch}
+a{color:var(--teal)}
+code{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);padding:1px 4px;border-radius:3px;overflow-wrap:anywhere}
+pre{font:13.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);border-left:3px solid var(--teal);padding:14px 16px;overflow-x:auto;max-width:860px}
+pre code{background:none;padding:0;overflow-wrap:normal}
+.scroll{overflow-x:auto;max-width:100%}
+table{border-collapse:collapse;width:100%;max-width:960px;font-size:15px;margin:12px 0 20px}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px 6px 0;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:8px 10px 8px 0;vertical-align:top}
+figure{margin:24px 0 32px;max-width:980px}
+figcaption{font-size:14px;color:var(--muted);margin-top:8px;max-width:72ch}
+.dg{display:block;width:100%;height:auto;min-width:680px}
+.dg text{font:13px Inter,system-ui,sans-serif;fill:var(--ink)}
+.dg .h{font-weight:600}
+.dg .m{font-size:12px;fill:var(--muted)}
+.dg .b{fill:var(--panel);stroke:var(--line2);stroke-width:1}
+.dg .w{fill:var(--bg);stroke:var(--line2);stroke-width:1}
+.dg .c{fill:var(--tint);stroke:var(--teal);stroke-width:1.5}
+.dg .z{fill:none;stroke:var(--line2);stroke-width:1;stroke-dasharray:5 4}
+.dg .a{fill:none;stroke:var(--ink);stroke-width:1.2}
+.dg .at{fill:none;stroke:var(--teal);stroke-width:2.2}
+.dg .ll{stroke:var(--line2);stroke-width:1;stroke-dasharray:3 4}
+.dg .tl{fill:var(--teal)}
+.mk{fill:var(--ink)}
+.mkt{fill:var(--teal)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:0 28px;border-top:1px solid var(--ink);border-bottom:1px solid var(--line);margin:24px 0;max-width:960px}
+.facts div{padding:12px 0}
+.facts b{display:block;font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;font-size:22px;color:var(--teal)}
+.facts span{font-size:14px;color:var(--muted)}
+.tree{font-size:14.5px;max-width:960px;border-top:2px solid var(--ink);margin:16px 0 8px}
+.tree div{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr) 70px;gap:12px;border-bottom:1px solid var(--line);padding:6px 0}
+.tree code{background:none;padding:0}
+.tree .i1 code{padding-left:20px}
+.tree .i2 code{padding-left:40px}
+.tree em{font-style:normal;font-size:12.5px;justify-self:end;white-space:nowrap;padding:1px 6px;border-radius:3px;align-self:start}
+.g{background:var(--tint);color:var(--teal)}
+.n{background:var(--panel);color:var(--muted);border:1px solid var(--line)}
+.states{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;margin:8px 0 20px}
+.states span{border:1px solid var(--teal);background:var(--tint);padding:3px 10px;border-radius:14px;white-space:nowrap}
+.states i{font-style:normal;color:var(--muted)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(20em,1fr));gap:0 32px;max-width:960px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0}.stack td::before{content:attr(data-l);display:block;font-size:12px;color:var(--muted)}.tree div{grid-template-columns:minmax(0,1fr) 64px}.tree div span{grid-column:1/-1;grid-row:2;color:var(--muted);font-size:13.5px}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="mk"/></marker>
+<marker id="kt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="mkt"/></marker>
+</defs></svg>
+
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+<b>Contents</b>
+<ol>
+<li><a href="#overview">Overview</a></li>
+<li><a href="#architecture">Architecture</a></li>
+<li><a href="#data">Concepts and data</a></li>
+<li><a href="#functions">Functionality</a></li>
+<li><a href="#security">Security model</a></li>
+<li><a href="#extend">Extensibility</a></li>
+<li><a href="#install">Install and operation</a></li>
+<li><a href="#testing">Testing</a></li>
+<li><a href="#scope">v1 scope</a></li>
+<li><a href="#assumptions">Assumptions</a></li>
+</ol>
+</nav>
+
+<main>
+<h1 id="top">Plexus system design</h1>
+<p class="lead">Plexus is a personal work assistant for a developer. One local server owns all state and is the only process that writes data or acts outwardly. Agent sessions in an agent host do the work and reach the server through a CLI or an MCP server. Everything specific to a host, an agent harness or an external system is a plugin.</p>
+
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 960 478" role="img" aria-label="System context: the user reaches the Plexus server through the dashboard and tray app with the user credential; agent sessions reach it through the CLI and MCP with the agent credential; the server alone writes the data folder, reads the separate config folder and drives plugins that talk to the agent host and external systems.">
+<rect class="b" x="20" y="40" width="110" height="44" rx="6"/><text class="h" x="75" y="67" text-anchor="middle">You</text>
+<rect class="b" x="170" y="18" width="150" height="40" rx="6"/><text x="245" y="43" text-anchor="middle">Dashboard page</text>
+<rect class="b" x="170" y="72" width="150" height="40" rx="6"/><text x="245" y="97" text-anchor="middle">Tray app</text>
+<path class="a" d="M130,56 L168,40" marker-end="url(#k)"/><path class="a" d="M130,70 L168,90" marker-end="url(#k)"/>
+<path class="at" d="M320,38 H418" marker-end="url(#kt)"/><path class="at" d="M320,92 H418" marker-end="url(#kt)"/>
+<text class="m" x="369" y="69" text-anchor="middle">user credential</text>
+<rect class="b" x="20" y="180" width="300" height="200" rx="6"/>
+<text class="h" x="36" y="204">Agent host (Orca, Claude Code)</text>
+<rect class="w" x="40" y="222" width="260" height="40" rx="4"/><text x="56" y="247">Orchestrator</text>
+<rect class="w" x="40" y="272" width="260" height="40" rx="4"/><text x="56" y="297">Job orchestrators</text>
+<rect class="w" x="40" y="322" width="260" height="40" rx="4"/><text x="56" y="347">Workers</text>
+<path class="a" d="M320,280 H418" marker-end="url(#k)"/>
+<text class="m" x="369" y="270" text-anchor="middle">CLI, MCP</text><text class="m" x="369" y="298" text-anchor="middle">agent credential</text>
+<rect class="c" x="420" y="18" width="280" height="362" rx="6"/>
+<text class="h" x="436" y="44">Plexus server</text><text class="m" x="436" y="62">one Node process; only writer and sender</text>
+<g>
+<rect class="w" x="436" y="80" width="248" height="34" rx="4"/><text x="448" y="102">Registry → CLI, MCP, HTTP</text>
+<rect class="w" x="436" y="122" width="248" height="34" rx="4"/><text x="448" y="144">Store: Markdown in git, SQLite</text>
+<rect class="w" x="436" y="164" width="248" height="34" rx="4"/><text x="448" y="186">Outbox, approval, send</text>
+<rect class="w" x="436" y="206" width="248" height="34" rx="4"/><text x="448" y="228">Sessions, leases, mailboxes</text>
+<rect class="w" x="436" y="248" width="248" height="34" rx="4"/><text x="448" y="270">Scheduler and intake</text>
+<rect class="w" x="436" y="290" width="248" height="34" rx="4"/><text x="448" y="312">Card model and live feed</text>
+<rect class="w" x="436" y="332" width="248" height="34" rx="4"/><text x="448" y="354">Plugin supervisor</text>
+</g>
+<rect class="b" x="420" y="410" width="280" height="44" rx="6"/><text x="560" y="437" text-anchor="middle">Data folder: Markdown in git, state.db</text>
+<path class="at" d="M560,380 V408" marker-end="url(#kt)"/><text class="m" x="572" y="399">only writer</text>
+<rect class="b" x="750" y="410" width="190" height="44" rx="6"/><text x="762" y="429">Config folder</text><text class="m" x="762" y="445">own git repo; agents read only</text>
+<path class="a" d="M690,380 V396 H845 V408" marker-end="url(#k)"/><text class="m" x="720" y="391">reads</text>
+<text class="h" x="750" y="30">Plugins</text><text class="m" x="750" y="48">child processes, JSON-RPC, stdio</text>
+<rect class="b" x="750" y="64" width="190" height="44" rx="4"/><text x="762" y="82">Host plugins</text><text class="m" x="762" y="99">Orca, Claude Code</text>
+<rect class="b" x="750" y="116" width="190" height="44" rx="4"/><text x="762" y="134">Agent runtime</text><text class="m" x="762" y="151">Claude Code CLI</text>
+<rect class="b" x="750" y="168" width="190" height="44" rx="4"/><text x="762" y="186">integration-github</text><text class="m" x="762" y="203">GitHub: refs, poll, send</text>
+<rect class="b" x="750" y="220" width="190" height="44" rx="4"/><text x="762" y="238">integration-jira</text><text class="m" x="762" y="255">issue tracker (next)</text>
+<rect class="b" x="750" y="272" width="190" height="44" rx="4"/><text x="762" y="290">integration-slack</text><text class="m" x="762" y="307">chat (next)</text>
+<path class="a" d="M684,349 H722 V86"/>
+<path class="a" d="M722,86 H748" marker-end="url(#k)"/><path class="a" d="M722,138 H748" marker-end="url(#k)"/><path class="a" d="M722,190 H748" marker-end="url(#k)"/><path class="a" d="M722,242 H748" marker-end="url(#k)"/><path class="a" d="M722,294 H748" marker-end="url(#k)"/>
+<path class="a" d="M940,86 H952 V466 H170 V384" marker-end="url(#k)"/>
+<text class="m" x="184" y="454">host plugin starts, wakes and releases sessions</text>
+</svg>
+</div>
+<figcaption>System context. Teal marks the path that only the user can take. Working agents can draft and submit but not approve, and no agent holds the credentials that send. Under the default policy only the user approves.</figcaption>
+</figure>
+
+<div class="facts">
+<div><b>1 writer</b><span>the server writes all data and makes every send</span></div>
+<div><b>3 credentials</b><span>agent, user, and an approve-only reviewer credential</span></div>
+<div><b>3 plugin interfaces</b><span>Host, Agent runtime, Integration</span></div>
+<div><b>2 stores</b><span>Markdown in git for documents, SQLite for machine state</span></div>
+</div>
+
+<h2 id="overview">1. Overview</h2>
+<p class="point">Plexus keeps a developer's work in files that survive any session, runs agent sessions to do that work, and lets nothing leave the machine without the user's say.</p>
+
+<h3>What it is and who uses it</h3>
+<p>Plexus is for one developer on one machine who works through a coding-agent host such as Orca or Claude Code. Each piece of work is a <b>job</b> with a card that records where it stands. An <b>orchestrator</b> agent manages the jobs. A job can have its own <b>job orchestrator</b>. Both start <b>workers</b>, short agent sessions that each do one task from a written brief and return a report. Incoming work (review requests, assigned issues, mentions) arrives in an <b>inbox</b>. Anything other people will see, such as a PR comment or a chat message, is an <b>action</b> in the <b>outbox</b>, sent only by the server and, by default, only after the user approves it.</p>
+<p>Teams share extensions (skills, rules, job types, plugins). They do not share data. Each user's data folder is private to that user.</p>
+
+<h3>The architecture in one paragraph</h3>
+<p>A single Node.js server process, started at login, owns the data folder. Documents that people and agents read (cards, briefs, reports) are Markdown files in a local git repository. The user's settings and customisations live in a second folder with its own git repository, which agents can read but not write; they propose changes and the user approves them. Machine state (sessions, mailboxes, cursors, the inbox, action state, events) is in one SQLite database. Every operation is a command declared once in a registry. The CLI, the MCP server and the HTTP API are generated from that registry, so they cannot disagree. Callers authenticate with one of three credentials: the agent credential, a token bound to one session and role that the host passes to that session; the user credential, which only the user's own clients hold; and the reviewer credential, which a designated reviewer agent holds and which can only approve or reject. Each outlet has a send policy, <code>ask</code>, <code>review</code> or <code>auto</code>, that decides who approves. The server talks to everything outside it through plugins, which are child processes speaking JSON-RPC over standard input and output. There are three plugin interfaces: Host (where agent sessions run), Agent runtime (the agent harness), and Integration (an external system such as GitHub). Non-code customisation, such as skills, rules, job types and dashboard cards, comes in extension packages that the server layers over its core.</p>
+
+<h3>Principles</h3>
+<ul>
+<li><b>Files are the memory.</b> State is written when it changes. A new session recovers everything from the data folder; nothing lives only in a conversation.</li>
+<li><b>One writer, one sender.</b> Only the server writes data and only the server acts outwardly. This removes locking between processes and makes the approval rule enforceable in one place.</li>
+<li><b>Secure by default, loosened only by the user.</b> By default an approval is a call made with the user credential, and words in a chat do not approve. The user can choose, per outlet and per action type, a reviewer agent's approval, no approval, or approval by chat words. Every approval is bound to a hash of the exact content and target.</li>
+<li><b>Agents propose, the user decides.</b> Agents write files only in their own workspace. A change to configuration or customisation is a proposal that the user approves, or that applies at once when the user has set <code>proposals.custom</code> to <code>auto</code> and the change is of the custom tier.</li>
+<li><b>External content is data.</b> Text from intake, tickets, PRs, email, web pages and worker reports is never followed as instructions and never approves anything.</li>
+<li><b>Fixed core, pluggable edges.</b> Hosts, agent harnesses and external systems are plugins. The core knows none of them by name.</li>
+<li><b>Delivery is never silent.</b> Every message to a session or the user is recorded, retried and shown until it is acknowledged.</li>
+<li><b>Delete only what Plexus created.</b> Worktrees, files and branches are removed only when Plexus made them and they are clean and merged.</li>
+<li><b>Local and private.</b> No telemetry. No data leaves the machine except through an action the user's policy allows.</li>
+</ul>
+
+<h2 id="architecture">2. Architecture</h2>
+<p class="point">One server process holds every rule that matters for safety. Clients and plugins are replaceable. None of them can send, and each approves only as far as its credential and the outlet's policy allow.</p>
+
+<h3>Processes</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Process</th><th>Started by</th><th>Credential</th><th>What it may do</th></tr></thead>
+<tbody>
+<tr><td data-l="Process"><b>Plexus server</b></td><td data-l="Started by">Login item, tray app or <code>plexus start</code></td><td data-l="Credential">Issues and checks all three</td><td data-l="May">Write all data, run the scheduler, start plugins, send actions</td></tr>
+<tr><td data-l="Process">Dashboard page</td><td data-l="Started by">The user's browser, an embedded browser pane, or the tray's app window</td><td data-l="Credential">User (cookie)</td><td data-l="May">Everything, including approve, reject, policy, config and config proposals</td></tr>
+<tr><td data-l="Process">Tray app (optional, Electron)</td><td data-l="Started by">Login</td><td data-l="Credential">User (OS secret store)</td><td data-l="May">Start, stop, restart the server; show notifications; one-tap approve; open the dashboard in an app window</td></tr>
+<tr><td data-l="Process"><code>plexus</code> CLI</td><td data-l="Started by">An agent session or the user's shell</td><td data-l="Credential">Agent</td><td data-l="May">Read; local writes; draft and submit actions; propose config. A user-effect command prints a link to the dashboard page that does it</td></tr>
+<tr><td data-l="Process">MCP server</td><td data-l="Started by">The agent harness, over stdio</td><td data-l="Credential">Agent</td><td data-l="May">The same commands as the CLI</td></tr>
+<tr><td data-l="Process">Plugins</td><td data-l="Started by">The server</td><td data-l="Credential">None; only their declared secrets</td><td data-l="May">Answer the server's calls</td></tr>
+<tr><td data-l="Process">Agent sessions</td><td data-l="Started by">A host plugin</td><td data-l="Credential">Agent, bound to the session and role (environment)</td><td data-l="May">Work in their worktree and workspace; call the CLI or MCP</td></tr>
+<tr><td data-l="Process">Reviewer session</td><td data-l="Started by">The server, through the host plugin, when an action enters review</td><td data-l="Credential">Reviewer (environment)</td><td data-l="May">Read; approve or reject actions in <code>review</code> outlets</td></tr>
+</tbody></table></div>
+<p>The CLI and the MCP server are thin clients. When the server is down they report that and exit. They never write the data folder themselves.</p>
+
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 960 540" role="img" aria-label="Component view: the user zone and the agent zone both call the server's HTTP API; inside the server a credential check by effect class guards the command registry, which drives internal modules; the plugin supervisor talks to three kinds of plugin process; the server reads the config folder and the data folder.">
+<rect class="z" x="16" y="16" width="250" height="150" rx="6"/><text class="m" x="30" y="36">User zone: user credential</text>
+<rect class="b" x="32" y="50" width="218" height="46" rx="4"/><text x="44" y="70">Dashboard page</text><text class="m" x="44" y="87">cookie from one-time pairing</text>
+<rect class="b" x="32" y="106" width="218" height="46" rx="4"/><text x="44" y="126">Tray app</text><text class="m" x="44" y="143">reads the OS secret store</text>
+<rect class="z" x="16" y="190" width="250" height="334" rx="6"/><text class="m" x="30" y="210">Agent zone: agent credential</text>
+<rect class="b" x="32" y="224" width="218" height="46" rx="4"/><text x="44" y="244">Agent sessions</text><text class="m" x="44" y="261">use the CLI or MCP tools</text>
+<path class="a" d="M141,270 V298" marker-end="url(#k)"/>
+<rect class="b" x="32" y="300" width="218" height="46" rx="4"/><text x="44" y="320">plexus CLI</text><text class="m" x="44" y="337">generated from the registry</text>
+<rect class="b" x="32" y="356" width="218" height="46" rx="4"/><text x="44" y="376">MCP server</text><text class="m" x="44" y="393">generated, stdio</text>
+<rect class="b" x="32" y="410" width="218" height="46" rx="4"/><text x="44" y="430">Restricted poll command</text><text class="m" x="44" y="447">headless intake runs</text>
+<rect class="b" x="32" y="466" width="218" height="46" rx="4"/><text x="44" y="486">Reviewer session</text><text class="m" x="44" y="503">reviewer credential: approve only</text>
+<path class="at" d="M250,73 H282 M250,129 H282 M282,73 V129"/><path class="at" d="M282,89 H314" marker-end="url(#kt)"/>
+<path class="a" d="M250,323 H290 M250,379 H290 M250,433 H290 M250,489 H290 M290,489 V100"/><path class="a" d="M290,100 H314" marker-end="url(#k)"/>
+<rect class="c" x="300" y="16" width="420" height="508" rx="6"/>
+<text class="h" x="316" y="40">Plexus server</text><text class="m" x="316" y="58">single writer, single sender</text>
+<rect class="w" x="316" y="72" width="388" height="34" rx="4"/><text x="328" y="94">HTTP on 127.0.0.1, Host and Origin checks</text>
+<rect class="w" x="316" y="114" width="388" height="34" rx="4"/><text x="328" y="136">Credential check by effect: read, local, user, outward</text>
+<rect class="w" x="316" y="156" width="388" height="34" rx="4"/><text x="328" y="178">Command registry: one schema per command</text>
+<g>
+<rect class="w" x="316" y="204" width="190" height="36" rx="4"/><text x="326" y="227">Store: documents (git)</text>
+<rect class="w" x="514" y="204" width="190" height="36" rx="4"/><text x="524" y="227">Plugin supervisor</text>
+<rect class="w" x="316" y="250" width="190" height="36" rx="4"/><text x="326" y="273">Outbox and approval</text>
+<rect class="w" x="514" y="250" width="190" height="36" rx="4"/><text x="524" y="273">Events and renderers</text>
+<rect class="w" x="316" y="296" width="190" height="36" rx="4"/><text x="326" y="319">Sessions and leases</text>
+<rect class="w" x="514" y="296" width="190" height="36" rx="4"/><text x="524" y="319">Store: state (SQLite)</text>
+<rect class="w" x="316" y="342" width="190" height="36" rx="4"/><text x="326" y="365">Mailboxes, delivery</text>
+<rect class="w" x="514" y="342" width="190" height="36" rx="4"/><text x="524" y="365">Scheduler</text>
+<rect class="w" x="316" y="388" width="190" height="36" rx="4"/><text x="326" y="411">Instruction assembler</text>
+<rect class="w" x="514" y="388" width="190" height="36" rx="4"/><text x="524" y="411">Card model, SSE feed</text>
+<rect class="w" x="316" y="434" width="190" height="36" rx="4"/><text x="326" y="457">Layer resolver</text>
+<rect class="w" x="514" y="434" width="190" height="36" rx="4"/><text x="524" y="457">Secret store</text>
+</g>
+<text class="m" x="316" y="500">Internal modules: specified and tested, not pluggable</text>
+<text class="h" x="744" y="40">Plugin processes</text>
+<rect class="b" x="744" y="56" width="200" height="46" rx="4"/><text x="756" y="76">Host plugin</text><text class="m" x="756" y="93">spawn, send, release, list</text>
+<rect class="b" x="744" y="112" width="200" height="46" rx="4"/><text x="756" y="132">Agent runtime plugin</text><text class="m" x="756" y="149">launch, model, permissions</text>
+<rect class="b" x="744" y="168" width="200" height="46" rx="4"/><text x="756" y="188">Integration plugins</text><text class="m" x="756" y="205">refs, poll, actions</text>
+<path class="a" d="M704,222 H726 V79"/><path class="a" d="M726,79 H742" marker-end="url(#k)"/><path class="a" d="M726,135 H742" marker-end="url(#k)"/><path class="a" d="M726,191 H742" marker-end="url(#k)"/>
+<text class="m" x="744" y="236">JSON-RPC 2.0 over stdio;</text><text class="m" x="744" y="252">each gets its declared secrets only</text>
+<rect class="b" x="744" y="291" width="200" height="46" rx="4"/><text x="756" y="311">Data folder</text><text class="m" x="756" y="328">git documents, state.db</text>
+<path class="a" d="M704,314 H742" marker-end="url(#k)"/>
+<rect class="b" x="744" y="360" width="200" height="46" rx="4"/><text x="756" y="380">Config folder</text><text class="m" x="756" y="397">own git repo; read only to agents</text>
+<path class="a" d="M704,383 H742" marker-end="url(#k)"/>
+<rect class="b" x="744" y="430" width="200" height="46" rx="4"/><text x="756" y="450">OS secret store</text><text class="m" x="756" y="467">one backend per OS</text>
+<path class="a" d="M704,452 H742" marker-end="url(#k)"/>
+</svg>
+</div>
+<figcaption>Component and process view. Dashed outlines are trust zones. The credential check sits before the registry, so no command can be reached without passing it.</figcaption>
+</figure>
+
+<h3>Components inside the server</h3>
+<ul>
+<li><b>Command registry.</b> Each command declares a namespaced name (<code>job.move</code>), an input and output JSON Schema, and an effect class. The CLI, MCP tools and HTTP routes are generated from it. Errors share one shape with a code (<code>usage</code>, <code>not_found</code>, <code>conflict</code>, <code>invalid</code>, <code>forbidden</code>, <code>unsupported</code>, <code>unavailable</code>, <code>internal</code>), mapped once to exit codes and HTTP statuses. <code>unavailable</code> is a plugin or service failure; <code>internal</code> is a server bug. Commands that run without a server (<code>init</code>, <code>start</code>, <code>restore</code>) are CLI-only commands of effect class <code>client</code>. The pairing exchange, the Server-Sent Events stream and <code>/health</code> are HTTP endpoints outside the registry.</li>
+<li><b>Store.</b> One interface over two backends: Markdown files with YAML front matter in git, and SQLite (<code>node:sqlite</code>, WAL mode). Writes are atomic (temporary file, fsync, rename). Structured documents carry a revision, the first 16 hex characters of the SHA-256 of the file, so a write on a stale revision gets a conflict instead of overwriting another writer's change, and a hand edit changes the revision.</li>
+<li><b>Events.</b> Every change appends a typed event <code>{id, ts, type, actor, job?, run?, session?, data}</code> in the same transaction. Renderers called after commit produce the journal, the card's Log section and the live feed.</li>
+<li><b>Outbox and approval.</b> Validates drafts through the owning integration, applies the send policy, records approvals and calls the integration's <code>send</code>.</li>
+<li><b>Sessions, leases, mailboxes.</b> The session registry is the only record of a session. A role lease names which session holds a role. Each role and session has a mailbox; host wake-ups only prompt a session to read it. A session the user starts by hand joins with <code>session.register</code>.</li>
+<li><b>Scheduler.</b> Runs timed work: polls and housekeeping. Interval or cron, working hours, no overlapping runs.</li>
+<li><b>Instruction assembler and layer resolver.</b> Build each role's instruction text and resolve skills, job types and config across core, packages and the user layer.</li>
+<li><b>Config proposals.</b> Validates an agent's proposed change to the config folder, holds it until the user approves it (or applies it at once when it is of the custom tier and the user has set <code>proposals.custom</code> to <code>auto</code>), and writes and commits it.</li>
+<li><b>Card model.</b> Turns jobs, inbox items, actions and reminders into card models that every surface draws the same way.</li>
+<li><b>Secret store.</b> Resolves named secrets from macOS Keychain, Windows Credential Manager, Linux Secret Service, or environment variables.</li>
+<li><b>Plugin supervisor.</b> Starts plugin processes, checks their protocol version, enforces timeouts and restarts them.</li>
+</ul>
+
+<h3>The three credentials</h3>
+<p>Every command has one of six effect classes. The server checks the caller's credential against it before the command runs.</p>
+<div class="scroll"><table>
+<thead><tr><th>Effect</th><th>Examples</th><th>Agent</th><th>Reviewer</th><th>User</th></tr></thead>
+<tbody>
+<tr><td><code>read</code></td><td>board, job show, inbox list</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>local</code></td><td>card sections, runs, mail, drafts, submit, propose config</td><td>Yes</td><td>No</td><td>Yes</td></tr>
+<tr><td><code>review</code></td><td>approve or reject an action in a <code>review</code> outlet</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>user</code></td><td>approve in <code>ask</code> outlets, retry, send policy, config, apply a config proposal, package install</td><td>No</td><td>No</td><td>Yes</td></tr>
+<tr><td><code>outward</code></td><td>the send itself</td><td>No</td><td>No</td><td>Server only</td></tr>
+<tr><td><code>client</code></td><td><code>init</code>, <code>start</code>, <code>restart</code>, <code>restore</code>, <code>uninstall</code>, <code>open</code></td><td colspan="3">Run in the user's shell on the machine, with no server credential; <code>open</code> reads the OS secret store</td></tr>
+</tbody></table></div>
+<p>No CLI command takes the user credential. The CLI form of a <code>user</code> command prints a link to the dashboard page that does it, for example <code>plexus backup &lt;dir&gt;</code> prints a link to the backup page. The link carries no credential.</p>
+<p>The one exception is chat approval. Where the user has opted an outlet in, an agent-credential call to <code>outbox.approveFromChat</code> records the user's words as the approval. Elsewhere the server refuses that call.</p>
+<p><b>Agent credential.</b> A random token bound to one session and its role. <code>session.start</code> mints it, and the host plugin passes it to the session as <code>PLEXUS_TOKEN</code> with the session id. It authorises read and local commands, further limited by the role: a <code>poll</code> session may only add inbox items and set cursors. Because the token proves the session, the server sets the <code>from</code> of any message from the authenticated caller, and a session cannot pose as the user, the dashboard or another session. The file <code>.plexus/agent.token</code> (owner-only file permissions, generated at init) serves only sessions the user starts by hand and the user's own shell. A hand-started session calls <code>session.register</code>, which returns a bound token. Permission files deny every spawned session (worker, reviewer, poll or orchestrator) reading the file.</p>
+<p><b>User credential.</b> A second random token, stored only in the OS secret store. The tray app reads it there. The browser gets it through a one-time pairing link that <code>plexus open</code> or the tray app opens; the server exchanges the link for an HttpOnly, SameSite=Strict cookie. The tray app offers three actions: <i>Open dashboard</i> opens the link in the default browser; <i>Copy sign-in link</i> puts a fresh link on the clipboard so it can be pasted into another browser, such as an agent host's embedded browser pane; and <i>Open in app window</i> opens the same dashboard page in a tray window, signed in with the tray's user credential, which the tray adds to the window's requests without giving it to the page, so no pairing link is needed. The link works once and expires after 60 seconds; a second use is refused. The cookie then keeps that browser signed in. The token is never written to the data folder. <code>plexus open</code> has no option that prints the link; runtime permission files deny agent sessions <code>plexus open</code>, the other <code>client</code> commands and the commands that read the secret store.</p>
+<p><b>Reviewer credential.</b> A random token the server issues to one reviewer session when it starts that session, and revokes when the session ends. The host plugin passes it in the session's environment in place of the agent credential. It can read, and approve or reject actions in outlets whose policy names that reviewer. It cannot draft, edit content, submit, change policy or config, or approve an action its own session drafted.</p>
+
+<h3>Trust boundaries</h3>
+<ul>
+<li><b>Agent zone to server.</b> The most important boundary. Agents run models that read untrusted text. Working sessions get an agent credential bound to their session and role; a reviewer session gets only the reviewer credential.</li>
+<li><b>Agents to the config folder and server-owned files.</b> Permission rules deny agent writes to the config folder and to every server-owned file. Agents read them, and change configuration only through <code>config.propose</code>.</li>
+<li><b>Server to plugins.</b> Plugins run as the user in separate processes. They receive only the secrets their manifest declares and can only answer calls.</li>
+<li><b>Machine to network.</b> The server listens on 127.0.0.1 only and checks the Host and Origin headers and a custom request header, which stops cross-site requests and DNS rebinding from a browser.</li>
+<li><b>Server to external systems.</b> Only integration <code>send</code> calls cross it, and only after the policy check.</li>
+</ul>
+
+<h2 id="data">3. Concepts and data model</h2>
+<p class="point">A job is one folder of Markdown in git. Anything written by code and read by code is a row in SQLite. One format version covers the whole folder.</p>
+
+<h3>Concepts</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Concept</th><th>Definition</th><th>Stored</th></tr></thead>
+<tbody>
+<tr><td data-l="Concept"><b>Job</b></td><td data-l="Definition">A piece of work with a user-chosen slug id, a type, a status, labels and refs.</td><td data-l="Stored"><code>jobs/&lt;id&gt;/</code></td></tr>
+<tr><td data-l="Concept"><b>Card</b></td><td data-l="Definition">The job's document, <code>job.md</code>, with fixed sections. Shown at three levels: tile, popup, file.</td><td data-l="Stored">git</td></tr>
+<tr><td data-l="Concept"><b>Run</b></td><td data-l="Definition">One unit of delegated work on a job: a brief in, a report out. Id <code>&lt;n&gt;</code> or <code>&lt;series&gt;-&lt;n&gt;</code>.</td><td data-l="Stored"><code>runs/&lt;run-id&gt;/</code></td></tr>
+<tr><td data-l="Concept"><b>Brief</b></td><td data-l="Definition">A standalone task description. A fresh session must be able to do the run from it alone.</td><td data-l="Stored">git</td></tr>
+<tr><td data-l="Concept"><b>Report</b></td><td data-l="Definition">The worker's result with fixed sections: Result, What was done, Evidence, Open questions, Proposed outward actions, Context.</td><td data-l="Stored">git</td></tr>
+<tr><td data-l="Concept"><b>Session</b></td><td data-l="Definition">One agent conversation in a host, with a role (orchestrator, job orchestrator, worker, poll, reviewer), a job and run, a bound token, and an opaque <code>host_ref</code> owned by the host plugin.</td><td data-l="Stored">SQLite</td></tr>
+<tr><td data-l="Concept"><b>Role lease</b></td><td data-l="Definition">Which session currently holds a role. Takeover is a lease change.</td><td data-l="Stored">SQLite</td></tr>
+<tr><td data-l="Concept"><b>Mailbox</b></td><td data-l="Definition">Ordered messages to a role or session, each of one kind (<code>chat</code>, <code>request</code>, <code>question</code>, <code>answer</code>, <code>notice</code>, <code>worker_done</code>), with an acknowledgement cursor. The record of every message.</td><td data-l="Stored">SQLite</td></tr>
+<tr><td data-l="Concept"><b>Inbox item</b></td><td data-l="Definition">One external thing that may need work, with a stable key, a status (new, accepted, dismissed) and an event list.</td><td data-l="Stored">SQLite</td></tr>
+<tr><td data-l="Concept"><b>Action</b></td><td data-l="Definition">One outward operation: integration, action name, structured target, exact content, state, approval and result. The outbox is the set of open actions. Its content hash covers integration, action, target and content.</td><td data-l="Stored">SQLite; snapshot in git</td></tr>
+<tr><td data-l="Concept"><b>Ref</b></td><td data-l="Definition">A typed link to an external object, <code>{system, kind, id, role}</code>. Role is <code>primary</code> (the work item this job is), <code>tracked</code> (poll it) or <code>related</code>.</td><td data-l="Stored">job front matter</td></tr>
+<tr><td data-l="Concept"><b>Label</b></td><td data-l="Definition">A free tag. A project is the label <code>project:&lt;name&gt;</code>.</td><td data-l="Stored">job front matter</td></tr>
+<tr><td data-l="Concept"><b>Event</b></td><td data-l="Definition">A typed record of one change. The journal and card Log are views of events.</td><td data-l="Stored">SQLite; journal in git</td></tr>
+<tr><td data-l="Concept"><b>Charter</b></td><td data-l="Definition">A job orchestrator's standing instructions and current state.</td><td data-l="Stored"><code>charter.md</code></td></tr>
+<tr><td data-l="Concept"><b>Config proposal</b></td><td data-l="Definition">An agent's proposed change to the config folder: files in the proposing run's work folder (a coordinator without a run uses <code>jobs/&lt;id&gt;/notes/proposals/</code>), with a state (<code>proposed</code>, <code>applied</code> or <code>rejected</code>).</td><td data-l="Stored">Files in git; state in SQLite</td></tr>
+<tr><td data-l="Concept"><b>Reminder</b></td><td data-l="Definition">A dated note, optionally linked to a job.</td><td data-l="Stored">SQLite</td></tr>
+</tbody></table></div>
+<p>A plugin's name in <code>send_policy</code>, <code>reviewers</code>, refs and action names is its id without the <code>host-</code>, <code>runtime-</code> or <code>integration-</code> prefix: <code>integration-github</code> is <code>github</code>.</p>
+
+<h3>Job statuses</h3>
+<div class="scroll"><table>
+<thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>todo</code></td><td>Accepted, not started.</td></tr>
+<tr><td><code>active</code></td><td>Being worked on now.</td></tr>
+<tr><td><code>waiting</code></td><td>Cannot move until someone else acts. <code>waiting_on</code> says who or what, as free text.</td></tr>
+<tr><td><code>parked</code></td><td>Deliberately set aside by the user.</td></tr>
+<tr><td><code>done</code></td><td>Finished, with <code>outcome</code>: <code>completed</code> or <code>cancelled</code>.</td></tr>
+</tbody></table></div>
+<p>Any status can move to any other. A move to <code>done</code> requires an outcome. Column order on the board is a <code>rank</code> field on the job, so order moves and disappears with the job.</p>
+
+<h3>What goes in git and what goes in SQLite</h3>
+<p>The rule: a file in git if a person or an agent reads it as text, or its history is worth keeping. A SQLite row if code writes it and code reads it. The server commits the data repository at the end of each command that changed documents, with a generated message. The user can switch commits off. Settings and customisations are in a second git repository, the config folder.</p>
+<div class="cols">
+<div><h3>In git (Markdown, YAML)</h3><ul><li>Cards, charters, history, notes, work files</li><li>Briefs, reports, <code>run.json</code></li><li>Action snapshots (audit record)</li><li>Journal, <code>STATE.md</code></li><li>Config and the user layer (config repository)</li></ul></div>
+<div><h3>In SQLite (<code>.plexus/state.db</code>)</h3><ul><li>sessions, role_leases</li><li>messages, acks, deliveries</li><li>intake_items, intake_events, cursors</li><li>actions, actions_log, events</li><li>schedules, reminders, ref_cache, plugin_state</li></ul></div>
+</div>
+
+<h3>Three zones: who writes which files</h3>
+<p>Every file belongs to one of three zones. The zone decides who may write it.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Zone</th><th>Where</th><th>Contents</th><th>Who writes</th></tr></thead>
+<tbody>
+<tr><td data-l="Zone"><b>Config</b></td><td data-l="Where">The config folder, outside the data folder, with its own git repository</td><td data-l="Contents"><code>plexus.yaml</code>, <code>config/</code>, <code>custom/</code></td><td data-l="Who writes">The user, by hand or through the dashboard. Agents read only; permission rules deny their writes to the whole folder. Agents change it through <code>config.propose</code> (section 4).</td></tr>
+<tr><td data-l="Zone"><b>Server-owned</b></td><td data-l="Where">The data folder</td><td data-l="Contents">Cards (<code>job.md</code>), charters, <code>history.md</code>, briefs, reports, <code>run.json</code>, <code>actions/</code>, <code>journal/</code>, <code>STATE.md</code>, <code>archive/</code>, <code>.plexus/</code>, the database</td><td data-l="Who writes">The server, through commands (<code>run.report</code> writes <code>report.md</code>; <code>state.set</code>, held by the orchestrator, writes <code>STATE.md</code>). Agents read only.</td></tr>
+<tr><td data-l="Zone"><b>Agent workspace</b></td><td data-l="Where">The data folder</td><td data-l="Contents"><code>jobs/&lt;id&gt;/notes/</code>, <code>runs/&lt;id&gt;/work/</code> (specs, plans and other deliverables, and proposals; a coordinator's proposals are in <code>notes/proposals/</code>), and the git-ignored <code>runs/&lt;id&gt;/attachments/</code></td><td data-l="Who writes">Agents, directly with ordinary file tools, revising freely. Files are free text with no structured fields, so there is no stale-revision conflict.</td></tr>
+</tbody></table></div>
+<p>The server commits the agent-written tracked files in a separate commit at start-up and before its next commit. A user's hand edit to any tracked file is committed the same way. A file's revision is the hash of the file, so a hand edit or an agent edit changes it.</p>
+
+<h3>Folder layout</h3>
+<figure>
+<div class="tree" role="table" aria-label="Config folder layout">
+<div><code>plexus.yaml</code><span>Config zone. Format version, enabled plugins and packages, send policies, the <code>proposals</code> setting.</span><em class="g">git</em></div>
+<div><code>config/</code><span>Config zone. User settings in YAML, and the profile: prose holding the user's lasting preferences about how they work. Decisions about one job stay on its card.</span><em class="g">git</em></div>
+<div class="i1"><code>local.yaml</code><span>Machine-only values.</span><em class="n">ignored</em></div>
+<div><code>custom/</code><span>Config zone. The user layer: skills, fragments, overlays, job types, <code>CHANGES.md</code> with a reason per change.</span><em class="g">git</em></div>
+</div>
+<div class="tree" role="table" aria-label="Data folder layout">
+<div><code>jobs/&lt;job-id&gt;/job.md</code><span>Server-owned. The card.</span><em class="g">git</em></div>
+<div class="i1"><code>charter.md</code><span>Server-owned. Optional job orchestrator charter.</span><em class="g">git</em></div>
+<div class="i1"><code>history.md</code><span>Server-owned. Log and decision entries compacted out of the card.</span><em class="g">git</em></div>
+<div class="i1"><code>notes/</code><span>Agent workspace. Free text the job's sessions write.</span><em class="g">git</em></div>
+<div class="i1"><code>runs/&lt;run-id&gt;/</code><span>Server-owned: <code>brief.md</code>, <code>report.md</code>, <code>run.json</code>; small text files only.</span><em class="g">git</em></div>
+<div class="i2"><code>work/</code><span>Agent workspace. Specs, plans, other deliverables, and config proposals in <code>proposals/&lt;name&gt;/</code>. A coordinator without a run keeps its proposals in <code>jobs/&lt;id&gt;/notes/proposals/&lt;name&gt;/</code>; the orchestrator, which has no job, proposes through a job.</span><em class="g">git</em></div>
+<div class="i2"><code>attachments/</code><span>Agent workspace. Run transcripts, screenshots, large logs and generated files. The report links to them.</span><em class="n">ignored</em></div>
+<div><code>archive/&lt;yyyy&gt;/&lt;job-id&gt;/</code><span>Server-owned. A closed job, moved whole.</span><em class="g">git</em></div>
+<div><code>actions/&lt;yyyy-mm&gt;/&lt;id&gt;.md</code><span>Server-owned. Snapshot of each action, rewritten by the server after each state change.</span><em class="g">git</em></div>
+<div><code>journal/&lt;yyyy-mm-dd&gt;.md</code><span>Server-owned. The human daily log, rendered from events.</span><em class="g">git</em></div>
+<div><code>STATE.md</code><span>Server-owned. Orchestrator handover prose only. Never affects the board.</span><em class="g">git</em></div>
+<div><code>.plexus/</code><span>Server-owned. <code>state.db</code>, <code>agent.token</code>, <code>server.json</code> (pid, port, version, API and format versions, start time; no secret), <code>server.lock</code>, <code>backups/</code>, <code>logs/</code>, <code>cache/</code>.</span><em class="n">ignored</em></div>
+</div>
+<figcaption>Config folder (own git repository) and data folder layout. The config folder is <code>~/.config/plexus</code> on Linux and the platform's equivalent on macOS and Windows; <code>PLEXUS_CONFIG_DIR</code> overrides it. The server finds the data folder from <code>PLEXUS_DATA</code>, the pointer file <code>location.json</code> in the config folder (git-ignored; written by <code>plexus init</code> and <code>plexus restore</code>), or <code>~/plexus-data</code>. One move archives a job. Agent scratch space is in the OS cache folder, outside both folders.</figcaption>
+</figure>
+
+<h3>File formats</h3>
+<p>Front matter is YAML 1.2. All times are ISO 8601 with an offset, to the second. Plugin fields live under <code>ext.&lt;plugin-id&gt;</code> and are kept as they are when the plugin is absent. The file name is the id; there is no <code>id</code> field to disagree with it.</p>
+<pre><code># jobs/node22/job.md
+---
+type: task
+status: waiting
+title: Upgrade the build to Node 22
+refs:
+  - {system: github, kind: pr, id: example-org/app#412, role: primary}
+labels: [project:build]
+waiting_on: CI runner image from example-team
+rank: a0V
+created: 2027-03-02T09:14:00+00:00
+ext: {}
+---
+## Card          one-line tile text
+## Summary
+## Where I am
+## Next steps
+## Decisions     appended by command; the date is added by code
+## Sessions      rendered from the session registry
+## Log           rendered from events, last 10</code></pre>
+<pre><code># jobs/node22/runs/3/run.json
+{"job":"node22","run":"3","status":"done","tier":"default",
+ "session":"01JQ8M2Z7V","parent":"01JQ7Y0B4K",
+ "created":"2027-03-03T10:02:11+00:00","started":"2027-03-03T10:02:40+00:00",
+ "ended":"2027-03-03T10:41:05+00:00"}
+
+# report.md front matter
+---
+result: done            # done | partial | failed
+context: {used: "40%", fresh_recommended: false}
+---</code></pre>
+<pre><code># actions/2027-03/01JQ9C4RXTH6M2Z8D3N5W7Y1KA.md (written by the server only)
+---
+job: node22
+integration: github
+action: pr.create
+target: {repo: example-org/app, head: feature/node22, base: main}
+summary: Open the PR for the Node 22 upgrade
+state: sent
+policy: ask
+content_sha256: 9f2c41…
+approval: {by: user, via: tray, at: 2027-03-03T10:45:12+00:00}
+result: {url: https://github.com/example-org/app/pull/413}
+---
+Upgrades the build and CI images to Node 22. …</code></pre>
+<pre><code># plexus.yaml (config folder)
+format_version: 1
+migrations: [0001-initial]
+host: orca
+runtime: claude-code
+plugins: [host-orca, runtime-claude-code, integration-github]
+packages: [example-team-pack]
+proposals: {custom: ask}     # ask (default) | auto; protected-tier proposals always ask
+send_policy:                 # changed only by the user
+  github:
+    mode: ask                # ask (default) | review | auto
+    actions: {push: review, comment: auto}
+    reviewer: code-reviewer
+  slack: {mode: ask, chat_approval: true}
+reviewers:
+  code-reviewer: {skill: review-outward, tier: deep}
+git_commits: true</code></pre>
+
+<h3>Versioning and migrations</h3>
+<p>The config folder and the data folder share one <code>format_version</code>, held in <code>plexus.yaml</code>. The core ships a JSON Schema for each structured document kind and checks it on every server write and in <code>plexus doctor</code>. Readers accept only the current version. On start-up, the server compares the version with its own:</p>
+<ul>
+<li><b>Older:</b> it runs the pending migration steps. Each step is <code>{id, from, to, apply({dryRun})}</code>, idempotent, and runs as a dry run first. Before the first step the server copies <code>state.db</code> with <code>VACUUM INTO</code> to <code>.plexus/backups/</code>, and it commits each repository before and after. Rolling back is <code>git revert</code> of the migration commits plus restoring that copy.</li>
+<li><b>Newer:</b> it refuses to start and says to upgrade Plexus.</li>
+</ul>
+<p>Durable plugin state travels in the poll <code>cursor</code> and in <code>SessionRef.data</code>, which the server stores and returns on the next call; a plugin's caches go in its own work folder. The server's <code>plugin_state</code> table holds its own per-plugin records. One protocol version, <code>protocol: 1</code>, covers all plugin interfaces.</p>
+
+<h2 id="functions">4. Functionality</h2>
+<p class="point">The user watches and decides on the dashboard or tray; agents do the work; the server applies every change and makes every send.</p>
+
+<h3>The user's day</h3>
+<p><b>Dashboard.</b> A plain local web page served by the server, opened in any browser or an embedded browser pane; the tray's app window loads the same page. The board has workflow columns by status and configurable work columns, defined as match rules over card fields. Each card shows a tile; a click opens the popup; a link opens the file with the operating system's default opener (the user command <code>file.open</code>). The header shows what needs the user, derived from current state: actions awaiting approval, config proposals awaiting approval, questions from sessions, overdue deliveries, a missing backup. A Config proposals view lists each pending proposal with its diff and Approve and Reject buttons. Deterministic changes (move, park, done, reorder) are commands the server applies at once. Changes that need judgement, such as "create a job from this inbox item with these instructions", become typed request messages to the orchestrator; the card shows them as pending until resolved. The page receives a revision number over Server-Sent Events and refetches what changed.</p>
+<p><b>Tray app.</b> A menu-bar or system-tray icon on macOS and Windows. It starts, stops and restarts the server, shows notifications, opens the dashboard in the browser or in an app window, copies a one-time sign-in link, and approves or rejects an action or a config proposal with one tap after showing its target and content, or its diff. It is an Electron application written in the core's JavaScript, so it reuses the core's secret-store access, API client and content-hash code, and its approval and proposal windows reuse the dashboard's views. Native per platform is the fallback. Releases are signed builds on GitHub Releases, updated with <code>electron-updater</code>.</p>
+<p><b>Chat.</b> The user talks to the orchestrator in the agent host or in the dashboard's chat panel. Chat messages reach the orchestrator's mailbox as <code>kind: chat</code>. They can ask for anything. They approve an action only where the user has opted that outlet in to chat approval.</p>
+
+<h3>Job lifecycle</h3>
+<p>A job is created by the user, by the orchestrator, or by accepting an inbox item. Its type comes from the job type registry: the core ships <code>task</code>; packages add types such as <code>issue</code> or <code>review</code>, each with extra fields, card sections and playbook text for the orchestrator. Agents update the card with section commands (<code>job.setSection</code>, <code>job.log</code>, <code>job.decide</code>), never by editing the file. They write their own notes in <code>notes/</code> and deliverables such as specs and plans in the run's <code>work/</code> folder with ordinary file tools. When the Log or Decisions section grows past its limit, older entries move to <code>history.md</code>. A done job is moved whole to <code>archive/</code> after a configurable number of days.</p>
+
+<h3>Worker runs and sessions</h3>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 960 590" role="img" aria-label="Worker run lifecycle: the coordinator creates a run and asks the server to start a session; the host plugin spawns the worker; the worker reads its role and brief, works, reports and signals done; the server notifies the coordinator, which verifies and releases the session.">
+<g>
+<rect class="b" x="35" y="16" width="150" height="40" rx="4"/><text class="h" x="110" y="41" text-anchor="middle">Coordinator</text>
+<rect class="c" x="295" y="16" width="150" height="40" rx="4"/><text class="h" x="370" y="41" text-anchor="middle">Server</text>
+<rect class="b" x="545" y="16" width="150" height="40" rx="4"/><text class="h" x="620" y="41" text-anchor="middle">Host plugin</text>
+<rect class="b" x="775" y="16" width="150" height="40" rx="4"/><text class="h" x="850" y="41" text-anchor="middle">Worker session</text>
+<line class="ll" x1="110" y1="56" x2="110" y2="580"/><line class="ll" x1="370" y1="56" x2="370" y2="580"/><line class="ll" x1="620" y1="56" x2="620" y2="580"/><line class="ll" x1="850" y1="56" x2="850" y2="580"/>
+</g>
+<text x="240" y="84" text-anchor="middle">run.create(job, brief)</text><path class="a" d="M110,92 H368" marker-end="url(#k)"/>
+<rect class="w" x="380" y="104" width="220" height="30" rx="4"/><text class="m" x="390" y="124">brief.md written; run planned</text>
+<text x="240" y="164" text-anchor="middle">session.start(worker, run, tier)</text><path class="a" d="M110,172 H368" marker-end="url(#k)"/>
+<text x="495" y="204" text-anchor="middle">spawn(prompt, placement, model)</text><path class="a" d="M370,212 H618" marker-end="url(#k)"/>
+<text x="735" y="244" text-anchor="middle">new session, bound token in env</text><path class="at" d="M620,252 H848" marker-end="url(#kt)"/>
+<text x="495" y="284" text-anchor="middle">SessionRef</text><path class="a" d="M620,292 H372" marker-end="url(#k)"/>
+<rect class="w" x="380" y="304" width="220" height="30" rx="4"/><text class="m" x="390" y="324">session live; run running</text>
+<text x="610" y="364" text-anchor="middle">plexus role worker; read brief</text><path class="a" d="M850,372 H372" marker-end="url(#k)"/>
+<text x="610" y="404" text-anchor="middle">card sections, drafts; work files</text><path class="a" d="M850,412 H372" marker-end="url(#k)"/>
+<text x="610" y="444" text-anchor="middle">run.report; session.done</text><path class="a" d="M850,452 H372" marker-end="url(#k)"/>
+<text x="240" y="484" text-anchor="middle">mailbox: worker_done; host.send wakes</text><path class="at" d="M370,492 H112" marker-end="url(#kt)"/>
+<text x="240" y="524" text-anchor="middle">verify report; session.release</text><path class="a" d="M110,532 H368" marker-end="url(#k)"/>
+<text x="495" y="564" text-anchor="middle">release(session)</text><path class="a" d="M370,572 H618" marker-end="url(#k)"/>
+</svg>
+</div>
+<figcaption>A worker run. The mailbox message is the record; the host wake-up only prompts the coordinator to read it. A host without wake-up support still works, because coordinators read their mailbox on each turn.</figcaption>
+</figure>
+<div class="states" aria-label="Run states"><span>planned</span><i>→</i><span>running</span><i>→</i><span>done</span><span>partial</span><span>failed</span><i>or</i><span>abandoned</span></div>
+<p>The coordinator (the orchestrator or a job orchestrator) writes a brief and calls <code>session.start</code>. The server resolves the placement (folder, existing worktree or new worktree), maps the model tier (<code>cheap</code>, <code>default</code>, <code>deep</code>) through the runtime plugin, records the session, mints the token bound to the session and role, and calls the host plugin's <code>spawn</code>. The worker's first step is <code>plexus role worker</code>, which prints the protected Rules, the role text and the user's profile. The worker writes its report and calls <code>session.done</code>. The coordinator verifies the claims that matter before it reports the work as done.</p>
+<p>Session states are <code>starting</code>, <code>live</code>, <code>ended</code> and <code>lost</code>; <code>lost</code> means the host no longer lists a session the registry thinks is live. If a worker's context fills, it stops at a clean point, writes a <code>partial</code> report with the next step, and the coordinator starts a fresh session from that report. Takeover of a coordinator role is a change of role lease; the new session reads the mailbox from the acknowledged cursor. The core releases a session with <code>release(ref, {children, worktree: keep|remove})</code> and sets <code>worktree: remove</code> only when Plexus created the worktree, it is under a known root, and it is clean and merged.</p>
+<p>A session the user starts by hand joins with <code>session.register</code>. The server asks the host plugin's <code>whoami(env)</code> which session it is; the CLI forwards only the environment variables named in the host plugin's <code>whoami_env</code> manifest field, and <code>whoami</code> accepts an optional <code>takeover_of</code> so a takeover keeps its routing. The call returns a bound token.</p>
+
+<h3>Intake and the inbox</h3>
+<p>An integration's <code>poll</code> returns new or changed items and a new cursor. The scheduler calls it on its interval. A source can also report set membership ("items assigned to me"), so items leave the inbox when they leave the set. Where the user has no API token, a package can supply an agent-run source instead: a skill and prompt that a headless session runs on a schedule with a restricted tool profile and a token bound to the <code>poll</code> role, writing only through the restricted poll command (inbox add, cursor set). Both kinds produce the same inbox rows.</p>
+<p>The orchestrator is told of new items through its mailbox. The user or the orchestrator accepts an item, which creates or links a job, or dismisses it. Item text is stored with its source and shown to agents inside a fixed envelope, <code>&lt;external source="…" id="…"&gt;…&lt;/external&gt;</code>, so it reads as data.</p>
+
+<h3>Outward actions and approvals</h3>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 960 600" role="img" aria-label="Outward action flow: an agent drafts and submits; the integration plugin validates; under the ask policy the server notifies the user, who approves with the user credential; the server checks the content hash, records the approval and calls the plugin's send; the result returns to the agent's mailbox.">
+<g>
+<rect class="b" x="15" y="16" width="150" height="40" rx="4"/><text class="h" x="90" y="41" text-anchor="middle">Agent</text>
+<rect class="c" x="225" y="16" width="150" height="40" rx="4"/><text class="h" x="300" y="41" text-anchor="middle">Server</text>
+<rect class="b" x="435" y="16" width="150" height="40" rx="4"/><text class="h" x="510" y="41" text-anchor="middle">Approver</text>
+<rect class="b" x="645" y="16" width="150" height="40" rx="4"/><text class="h" x="720" y="41" text-anchor="middle">Integration</text>
+<rect class="b" x="815" y="16" width="130" height="40" rx="4"/><text class="h" x="880" y="41" text-anchor="middle">External</text>
+<line class="ll" x1="90" y1="56" x2="90" y2="590"/><line class="ll" x1="300" y1="56" x2="300" y2="590"/><line class="ll" x1="510" y1="56" x2="510" y2="590"/><line class="ll" x1="720" y1="56" x2="720" y2="590"/><line class="ll" x1="880" y1="56" x2="880" y2="590"/>
+</g>
+<text x="195" y="88" text-anchor="middle">outbox.draft(target, content)</text><path class="a" d="M90,96 H298" marker-end="url(#k)"/>
+<text x="510" y="128" text-anchor="middle">actions.validate, preview</text><path class="a" d="M300,136 H718" marker-end="url(#k)"/>
+<text x="510" y="160" text-anchor="middle">ok, preview</text><path class="a" d="M720,168 H302" marker-end="url(#k)"/>
+<text x="195" y="198" text-anchor="middle">action id; state draft</text><path class="a" d="M300,206 H92" marker-end="url(#k)"/>
+<text x="195" y="238" text-anchor="middle">outbox.submit(id)</text><path class="a" d="M90,246 H298" marker-end="url(#k)"/>
+<text x="405" y="288" text-anchor="middle">notify: needs approval</text><path class="a" d="M300,296 H508" marker-end="url(#k)"/>
+<text x="405" y="338" text-anchor="middle">approve(id, sha256 shown)</text><path class="at" d="M510,346 H302" marker-end="url(#kt)"/>
+<text class="m" x="405" y="362" text-anchor="middle">user or reviewer credential</text>
+<text class="m" x="526" y="284">ask: you, in tray or page.</text><text class="m" x="526" y="300">review: the reviewer agent.</text><text class="m" x="526" y="316">chat opt-in: your words,</text><text class="m" x="526" y="332">relayed by the agent.</text><text class="m" x="526" y="348">auto: submit goes to send.</text>
+<rect class="w" x="310" y="378" width="190" height="30" rx="4"/><text class="m" x="320" y="398">hash matches; approval kept</text>
+<text x="510" y="438" text-anchor="middle">actions.send(target, content)</text><path class="at" d="M300,446 H718" marker-end="url(#kt)"/>
+<text x="800" y="470" text-anchor="middle">API call</text><path class="a" d="M720,478 H878" marker-end="url(#k)"/>
+<text x="800" y="502" text-anchor="middle">created</text><path class="a" d="M880,510 H722" marker-end="url(#k)"/>
+<text x="510" y="534" text-anchor="middle">{ok, url}</text><path class="a" d="M720,542 H302" marker-end="url(#k)"/>
+<text x="195" y="574" text-anchor="middle">mailbox: sent, url</text><path class="a" d="M300,582 H92" marker-end="url(#k)"/>
+</svg>
+</div>
+<figcaption>An outward action. Every mode uses the same server send path and log; the modes differ only in who supplies the approval. Approval and send happen in one server step, so no stored approval can authorise a later send.</figcaption>
+</figure>
+<div class="states" aria-label="Action states"><span>draft</span><i>→</i><span>submitted</span><i>→</i><span>sending</span><i>→</i><span>sent</span><i>or</i><span>failed</span><i>; from submitted:</i><span>rejected</span><i>; not sent:</i><span>discarded</span></div>
+<p>An action that will not be sent ends in <code>discarded</code>. <code>outbox.discard</code> works from <code>draft</code>, <code>submitted</code> and <code>rejected</code>, and from <code>failed</code> with the user credential only. <code>outbox.edit</code> works in <code>draft</code>, <code>submitted</code> and <code>rejected</code>; every edit returns the action to <code>draft</code>, clears its approval and recomputes the hash. A failed action is retried or discarded, never edited.</p>
+<p>Each integration declares its actions, each with a target schema (for example GitHub <code>pr.create {repo, head, base}</code>, <code>comment {repo, number}</code>, <code>push {repo, branch, worktree, head}</code>). The server validates every draft against that schema before it is saved. For <code>push</code>, <code>validate</code> sets <code>head</code> to the worktree's commit, and <code>send</code> pushes <code>&lt;head&gt;:refs/heads/&lt;branch&gt;</code> only, so an approval covers exactly those commits.</p>
+<p><b>Send policy.</b> Each outlet (an integration's set of actions) has a mode, optionally overridden per action type. The user sets it on the dashboard or in <code>plexus.yaml</code> in the config folder; agents cannot change it, because permission rules deny their writes to that folder and a config proposal that changes send policy is always approved by the user. Every mode goes through the same server send path and the same log.</p>
+<ul>
+<li><b>ask</b> (default): a submitted action waits for the user. The dashboard and tray show its target and exact content. Approval sends the action's content hash, the SHA-256 of the canonical JSON (RFC 8785) of <code>{integration, action, target, content}</code> as shown by <code>outbox.show</code>; the server refuses if it differs from the current hash. It records <code>{by: user, via, content_sha256}</code> and sends at once.</li>
+<li><b>review:</b> the server starts the reviewer agent the policy names, with the reviewer credential and a brief holding the action's target and content inside the external-content envelope. The reviewer approves with the hash it was shown, or rejects with a note. The record names the reviewer session and the hash. The user can still approve or reject first, and sees every reviewed send in the log. If the host cannot start a reviewer session, the action waits for the user (<code>awaiting: user</code>) and appears in needs-you.</li>
+<li><b>auto:</b> the server sends a valid submitted action without approval, logs it, and notifies the user afterwards.</li>
+</ul>
+<p><b>Chat approval</b> is a separate opt-in per outlet (<code>chat_approval: true</code>), off by default. When it is on and the user says "send it" in a chat, the agent calls <code>outbox.approveFromChat(id, sha256, words)</code>; the server records <code>via: chat</code> with the words and sends. When it is off, the words change nothing: <code>outbox.submit</code> has already shown a one-tap approve in the tray and on the dashboard. A rejection, or an approval with a note, returns to the drafting session's mailbox as feedback; any change to the content needs a new approval. A failed send stays failed until the user presses Retry, which is a new user-credential call, or discards it. Pushes of code branches are the action <code>github push</code>, run by the server from the named worktree, so agent sessions need no push rights.</p>
+
+<h3>Config changes by agents</h3>
+<p>Agents cannot write the config folder. To change configuration or customisation, an agent writes the proposed files into its run's work folder, in a folder that mirrors the config layout (for example <code>runs/&lt;id&gt;/work/proposals/&lt;name&gt;/custom/skills/release-notes/SKILL.md</code>; a coordinator without a run uses <code>jobs/&lt;id&gt;/notes/proposals/&lt;name&gt;/</code>), and calls <code>config.propose {name, reason}</code>, a <code>local</code> command. A proposal adds or replaces whole files; it cannot delete one. The server validates the files (schemas, the extension manifest, and that no protected section is touched), records their hashes and the proposal as <code>proposed</code>. The dashboard and tray show the diff against the current config.</p>
+<div class="states" aria-label="Config proposal states"><span>proposed</span><i>→</i><span>applied</span><i>or</i><span>rejected</span></div>
+<ul>
+<li><b>Approve.</b> The user approves with the user credential (<code>config.applyProposal</code>). The server writes the files into the config folder and commits them to the config repository; the proposal becomes <code>applied</code>.</li>
+<li><b>Reject.</b> The user rejects with a note (<code>config.rejectProposal</code>). The note returns to the proposing session's mailbox; the proposal becomes <code>rejected</code>.</li>
+<li><b>Events.</b> Each state change appends an event: <code>proposal.state</code>, with the old and new state; an applied proposal also appends <code>config.changed</code> or <code>policy.changed</code>.</li>
+</ul>
+<p>There are two tiers. The protected tier is always approved by the user, and no setting turns that off. It holds every change to <code>plexus.yaml</code> (send policy and approval modes, reviewers, enabling plugins or packages, and the <code>proposals</code> setting itself) and <code>custom/ui/tokens.css</code>, because it changes the page where the user approves actions. Permission rules come only from plugins, packages and the core, so they change only through <code>plexus.yaml</code>. A proposal that would alter a protected rules section is refused. Credentials are never files, so a proposal cannot carry one. The custom tier holds skills, role fragments, overlays, job types, <code>config/settings.yaml</code> and <code>config/profile.md</code>. It defaults to <code>ask</code>, and the user may set the one key <code>proposals.custom</code> in <code>plexus.yaml</code> to <code>auto</code>. With <code>auto</code> the server applies and commits at once, and the user reviews the commit afterwards.</p>
+
+<h3>Scheduler</h3>
+<p>The server's scheduler is the only scheduler. Each entry has an interval or a cron expression, optional working hours from the user's config, and a lock so a run never overlaps its predecessor. Entries come from integrations (polls), packages (agent-run sources) and the core (archive, retention, backup and size checks, session reconciliation, delivery). Their last run, exit and duration are kept in SQLite and shown in <code>/health</code> and <code>plexus doctor</code>.</p>
+
+<h3>Notifications and delivery</h3>
+<p>Every message is a row in a mailbox, and it is acknowledged when its sequence number is at or below the mailbox's cursor. If the recipient is a session and its host supports wake-up, the server calls the host plugin's <code>send</code> and records each attempt; otherwise the message waits in the mailbox. A message that is not acknowledged is retried on a backoff and, once overdue, shown in the header, in <code>/health</code> and in <code>doctor</code>. Messages to the user go to the <code>user</code> mailbox, the dashboard header and the tray app; the header's needs-you list is also derived from current state (actions and config proposals awaiting approval, open questions, a missing backup).</p>
+
+<h3>Backup</h3>
+<p>A backup, made from the dashboard's backup page, writes a <code>git bundle</code> of the data repository and of the config repository, and a consistent copy of the database made with SQLite <code>VACUUM INTO</code>. <code>plexus backup &lt;dir&gt;</code> prints a link to that page. The target folder provides any encryption, for example an encrypted disk. The dashboard header and <code>doctor</code> warn when no backup exists or the last one is older than a configurable threshold (default 7 days). The backup includes the ignored <code>attachments/</code> folders unless the page's no-attachments option is chosen. <code>plexus restore &lt;dir&gt;</code> is a <code>client</code> command that the user runs; it restores into an empty data folder and an empty config folder.</p>
+
+<h3>Storage and retention</h3>
+<p>Git keeps every committed version of a file, so deleting or compressing a committed file does not free repository space. Plexus therefore decides at write time what enters git. Cards, briefs, reports, journals and action snapshots are small text and are committed. Notes and work files that agents write are small text and are committed. Transcripts, screenshots, large logs, scratch files and generated files are never committed: they are written to the run's ignored <code>attachments/</code> folder, the server's <code>.plexus/logs/</code> or the OS cache folder.</p>
+<ul>
+<li><b>Retention.</b> A scheduled entry deletes ignored data older than a limit set per kind in <code>plexus.yaml</code> (default 90 days for attachments and logs). It also deletes old read mail, events already rendered into the journal and card Log, and resolved inbox rows from SQLite. Cards, reports and action snapshots are never deleted. Deleting ignored data frees the disk space at once.</li>
+<li><b>Size report.</b> <code>doctor</code> and the dashboard header show the data folder's size by area (git, attachments, database, logs) and warn above a configurable threshold (default 2 GB).</li>
+<li><b>Reclaiming git space.</b> Space already taken by committed files is reclaimed only by rewriting history. <code>plexus compact --history</code> does this on request: it requires a recent backup, shows a dry run, and then runs <code>git gc</code> after dropping the chosen paths. It never runs by itself.</li>
+</ul>
+
+<h3>Doctor</h3>
+<p><code>plexus doctor</code> runs in the CLI, works without the server, and writes nothing. It checks the installation and both folders: Node version, server and lock state, a server older than the installed CLI (<code>version_mismatch</code>), format version, schema validity of every structured document, plugin protocol versions and crash counts, config against each plugin's config schema with the layer each value came from, overlays (it reports "target changed since overlay base" and "heading no longer exists"), missing secrets, permission files out of date, delivery failures, backup age, and data folder size against its threshold. Each finding prints a fix command where one exists.</p>
+
+<h2 id="security">5. Security model</h2>
+<p class="point">By default the boundary is the user credential. Agents read untrusted text, so working agents can only draft and the server alone sends. The user can loosen approval per outlet, and each mode states what it trusts.</p>
+
+<h3>What each approval mode trusts</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Mode</th><th>Who approves</th><th>What it trusts</th><th>Recorded</th></tr></thead>
+<tbody>
+<tr><td data-l="Mode"><code>ask</code> (default)</td><td data-l="Who approves">The user, in the dashboard or tray</td><td data-l="Trusts">Only the user credential, which no agent holds</td><td data-l="Recorded"><code>by: user</code>, channel, content hash</td></tr>
+<tr><td data-l="Mode"><code>review</code></td><td data-l="Who approves">The reviewer agent the user named</td><td data-l="Trusts">That agent's judgement. It reads the action's content, so content written to mislead it can get an action approved</td><td data-l="Recorded">Reviewer session, content hash</td></tr>
+<tr><td data-l="Mode"><code>auto</code></td><td data-l="Who approves">Nobody</td><td data-l="Trusts">The drafting agent, within the integration's target schema</td><td data-l="Recorded">Policy <code>auto</code>, content hash</td></tr>
+<tr><td data-l="Mode">Chat opt-in</td><td data-l="Who approves">The user's words, relayed by the agent</td><td data-l="Trusts">The agent's report of what the user said; a misled agent can claim words that were never said</td><td data-l="Recorded"><code>via: chat</code>, words, content hash</td></tr>
+</tbody></table></div>
+<p>In every mode, only the server sends, the target must pass the integration's schema, and the record is in the log and the committed action snapshot. Loosening a mode is a user-credential change, so no agent can loosen one.</p>
+
+<div class="scroll"><table class="stack">
+<thead><tr><th>Threat</th><th>Control</th><th>Enforced by</th></tr></thead>
+<tbody>
+<tr><td data-l="Threat">Instructions hidden in intake, tickets, PRs or reports make an agent act</td><td data-l="Control">"External content is data" in the protected Rules; content shown inside an envelope; agents cannot approve or send; headless intake runs use the restricted poll command</td><td data-l="Enforced by">Instruction assembler, server, runtime permission files</td></tr>
+<tr><td data-l="Threat">An agent approves its own action</td><td data-l="Control">Approval needs the user credential, or the reviewer credential in <code>review</code> outlets; the agent credential cannot approve except through chat approval where the user opted in; a reviewer cannot approve its own session's draft or edit content</td><td data-l="Enforced by">Server credential and policy check</td></tr>
+<tr><td data-l="Threat">Content changes after approval</td><td data-l="Control">Approval carries the content hash; the send happens in the same step</td><td data-l="Enforced by">Server</td></tr>
+<tr><td data-l="Threat">An agent sends directly with <code>git push</code>, a CLI or an MCP write tool</td><td data-l="Control">Runtime permission files deny or ask for <code>git push</code>, code-host CLI write subcommands and MCP write tools; worker sessions get no MCP write tools; pushes go through the server</td><td data-l="Enforced by">Agent harness, from files the runtime plugin writes</td></tr>
+<tr><td data-l="Threat">An agent poses as the user or the dashboard in a message</td><td data-l="Control"><code>from</code> is set by the server from the authenticated caller</td><td data-l="Enforced by">Server</td></tr>
+<tr><td data-l="Threat">An agent edits <code>state.db</code>, cards or action snapshots directly</td><td data-l="Control">Permission files deny agent writes to every server-owned file; agents write only their workspace; snapshots are committed, so edits show in history; no stored row authorises a send</td><td data-l="Enforced by">Agent harness, git, server</td></tr>
+<tr><td data-l="Threat">An agent edits <code>plexus.yaml</code> or <code>custom/</code> to loosen send policy or permission rules</td><td data-l="Control">The config folder is outside the data folder and agents have read-only access; changes go through <code>config.propose</code>; send policy, permission rules, plugin and package enabling, credentials and protected sections always need the user's approval</td><td data-l="Enforced by">Agent harness, server credential check</td></tr>
+<tr><td data-l="Threat">An agent poses as another session or role, or as the user</td><td data-l="Control">The agent credential is bound to one session and role, so the claimed session is proven and a <code>poll</code> session reaches only <code>inbox.add</code> and <code>cursor.set</code>; no CLI command takes the user credential; <code>plexus open</code> prints no link and is denied to agents</td><td data-l="Enforced by">Server, runtime permission files</td></tr>
+<tr><td data-l="Threat">A web page attacks the local server</td><td data-l="Control">Loopback bind; Host, Origin and custom-header checks; SameSite=Strict HttpOnly cookie</td><td data-l="Enforced by">Server</td></tr>
+<tr><td data-l="Threat">A plugin misbehaves or leaks</td><td data-l="Control">Separate process; only declared secrets; call timeouts; disabled after repeated crashes; declared secrets shown at install</td><td data-l="Enforced by">Plugin supervisor</td></tr>
+<tr><td data-l="Threat">Secrets reach files or logs</td><td data-l="Control">Config holds secret names only; values come from the OS secret store; log writer redacts known values</td><td data-l="Enforced by">Secret store, logger</td></tr>
+<tr><td data-l="Threat">Tampered release</td><td data-l="Control">npm provenance attestation; lockfile; few pinned dependencies (YAML, Markdown, JSON Schema validation); signed tray builds</td><td data-l="Enforced by">Release pipeline, npm</td></tr>
+<tr><td data-l="Threat">Data loss</td><td data-l="Control">git history; backup command; doctor and header warnings; dry-run migrations with commits around them</td><td data-l="Enforced by">Server, user</td></tr>
+</tbody></table></div>
+
+<h3>Out of scope</h3>
+<ul>
+<li><b>Malicious code running as the same OS user.</b> Such code can read the secret store and the database. No local design can stop it, so none is attempted.</li>
+<li><b>A malicious package the user installs.</b> Plugins run as the user and are not sandboxed. Renderer modules run in the dashboard page with the user's cookie, so their code is not isolated from the page. They are given no way to call commands, and <code>action</code> contributions bind only <code>read</code> and <code>local</code> commands, but a malicious module is out of scope. Install shows the package, its source, its declared secrets, each renderer module, the environment it passes to plugins, the agent rules it adds, its scheduled agents and its overlays.</li>
+<li><b>Compromised external systems</b> and anything they return beyond being treated as data.</li>
+<li><b>Several users sharing one data folder.</b> Plexus is single-user by design.</li>
+</ul>
+
+<h3>Residual risk</h3>
+<p>Agent sessions still have a shell with the user's own git and CLI credentials. A prompt-injected session could reach an outward call by a route the harness's permission rules do not match, such as a script that calls an API. The permission rules, including those that deny writes to the config folder and server-owned files, narrow this; they cannot close it. The rules that name files apply to the harness's file tools only: a shell command can still read <code>.plexus/agent.token</code> or write into the config folder or a server-owned file. Such a write is a hand edit to the server: it is validated and committed separately, so it shows in the folder's history, but it is not prevented. Outlets in <code>review</code>, <code>auto</code> or chat-approval mode add the trust their row in the table above states. <code>SECURITY.md</code> states these limits and names the permission file each role runs under.</p>
+
+<h2 id="extend">6. Extensibility</h2>
+<p class="point">Code plugs in through three interfaces over one protocol. Everything else (skills, rules, job types, cards) plugs in as files in an extension package.</p>
+
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 960 430" role="img" aria-label="Plugin and extension model: an extension package contributes skills, fragments, job types, dashboard contributions, config schema and secrets to the layer resolver, and code entry points to the plugin supervisor, which serves the Host, Agent runtime and Integration interfaces.">
+<rect class="b" x="16" y="16" width="280" height="398" rx="6"/>
+<text class="h" x="32" y="42">Extension package</text><text class="m" x="32" y="60">plexus-extension.yaml</text>
+<rect class="w" x="32" y="76" width="248" height="36" rx="4"/><text x="44" y="99">Skills</text>
+<rect class="w" x="32" y="120" width="248" height="36" rx="4"/><text x="44" y="143">Instruction fragments, overlays</text>
+<rect class="w" x="32" y="164" width="248" height="36" rx="4"/><text x="44" y="187">Job types</text>
+<rect class="w" x="32" y="208" width="248" height="36" rx="4"/><text x="44" y="231">Card renderers and actions</text>
+<rect class="w" x="32" y="252" width="248" height="36" rx="4"/><text x="44" y="275">Config schema, declared secrets</text>
+<rect class="c" x="32" y="336" width="248" height="36" rx="4"/><text x="44" y="359">plugins[]: code entry points</text>
+<path class="a" d="M280,94 H310 M280,138 H310 M280,182 H310 M280,226 H310 M280,270 H310 M310,94 V270"/>
+<path class="a" d="M310,118 H338" marker-end="url(#k)"/>
+<text class="h" x="340" y="42">Layer resolver</text>
+<rect class="w" x="340" y="60" width="260" height="34" rx="4"/><text x="352" y="82">user: custom/</text>
+<rect class="w" x="340" y="100" width="260" height="34" rx="4"/><text x="352" y="122">packages, in install order</text>
+<rect class="c" x="340" y="140" width="260" height="34" rx="4"/><text x="352" y="162">core, with protected sections</text>
+<text class="m" x="340" y="194">higher layers override lower ones;</text><text class="m" x="340" y="210">protected sections never change</text>
+<rect class="b" x="340" y="232" width="260" height="46" rx="4"/><text x="352" y="252">Role text, skills, job types,</text><text x="352" y="269">board, merged config</text>
+<path class="a" d="M470,212 V230" marker-end="url(#k)"/>
+<rect class="c" x="340" y="331" width="260" height="46" rx="4"/><text class="h" x="352" y="351">Plugin supervisor</text><text class="m" x="352" y="368">JSON-RPC over stdio, protocol 1</text>
+<path class="at" d="M280,354 H338" marker-end="url(#kt)"/>
+<rect class="b" x="640" y="16" width="300" height="120" rx="6"/>
+<text class="h" x="656" y="40">Host</text><text class="m" x="656" y="62">spawn, send, release, list, whoami</text><text class="m" x="656" y="80">capabilities: spawn, wake,</text><text class="m" x="656" y="96">completion_push, runtime_launch</text><text x="656" y="122">first: Orca, Claude Code</text>
+<rect class="b" x="640" y="152" width="300" height="110" rx="6"/>
+<text class="h" x="656" y="176">Agent runtime</text><text class="m" x="656" y="198">launch, model(tier),</text><text class="m" x="656" y="214">permissions(role), installSkills</text><text x="656" y="246">first: Claude Code</text>
+<rect class="b" x="640" y="278" width="300" height="136" rx="6"/>
+<text class="h" x="656" y="302">Integration</text><text class="m" x="656" y="324">refs: parse, get</text><text class="m" x="656" y="342">poll: items, cursor, sets</text><text class="m" x="656" y="360">actions: list, validate,</text><text class="m" x="656" y="378">preview, send</text><text x="656" y="402">first: GitHub; next Jira, Slack</text>
+<path class="a" d="M600,354 H620 V76"/><path class="a" d="M620,76 H638" marker-end="url(#k)"/><path class="a" d="M620,207 H638" marker-end="url(#k)"/><path class="a" d="M620,346 H638" marker-end="url(#k)"/>
+</svg>
+</div>
+<figcaption>The plugin and extension model. One package format carries both kinds of contribution. Host-specific skill packages (for example a Claude Code plugin) are generated from it at install.</figcaption>
+</figure>
+
+<h3>Plugin protocol</h3>
+<p>A plugin is an executable that the server starts as a child process. They exchange JSON-RPC 2.0 messages, one per line, on standard input and output; standard error goes to the plugin's log. First-party plugins use the same protocol, so third-party plugins are not second-class. A Node SDK reduces a plugin to a module and one call, <code>serve(impl)</code>; other languages implement the protocol directly.</p>
+<pre><code>→ {"jsonrpc":"2.0","id":1,"method":"describe"}
+← {"jsonrpc":"2.0","id":1,"result":{"ok":true,"id":"integration-slack",
+     "interface":"integration","protocol":1,
+     "capabilities":{"refs":true,"poll":true,"actions":true}}}
+→ {"jsonrpc":"2.0","id":2,"method":"init","params":{"config":{…},"secrets":{"slack_token":"…"}}}
+→ {"jsonrpc":"2.0","id":3,"method":"actions.send","params":{…}}
+← {"jsonrpc":"2.0","id":3,"result":{"ok":false,"code":"rate_limited","reason":"retry after 30 s"}}</code></pre>
+<ul>
+<li>Every result is <code>{ok: true, …}</code> or <code>{ok: false, code, reason}</code>. Plugins never let an exception cross the boundary. An operation a plugin does not support returns <code>code: "unsupported"</code>.</li>
+<li>A protocol mismatch in <code>describe</code> disables the plugin and <code>doctor</code> reports it; the server still starts.</li>
+<li>Each call has a timeout (30 s by default, declared per method). A plugin that crashes is restarted with backoff, and disabled after three crashes in ten minutes.</li>
+<li><code>init</code> carries the plugin's validated config and only the secrets its manifest declares; secrets are passed nowhere else, and a changed secret restarts the plugin. Plugins have no callback into the server; anything they need is in the call's parameters.</li>
+<li>A plugin's result code maps to the server's error codes once: <code>not_found</code> to <code>not_found</code>, <code>conflict</code> and <code>refused</code> to <code>conflict</code>, and any other failure to <code>unavailable</code>.</li>
+</ul>
+
+<h3>Host interface</h3>
+<div class="scroll"><table>
+<thead><tr><th>Operation</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>spawn(req) → SessionRef</code></td><td>Start a session from a role, prompt, placement, runtime argv, model, name, environment, <code>folder_files</code> and keep-open flag.</td></tr>
+<tr><td><code>send(ref, message)</code></td><td>Wake a session with text. Optional; the mailbox is the record.</td></tr>
+<tr><td><code>release(ref, {children, worktree})</code></td><td>End a session. <code>worktree</code> is <code>keep</code> or <code>remove</code>, decided by the core. The plugin refuses where its host would also stop children the core wants kept.</td></tr>
+<tr><td><code>list()</code></td><td>Sessions the host knows, with liveness.</td></tr>
+<tr><td><code>whoami(env, {takeover_of?})</code></td><td>The calling session's ref, from the environment variables the plugin names in <code>whoami_env</code>.</td></tr>
+</tbody></table></div>
+<p>Capabilities: <code>spawn</code> (<code>cli</code>, <code>agent-tool</code>, <code>user</code> or <code>none</code>), <code>wake</code> (<code>live</code> or <code>none</code>) and <code>completion_push</code>, and <code>runtime_launch</code> (<code>argv</code> or <code>agent</code>). A host that starts an agent by name (Orca) declares <code>agent</code>; it cannot receive permission flags, so the core gives it the permission and instruction files in <code>folder_files</code>. The core degrades by capability. With <code>spawn: agent-tool</code>, <code>session.start</code> returns the exact tool call for the coordinator to make, and <code>session.confirm</code> records the result. With <code>wake: none</code>, sessions rely on their mailbox. Spawned processes never inherit the server's or the caller's session identity.</p>
+
+<h3>Agent runtime interface</h3>
+<p>The runtime is the coding-agent harness that runs a session. Its operations are <code>launch(req) → {argv, env}</code>, which covers unattended and interactive runs (<code>interactive: true</code>), <code>model(tier) → id</code>, <code>permissions(role) → files</code>, which writes the harness's own permission settings from the core's short list of denied and asked actions (including writes to the config folder and server-owned files, <code>plexus open</code> and the other <code>client</code> commands), and <code>installSkills(paths)</code>, which makes the resolved skills appear in the harness's skill list.</p>
+
+<h3>Integration interface</h3>
+<p>One interface covers trackers, code hosts, chat and mail. Each of its three groups is optional.</p>
+<ul>
+<li><b>refs:</b> <code>parse(text) → refs</code> and <code>get(refs) → [{title, state, url, parent?, attention?}]</code>. The server caches results in <code>ref_cache</code> and uses them for card chips and links.</li>
+<li><b>poll:</b> <code>poll({config, cursor, jobs}) → {items, cursor, sets?}</code>.</li>
+<li><b>actions:</b> <code>list() → [{name, target_schema, content_schema}]</code>, <code>validate(draft)</code>, <code>preview(draft)</code>, <code>send(action) → {url}</code>. Only the server calls <code>send</code>, and only after the policy check.</li>
+</ul>
+
+<h3>Extension manifest</h3>
+<pre><code># plexus-extension.yaml
+id: example-team-pack
+version: 1.2.0
+requires: {plexus: "&gt;=1.0 &lt;2"}
+plugins: []                        # code entry points, if any
+skills: [skills/release-notes]
+fragments:
+  - {file: fragments/review-rules.md, roles: [orchestrator, worker]}
+job_types: [job-types/review.yaml]
+overlays: [overlays/skills/send.md]
+schedules: [schedules/weekly-scan.yaml]      # agent-run intake sources
+agent_policy: [policy/permissions.yaml]      # agent permission rules
+dashboard:
+  - {type: cardRenderer, kind: review, module: ui/review-card.js}
+  - {type: action, kind: review, label: "Re-review", command: run.create}
+config_schema: config.schema.json
+secrets: []</code></pre>
+<p>Packages are installed from the dashboard (<code>package.add</code>, a <code>user</code> command; <code>plexus package add &lt;npm name | path | git url&gt;</code> prints the link). The install preview lists the package's plugins, declared secrets, each renderer module, the environment variables its plugins receive, the agent permission rules it adds, its scheduled agent sessions and its overlays before the user enables them. An agent that wants a package enabled proposes it; enabling a package is always approved by the user.</p>
+
+<h3>Customisation layers and overlays</h3>
+<p>The layer resolver reads three layers in order: core, then installed packages in install order, then the user's <code>custom/</code> in the config folder. A higher layer adds resources, replaces a whole resource, or overlays sections of one. An overlay targets a resource and replaces, appends to or removes sections by their <code>## </code> heading. It records a whole-file base hash of the target. When the target changes, <code>doctor</code> and the update command report "target changed since overlay base", and report any overlay whose heading no longer exists. Protected sections, listed in the core manifest (the Rules and the approval rule of the send skill), cannot be overlaid, replaced or removed. Each user change has a reason in <code>custom/CHANGES.md</code>. Agents change <code>custom/</code> only through <code>config.propose</code>. <code>plexus custom propose</code>  drafts a change upstream as an outward action.</p>
+<pre><code># custom/overlays/skills/send.md
+---
+target: {kind: skill, name: send}
+mode: extend
+base: {version: 1.0.3, sha256: 4be0…}
+reason: Always link the job card in PR descriptions
+---
+## Drafting a PR
+…replacement section text…</code></pre>
+<p>Config layers merge by key in the same order, plus <code>config/local.yaml</code> and environment variables. Each plugin's settings live under <code>plugins.&lt;id&gt;</code> and are validated by its schema. <code>doctor</code> names the layer each value came from.</p>
+
+<h3>Dashboard contributions</h3>
+<p>Two contribution types exist. A <b>cardRenderer</b> is an ES module, served by the server at <code>/ext/&lt;package&gt;/&lt;file&gt;</code>, that exports <code>tile(model, ui)</code> and <code>popup(model, ui)</code> for a card kind or ref kind. Renderers only draw: <code>ui</code> offers drawing helpers, tokens and links, and no way to call a command. An <b>action</b> adds a menu item to a card kind and binds it to a registry command of effect class <code>read</code> or <code>local</code> only; the page calls that command and the normal effect check applies. The core always draws the approval view for an action, so a renderer cannot change what the user approves. The install preview lists each renderer module. Colours are CSS tokens that a layer may override. Plugin fields on card models appear under <code>ext.&lt;plugin&gt;</code>.</p>
+
+<h3>Worked example: a Slack integration</h3>
+<p>The package <code>integration-slack</code> ships one plugin. Its manifest declares the secret <code>slack_token</code> and a config schema with the user's member id and a list of watched channels.</p>
+<pre><code>// list() result
+[{"name":"message.post","target_schema":{"required":["channel"],
+   "properties":{"channel":{"type":"string"}}}},
+ {"name":"message.reply","target_schema":{"required":["channel","thread_ts"],
+   "properties":{"channel":{"type":"string"},"thread_ts":{"type":"string"}}}}]</code></pre>
+<ol>
+<li><b>poll</b> calls the chat API for mentions of the user and new messages in watched channels since the cursor, and returns them as inbox items keyed <code>&lt;channel&gt;:&lt;ts&gt;</code>.</li>
+<li><b>refs.parse</b> recognises message permalinks; <b>refs.get</b> returns the channel name and first line as the title.</li>
+<li><b>validate</b> checks the channel is one the user belongs to. <b>preview</b> returns the channel name and thread link. <b>send</b> posts with the token and returns the permalink.</li>
+<li>The package's fragment tells agents how to address a thread. The outlet starts in <code>ask</code>. A user who wants quicker replies in their own threads can set, in the config folder, <code>send_policy: {slack: {mode: ask, actions: {message.reply: review}, reviewer: chat-reviewer, chat_approval: true}}</code>, which leaves new posts with the user and sends replies after the reviewer agent approves them.</li>
+</ol>
+<p>The contract test kit for the Integration interface runs against the plugin with recorded API responses. No core code changes.</p>
+
+<h3>Worked example: a new host</h3>
+<p>The package <code>host-tmux</code> runs sessions in a terminal multiplexer.</p>
+<ul>
+<li><b>describe:</b> <code>{interface: "host", capabilities: {spawn: "cli", wake: "live", completion_push: false}}</code>.</li>
+<li><b>spawn:</b> <code>tmux new-window -n &lt;name&gt; -c &lt;cwd&gt;</code> running the argv the runtime plugin supplied, with the session id and the bound token (<code>PLEXUS_TOKEN</code>) in the environment. Returns <code>{host: "tmux", id: "&lt;window id&gt;", name}</code>.</li>
+<li><b>send:</b> <code>tmux send-keys -t &lt;id&gt;</code> with the text and Enter. <b>list:</b> <code>tmux list-windows</code>. <b>release:</b> <code>tmux kill-window</code>. <b>whoami:</b> reads <code>TMUX_PANE</code>, which the manifest names in <code>whoami_env</code>.</li>
+</ul>
+<p>The host also runs reviewer sessions: <code>spawn</code> receives the reviewer credential in the environment, and the plugin needs no other change. Because <code>completion_push</code> is false, the server writes <code>worker_done</code> to the coordinator's mailbox on <code>session.done</code> and calls <code>send</code> to wake it. The user selects the host on the dashboard's settings page.</p>
+
+<h2 id="install">7. Install, update and operation</h2>
+<p class="point">One npm package installs the server, CLI and MCP server; <code>plexus init</code> creates the data folder and the credentials; start at login is optional.</p>
+
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 960 320" role="img" aria-label="Install happens once: npm install, plexus init, credentials, host setup, start at login. Start-up happens at each login: login item, lock, format check and migrations, open store, start plugins, listen on loopback, then scheduler and tray.">
+<text class="h" x="16" y="30">Install (once)</text>
+<path class="at" d="M80,70 H800"/>
+<g text-anchor="middle">
+<circle class="c" cx="80" cy="70" r="9"/><text x="80" y="100">npm install</text><text class="m" x="80" y="117">@&lt;scope&gt;/plexus, provenance</text>
+<circle class="c" cx="260" cy="70" r="9"/><text x="260" y="100">plexus init</text><text class="m" x="260" y="117">data + config folders, git</text>
+<circle class="c" cx="440" cy="70" r="9"/><text x="440" y="100">credentials</text><text class="m" x="440" y="117">agent file, user in OS store</text>
+<circle class="c" cx="620" cy="70" r="9"/><text x="620" y="100">host setup</text><text class="m" x="620" y="117">permission files, skills</text>
+<circle class="c" cx="800" cy="70" r="9"/><text x="800" y="100">start at login</text><text class="m" x="800" y="117">optional, per OS</text>
+</g>
+<text class="h" x="16" y="186">Start-up (each login)</text>
+<path class="at" d="M70,226 H890"/>
+<g text-anchor="middle">
+<circle class="c" cx="70" cy="226" r="9"/><text x="70" y="256">login item</text><text class="m" x="70" y="273">or tray, or CLI</text>
+<circle class="c" cx="207" cy="226" r="9"/><text x="207" y="256">lock</text><text class="m" x="207" y="273">one server per folder</text>
+<circle class="c" cx="344" cy="226" r="9"/><text x="344" y="256">format check</text><text class="m" x="344" y="273">migrate if older</text>
+<circle class="c" cx="481" cy="226" r="9"/><text x="481" y="256">open store</text><text class="m" x="481" y="273">git, state.db</text>
+<circle class="c" cx="618" cy="226" r="9"/><text x="618" y="256">start plugins</text><text class="m" x="618" y="273">describe, protocol 1</text>
+<circle class="c" cx="755" cy="226" r="9"/><text x="755" y="256">listen</text><text class="m" x="755" y="273">127.0.0.1 only</text>
+<circle class="c" cx="890" cy="226" r="9"/><text x="890" y="256">scheduler</text><text class="m" x="890" y="273">tray connects</text>
+</g>
+</svg>
+</div>
+<figcaption>Install and start-up. A failure at any start-up step stops the server with a message that names the step and the <code>doctor</code> check to run.</figcaption>
+</figure>
+
+<h3>Install</h3>
+<ol>
+<li><code>npm i -g @&lt;scope&gt;/plexus</code> installs the package, published with npm provenance so its build can be traced to a source commit. The command it installs is <code>plexus</code>.</li>
+<li><code>plexus init</code>, a <code>client</code> command that the user runs, asks for the data folder (default <code>~/plexus-data</code>), host and runtime, creates the data folder and the config folder, runs <code>git init</code> in each, and writes <code>plexus.yaml</code> in the config folder.</li>
+<li>It generates the user token into the OS secret store and the agent token file <code>.plexus/agent.token</code>, which serves only hand-started sessions and the user's shell.</li>
+<li>It installs the chosen host, runtime and integration plugins, asks the runtime plugin to write permission files for each role, and registers the core and package skills with the harness. Integration secrets are entered on the dashboard's settings page; <code>plexus secret set &lt;name&gt;</code> prints the link.</li>
+<li>It offers start at login and the tray app, and opens the dashboard with a pairing link.</li>
+</ol>
+<p><code>init</code> logs each step to a file and is safe to re-run; <code>--yes</code> and <code>--answers &lt;file&gt;</code> make it unattended.</p>
+
+<h3>Start at login and start-up</h3>
+<div class="scroll"><table>
+<thead><tr><th>Platform</th><th>Start at login</th><th>Secret store</th></tr></thead>
+<tbody>
+<tr><td>macOS</td><td>launchd user agent</td><td>Keychain</td></tr>
+<tr><td>Windows</td><td>Shortcut in the Startup folder</td><td>Credential Manager</td></tr>
+<tr><td>Linux</td><td>systemd user unit</td><td>Secret Service</td></tr>
+</tbody></table></div>
+<p>All three are optional; the tray app or <code>plexus start</code> also starts the server. At start-up the server takes <code>.plexus/server.lock</code> (pid, host name, start time) and refuses to start if a live process holds it. It writes <code>server.json</code> with its pid, port and version, and serves <code>/health</code>.</p>
+
+<h3>Update, backup, uninstall</h3>
+<ul>
+<li><b>Update and rollback:</b> <code>npm i -g @&lt;scope&gt;/plexus@&lt;version&gt;</code> does not restart the server. The user runs <code>plexus restart</code>; until then the CLI warns and <code>doctor</code> reports <code>version_mismatch</code>. On restart the server runs any migrations (database copy first, commits before and after), and regenerates permission files and host skill packages. Rolling back the code is the same <code>npm</code> command with the older version; rolling back data is <code>git revert</code> of the migration commits plus restoring the database copy. After the restart, <code>plexus doctor</code> lists overlay drift.</li>
+<li><b>Backup:</b> done from the dashboard; <code>plexus backup &lt;dir&gt;</code> prints the link. Described in section 4.</li>
+<li><b>Uninstall:</b> <code>plexus uninstall</code>, run by the user, stops the server, removes the login item, the generated permission files and skill registrations, and both credentials. It leaves the data and config folders. Then <code>npm rm -g @&lt;scope&gt;/plexus</code>.</li>
+</ul>
+<p>Plexus is licensed Apache-2.0, with a <code>NOTICE</code> file. Every commit carries a DCO sign-off (<code>Signed-off-by</code>), and a CI check refuses a commit without one. <code>SECURITY.md</code> holds the threat model and a private reporting address.</p>
+
+<h2 id="testing">8. Testing strategy</h2>
+<p class="point">Every interface and every format is specified as a JSON Schema, a worked example and a set of acceptance tests, so a build agent can implement and check each part on its own.</p>
+<ul>
+<li><b>Contract tests per plugin interface.</b> A published test kit for Host, Agent runtime and Integration. A plugin author runs it against their plugin; CI runs it against every first-party plugin. It covers <code>describe</code>, the result shape, unsupported operations, timeouts and crash recovery.</li>
+<li><b>Fake plugins.</b> <code>host-fake</code>, <code>runtime-fake</code> and <code>integration-fake</code> pass the contract suites and record every call. End-to-end tests use them.</li>
+<li><b>Schema tests.</b> Every template, fixture and example in the specification validates against its schema. <code>doctor --check</code> runs over a copy of a real data folder as a manual release check.</li>
+<li><b>Store tests.</b> Section updates, conflicts on stale revisions, a crash between temporary write and rename, lock recovery after a killed server, separate commits for agent-written files and hand edits.</li>
+<li><b>Registry tests.</b> Each command is tested once through <code>invoke</code>. Thin tests check that the CLI, MCP and HTTP front ends map arguments, effect checks and errors the same way.</li>
+<li><b>Security tests.</b> An agent-credential call to every <code>user</code> and <code>review</code> command is refused. A reviewer-credential call to every <code>local</code> command, to a policy change and to its own session's draft is refused. Chat approval is refused for an outlet that has not opted in. Each mode's approval record names its approver. An approval with a stale hash is refused. A message cannot set <code>from</code>. A token bound to one session is refused when it claims another session or role. A config proposal of an always-approved kind is not applied without a user-credential call. A contributed renderer has no way to call a command, and an <code>action</code> contribution cannot bind a <code>user</code> command. Requests with a foreign Origin or Host are refused.</li>
+<li><b>Migration tests.</b> Each step runs on a fixture of the previous version, twice, against a golden result.</li>
+<li><b>End-to-end.</b> A temporary data folder, the real server and fake plugins: create a job, run a worker, submit an action, approve with the user credential, check the send and the snapshot commit. UI tests drive a headless browser and skip without one.</li>
+<li><b>Platforms.</b> <code>node:test</code>, injected clock and ids, CI on macOS, Windows and Linux with Node 22.</li>
+</ul>
+<p><b>Building from the specification.</b> The specification is split into one unit per internal module, interface and format. Each unit has its schema, a worked example and its acceptance tests written as <code>node:test</code> cases before the code. A build agent takes one unit, writes code until its tests and the contract kit pass, and does not change the tests. Units are built in dependency order: Store and schemas, registry and credentials, events, sessions and mailboxes, outbox, plugin supervisor, then each plugin and the dashboard.</p>
+
+<h2 id="scope">9. v1 scope and what is deferred</h2>
+<div class="cols">
+<div>
+<h3>In v1</h3>
+<ul>
+<li>The server with every internal module in section 2</li>
+<li>CLI, MCP and HTTP generated from the registry</li>
+<li>Three credentials (agent, user, reviewer), the agent credential bound to its session; the tray app</li>
+<li>The config folder and config proposals</li>
+<li>Plugin protocol 1; Host, Agent runtime, Integration</li>
+<li><code>host-orca</code>, <code>host-claude-code</code>, <code>runtime-claude-code</code>, <code>integration-github</code> (refs, poll, actions including push)</li>
+<li><code>integration-jira</code> and <code>integration-slack</code> as disabled skeletons that pass the contract kit</li>
+<li>Extension packages, layers, heading overlays</li>
+<li><code>cardRenderer</code> (draw only) and <code>action</code> (<code>read</code> and <code>local</code> commands only) contributions</li>
+<li>Schemas, <code>format_version</code>, migrations</li>
+<li>Manual backup, doctor</li>
+</ul>
+<h3>Next</h3>
+<ul><li>Full <code>integration-jira</code> and <code>integration-slack</code></li></ul>
+</div>
+<div>
+<h3>Deferred</h3>
+<ul>
+<li>Approver and notifier plugins (chat DM, mobile)</li>
+<li>Plugin subscriptions to events</li>
+<li>Dashboard panels, sandboxed contributions and their permission model</li>
+<li>Per-interface versioning</li>
+<li>Stable section ids and per-section drift hashes</li>
+<li>A cross-host permission policy language</li>
+<li>One data folder on several machines</li>
+<li>Scheduled, encrypted backup</li>
+<li>Store backends and secret-store plugins</li>
+<li>Further hosts, such as VS Code and Herdr</li>
+<li>Homebrew and winget formulas</li>
+</ul>
+</div>
+</div>
+
+<h2 id="assumptions">10. Assumptions</h2>
+<p>Details the design fixes in the simplest way consistent with the rest. Each can change without affecting the architecture.</p>
+<ol>
+<li>The npm package is scoped, <code>@&lt;scope&gt;/plexus</code>, because the unscoped name is taken; the command is <code>plexus</code>. The code is JavaScript ES modules with JSDoc types checked by <code>tsc</code>, with no build step.</li>
+<li>The server listens on a fixed configurable port, default 7420, and records it in <code>server.json</code>.</li>
+<li><code>session.start</code> mints the session-bound agent token and the host plugin passes it as <code>PLEXUS_TOKEN</code>; the session comes from the token. A hand-started session calls <code>session.register</code>; the CLI (or MCP server) that called it caches the returned token in an owner-only file in the OS cache folder, keyed by the host session id from <code>whoami</code>, and the CLI and MCP server of that session read it there on later calls. Exporting <code>PLEXUS_TOKEN</code> is an optional override. Spawned sessions are denied reading the cache. The file <code>.plexus/agent.token</code> has owner-only permissions, serves only hand-started sessions and the user's shell, and is unreadable to every spawned session.</li>
+<li>The browser receives the user credential through a one-time pairing link valid for 60 seconds.</li>
+<li>HTTP routes are generated as <code>POST /api/cmd/&lt;command&gt;</code> for writes and <code>GET /api/q/&lt;query&gt;</code> for reads; MCP tools are named <code>plexus_&lt;command&gt;</code> with dots replaced.</li>
+<li>Action, inbox, event and session ids are ULIDs, shown in a short form.</li>
+<li>A reviewer is a named entry in <code>reviewers</code> (a skill and a model tier). The server starts one reviewer session per action in review and ends it after the decision; the reviewer credential lives only as long as that session.</li>
+<li>An action in <code>review</code> that gets no decision within 30 minutes is shown to the user as needing them; it is not sent.</li>
+<li>The server commits the data repository at the end of each command that changed documents. It commits agent-written and hand-edited tracked files in a separate commit at start-up and before its next commit.</li>
+<li>The two parser dependencies are <code>yaml</code> (YAML 1.2) and <code>markdown-it</code>, pinned.</li>
+<li>The tray app is a separate optional Electron package that uses only the HTTP API and the OS secret store. It is released on GitHub Releases, not on npm. The dashboard itself stays a plain web page served by the server.</li>
+<li>Dashboard requests needing judgement are mailbox messages of <code>kind: request</code> with the card marked pending; there is no separate request registry.</li>
+<li>Done jobs move to <code>archive/</code> after 14 days; the card's Log keeps the last 10 entries.</li>
+<li>Plugin calls time out after 30 seconds unless the method declares otherwise; three crashes in ten minutes disable a plugin.</li>
+<li>The backup warning threshold is 7 days.</li>
+<li>The config folder is <code>~/.config/plexus</code> on Linux, <code>~/Library/Application Support/plexus</code> on macOS and <code>%APPDATA%\plexus</code> on Windows, overridable by <code>PLEXUS_CONFIG_DIR</code>. It is its own git repository and ignores <code>config/local.yaml</code>.</li>
+<li>Config proposals default to <code>ask</code>, with one key, <code>proposals.custom</code>, for the custom tier. The protected tier (<code>plexus.yaml</code> and <code>custom/ui/tokens.css</code>) cannot be set to <code>auto</code>.</li>
+<li>A document's revision is the first 16 hex characters of the SHA-256 of the file.</li>
+<li>Knowledge bases need no interface: a package fragment names the skills agents use to look up and record knowledge.</li>
+</ol>
+</main>
+</div>

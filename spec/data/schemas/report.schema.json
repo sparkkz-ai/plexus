@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/report.schema.json",
+  "title": "Front matter of jobs/<job-id>/runs/<run-id>/report.md",
+  "type": "object",
+  "required": ["result", "context"],
+  "additionalProperties": false,
+  "properties": {
+    "result": { "enum": ["done", "partial", "failed"] },
+    "context": {
+      "type": "object",
+      "required": ["used", "fresh_recommended"],
+      "additionalProperties": false,
+      "properties": {
+        "used": {
+          "description": "Context use as the harness shows it (\"40%\") or an estimate (\"~120k tokens\").",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[^\\n]+$"
+        },
+        "fresh_recommended": { "type": "boolean" }
+      }
+    },
+    "ext": { "$ref": "common.schema.json#/$defs/ext" }
+  }
+}

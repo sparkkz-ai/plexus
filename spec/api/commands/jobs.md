@@ -1,0 +1,279 @@
+# Commands: jobs
+
+Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, examples and common errors are in `registry.json` and `README.md`.
+
+| Command | CLI | Effect, callers | Idempotent | Arguments | Result |
+|---|---|---|---|---|---|
+| `board.show` | `plexus board` | read: agent, reviewer, user | yes | `label`?: Label<br>`type`?: string<br>`text`?: string | {rev, columns, needs_you, backup, storage, contributions} |
+| `job.list` | `plexus job list` | read: agent, reviewer, user | yes | `status`?: Status[]<br>`label`?: Label<br>`type`?: string<br>`ref`?: string<br>`archived`?: boolean<br>`limit`?: Limit<br>`cursor`?: Cursor | page of JobSummary |
+| `job.show` | `plexus job show <id>` | read: agent, reviewer, user | yes | `id`: JobId<br>`note`?: string | Job |
+| `job.create` | `plexus job create` | local: agent, user | keyed | `id`: JobId<br>`title`: string<br>`type`?: string<br>`status`?: Status<br>`labels`?: Label[]<br>`refs`?: Ref[]<br>`fields`?: object<br>`card`?: string<br>`summary`?: Markdown | Job |
+| `job.setFields` | `plexus job set-fields <id>` | local: agent, user | yes | `id`: JobId<br>`title`?: string<br>`labels`?: Label[]<br>`add_labels`?: Label[]<br>`remove_labels`?: Label[]<br>`refs`?: Ref[]<br>`add_refs`?: Ref[]<br>`remove_refs`?: string[]<br>`fields`?: object<br>`expect_rev`?: Rev | JobSummary |
+| `job.move` | `plexus job move <id> <status>` | local: agent, user | yes | `id`: JobId<br>`status`?: Status<br>`outcome`?: Outcome<br>`waiting_on`?: string<br>`before`?: JobId<br>`after`?: JobId<br>`add_labels`?: Label[]<br>`remove_labels`?: Label[]<br>`expect_rev`?: Rev | JobSummary |
+| `job.setSection` | `plexus job set-section <id> <section>` | local: agent, user | no | `id`: JobId<br>`section`: string<br>`text`: Markdown<br>`mode`?: replace \| append<br>`expect_rev`?: Rev | {id, section, rev} |
+| `job.log` | `plexus job log <id>` | local: agent, user | no | `id`: JobId<br>`text`: string | Event |
+| `job.decide` | `plexus job decide <id>` | local: agent, user | no | `id`: JobId<br>`text`: string | Event |
+| `job.setCharter` | `plexus job set-charter <id>` | local: agent, user | yes | `id`: JobId<br>`text`: Markdown<br>`expect_rev`?: Rev | {id, rev} |
+| `ref.parse` | `plexus ref parse` | read: agent, reviewer, user | yes | `text`: string | {refs} |
+| `ref.get` | `plexus ref get` | read: agent, reviewer, user | yes | `refs`: Ref[]<br>`refresh`?: boolean | {items} |
+| `reminder.add` | `plexus reminder add` | local: agent, user | no | `at`: Timestamp<br>`text`: string<br>`job`?: JobId | Reminder |
+| `reminder.list` | `plexus reminder list` | read: agent, reviewer, user | yes | `job`?: JobId<br>`include_done`?: boolean<br>`limit`?: Limit<br>`cursor`?: Cursor | page of Reminder |
+| `reminder.done` | `plexus reminder done <id>` | local: agent, user | yes | `id`: IdIn | Reminder |
+| `jobType.list` | `plexus job-type list` | read: agent, reviewer, user | yes | — | {types} |
+| `file.open` | — | user: user | no | `path`: string<br>`folder`?: data \| config | {path} |
+
+## board.show
+
+The board and what needs the user: columns with card models in order, needs-you items, backup and storage status, and dashboard contributions.
+
+Status columns are todo, active, waiting, parked, done, in that order. Work columns come from config and list cards whose fields match their rules. Cards in a column are in rank order. Archived jobs are not shown. Needs-you items are derived from state on each call: approval (submitted actions with awaiting user), question (messages in the user box after its acknowledged position), failed_delivery, failed_send (failed actions), backup (no backup, or older than backup.warn_after_days), storage (above storage.warn_size_gb), plugin (failed or disabled after crashes), proposal (config proposals in state proposed). An item clears when the state that produced it changes. The filter args apply to columns only. The board has no inbox or reminder column: the dashboard builds those cards from inbox.list and reminder.list. Accepting an inbox item into a status other than todo is inbox.accept followed by job.move.
+
+Example:
+
+```json
+{ "input": { "label": "project:build" }, "output": { "rev": 812, "columns": [ { "id": "waiting", "title": "Waiting", "kind": "status", "cards": [ { "kind": "job:task", "id": "job:node22", "title": "Upgrade the build to Node 22", "tile": "Waiting on the CI runner image", "status": "waiting", "labels": [ "project:build" ], "refs": [], "pending": false, "attention": null, "rank": "a0V", "ext": {}, "outcome": null, "waiting_on": "CI runner image", "updated": "2027-03-03T10:40:00+00:00" } ] } ], "needs_you": [ { "kind": "approval", "id": "01JQ9C4RXT2M8B5K7Q3W1Z6Y0D", "text": "github pr.create: Open the PR for the Node 22 upgrade", "command": "outbox.approve" } ], "backup": { "last": null, "warn": true }, "storage": { "total": 442000000, "warn": false }, "contributions": [] } }
+```
+
+## job.list
+
+List jobs.
+
+Order: status column order, then rank.
+
+Example:
+
+```json
+{ "input": { "status": [ "active" ] }, "output": { "items": [ { "id": "node22", "type": "task", "status": "active", "title": "Upgrade the build to Node 22", "labels": [ "project:build" ], "refs": [], "rank": "a0V", "created": "2027-03-02T09:14:00+00:00", "updated": "2027-03-03T10:41:05+00:00", "pending": 0, "archived": false, "rev": "c2b7e91f04a6d538" } ], "next_cursor": null } }
+```
+
+## job.show
+
+One job: front matter, sections, charter, note names, runs and sessions; optionally one note's text.
+
+Errors:
+
+- `not_found`: The job, live or archived, does not exist, or note names no file in notes/.
+
+Example:
+
+```json
+{ "input": { "id": "node22" }, "output": { "id": "node22", "type": "task", "status": "waiting", "title": "Upgrade the build to Node 22", "labels": [ "project:build" ], "refs": [], "waiting_on": "CI runner image from example-team", "rank": "a0V", "created": "2027-03-02T09:14:00+00:00", "updated": "2027-03-03T10:41:05+00:00", "pending": 0, "archived": false, "rev": "3f9a1c0e5b7d2a64", "fields": {}, "ext": {}, "sections": { "Card": "Waiting on the CI runner image", "Summary": "…", "Where I am": "…", "Next steps": "…", "Decisions": "…", "Sessions": "…", "Log": "…" }, "charter": null, "notes": [ "ci-images.md" ], "runs": [], "sessions": [], "note": null } }
+```
+
+## job.create
+
+Create a job and its card from the job type template.
+
+Default status todo. The rank places the job last in its column. Keyed on id: a repeat call with the same id fails with conflict and changes nothing.
+
+Errors:
+
+- `conflict`: A live or archived job has this id.
+- `invalid`: The type is not in the job type registry, or fields fail its schema.
+- `invalid`: status is done (create cannot finish a job).
+
+Example:
+
+```json
+{ "input": { "id": "node22", "title": "Upgrade the build to Node 22", "labels": [ "project:build" ] }, "output": "(Job, rev 1)" }
+```
+
+## job.setFields
+
+Change a job's title, labels, refs or type fields.
+
+Labels change here or with job.move. Status and order change only with job.move.
+
+Errors:
+
+- `not_found`: The job does not exist.
+- `conflict`: expect_rev is given and differs from the current rev; details.current_rev holds it.
+- `usage`: labels is given together with add_labels or remove_labels, or refs together with add_refs or remove_refs.
+- `invalid`: fields fail the job type schema.
+- `invalid`: More than one ref has role primary.
+
+Example:
+
+```json
+{ "input": { "id": "node22", "add_refs": [ { "system": "github", "kind": "pr", "id": "example-org/app#412", "role": "primary" } ] }, "output": "(JobSummary, rev 15)" }
+```
+
+## job.move
+
+Move a job: change its status, its place in a column, or both, and optionally its labels, in one change.
+
+Any status may move to any other. Leaving waiting clears waiting_on; leaving done clears outcome and closed. Without before or after, a job that changes column takes the last rank in it. The server computes a rank string that sorts between the neighbours; callers never send rank strings. Moving an archived job out of done restores it to jobs/ (event job.restored).
+
+Errors:
+
+- `not_found`: The job, or the before or after job, does not exist.
+- `conflict`: expect_rev is given and differs from the current rev; details.current_rev holds it.
+- `usage`: Both before and after are given, or no change is given.
+- `invalid`: status is done and outcome is missing, or outcome is given and the resulting status is not done.
+- `invalid`: The resulting status is waiting and waiting_on is missing, or waiting_on is given and the resulting status is not waiting.
+- `invalid`: The before or after job is not in the resulting status column.
+
+Example:
+
+```json
+{ "input": { "id": "node22", "status": "waiting", "waiting_on": "CI runner image from example-team", "before": "docs-move" }, "output": { "id": "node22", "type": "task", "status": "waiting", "title": "Upgrade the build to Node 22", "labels": [ "project:build" ], "refs": [], "waiting_on": "CI runner image from example-team", "rank": "a0G", "created": "2027-03-02T09:14:00+00:00", "updated": "2027-03-03T10:41:05+00:00", "pending": 0, "archived": false, "rev": "8c41d27a90e3b5f1" } }
+```
+
+## job.setSection
+
+Replace or append to one editable card section.
+
+replace is idempotent; append is not. The dashboard must send expect_rev.
+
+Errors:
+
+- `not_found`: The job does not exist.
+- `conflict`: expect_rev is given and differs from the current rev; details.current_rev holds it.
+- `invalid`: The section is Decisions, Sessions or Log (generated or command-only), or not a section of the job type.
+- `invalid`: The text breaks the section limit the data spec sets (e.g. Card is one line).
+- `invalid`: The text contains a line starting with "## ".
+
+Example:
+
+```json
+{ "input": { "id": "node22", "section": "Where I am", "text": "Waiting for the runner image; the build passes locally." }, "output": { "id": "node22", "section": "Where I am", "rev": "a7e20c4b19f3d856" } }
+```
+
+## job.log
+
+Append an entry to the job's Log. The server adds the time.
+
+The entry is an event of type job.log; the Log section shows the last 10, and older ones move to history.md.
+
+Errors:
+
+- `not_found`: The job does not exist.
+- `invalid`: text contains a newline.
+
+Example:
+
+```json
+{ "input": { "id": "node22", "text": "Opened PR 413" }, "output": "(Event type job.log)" }
+```
+
+## job.decide
+
+Append a decision to the job's Decisions. The server adds the date.
+
+Errors:
+
+- `not_found`: The job does not exist.
+- `invalid`: text starts with a date (YYYY-MM-DD); the server adds it.
+
+Example:
+
+```json
+{ "input": { "id": "node22", "text": "Pin the runner image by digest, not tag." }, "output": "(Event type job.decide)" }
+```
+
+## job.setCharter
+
+Replace the job orchestrator charter (charter.md).
+
+expect_rev here is the charter's own rev; the first write needs none.
+
+Errors:
+
+- `not_found`: The job does not exist.
+- `conflict`: expect_rev is given and differs from the current rev; details.current_rev holds it.
+
+Example:
+
+```json
+{ "input": { "id": "node22", "text": "## Standing instructions\n…" }, "output": { "id": "node22", "rev": "5d0b8e3f2a6c4917" } }
+```
+
+## ref.parse
+
+Find refs in text, using every enabled integration's refs.parse.
+
+Returned refs have role related. A plugin that fails or times out is skipped and named in the server log.
+
+Example:
+
+```json
+{ "input": { "text": "See https://github.com/example-org/app/pull/412" }, "output": { "refs": [ { "system": "github", "kind": "pr", "id": "example-org/app#412", "role": "related" } ] } }
+```
+
+## ref.get
+
+Title, state and url of refs, from ref_cache or the integration.
+
+One item per input ref, in input order. A ref whose integration fails has error set and the cached values, if any.
+
+Example:
+
+```json
+{ "input": { "refs": [ { "system": "github", "kind": "pr", "id": "example-org/app#412", "role": "primary" } ] }, "output": { "items": [ { "ref": { "system": "github", "kind": "pr", "id": "example-org/app#412", "role": "primary" }, "title": "Node 22", "state": "open", "url": "https://github.com/example-org/app/pull/412", "parent": null, "attention": null, "fetched": "2027-03-03T10:40:00+00:00", "error": null } ] } }
+```
+
+## reminder.add
+
+Add a dated reminder, optionally linked to a job.
+
+Errors:
+
+- `not_found`: The job does not exist.
+
+Example:
+
+```json
+{ "input": { "at": "2027-03-10T09:00:00+00:00", "text": "Check the runner image", "job": "node22" }, "output": { "id": "01JQB2G7M3N4P5Q6R7S8T9V0W1", "at": "2027-03-10T09:00:00+00:00", "text": "Check the runner image", "job": "node22", "done_at": null } }
+```
+
+## reminder.list
+
+List reminders, earliest first.
+
+Example:
+
+```json
+{ "input": {}, "output": { "items": [], "next_cursor": null } }
+```
+
+## reminder.done
+
+Mark a reminder done.
+
+Errors:
+
+- `not_found`: The reminder does not exist.
+
+Example:
+
+```json
+{ "input": { "id": "S8T9V0W1" }, "output": "(Reminder with done_at set)" }
+```
+
+## jobType.list
+
+Job types from the layer resolver, with their field schemas and sections.
+
+Example:
+
+```json
+{ "input": {}, "output": { "types": [ { "name": "task", "layer": "core", "fields_schema": {}, "sections": [ "Card", "Summary", "Where I am", "Next steps", "Decisions", "Sessions", "Log" ] } ] } }
+```
+
+## file.open
+
+Open a tracked file of the data or config folder with the operating system's default program.
+
+Used by the dashboard popup's file link. The server runs the OS opener (open, start or xdg-open) with the absolute path as one argument, never through a shell. Files under .plexus/ (for example plugin logs) and the ignored attachments/ folders are not opened; the dashboard shows their path to copy.
+
+Errors:
+
+- `not_found`: The file does not exist.
+- `invalid`: The path leaves the folder, is under .plexus/, .git/ or a run's attachments/, or is not a regular file.
+
+Example:
+
+```json
+{ "input": { "path": "jobs/node22/job.md" }, "output": { "path": "/home/dev/plexus-data/jobs/node22/job.md" } }
+```
+

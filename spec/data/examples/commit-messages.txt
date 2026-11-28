@@ -1,0 +1,50 @@
+plexus: node22: job.move active → waiting
+
+status active → waiting: CI runner image from example-team
+
+Plexus-Command: job.move
+Plexus-Actor: session:01JQ7Y0B4KMP2S8V6W3QZ1A9GF
+Plexus-Events: 1841-1841
+
+---
+
+plexus: outside changes (3 files)
+
+jobs/node22/notes/runner-image.md
+jobs/node22/runs/3/work/plan.md
+jobs/node22/runs/3/work/proposals/ci-triage/custom/fragments/ci-triage.md
+
+Plexus-Command: outbox.approve
+Plexus-Actor: server
+
+---
+
+plexus: node22: outbox.approve 0B3D6F9H pr.create
+
+action 0B3D6F9H pr.create submitted → sending
+action 0B3D6F9H pr.create sending → sent: https://github.com/example-org/app/pull/413
+
+Plexus-Command: outbox.approve
+Plexus-Actor: user
+Plexus-Events: 1835-1836
+
+---
+
+plexus: node22: config.applyProposal ci-triage
+
+proposal ci-triage applied: Add a fragment for CI log triage
+
+Plexus-Command: config.applyProposal
+Plexus-Actor: user
+Plexus-Events: 1852-1852
+
+---
+
+plexus: schedule core:archive: 2 jobs archived
+
+job release-notes archived to archive/2027/release-notes
+job flaky-test archived to archive/2027/flaky-test
+
+Plexus-Schedule: core:archive
+Plexus-Actor: schedule:core:archive
+Plexus-Events: 1902-1903

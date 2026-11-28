@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.dev/schemas/ux/card-model.v1.json",
+  "title": "Card model",
+  "description": "The model the server builds for one card on the board and that every card renderer receives. The API specification owns it (registry `$defs/CardModel`, returned by `board.show`); this schema is the same definition. Job cards come from `board.show`. The page builds inbox and reminder cards from `inbox.list` and `reminder.list` with the same fields (`ux/board.md` section 2).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "id", "title", "tile", "status", "outcome", "waiting_on", "labels", "refs", "pending", "attention", "rank", "ext", "updated"],
+  "properties": {
+    "kind": {"type": "string", "description": "job:<type>, inbox:<system>, action:<integration>, ref:<system>/<kind> or reminder. A cardRenderer matches on it."},
+    "id": {"type": "string", "pattern": "^(job:[a-z0-9]+(-[a-z0-9]+)*|inbox:[0-9A-HJKMNP-TV-Z]{26}|action:[0-9A-HJKMNP-TV-Z]{26}|reminder:[0-9A-HJKMNP-TV-Z]{26})$", "description": "job:<id>, inbox:<id>, action:<id> or reminder:<id>."},
+    "title": {"type": "string"},
+    "tile": {"type": "string", "description": "One-line tile text."},
+    "status": {"type": ["string", "null"]},
+    "outcome": {"enum": ["completed", "cancelled", null], "description": "Outcome of a done job; else null."},
+    "waiting_on": {"type": ["string", "null"], "description": "What a waiting job waits on; else null."},
+    "updated": {"type": "string", "format": "date-time", "description": "When the card's source last changed."},
+    "labels": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._/-]*)?$"}},
+    "refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["system", "kind", "id", "role"],
+        "properties": {
+          "system": {"type": "string"},
+          "kind": {"type": "string"},
+          "id": {"type": "string"},
+          "role": {"enum": ["primary", "tracked", "related"]}
+        }
+      }
+    },
+    "pending": {"type": "boolean", "description": "A request from the dashboard about this card has no answer yet."},
+    "attention": {"type": ["string", "null"], "description": "Why the card needs the user, if it does."},
+    "rank": {"type": ["string", "null"]},
+    "ext": {"type": "object", "description": "Plugin fields under ext.<plugin-id>; the core does not read them."}
+  },
+  "examples": [
+    {
+      "kind": "job:task",
+      "id": "job:node22",
+      "title": "Upgrade the build to Node 22",
+      "tile": "Waiting on the CI runner image",
+      "status": "waiting",
+      "outcome": null,
+      "waiting_on": "CI runner image",
+      "labels": ["project:build"],
+      "refs": [{"system": "github", "kind": "pr", "id": "example-org/app#412", "role": "primary"}],
+      "pending": false,
+      "attention": "Approve: Open the PR for the Node 22 upgrade",
+      "rank": "a0V",
+      "ext": {},
+      "updated": "2027-03-03T10:40:00+00:00"
+    },
+    {
+      "kind": "inbox:github",
+      "id": "inbox:01JQ9B7K3M5N8P2Q4R6S0T1V3W",
+      "title": "Review requested: Add retry to uploader",
+      "tile": "example-org/app#418 from octo-dev",
+      "status": "new",
+      "outcome": null,
+      "waiting_on": null,
+      "labels": [],
+      "refs": [{"system": "github", "kind": "pr", "id": "example-org/app#418", "role": "related"}],
+      "pending": false,
+      "attention": null,
+      "rank": null,
+      "ext": {},
+      "updated": "2027-03-03T09:12:00+00:00"
+    }
+  ]
+}

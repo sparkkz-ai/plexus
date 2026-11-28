@@ -1,0 +1,34 @@
+id: integration-github
+version: 1.0.0
+description: GitHub pull requests and issues - refs, poll and actions including push
+requires: {plexus: ">=1.0 <2"}
+plugins:
+  - id: integration-github
+    interface: integration
+    entry: {node: src/index.js}
+fragments:
+  - {file: fragments/github.md, roles: [orchestrator, job_orchestrator, worker]}
+dashboard:
+  - {type: cardRenderer, kind: "ref:github/pr", module: ui/pr-chip.js}
+  - type: action
+    kind: "inbox:github/pr"
+    label: Review
+    command: inbox.accept
+    params: {id: {$from: /id}, create: {id: {$ask: "Job id"}, type: review}}
+config_schema: config.schema.json
+secrets:
+  - {name: github_token, description: "Fine-grained token: contents read/write, pull requests read/write, issues read/write"}
+agent_policy:
+  - {action: {shell: [gh, pr, create]}, effect: deny}
+  - {action: {shell: [gh, pr, merge]}, effect: deny}
+  - {action: {shell: [gh, pr, comment]}, effect: deny}
+  - {action: {shell: [gh, pr, review]}, effect: deny}
+  - {action: {shell: [gh, pr, edit]}, effect: deny}
+  - {action: {shell: [gh, pr, close]}, effect: deny}
+  - {action: {shell: [gh, issue, create]}, effect: deny}
+  - {action: {shell: [gh, issue, comment]}, effect: deny}
+  - {action: {shell: [gh, issue, edit]}, effect: deny}
+  - {action: {shell: [gh, issue, close]}, effect: deny}
+  - {action: {shell: [gh, release, create]}, effect: deny}
+  - {action: {shell: [gh, repo, create]}, effect: deny}
+  - {action: {shell: [gh, api]}, effect: ask}
