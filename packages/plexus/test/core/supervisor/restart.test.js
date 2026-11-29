@@ -13,7 +13,7 @@ import {
   RESTART_MAX_MS,
   restartDelayMs,
 } from "../../../src/core/supervisor/index.js";
-import { fakeDef, setup, sleep, waitFor } from "./harness.js";
+import { fakeDef, scriptedDef, setup, sleep, waitFor } from "./harness.js";
 
 // A fault in a plugin process fails its test instead of hanging the run.
 const TEST_TIMEOUT_MS = 60000;
@@ -319,6 +319,26 @@ test("plan:PS-5b-5 the doctor finding for a crashed plugin carries its last 20 s
   const tail = h.supervisor.crashStderr(INTEGRATION);
   assert.ok(Array.isArray(tail));
   assert.ok(tail.length <= 20);
+  for (const line of tail) assert.ok(finding.message.includes(line));
+});
+
+test("plan:PS-5b-10 the plugin_state finding holds the stderr lines written before the crash", async (t) => {
+  const h = await setup(t, { plugins: [scriptedDef()] });
+  const id = "integration-scripted";
+  await h.supervisor.start(id);
+  // The scripted plugin logs its pid at start and answers refs.get with an
+  // id the server never sent: a crash.
+  const r = await h.supervisor.call(id, "refs.get", { refs: [] });
+  assert.equal(r.code, "crashed");
+  const tail = h.supervisor.crashStderr(id);
+  assert.ok(
+    tail.some((line) => /^pid \d+$/.test(line)),
+    "the start line is in the tail",
+  );
+  const finding = h.supervisor
+    .doctorFindings()
+    .find((/** @type {any} */ f) => f.check === "plugin_state");
+  assert.ok(finding);
   for (const line of tail) assert.ok(finding.message.includes(line));
 });
 
