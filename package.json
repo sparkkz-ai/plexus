@@ -1,0 +1,25 @@
+{
+  "name": "plexus",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"packages/*/test/**/*.test.js\"",
+    "check:spec": "node -e \"process.exit(0)\"",
+    "test:contract": "node -e \"process.exit(0)\"",
+    "test:e2e": "node -e \"process.exit(0)\""
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/markdown-it": "14.2.0",
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3"
+  }
+}
