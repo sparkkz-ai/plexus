@@ -47,7 +47,7 @@ The resolver parses a Markdown resource into:
 
 - front matter (YAML between `---` lines at the top), if any;
 - the preamble: everything before the first section;
-- sections: a section starts at a line matching `^## (.+?)\s*$` outside a fenced code block and runs to the next such line or the end of the file. Its heading is the captured text. Deeper headings (`###`) belong to the enclosing section.
+- sections: a section starts at a line matching `^## (.+?)\s*$` outside a fenced code block and runs to the next such line or the end of the file. Its heading is the captured text. Setext level-2 headings and headings with a closing `#` sequence are also section headings. Deeper headings (`###`) belong to the enclosing section.
 
 Line endings are normalised to LF before parsing and hashing.
 
@@ -128,7 +128,7 @@ The core manifest's `protected` lists `(kind, name, heading)` entries; `name: "*
 | L1 | An overlay with any operation on a protected heading is invalid as a whole and not applied |
 | L2 | An overlay in `replace` mode whose target has a protected section is invalid |
 | L3 | A skill or job type that would shadow a resource with a protected section is refused; the lower one is used |
-| L4 | An `add` operation or a fragment containing a section whose heading equals a protected heading is invalid |
+| L4 | An `add` operation or a fragment containing a section whose heading equals a protected heading is invalid. Headings are compared after trimming, collapsing internal whitespace and case-folding |
 | L5 | After resolution, each protected section's text must equal the core's byte for byte; otherwise the resolver fails and the server refuses to assemble that role's text |
 | L6 | An overlay whose target is the fragment `core/rules` is invalid as a whole, whatever its mode and operations, so no text can be added to or after the Rules |
 
