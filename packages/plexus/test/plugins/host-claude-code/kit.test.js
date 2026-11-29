@@ -1,5 +1,5 @@
-// HC-1a: the contract kit on the host-claude-code package (contract-tests.md
-// section 5, P1 to P11, H1, H2, H4, H9, H10), replaying
+// HC-1a, HC-1b: the contract kit on the host-claude-code package
+// (contract-tests.md section 5, P1 to P11, H1 to H11), replaying
 // test/fixtures/host-claude-code/ with the records in test/sessions/.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -49,8 +49,14 @@ describe("host-claude-code contract kit", () => {
     "P11",
     "H1",
     "H2",
+    "H3",
+    "H5",
+    "H6",
+    "H7",
+    "H8",
     "H9",
     "H10",
+    "H11",
   ]) {
     test(`kit:${id}`, () => is(id, "pass"));
   }

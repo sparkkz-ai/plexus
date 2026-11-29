@@ -39,6 +39,80 @@
       "exit": 0,
       "stdout": "[{\"pid\":41001,\"id\":\"5092f015\",\"cwd\":\"/w/app-node22\",\"kind\":\"background\",\"startedAt\":1795921813574,\"sessionId\":\"5092f015-5951-448b-9944-85031f5cb38a\",\"name\":\"node22-3\",\"status\":\"busy\",\"state\":\"working\"},{\"pid\":41004,\"id\":\"30754a55\",\"cwd\":\"/w/review-7f3a\",\"kind\":\"background\",\"startedAt\":1795921814002,\"sessionId\":\"30754a55-a68e-4797-96e7-ff991d8d8b18\",\"name\":\"review-7f3a\",\"status\":\"idle\",\"state\":\"blocked\"},{\"pid\":41002,\"id\":\"b1be932e\",\"cwd\":\"/w/app\",\"kind\":\"interactive\",\"startedAt\":1795920485891,\"sessionId\":\"b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2\",\"name\":\"plexus\",\"status\":\"idle\",\"state\":\"working\"},{\"id\":\"77d7221b\",\"cwd\":\"/w/app-node21\",\"kind\":\"background\",\"startedAt\":1795900000000,\"sessionId\":\"77d7221b-0c1d-4e2f-8a9b-0123456789ab\",\"name\":\"node21-1\",\"state\":\"stopped\"}]\n",
       "stderr": ""
+    },
+    {
+      "argv": [
+        "claude",
+        "--bg",
+        "--name",
+        "node22",
+        "--model",
+        "sonnet",
+        "--settings",
+        "/d/.plexus/permissions/runtime-claude-code/job_orchestrator/settings.json",
+        "--",
+        "Run `plexus role job-orchestrator`."
+      ],
+      "exit": 0,
+      "stdout": "backgrounded · 9e1d4c07 · node22\n  claude agents             list sessions\n  claude attach 9e1d4c07    open in this terminal\n  claude logs 9e1d4c07      show recent output\n  claude stop 9e1d4c07      stop this session\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/w/app",
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/heads/plexus/node22-4"
+      ],
+      "exit": 0,
+      "stdout": "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "agents", "--all", "--json"],
+      "exit": 0,
+      "stdout": "[{\"pid\":41001,\"id\":\"5092f015\",\"cwd\":\"/w/app-node22\",\"kind\":\"background\",\"startedAt\":1795921813574,\"sessionId\":\"5092f015-5951-448b-9944-85031f5cb38a\",\"name\":\"node22-3\",\"status\":\"busy\",\"state\":\"working\"},{\"pid\":41004,\"id\":\"30754a55\",\"cwd\":\"/w/review-7f3a\",\"kind\":\"background\",\"startedAt\":1795921814002,\"sessionId\":\"30754a55-a68e-4797-96e7-ff991d8d8b18\",\"name\":\"review-7f3a\",\"status\":\"idle\",\"state\":\"blocked\"},{\"pid\":41002,\"id\":\"b1be932e\",\"cwd\":\"/w/app\",\"kind\":\"interactive\",\"startedAt\":1795920485891,\"sessionId\":\"b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2\",\"name\":\"plexus\",\"status\":\"idle\",\"state\":\"working\"},{\"id\":\"77d7221b\",\"cwd\":\"/w/app-node21\",\"kind\":\"background\",\"startedAt\":1795900000000,\"sessionId\":\"77d7221b-0c1d-4e2f-8a9b-0123456789ab\",\"name\":\"node21-1\",\"state\":\"stopped\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "agents", "--all", "--json"],
+      "exit": 0,
+      "stdout": "[{\"pid\":41001,\"id\":\"5092f015\",\"cwd\":\"/w/app-node22\",\"kind\":\"background\",\"startedAt\":1795921813574,\"sessionId\":\"5092f015-5951-448b-9944-85031f5cb38a\",\"name\":\"node22-3\",\"status\":\"busy\",\"state\":\"working\"},{\"pid\":41004,\"id\":\"30754a55\",\"cwd\":\"/w/review-7f3a\",\"kind\":\"background\",\"startedAt\":1795921814002,\"sessionId\":\"30754a55-a68e-4797-96e7-ff991d8d8b18\",\"name\":\"review-7f3a\",\"status\":\"idle\",\"state\":\"blocked\"},{\"pid\":41002,\"id\":\"b1be932e\",\"cwd\":\"/w/app\",\"kind\":\"interactive\",\"startedAt\":1795920485891,\"sessionId\":\"b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2\",\"name\":\"plexus\",\"status\":\"idle\",\"state\":\"working\"},{\"id\":\"77d7221b\",\"cwd\":\"/w/app-node21\",\"kind\":\"background\",\"startedAt\":1795900000000,\"sessionId\":\"77d7221b-0c1d-4e2f-8a9b-0123456789ab\",\"name\":\"node21-1\",\"state\":\"stopped\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "agents", "--all", "--json"],
+      "exit": 0,
+      "stdout": "[{\"pid\":41001,\"id\":\"5092f015\",\"cwd\":\"/w/app-node22\",\"kind\":\"background\",\"startedAt\":1795921813574,\"sessionId\":\"5092f015-5951-448b-9944-85031f5cb38a\",\"name\":\"node22-3\",\"status\":\"busy\",\"state\":\"working\"},{\"pid\":41004,\"id\":\"30754a55\",\"cwd\":\"/w/review-7f3a\",\"kind\":\"background\",\"startedAt\":1795921814002,\"sessionId\":\"30754a55-a68e-4797-96e7-ff991d8d8b18\",\"name\":\"review-7f3a\",\"status\":\"idle\",\"state\":\"blocked\"},{\"pid\":41002,\"id\":\"b1be932e\",\"cwd\":\"/w/app\",\"kind\":\"interactive\",\"startedAt\":1795920485891,\"sessionId\":\"b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2\",\"name\":\"plexus\",\"status\":\"idle\",\"state\":\"working\"},{\"id\":\"77d7221b\",\"cwd\":\"/w/app-node21\",\"kind\":\"background\",\"startedAt\":1795900000000,\"sessionId\":\"77d7221b-0c1d-4e2f-8a9b-0123456789ab\",\"name\":\"node21-1\",\"state\":\"stopped\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "agents", "--all", "--json"],
+      "exit": 0,
+      "stdout": "[{\"pid\":41001,\"id\":\"5092f015\",\"cwd\":\"/w/app-node22\",\"kind\":\"background\",\"startedAt\":1795921813574,\"sessionId\":\"5092f015-5951-448b-9944-85031f5cb38a\",\"name\":\"node22-3\",\"status\":\"busy\",\"state\":\"working\"},{\"pid\":41004,\"id\":\"30754a55\",\"cwd\":\"/w/review-7f3a\",\"kind\":\"background\",\"startedAt\":1795921814002,\"sessionId\":\"30754a55-a68e-4797-96e7-ff991d8d8b18\",\"name\":\"review-7f3a\",\"status\":\"idle\",\"state\":\"blocked\"},{\"pid\":41002,\"id\":\"b1be932e\",\"cwd\":\"/w/app\",\"kind\":\"interactive\",\"startedAt\":1795920485891,\"sessionId\":\"b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2\",\"name\":\"plexus\",\"status\":\"idle\",\"state\":\"working\"},{\"id\":\"77d7221b\",\"cwd\":\"/w/app-node21\",\"kind\":\"background\",\"startedAt\":1795900000000,\"sessionId\":\"77d7221b-0c1d-4e2f-8a9b-0123456789ab\",\"name\":\"node21-1\",\"state\":\"stopped\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "stop", "5092f015"],
+      "exit": 0,
+      "stdout": "stopped 5092f015\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/w/app",
+        "worktree",
+        "remove",
+        "/w/.plexus-worktrees/node22-3"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
     }
   ]
 }

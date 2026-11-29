@@ -47,6 +47,68 @@ host-claude-code:
           - Review the action.
       env: { PLEXUS_TOKEN: pxr_kit_token_2 }
       keep_open: false
+    # H11: a takeover spawn issues only the launch (no host-side routing).
+    - session: 01KCC00000000000000000000S3
+      role: job_orchestrator
+      name: node22
+      prompt: Run `plexus role job-orchestrator`.
+      placement: { kind: folder, path: /w/app }
+      runtime:
+        name: claude-code
+        agent: claude
+        model: sonnet
+        argv:
+          - claude
+          - --bg
+          - --name
+          - node22
+          - --model
+          - sonnet
+          - --settings
+          - /d/.plexus/permissions/runtime-claude-code/job_orchestrator/settings.json
+          - --
+          - Run `plexus role job-orchestrator`.
+      env: { PLEXUS_TOKEN: pxa_kit_token_3 }
+      keep_open: false
+      takeover_of: { host: claude-code, id: c0ffee12, name: node22 }
+      expected_commands:
+        - - claude
+          - --bg
+          - --name
+          - node22
+          - --model
+          - sonnet
+          - --settings
+          - /d/.plexus/permissions/runtime-claude-code/job_orchestrator/settings.json
+          - --
+          - Run `plexus role job-orchestrator`.
+    # H3: the branch already exists.
+    - session: 01KCC00000000000000000000S4
+      role: worker
+      name: node22-4
+      prompt: Run `plexus role worker`, then do the brief.
+      placement:
+        kind: new_worktree
+        repo: /w/app
+        branch: plexus/node22-4
+        base: main
+        root: /w/.plexus-worktrees
+      runtime:
+        name: claude-code
+        agent: claude
+        model: sonnet
+        argv:
+          - claude
+          - --bg
+          - --name
+          - node22-4
+          - --model
+          - sonnet
+          - --
+          - Run `plexus role worker`, then do the brief.
+      env: { PLEXUS_TOKEN: pxa_kit_token_4 }
+      keep_open: false
+      field: /placement/branch
   whoami:
     - env: {}
       pids: [52000, 41002, 1]
@@ -56,3 +118,23 @@ host-claude-code:
           id: b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2,
           name: plexus,
         }
+  release:
+    # H7: the user-opened session has no jobId; Claude Code cannot stop it.
+    - ref:
+        {
+          host: claude-code,
+          id: b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2,
+          name: plexus,
+        }
+      children: keep
+      worktree: keep
+      expected_code: refused
+    # H8: stop, then git worktree remove without --force.
+    - ref:
+        host: claude-code
+        id: 5092f015
+        name: node22-3
+        worktree: /w/.plexus-worktrees/node22-3
+        data: { repo: /w/app }
+      children: keep
+      worktree: remove
