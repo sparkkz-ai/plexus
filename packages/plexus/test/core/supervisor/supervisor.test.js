@@ -114,7 +114,11 @@ test("kit:S5 the plugin environment holds only allow-listed names", async (t) =>
       ...(win ? LIBUV_WINDOWS_ENV : []),
     ].map(norm),
   );
+  // macOS adds __CF_USER_TEXT_ENCODING to every process (as in the kit's test).
+  const osAdded =
+    process.platform === "darwin" ? ["__CF_USER_TEXT_ENCODING"] : [];
   for (const name of names) {
+    if (osAdded.includes(name)) continue;
     assert.ok(allowed.has(norm(name)), `unexpected variable ${name}`);
   }
   assert.ok(names.includes("FAKE_PASSTHROUGH"));

@@ -1,10 +1,10 @@
 // S7 fixture: runs integration-fake unchanged, and when `init` arrives writes
 // the `token` secret's value to stderr, as a plain line and as a JSON log line.
 
-process.stdin.setEncoding("utf8");
+// No setEncoding: the fake reads stdin as Buffers.
 let buffer = "";
-process.stdin.on("data", (/** @type {string} */ chunk) => {
-  buffer += chunk;
+process.stdin.on("data", (/** @type {Buffer} */ chunk) => {
+  buffer += chunk.toString("utf8");
   let at = buffer.indexOf("\n");
   while (at >= 0) {
     const line = buffer.slice(0, at);
