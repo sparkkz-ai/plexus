@@ -278,7 +278,8 @@ test("plan:IJ-1-4 actions.list declares the four actions with compiling schemas"
   ];
   for (const d of drafts)
     assert.ok(check[d.action](d.target).ok, JSON.stringify(d));
-  for (const [name, target] of [
+  /** @type {[string, any][]} */
+  const wrong = [
     ["comment.add", {}],
     ["comment.add", { key: "ABC-12", extra: "x" }],
     ["comment.add", { key: 12 }],
@@ -287,7 +288,8 @@ test("plan:IJ-1-4 actions.list declares the four actions with compiling schemas"
     ["issue.create", { project: "ABC" }],
     ["issue.create", { type: "Task" }],
     ["issue.create", { project: "ABC", type: "Task", parent: 1 }],
-  ]) {
+  ];
+  for (const [name, target] of wrong) {
     assert.equal(
       check[name](target).ok,
       false,

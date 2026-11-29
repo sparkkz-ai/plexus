@@ -316,9 +316,9 @@ export function createPlugin() {
       /**
        * Bare `<KEY>-<n>` for configured projects, which also covers
        * `<base_url>/browse/<KEY>-<n>`. Makes no request.
-       * @param {any} params
+       * @param {any} params @param {Ctx} [_ctx]
        */
-      async parse(params) {
+      async parse(params, _ctx) {
         const text = params?.text;
         if (typeof text !== "string") {
           return invalid("text must be a string", "/text");
@@ -370,7 +370,8 @@ export function createPlugin() {
     },
 
     actions: {
-      async list() {
+      /** @param {any} [_params] @param {Ctx} [_ctx] */
+      async list(_params, _ctx) {
         return { ok: true, actions: structuredClone(ACTIONS) };
       },
 
