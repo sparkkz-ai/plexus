@@ -69,7 +69,7 @@ In `extend` mode, operations come from `sections:` (heading → operation) and f
 | `remove` | no | Section deleted | Skipped; reported |
 | `add` | yes | New section appended at the end of the resource | Applied |
 
-A body section not listed in `sections:` is `replace` if its heading exists in the target and `add` otherwise. `add` with a heading that already exists is skipped and reported. An overlay whose target has two sections with the same heading is invalid for that heading. Operations are independent: a skipped operation does not stop the others.
+A body section not listed in `sections:` is `replace` if its heading exists in the target and `add` otherwise. `add` with a heading that already exists is skipped and reported. An overlay whose target has two sections with the same heading is invalid for that heading. Operations are independent: a skipped operation does not stop the others. A body section under a heading listed as `remove` is ignored.
 
 `description:` in an overlay replaces the target skill's front matter `description`. No other front matter is changeable.
 
@@ -79,6 +79,7 @@ A body section not listed in `sections:` is `replace` if its heading exists in t
 
 - At each resolve, the resolver compares the current input's hash with `base.sha256`. A mismatch marks the overlay **drifted**. A drifted overlay is still applied.
 - Doctor (check `overlays`) reports each drifted overlay as "target changed since overlay base", and each heading the overlay names that the target no longer has as "heading no longer exists". `custom.list` returns the same facts as `base_current` and `missing_headings`.
+- An overlay whose target does not exist after resolution is invalid; doctor (check `overlays`) reports it as an error.
 - `custom.list` returns each resource's current input hash as its `sha256`, so an author writes `base.sha256` from it.
 - To accept a changed target, the overlay's `base` is set to the target's current version and hash, by the user in the config folder or by a config proposal (section 5).
 
