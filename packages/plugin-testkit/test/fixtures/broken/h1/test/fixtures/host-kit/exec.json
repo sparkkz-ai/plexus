@@ -1,0 +1,121 @@
+{
+  "calls": [
+    {
+      "argv": [
+        "kithost",
+        "start",
+        "--name",
+        "kit-worker-1",
+        "--cwd",
+        "/kit/folder-1",
+        "--agent",
+        "kitagent",
+        "--model",
+        "kit-model"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"kit-session-1\"}",
+      "stderr": ""
+    },
+    {
+      "argv": ["kithost", "branch-exists", "/kit/repo", "kit-existing"],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "kithost",
+        "start",
+        "--name",
+        "kit-job",
+        "--cwd",
+        "/kit/folder-4",
+        "--agent",
+        "kitagent",
+        "--model",
+        "kit-model"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"kit-session-4\"}",
+      "stderr": ""
+    },
+    {
+      "argv": ["kithost", "route", "kit-session-old", "kit-session-4"],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": ["kithost", "list"],
+      "exit": 0,
+      "stdout": "{\"sessions\":[{\"id\":\"kit-session-1\",\"name\":\"kit-worker-1\"},{\"id\":\"kit-session-4\",\"name\":\"kit-job\"},{\"id\":\"kit-session-old\",\"name\":\"kit-job-old\",\"exited\":true}]}",
+      "stderr": ""
+    },
+    {
+      "argv": ["kithost", "whoami", "kit-session-me"],
+      "exit": 0,
+      "stdout": "{\"id\":\"kit-session-me\",\"name\":\"kit-me\"}",
+      "stderr": ""
+    },
+    {
+      "argv": ["kithost", "send", "plexus-kit-unknown", "Plexus contract kit"],
+      "exit": 3,
+      "stdout": "",
+      "stderr": "no such session"
+    },
+    {
+      "argv": ["kithost", "children", "plexus-kit-unknown"],
+      "exit": 3,
+      "stdout": "",
+      "stderr": "no such session"
+    },
+    {
+      "argv": ["kithost", "children", "kit-session-old"],
+      "exit": 0,
+      "stdout": "{\"live\":0}",
+      "stderr": ""
+    },
+    {
+      "argv": ["kithost", "stop", "kit-session-old"],
+      "exit": 4,
+      "stdout": "",
+      "stderr": "already exited"
+    },
+    {
+      "argv": ["kithost", "children", "kit-session-parent"],
+      "exit": 0,
+      "stdout": "{\"live\":2}",
+      "stderr": ""
+    },
+    {
+      "argv": ["kithost", "stop", "kit-session-parent"],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": ["kithost", "stop", "kit-session-wt"],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": ["kithost", "worktree-remove", "/kit/worktrees/kit-wt"],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "kithost",
+        "worktree-remove",
+        "--force",
+        "/kit/worktrees/kit-wt"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

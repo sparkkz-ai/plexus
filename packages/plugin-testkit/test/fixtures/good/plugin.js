@@ -60,7 +60,13 @@ serve({
           continue;
         }
         const body = await res.json();
-        items.push({ ref, ok: true, title: String(body.title) });
+        items.push({
+          ref,
+          ok: true,
+          title: String(body.title),
+          state: "open",
+          url: `https://good.invalid/items/${encodeURIComponent(ref.id)}`,
+        });
       }
       return { items };
     },

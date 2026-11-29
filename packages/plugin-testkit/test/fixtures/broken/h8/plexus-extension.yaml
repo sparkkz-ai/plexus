@@ -1,0 +1,11 @@
+id: broken-h8
+version: 0.1.0
+description: Fails H8 only
+requires:
+  plexus: ">=0.1.0"
+plugins:
+  - id: host-kit
+    interface: host
+    whoami_env: [KITHOST_SESSION]
+    entry:
+      node: plugin.js

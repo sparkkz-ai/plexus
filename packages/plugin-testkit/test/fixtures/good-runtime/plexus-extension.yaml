@@ -1,0 +1,11 @@
+id: good-runtime
+version: 0.1.0
+description: A well-behaved runtime built with plexus-plugin-sdk
+requires:
+  plexus: ">=0.1.0"
+config_schema: config.schema.json
+plugins:
+  - id: runtime-kit
+    interface: runtime
+    entry:
+      node: plugin.js

@@ -1,0 +1,285 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/me"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "login": "kit"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/me"
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "message": "Bad credentials"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/items/KIT-1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "title": "First"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/items/KIT-404"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "message": "Not Found"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/items/KIT-9"
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "content-type": "application/json",
+          "retry-after": "120"
+        },
+        "body": {
+          "message": "Slow down"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/updates?since=start"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "items": [
+            {
+              "id": "KIT-1",
+              "title": "First",
+              "updated": "2026-11-01T00:00:00Z",
+              "event": {
+                "type": "commented",
+                "text": "Old comment"
+              }
+            }
+          ],
+          "cursor": "c1"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/updates?since=c1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "items": [
+            {
+              "id": "KIT-1",
+              "title": "First",
+              "updated": "2026-11-02T00:00:00Z",
+              "event": {
+                "type": "commented",
+                "text": "New comment"
+              }
+            }
+          ],
+          "cursor": "c2"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/items/KIT-404"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "message": "Not Found"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/items/KIT-7"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "title": "Seventh"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/items/KIT-7"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "title": "Seventh"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://kit.invalid/api/items/KIT-7"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "title": "Seventh"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://kit.invalid/api/items/KIT-7/comments",
+        "body": {
+          "body": "Rebased."
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "c-1",
+          "url": "https://kit.invalid/items/KIT-7#c-1"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://kit.invalid/api/items/KIT-7/comments",
+        "body": {
+          "body": "Rebased.\n-- sent by kit"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "c-2",
+          "url": "https://kit.invalid/items/KIT-7#c-2"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://kit.invalid/api/items/KIT-7/check"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://kit.invalid/api/items/KIT-7/check"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://kit.invalid/api/items/KIT-404/check"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "delay_ms": 0
+    }
+  ]
+}

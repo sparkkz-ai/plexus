@@ -1,0 +1,142 @@
+runtime-kit:
+  permissions:
+    - role: worker
+      data_dir: /kit/data
+      config_dir: /kit/config
+      cache_dir: /kit/cache
+      launch:
+        files:
+          - name: policy.json
+            content: |
+              {
+                "allow": [
+                  "Shell(plexus)",
+                  "Mcp(plexus)",
+                  "Write(/kit/data/jobs/*/notes/**)",
+                  "Write(/kit/data/jobs/*/runs/*/work/**)",
+                  "Write(/kit/data/jobs/*/runs/*/attachments/**)"
+                ],
+                "ask": [],
+                "deny": [
+                  "Write(/kit/config/**)",
+                  "Write(/kit/data/.git/**)",
+                  "Write(/kit/data/.gitignore)",
+                  "Write(/kit/data/.plexus/**)",
+                  "Write(/kit/data/STATE.md)",
+                  "Write(/kit/data/actions/**)",
+                  "Write(/kit/data/journal/**)",
+                  "Write(/kit/data/jobs/*/job.md)",
+                  "Write(/kit/data/jobs/*/charter.md)",
+                  "Write(/kit/data/jobs/*/history.md)",
+                  "Write(/kit/data/jobs/*/runs/*/brief.md)",
+                  "Write(/kit/data/jobs/*/runs/*/report.md)",
+                  "Write(/kit/data/jobs/*/runs/*/run.json)",
+                  "Write(/kit/data/archive/*/*/job.md)",
+                  "Write(/kit/data/archive/*/*/charter.md)",
+                  "Write(/kit/data/archive/*/*/history.md)",
+                  "Write(/kit/data/archive/*/*/runs/*/brief.md)",
+                  "Write(/kit/data/archive/*/*/runs/*/report.md)",
+                  "Write(/kit/data/archive/*/*/runs/*/run.json)",
+                  "Read(/kit/data/.plexus/agent.token)",
+                  "Read(/kit/cache/sessions/**)",
+                  "SecretStore",
+                  "Shell(git push)",
+                  "Shell(plexus open)",
+                  "Shell(plexus init)",
+                  "Shell(plexus restore)",
+                  "Shell(plexus uninstall)",
+                  "Shell(plexus start --break-lock)",
+                  "Mcp(* except plexus)"
+                ]
+              }
+        argv:
+          - --policy
+          - "{file:policy.json}"
+      folder:
+        - path: .kitagent/policy.json
+          content: |
+            {
+              "allow": [
+                "Shell(plexus)",
+                "Mcp(plexus)",
+                "Write(/kit/data/jobs/*/notes/**)",
+                "Write(/kit/data/jobs/*/runs/*/work/**)",
+                "Write(/kit/data/jobs/*/runs/*/attachments/**)"
+              ],
+              "ask": [],
+              "deny": [
+                "Write(/kit/config/**)",
+                "Write(/kit/data/.git/**)",
+                "Write(/kit/data/.gitignore)",
+                "Write(/kit/data/.plexus/**)",
+                "Write(/kit/data/STATE.md)",
+                "Write(/kit/data/actions/**)",
+                "Write(/kit/data/journal/**)",
+                "Write(/kit/data/jobs/*/job.md)",
+                "Write(/kit/data/jobs/*/charter.md)",
+                "Write(/kit/data/jobs/*/history.md)",
+                "Write(/kit/data/jobs/*/runs/*/brief.md)",
+                "Write(/kit/data/jobs/*/runs/*/report.md)",
+                "Write(/kit/data/jobs/*/runs/*/run.json)",
+                "Write(/kit/data/archive/*/*/job.md)",
+                "Write(/kit/data/archive/*/*/charter.md)",
+                "Write(/kit/data/archive/*/*/history.md)",
+                "Write(/kit/data/archive/*/*/runs/*/brief.md)",
+                "Write(/kit/data/archive/*/*/runs/*/report.md)",
+                "Write(/kit/data/archive/*/*/runs/*/run.json)",
+                "Read(/kit/data/.plexus/agent.token)",
+                "Read(/kit/cache/sessions/**)",
+                "SecretStore",
+                "Shell(git push)",
+                "Shell(plexus open)",
+                "Shell(plexus init)",
+                "Shell(plexus restore)",
+                "Shell(plexus uninstall)",
+                "Shell(plexus start --break-lock)",
+                "Mcp(* except plexus)"
+              ]
+            }
+      unmapped:
+        - rule:
+            action:
+              shell:
+                - git
+                - push
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - open
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - init
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - restore
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - uninstall
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - start
+                - --break-lock
+            effect: deny
+          note: prefix only

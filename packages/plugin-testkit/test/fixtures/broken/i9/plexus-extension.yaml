@@ -1,0 +1,12 @@
+id: broken-i9
+version: 0.1.0
+description: Fails I9 only
+requires:
+  plexus: ">=0.1.0"
+secrets:
+  - kit_token
+plugins:
+  - id: integration-kit
+    interface: integration
+    entry:
+      node: plugin.js

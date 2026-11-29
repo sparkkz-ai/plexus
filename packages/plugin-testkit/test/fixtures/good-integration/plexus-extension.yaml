@@ -1,0 +1,12 @@
+id: good-integration
+version: 0.1.0
+description: A well-behaved integration built with plexus-plugin-sdk
+requires:
+  plexus: ">=0.1.0"
+secrets:
+  - kit_token
+plugins:
+  - id: integration-kit
+    interface: integration
+    entry:
+      node: plugin.js
