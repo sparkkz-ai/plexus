@@ -1,17 +1,98 @@
 # Plexus
 
-Plexus is an open source personal work assistant. An orchestrator agent, job orchestrators and workers run in an agent host (Orca, Claude Code and others). A local server coordinates them through a data folder, a command line, an MCP server and a dashboard. Hosts, trackers, channels and code hosts are plugins. Users add their own skills, rules, job types and dashboard changes.
+Plexus is a local work assistant for developers who run coding agents. It coordinates agent sessions across hosts and harnesses, keeps work in human-readable files that survive any session, and ensures no outward action leaves your machine without your permission.
 
-This repository currently holds the design and the specification set. The implementation has not started.
+## What Plexus is
 
-| Path | Contents |
-|---|---|
-| `docs/design.html` | The system design: architecture, data model, functionality, security, extensibility and v1 scope. Open it in a browser. |
-| `spec/README.md` | Index of the specification set: reading order, name owners and check scripts. |
-| `spec/plan/` | The build plan: 124 agent-sized work items, milestones, lane charters, an execution guide for building with agents, and a build-brief template. |
+Plexus is designed for a developer working on a single machine with coding-agent hosts such as Orca or Claude Code:
 
-To run the specification checks: `cd spec/tools && npm install && cd .. && node tools/check-all.mjs` (Node 22.13 or later).
+- **Loopback server:** A single Node.js server running on `127.0.0.1` owns data writes, coordinates agent sessions, and executes approved outward actions.
+- **Git-backed persistence:** Work is stored in local git repositories across two separate directories: a data folder (for jobs, cards, briefs, run reports, outbox actions, and daily journals) and a config folder (for settings, profiles, and custom extensions).
+- **Hierarchical agent roles:** An orchestrator agent coordinates overall work; individual jobs can run their own job orchestrator and spawn short-lived worker agents to perform specific tasks from written briefs.
+- **Modular plugin architecture:** Child-process plugins provide three extension interfaces: **Host** (where agent sessions run, such as Orca or Claude Code), **Agent runtime** (the agent harness), and **Integration** (external services such as GitHub).
+- **Front ends:** A unified command registry powers the `plexus` CLI, an MCP (Model Context Protocol) server over stdio for coding agents, a web dashboard, and an optional Electron tray app.
+
+## The safety model
+
+1. **Loopback-only server & three file zones:** The server binds strictly to `127.0.0.1` with host and origin validation; persistent files are strictly partitioned into read-only Config (`1. Config`), server-managed Data (`2. Server-owned`), and agent workspaces (`3. Agent workspace`).
+2. **Credential separation:** Working agents hold only session-scoped tokens; the user credential remains in the OS secret store or browser cookie, and agents never hold or receive it.
+3. **Outward actions gated by policy:** Outward actions (such as PR comments, issues, or messages) are drafted in the outbox and gated by `ask`, `review`, or `auto` policies, with JCS `content_sha256` hash verification before sending.
+4. **Isolated child-process plugins:** Plugins execute as separate child processes over line-delimited JSON-RPC with strictly allow-listed secrets and environment variables, and cannot write directly to config or data repositories.
+5. **Full audit trail:** Every action, state transition, and run is durably recorded in git-versioned Markdown documents, immutable action snapshot commits, and append-only SQLite events.
+
+## Install
+
+### Prerequisites
+
+- **Node.js:** `>= 22.13`
+- **Git:** `>= 2.40`
+
+### Global install
+
+Install Plexus globally from npm:
+
+```sh
+npm install -g @sparkkz-ai/plexus
+```
+
+This installs the `plexus` command on your `PATH`.
+
+### Development workspace
+
+To clone and run Plexus from source:
+
+```sh
+git clone https://github.com/sparkkz-ai/plexus.git
+cd plexus
+npm ci
+npm test
+npm run check:spec
+```
+
+## Quick start
+
+Follow these steps to initialize and run Plexus:
+
+1. **Initialize configuration and data folders:**
+   ```sh
+   plexus init
+   ```
+   Interactive setup prompts for your preferred agent host and runtime plugins, initializes git repositories for both the data folder (default `~/plexus-data`) and config folder, generates credentials, and installs login startup. (Pass `--yes` for non-interactive setup with defaults).
+
+2. **Start the local server:**
+   ```sh
+   plexus start
+   ```
+   Starts the background Plexus daemon listening on `127.0.0.1` (default port `7420`).
+
+3. **Open the web dashboard:**
+   ```sh
+   plexus open
+   ```
+   Retrieves the user token from your OS secret store, generates an authenticated pairing link, and opens the dashboard in your default browser.
+
+4. **Create a job and view the board:**
+   ```sh
+   plexus job create --title "Investigate test flakiness" --type task
+   plexus board
+   ```
+   Creates a job card from the task template and displays the board columns, cards, and items needing attention (`board.show`).
+
+5. **Verify system health:**
+   ```sh
+   plexus doctor
+   ```
+   Runs diagnostic health checks on Node.js, git, daemon connectivity, configuration schemas, and runtime permission files.
+
+## Documentation & specifications
+
+- **[System Design](docs/design.html):** System design document covering architecture, data model, trust boundaries, plugins, and v1 scope (viewable in any web browser).
+- **[Specification Set](spec/README.md):** Formal specification index, reading order, JSON Schemas, API registry, and check scripts.
+- **[Build Plan](spec/plan/README.md):** 124 work items, milestones, lane charters, multi-agent execution guide, and brief templates.
+- **[Security Policy](SECURITY.md):** Threat model, trust boundaries, credential separation, and private vulnerability reporting.
 
 ## Licence
 
-Apache-2.0. See `LICENSE`. Contributions are accepted under the Developer Certificate of Origin: sign off each commit with `git commit -s`.
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the full license text.
+
+Contributions are accepted under the Developer Certificate of Origin (DCO): sign off each commit with `git commit -s`.
