@@ -148,7 +148,7 @@ export async function ancestorPids(execFile, platform, ppid) {
     return stdout.trim().split(",").filter(Boolean).map(Number);
   }
   const out = [];
-  for (let p = ppid; p > 0 && out.length < 64;) {
+  for (let p = ppid; p > 0 && out.length < 64; ) {
     out.push(p);
     const { stdout } = await execFile("ps", ["-o", "ppid=", "-p", String(p)]);
     const next = Number(stdout.trim());

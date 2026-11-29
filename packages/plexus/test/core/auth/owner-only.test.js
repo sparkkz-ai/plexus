@@ -25,8 +25,9 @@ const source = (rel) =>
   );
 
 test("plan:FU-9-1 the shared helper grants the user's SID alone, files (F) and folders (OI)(CI)(F)", async () => {
-  const { windowsOwnerOnly } =
-    await import("../../../src/core/auth/owner-only.js");
+  const { windowsOwnerOnly } = await import(
+    "../../../src/core/auth/owner-only.js"
+  );
   /** @type {{ file: string, args: string[] }[]} */
   const calls = [];
   await windowsOwnerOnly(fakeExec(calls), "C:\\x\\file");
@@ -53,7 +54,7 @@ test("plan:FU-9-2 the agent file and the CLI token cache both use the one helper
   for (const rel of ["core/auth/agent-file.js", "front/cli/token.js"]) {
     const text = await source(rel);
     assert.ok(
-      /from "[./]+(core\/)?auth\/owner-only\.js"/.test(text),
+      /from "(\.\/|(\.\.\/)+core\/auth\/)owner-only\.js"/.test(text),
       `${rel} does not import the helper`,
     );
     assert.ok(!text.includes("icacls.exe"), `${rel} keeps its own copy`);
