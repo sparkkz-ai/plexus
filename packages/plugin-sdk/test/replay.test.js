@@ -108,7 +108,7 @@ test("kit:A4 ctx.http in replay mode matches method, URL, body and consumes in o
   let captured = [];
   const harness = createTestHarness({
     describe: { id: "integration-http-replay", interface: "integration" },
-    async run(params, ctx) {
+    async run(_params, ctx) {
       // 1. GET page 1 -> should match first interaction
       const r1 = await ctx.http("https://api.example.com/items?page=1");
       const b1 = await r1.json();
@@ -181,7 +181,7 @@ test("kit:A4 ctx.http response object provides status, ok, headers, json(), and 
   let details = {};
   const harness = createTestHarness({
     describe: { id: "integration-http-resp", interface: "integration" },
-    async run(params, ctx) {
+    async run(_params, ctx) {
       const r1 = await ctx.http("https://api.example.com/text");
       const t1 = await r1.text();
 
@@ -224,7 +224,9 @@ test("kit:A4 ctx.http response object provides status, ok, headers, json(), and 
 });
 
 test("plugin:sdk-http-replay-unmatched ctx.http throws unmatched fixture error without calling fetch", async (t) => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "px-sdk-http-unmatched-"));
+  const tmpDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "px-sdk-http-unmatched-"),
+  );
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
   // Empty interactions
@@ -236,7 +238,7 @@ test("plugin:sdk-http-replay-unmatched ctx.http throws unmatched fixture error w
 
   const harness = createTestHarness({
     describe: { id: "integration-unmatched", interface: "integration" },
-    async run(params, ctx) {
+    async run(_params, ctx) {
       await ctx.http("https://api.example.com/not-in-fixtures");
       return { ok: true };
     },
@@ -266,21 +268,26 @@ test("plugin:sdk-http-record ctx.http records interaction to http.json with [sec
     requestCount++;
     res.writeHead(200, {
       "content-type": "application/json",
-      "x-auth": req.headers["authorization"] || "",
+      "x-auth": req.headers.authorization || "",
     });
-    res.end(JSON.stringify({ receivedSecret: req.headers["authorization"] }));
+    res.end(JSON.stringify({ receivedSecret: req.headers.authorization }));
   });
 
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const port = server.address().port;
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve(undefined));
+  });
+  const addr = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const port = addr.port;
   t.after(() => server.close());
 
-  const recordDir = fs.mkdtempSync(path.join(os.tmpdir(), "px-sdk-http-record-"));
+  const recordDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "px-sdk-http-record-"),
+  );
   t.after(() => fs.rmSync(recordDir, { recursive: true, force: true }));
 
   const harness = createTestHarness({
     describe: { id: "integration-record", interface: "integration" },
-    async makeCall(params, ctx) {
+    async makeCall(_params, ctx) {
       const r = await ctx.http(
         `http://127.0.0.1:${port}/test?token=topsecret123`,
         {
@@ -362,7 +369,7 @@ test("kit:A4 ctx.exec in replay mode matches argv and consumes in order per matc
   let captured = [];
   const harness = createTestHarness({
     describe: { id: "host-replay", interface: "host" },
-    async run(params, ctx) {
+    async run(_params, ctx) {
       const c1 = await ctx.exec(["git", "status"]);
       const c2 = await ctx.exec(["git", "diff"]);
       const c3 = await ctx.exec(["git", "status"]);
@@ -398,7 +405,9 @@ test("kit:A4 ctx.exec in replay mode matches argv and consumes in order per matc
 });
 
 test("plugin:sdk-exec-replay-unmatched ctx.exec throws unmatched fixture error without spawning process", async (t) => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "px-sdk-exec-unmatched-"));
+  const tmpDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "px-sdk-exec-unmatched-"),
+  );
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
   fs.writeFileSync(
@@ -409,7 +418,7 @@ test("plugin:sdk-exec-replay-unmatched ctx.exec throws unmatched fixture error w
 
   const harness = createTestHarness({
     describe: { id: "host-unmatched", interface: "host" },
-    async run(params, ctx) {
+    async run(_params, ctx) {
       await ctx.exec(["nonexistent-command", "arg"]);
       return { ok: true };
     },
@@ -432,13 +441,15 @@ test("plugin:sdk-exec-replay-unmatched ctx.exec throws unmatched fixture error w
 });
 
 test("plugin:sdk-exec-record ctx.exec executes command, resolves exit, stdout, stderr, and records with [secret:<name>] redaction", async (t) => {
-  const recordDir = fs.mkdtempSync(path.join(os.tmpdir(), "px-sdk-exec-record-"));
+  const recordDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "px-sdk-exec-record-"),
+  );
   t.after(() => fs.rmSync(recordDir, { recursive: true, force: true }));
 
   let execResult = null;
   const harness = createTestHarness({
     describe: { id: "host-record", interface: "host" },
-    async run(params, ctx) {
+    async run(_params, ctx) {
       execResult = await ctx.exec([
         process.execPath,
         "-e",
@@ -464,6 +475,7 @@ test("plugin:sdk-exec-record ctx.exec executes command, resolves exit, stdout, s
   const res = await harness.waitForResponse(2);
   assert.equal(res.result.ok, true);
 
+  assert.ok(execResult);
   assert.equal(execResult.exit, 0);
   assert.ok(execResult.stdout.includes("mySecretVal456"));
 

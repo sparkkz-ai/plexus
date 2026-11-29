@@ -5,13 +5,15 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { serve } from "../src/index.js";
 import { createLineReader, encodeMessage } from "../src/protocol/index.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const SDK_INDEX_PATH = path.resolve(__dirname, "../src/index.js");
+const SDK_INDEX_URL = pathToFileURL(
+  path.resolve(__dirname, "../src/index.js"),
+).href;
 
 /**
  * Creates an in-memory harness for testing serve().
@@ -119,7 +121,7 @@ test("kit:P2 describe before init makes zero http or exec calls", async (t) => {
       interface: "integration",
       capabilities: {},
     },
-    testHook(params, ctx) {
+    testHook(_params, ctx) {
       if (ctx.http) httpCalled = true;
       if (ctx.exec) execCalled = true;
     },
@@ -166,6 +168,7 @@ test("kit:P3 init with params succeeds and stores context", async (t) => {
 
   const res = await harness.waitForResponse(1);
   assert.equal(res.result.ok, true);
+  assert.ok(initReceived);
   assert.equal(initReceived.config.apiKey, "key-123");
   assert.equal(initReceived.secrets.token, "secret-token");
 });
@@ -262,7 +265,12 @@ test("kit:P4 prototype keys are rejected with unsupported", async (t) => {
   harness.send({ jsonrpc: "2.0", id: 1, method: "init", params: {} });
   await harness.waitForResponse(1);
 
-  const dangerous = ["__proto__", "constructor", "prototype", "refs.constructor"];
+  const dangerous = [
+    "__proto__",
+    "constructor",
+    "prototype",
+    "refs.constructor",
+  ];
   let id = 2;
   for (const m of dangerous) {
     harness.send({ jsonrpc: "2.0", id, method: m, params: {} });
@@ -283,7 +291,9 @@ test("kit:P5 result normalization handles plain object without ok and thrown err
       return { customData: "xyz" };
     },
     async throwNormal() {
-      throw new Error("Failed to contact endpoint with secret: my-secret-token");
+      throw new Error(
+        "Failed to contact endpoint with secret: my-secret-token",
+      );
     },
   });
   t.after(() => harness.close());
@@ -328,7 +338,9 @@ test("kit:P7 ping answers immediately while slow async call is pending", async (
     },
   });
   t.after(() => {
-    if (resolveSlow) resolveSlow();
+    if (typeof resolveSlow === "function") {
+      resolveSlow();
+    }
     return harness.close();
   });
 
@@ -423,7 +435,7 @@ test("kit:A3 ctx.log writes JSON-lines to stderr with [secret:<name>] redaction"
     async init() {
       return { ok: true };
     },
-    async logSomething(params, ctx) {
+    async logSomething(_params, ctx) {
       ctx.log.info("Connecting to server with token secret_token_xyz", {
         details: "payload with secret_token_xyz",
       });
@@ -472,7 +484,7 @@ test("plugin:sdk-readme-example README section 5 SDK example runs end-to-end via
 
   const scriptPath = path.join(tmpDir, "plugin.mjs");
   const scriptContent = `
-import { serve } from ${JSON.stringify(SDK_INDEX_PATH)};
+import { serve } from ${JSON.stringify(SDK_INDEX_URL)};
 serve({
   describe: {
     id: "integration-example",
@@ -565,7 +577,9 @@ serve({
   );
   const r4 = await waitId(4);
   assert.equal(r4.result.ok, true);
-  assert.deepEqual(r4.result.items, [{ ref: "ref1", ok: false, code: "not_found" }]);
+  assert.deepEqual(r4.result.items, [
+    { ref: "ref1", ok: false, code: "not_found" },
+  ]);
 
   // 5. shutdown
   child.stdin.write(
@@ -635,7 +649,7 @@ test("plugin:sdk-author-guide-example author-guide integration-statuspage runs e
 
   const scriptPath = path.join(tmpDir, "statuspage.mjs");
   const scriptContent = `
-import { serve } from ${JSON.stringify(SDK_INDEX_PATH)};
+import { serve } from ${JSON.stringify(SDK_INDEX_URL)};
 let cfg, token;
 const RE = /https:\\/\\/status\\.example\\.com\\/incidents\\/([a-z0-9-]+)/g;
 
