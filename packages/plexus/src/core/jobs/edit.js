@@ -1,0 +1,520 @@
+// The job commands of RG-5b that change a card or its charter:
+// `job.setFields`, `job.setSection`, `job.log`, `job.decide` and
+// `job.setCharter` (api `commands/jobs.md`, behaviour `jobs.md`).
+
+import path from "node:path";
+import { appendEvent } from "../events/index.js";
+import { CommandError } from "../registry/errors.js";
+import {
+  compactEntries,
+  DECISIONS_KEEP,
+  DECISIONS_MAX_BYTES,
+  historyWithEntries,
+  sectionEntries,
+} from "../render/compaction.js";
+import { dayTime, isoWithOffset } from "../render/time.js";
+import { compileCustomSchema } from "../schemas/index.js";
+import { checkLogText, parseDocument } from "../store/documents/index.js";
+import {
+  CARD_KIND,
+  coreJobTypes,
+  findJob,
+  kindOptionsOf,
+  loadJob,
+  summarise,
+  timezoneOf,
+} from "./read.js";
+
+/**
+ * @typedef {import("./read.js").JobsDeps} JobsDeps
+ * @typedef {import("./read.js").LoadedJob} LoadedJob
+ * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../store/write.js").DocumentWriter} DocumentWriter
+ * @typedef {import("../events/index.js").EventRecord} EventRecord
+ */
+
+const CHARTER_KIND = "Charter";
+const HISTORY_KIND = "History";
+/** Sections no `job.setSection` writes (documents.md 3.2). */
+const COMMAND_ONLY = new Set(["Decisions", "Sessions", "Log"]);
+const CORE_REPLACE = ["Card", "Summary", "Where I am", "Next steps"];
+/** Entries a job type append section keeps by default (documents.md 1.5). */
+const APPEND_KEEP = 20;
+const DECISION_TEXT_LIMIT = 1000;
+
+/** @param {string} id */
+function notFound(id) {
+  return new CommandError("not_found", `Job ${id} does not exist.`);
+}
+
+/** The refusal of every write to an archived job but a move out of done. */
+export function archivedConflict() {
+  return new CommandError(
+    "conflict",
+    "job is archived; move it out of done first",
+  );
+}
+
+/**
+ * A live job for a write command: `not_found`, `conflict` when archived or
+ * when `expectRev` differs from the card's rev.
+ * @param {JobsDeps} deps
+ * @param {string} id
+ * @param {string} [expectRev]
+ * @returns {Promise<LoadedJob>}
+ */
+export async function liveJob(deps, id, expectRev) {
+  const place = await findJob(deps.dataDir, id);
+  const job = place && (await loadJob(deps, place));
+  if (!job) throw notFound(id);
+  if (job.archived) throw archivedConflict();
+  if (expectRev !== undefined && expectRev !== job.rev) {
+    throw new CommandError("conflict", `Job ${id} changed since it was read.`, {
+      current_rev: job.rev,
+    });
+  }
+  return job;
+}
+
+/** @param {JobsDeps} deps @param {LoadedJob} job */
+function kindOptionsFor(deps, job) {
+  return kindOptionsOf((deps.jobTypes ?? coreJobTypes)(job.front.type));
+}
+
+/**
+ * Registry `Event` of an appended event.
+ * @param {JobsDeps} deps
+ * @param {EventRecord} e
+ */
+export function eventView(deps, e) {
+  return {
+    id: e.id,
+    rev: e.seq,
+    ts: isoWithOffset(e.ts, timezoneOf(deps)),
+    type: e.type,
+    actor: e.actor,
+    job: e.job,
+    run: e.run,
+    session: e.session,
+    data: e.data,
+  };
+}
+
+/** @param {{ system: string, kind: string, id: string }} r */
+const refKey = (r) => `${r.system}:${r.kind}:${r.id}`;
+
+/** @param {any} r */
+const cleanRef = (r) => ({
+  system: r.system,
+  kind: r.kind,
+  id: r.id,
+  role: r.role,
+});
+
+/**
+ * The front matter `job.setFields` produces, and the names of the fields
+ * it changes.
+ * @param {JobsDeps} deps
+ * @param {any} args
+ * @param {LoadedJob} job
+ */
+function planFields(deps, args, job) {
+  const fm = job.front;
+  /** @type {Record<string, any>} */
+  const next = { ...fm };
+  if (args.title !== undefined) next.title = args.title;
+
+  const current = /** @type {string[]} */ (fm.labels ?? []);
+  const remove = new Set(args.remove_labels ?? []);
+  const labels = args.labels ?? [
+    ...current.filter((l) => !remove.has(l)),
+    ...(args.add_labels ?? []),
+  ];
+  next.labels = [...new Set(labels)].sort();
+
+  /** @type {Map<string, any>} */
+  const refs = new Map();
+  if (args.refs !== undefined) {
+    for (const r of args.refs) refs.set(refKey(r), cleanRef(r));
+  } else {
+    const drop = new Set(args.remove_refs ?? []);
+    for (const r of fm.refs ?? []) {
+      if (!drop.has(refKey(r))) refs.set(refKey(r), cleanRef(r));
+    }
+    for (const r of args.add_refs ?? []) refs.set(refKey(r), cleanRef(r));
+  }
+  next.refs = [...refs.values()];
+  if (
+    next.refs.filter((/** @type {any} */ r) => r.role === "primary").length > 1
+  ) {
+    throw new CommandError("invalid", "At most one ref may have role primary.");
+  }
+
+  if (args.fields !== undefined) {
+    const type = (deps.jobTypes ?? coreJobTypes)(fm.type);
+    if (!type?.fields) {
+      throw new CommandError(
+        "invalid",
+        `Job type ${fm.type} declares no fields.`,
+      );
+    }
+    /** @type {Record<string, unknown>} */
+    const fields = { ...(fm.fields ?? {}) };
+    for (const [k, v] of Object.entries(args.fields)) {
+      if (v === null) delete fields[k];
+      else fields[k] = v;
+    }
+    const result = compileCustomSchema(type.fields)(fields);
+    if (!result.ok) {
+      throw new CommandError("invalid", "fields fail the job type schema.", {
+        errors: result.errors,
+      });
+    }
+    next.fields = fields;
+  }
+
+  const same = (/** @type {string} */ k) =>
+    JSON.stringify(next[k] ?? null) === JSON.stringify(fm[k] ?? null);
+  const changed = ["title", "labels", "refs", "fields"].filter((k) => !same(k));
+  return changed.length > 0 ? { next, changed } : null;
+}
+
+/**
+ * @param {JobsDeps} deps
+ * @returns {Handler}
+ */
+function jobSetFields(deps) {
+  return async (args, ctx) => {
+    if (
+      args.labels !== undefined &&
+      (args.add_labels !== undefined || args.remove_labels !== undefined)
+    ) {
+      throw new CommandError("usage", "Give labels or add/remove_labels.");
+    }
+    if (
+      args.refs !== undefined &&
+      (args.add_refs !== undefined || args.remove_refs !== undefined)
+    ) {
+      throw new CommandError("usage", "Give refs or add/remove_refs.");
+    }
+    /** @type {LoadedJob | null} */
+    let written = null;
+    return ctx.write({
+      job: args.id,
+      detail: "fields",
+      async check() {
+        const job = await liveJob(deps, args.id, args.expect_rev);
+        return { job, plan: planFields(deps, args, job) };
+      },
+      async documents(docs, c) {
+        const { job, plan } = c.plan;
+        written = job;
+        if (!plan) return;
+        await docs.update(
+          job.file,
+          CARD_KIND,
+          (doc) => {
+            doc.frontMatter = plan.next;
+          },
+          { kindOptions: kindOptionsFor(deps, job) },
+        );
+        written = await loadJob(deps, job);
+      },
+      rows(_tx, c) {
+        const { plan } = c.plan;
+        const result = summarise(
+          deps,
+          /** @type {LoadedJob} */ (/** @type {unknown} */ (written)),
+        );
+        if (!plan) return { result };
+        result.updated = isoWithOffset(deps.clock.nowMs(), timezoneOf(deps));
+        return {
+          result,
+          events: [
+            {
+              type: "job.updated",
+              actor: /** @type {string} */ (ctx.actor),
+              job: args.id,
+              data: { fields: plan.changed },
+            },
+          ],
+        };
+      },
+    });
+  };
+}
+
+/**
+ * Appends one entry to an entry-list section of a card, moving the oldest
+ * entries to `history.md` first (documents.md section 4).
+ * @param {JobsDeps} deps
+ * @param {DocumentWriter} docs
+ * @param {LoadedJob} job
+ * @param {string} section
+ * @param {string} entry
+ * @param {{ keep: number, maxBytes?: number }} limits
+ */
+async function appendEntry(deps, docs, job, section, entry, limits) {
+  const ko = kindOptionsFor(deps, job);
+  const { kept, moved } = compactEntries(
+    [...sectionEntries(job.doc, section), entry],
+    limits,
+  );
+  if (moved.length > 0) {
+    const historyPath = path.join(job.dir, "history.md");
+    const history = await deps.store.read(historyPath);
+    const next = historyWithEntries(
+      history?.text ?? null,
+      job.id,
+      section,
+      moved,
+      ko,
+    );
+    if (next !== null) {
+      await docs.write(historyPath, next, HISTORY_KIND, { kindOptions: ko });
+    }
+  }
+  return docs.setSection(job.file, CARD_KIND, section, kept.join("\n"), {
+    kindOptions: ko,
+  });
+}
+
+/** @param {JobsDeps} deps */
+function today(deps) {
+  return dayTime(deps.clock.nowMs(), timezoneOf(deps)).slice(0, 10);
+}
+
+/**
+ * @param {JobsDeps} deps
+ * @returns {Handler}
+ */
+function jobSetSection(deps) {
+  return async (args, ctx) => {
+    const name = args.section;
+    const mode = args.mode ?? "replace";
+    if (/^## /m.test(args.text)) {
+      throw new CommandError("invalid", 'text has a line starting with "## ".');
+    }
+    if (COMMAND_ONLY.has(name)) {
+      throw new CommandError("invalid", `Section ${name} is not written here.`);
+    }
+    /** @type {{ path: string, rev: string } | null} */
+    let written = null;
+    return ctx.write({
+      job: args.id,
+      detail: name,
+      async check() {
+        const job = await liveJob(deps, args.id, args.expect_rev);
+        const type = (deps.jobTypes ?? coreJobTypes)(job.front.type);
+        const typed = type?.sections?.find((s) => s.name === name);
+        if (!typed && !CORE_REPLACE.includes(name)) {
+          throw new CommandError(
+            "invalid",
+            `${name} is not a section of job type ${job.front.type}.`,
+          );
+        }
+        if (typed?.mode === "append") {
+          if (mode !== "append" || args.text.includes("\n")) {
+            throw new CommandError(
+              "invalid",
+              `${name} takes one line with mode append.`,
+            );
+          }
+        }
+        return { job, typed };
+      },
+      async documents(docs, c) {
+        const { job, typed } = c.plan;
+        if (typed?.mode === "append") {
+          written = await appendEntry(
+            deps,
+            docs,
+            job,
+            name,
+            `- ${today(deps)} ${args.text}`,
+            { keep: typed.keep ?? APPEND_KEEP },
+          );
+          return;
+        }
+        const current =
+          job.doc.sections.find((/** @type {any} */ s) => s.name === name)
+            ?.body ?? "";
+        const body =
+          mode === "append" && current !== ""
+            ? `${current}\n\n${args.text}`
+            : args.text;
+        written = await docs.setSection(job.file, CARD_KIND, name, body, {
+          kindOptions: kindOptionsFor(deps, job),
+        });
+      },
+      rows() {
+        return {
+          result: {
+            id: args.id,
+            section: name,
+            rev: /** @type {any} */ (written).rev,
+          },
+          events: [
+            {
+              type: "job.section",
+              actor: /** @type {string} */ (ctx.actor),
+              job: args.id,
+              data: { section: name },
+            },
+          ],
+        };
+      },
+    });
+  };
+}
+
+/**
+ * A command that appends one event to a live job, optionally after a
+ * document step, and answers with that event.
+ * @param {JobsDeps} deps
+ * @param {import("../registry/handlers.js").HandlerContext} ctx
+ * @param {string} id
+ * @param {string} type
+ * @param {string} text
+ * @param {(docs: DocumentWriter, job: LoadedJob) => Promise<unknown>} [documents]
+ */
+function eventCommand(deps, ctx, id, type, text, documents) {
+  return ctx.write({
+    job: id,
+    detail: text,
+    check: () => liveJob(deps, id),
+    async documents(docs, c) {
+      await documents?.(docs, c.plan);
+    },
+    rows(tx) {
+      const e = appendEvent(tx, {
+        type,
+        actor: /** @type {string} */ (ctx.actor),
+        job: id,
+        data: { text },
+      });
+      return { result: eventView(deps, e) };
+    },
+  });
+}
+
+/**
+ * @param {JobsDeps} deps
+ * @returns {Handler}
+ */
+function jobLog(deps) {
+  return (args, ctx) => {
+    checkLogText(args.text);
+    return eventCommand(deps, ctx, args.id, "job.log", args.text);
+  };
+}
+
+/**
+ * @param {JobsDeps} deps
+ * @returns {Handler}
+ */
+function jobDecide(deps) {
+  return (args, ctx) => {
+    const text = /** @type {string} */ (args.text);
+    if (/^\d{4}-\d{2}-\d{2}/.test(text)) {
+      throw new CommandError(
+        "invalid",
+        "text starts with a date; the server adds it.",
+      );
+    }
+    if (text.includes("\n") || [...text].length > DECISION_TEXT_LIMIT) {
+      throw new CommandError(
+        "invalid",
+        `A decision is one line of at most ${DECISION_TEXT_LIMIT} characters.`,
+      );
+    }
+    return eventCommand(deps, ctx, args.id, "job.decision", text, (docs, job) =>
+      appendEntry(deps, docs, job, "Decisions", `- ${today(deps)} ${text}`, {
+        keep: DECISIONS_KEEP,
+        maxBytes: DECISIONS_MAX_BYTES,
+      }),
+    );
+  };
+}
+
+/**
+ * @param {JobsDeps} deps
+ * @returns {Handler}
+ */
+function jobSetCharter(deps) {
+  return async (args, ctx) => {
+    /** @type {string | null} */
+    let rev = null;
+    return ctx.write({
+      job: args.id,
+      detail: "charter",
+      async check() {
+        const job = await liveJob(deps, args.id);
+        const file = path.join(job.dir, "charter.md");
+        const current = await deps.store.read(file);
+        const currentRev = current?.rev ?? null;
+        if (args.expect_rev !== undefined && args.expect_rev !== currentRev) {
+          throw new CommandError(
+            "conflict",
+            `The charter of ${args.id} changed since it was read.`,
+            { current_rev: currentRev },
+          );
+        }
+        return { file, current };
+      },
+      async documents(docs, c) {
+        const { file, current } = c.plan;
+        const old = current ? parseDocument(current.text, CHARTER_KIND) : null;
+        const given = parseDocument(args.text, "Note");
+        // Sessions is generated: the current body stays.
+        const sessions =
+          old?.sections.find((s) => s.name === "Sessions")?.body ?? "";
+        const res = await docs.write(
+          file,
+          {
+            frontMatter: old?.frontMatter ?? {
+              created: isoWithOffset(deps.clock.nowMs(), timezoneOf(deps)),
+              ext: {},
+            },
+            preamble: given.preamble,
+            sections: [
+              ...given.sections.filter((s) => s.name !== "Sessions"),
+              { name: "Sessions", body: sessions },
+            ],
+          },
+          CHARTER_KIND,
+        );
+        rev = res.rev;
+      },
+      rows() {
+        return {
+          result: { id: args.id, rev },
+          events: [
+            {
+              type: "job.charter",
+              actor: /** @type {string} */ (ctx.actor),
+              job: args.id,
+              data: { rev },
+            },
+          ],
+        };
+      },
+    });
+  };
+}
+
+/**
+ * The handlers of `job.setFields`, `job.setSection`, `job.log`,
+ * `job.decide` and `job.setCharter`.
+ * @param {JobsDeps} deps
+ * @returns {Record<string, Handler>}
+ */
+export function createEditCommands(deps) {
+  return {
+    "job.setFields": jobSetFields(deps),
+    "job.setSection": jobSetSection(deps),
+    "job.log": jobLog(deps),
+    "job.decide": jobDecide(deps),
+    "job.setCharter": jobSetCharter(deps),
+  };
+}

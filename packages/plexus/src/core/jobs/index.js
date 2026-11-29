@@ -3,7 +3,12 @@
 
 import { boardShow } from "./board.js";
 import { createJobCommands } from "./commands.js";
+import { createEditCommands } from "./edit.js";
+import { createRefCommands } from "./refs.js";
+import { createReminderCommands } from "./reminders.js";
+import { createTypeCommands } from "./types.js";
 
+export { runArchive } from "./archive.js";
 export { byRank, placeAt } from "./rank.js";
 export { coreJobTypes, findJob, loadJob, loadJobs } from "./read.js";
 
@@ -19,14 +24,31 @@ export const JOB_COMMANDS = Object.freeze([
   "job.show",
   "job.create",
   "job.move",
+  "job.setFields",
+  "job.setSection",
+  "job.log",
+  "job.decide",
+  "job.setCharter",
+  "ref.parse",
+  "ref.get",
+  "reminder.add",
+  "reminder.list",
+  "reminder.done",
+  "jobType.list",
 ]);
 
 /**
- * Handlers for `board.show`, `job.list`, `job.show`, `job.create` and
- * `job.move`.
+ * Handlers for the board, job, ref, reminder and job type commands.
  * @param {JobsDeps} deps
  * @returns {Record<string, import("../registry/handlers.js").Handler>}
  */
 export function createJobHandlers(deps) {
-  return { "board.show": boardShow(deps), ...createJobCommands(deps) };
+  return {
+    "board.show": boardShow(deps),
+    ...createJobCommands(deps),
+    ...createEditCommands(deps),
+    ...createRefCommands(deps),
+    ...createReminderCommands(deps),
+    ...createTypeCommands(deps),
+  };
 }

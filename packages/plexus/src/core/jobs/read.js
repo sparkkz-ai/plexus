@@ -30,6 +30,16 @@ export const CARD_KIND = "Job card";
  *   empty when absent.
  * @property {(job: string) => unknown[]} [sessions] `Session` list of a job;
  *   empty when absent.
+ * @property {() => (JobType & { layer?: string })[]} [listJobTypes] Every job
+ *   type of the layer resolver, for `jobType.list`; only `task` when absent.
+ * @property {PluginCaller} [plugins] The plugin supervisor, for the refs
+ *   commands; no integrations when absent.
+ * @property {(message: string, error: unknown) => void} [log] Server log.
+ *
+ * @typedef {object} PluginCaller
+ * @property {() => string[]} ids
+ * @property {(id: string) => { interface: string, state: string }} info
+ * @property {(id: string, method: string, params: Record<string, unknown>) => Promise<Record<string, any>>} call
  *
  * @typedef {object} JobPlace Where a job's folder is.
  * @property {string} id

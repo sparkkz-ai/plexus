@@ -42,9 +42,10 @@ const REPOS = ["data", "config"];
  * @property {any} plan What `check` returned.
  * @property {any} plugins What `plugins` returned.
  *
- * @typedef {Pick<WriteSet, "write" | "update" | "setSection">} DocumentWriter
+ * @typedef {Pick<WriteSet, "write" | "update" | "setSection" | "move">} DocumentWriter
  *   Step 3 writes. `setSection` refuses a file that does not exist, so a job
- *   card is only ever created with `write`.
+ *   card is only ever created with `write`. `move` moves a job folder; the
+ *   files at its source are recorded as deleted.
  *
  * @typedef {object} RowsResult
  * @property {unknown} [result] The reply's `result`.
@@ -54,6 +55,8 @@ const REPOS = ["data", "config"];
  * @property {string} command Registry name, for the commit message.
  * @property {string} actor
  * @property {string} [job]
+ * @property {string} [schedule] Scheduler entry id, for a command a
+ *   scheduler entry runs; the commit names the entry.
  * @property {string} [detail] Commit subject detail.
  * @property {(ctx: CommandContext) => unknown} [check] Step 1: preconditions;
  *   throws `conflict`, `not_found` or `invalid`.
@@ -252,6 +255,10 @@ export function createWritePath(options) {
         docWrite(() => set.update(file, kind, fn, opts)),
       setSection: (file, kind, name, body, opts) =>
         docWrite(() => guardedSection(file, kind, name, body, opts)),
+      async move(from, to) {
+        if (queue.length > 0) await runFlush();
+        return set.move(from, to);
+      },
     };
     /** @type {DocumentWriter["setSection"]} */
     async function guardedSection(file, kind, name, body, opts) {
@@ -405,6 +412,7 @@ export function createWritePath(options) {
         paths,
         job: cmd.job,
         command: cmd.command,
+        ...(cmd.schedule ? { schedule: cmd.schedule } : {}),
         detail: cmd.detail,
         lines,
         actor: cmd.actor,

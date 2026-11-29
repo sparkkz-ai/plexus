@@ -38,7 +38,8 @@ export const TOKENS = Object.freeze({
  * @property {() => number} lastSeq
  * @property {(id: string) => Promise<Record<string, any>>} front Front matter of jobs/<id>/job.md.
  * @property {(rel: string, text: string) => Promise<void>} put
- * @property {Record<string, any>} deps The jobs deps the handlers use.
+ * @property {import("../../../src/core/jobs/index.js").JobsDeps} deps The
+ *   jobs deps the handlers use.
  * @property {{ message: string, error: unknown }[]} logged
  */
 

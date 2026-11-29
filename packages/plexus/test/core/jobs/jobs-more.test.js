@@ -43,6 +43,26 @@ function doneCard(title, closed) {
   });
 }
 
+/**
+ * Paths a commit changed, a rename as its two paths.
+ * @param {import("./harness.js").JobsHarness} h
+ * @param {string} rev
+ */
+async function changedPaths(h, rev) {
+  return (
+    await h.w.gitOut(h.w.dataDir, [
+      "show",
+      "--name-only",
+      "--no-renames",
+      "--format=",
+      rev,
+    ])
+  )
+    .split("\n")
+    .filter(Boolean)
+    .sort();
+}
+
 /** Clock is 2027-03-03T10:02Z; 15 days earlier. */
 const CLOSED_15 = "2027-02-16T09:00:00+00:00";
 const CLOSED_13 = "2027-02-18T09:00:00+00:00";
@@ -91,7 +111,7 @@ test("behaviour:JOB-08", OPTS, async (t) => {
     .split("\n")
     .filter(Boolean);
   const moved = [];
-  for (const rev of log) moved.push(await h.w.changed(h.w.dataDir, rev));
+  for (const rev of log) moved.push(await changedPaths(h, rev));
   const old1 = moved.find((c) => c.includes("archive/2027/old1/job.md"));
   assert.ok(old1, JSON.stringify({ subjects, moved }));
   for (const p of [
@@ -186,7 +206,7 @@ test("behaviour:JOB-10", OPTS, async (t) => {
   );
   await h.w.fire();
   assert.equal(await h.w.status(), "");
-  const changed = await h.w.changed(h.w.dataDir, "HEAD");
+  const changed = await changedPaths(h, "HEAD");
   assert.ok(changed.includes("archive/2026/old/job.md"), String(changed));
   assert.ok(changed.includes("jobs/old/job.md"), String(changed));
 });
