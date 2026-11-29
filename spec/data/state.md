@@ -37,7 +37,7 @@ Machine state lives in one SQLite database, `.plexus/state.db`, opened with `nod
 | `reminders` | a dated note | `id` | `job` optional. |
 | `ref_cache` | cached `refs.get` result | `key` = `<system>:<kind>:<id>` | |
 | `plugin_state` | one key of the server's records about a plugin | `(plugin, key)` | Written and read by the server only; plugins never see it (README.md, section 3). |
-| `worktrees` | a worktree Plexus created | `path` | The record that allows Plexus to delete it, under the design's rule that Plexus deletes only what it created. `root` is set by the core when it asks the host for a `new_worktree`: the folder `<repo name>.worktrees` beside the repository (`/src/app` gives `/src/app.worktrees`). |
+| `worktrees` | a worktree Plexus created | `path` | The record that allows Plexus to delete it, under the design's rule that Plexus deletes only what it created. `root` is set by the core when it asks the host for a `new_worktree`: the folder `<repo name>.worktrees` beside the repository (`/src/app` gives `/src/app.worktrees`). For `host-orca` the root is advisory: Orca chooses the folder, and the core records the path from the host's `ref.worktree`. |
 | `browser_sessions` | one signed-in browser | `id_sha256` | The cookie (`plexus_session`) value is never stored. Sliding expiry: 30 days after `last_seen_at`. |
 | `proposals` | one config proposal | `id`; unique `path` | The authority for proposal state. `files` lists each proposed file with the SHA-256 of its content and of the config file it replaces (documents.md, section 13). |
 
