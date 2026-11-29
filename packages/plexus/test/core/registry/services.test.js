@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  EVENT_CATALOGUE,
+  EVENT_TYPES,
+} from "../../../src/core/events/index.js";
+import {
   AmbiguousIdError,
   CommandError,
   createEventRelay,
@@ -10,10 +14,6 @@ import {
   paginate,
   resolveShortId,
 } from "../../../src/core/registry/index.js";
-import {
-  EVENT_CATALOGUE,
-  EVENT_TYPES,
-} from "../../../src/core/events/index.js";
 import { documentRev } from "../../../src/core/store/documents/store.js";
 import { CARD, openWriteHarness } from "../store/write/harness.js";
 import {
@@ -79,8 +79,8 @@ const WRITES = {
   "package.add": ["package.changed"],
   "package.remove": ["package.changed"],
   "plugin.enable": ["plugin.state"],
-  "plugin.disable": ["plugin.state"],
   "plugin.restart": ["plugin.state"],
+  "plugin.disable": ["plugin.state"],
   "schedule.run": ["schedule.run"],
   "backup.create": ["backup.created"],
   "storage.compactHistory": ["history.compacted"],
@@ -361,7 +361,7 @@ test(
   async (t) => {
     const h = await openInvokeHarness(t);
     // Two action ids forced to share their last 8 characters.
-    const ids = ["01JQ9D2B7C8E0F1G2H3W1Z6Y0D", "01JQ9D2B7C8E0F1G2H4W1Z6Y0D"];
+    const ids = ["01JQ9D2B7C8E0F1G2H3W1Z6Y0D", "01JQ9D2B7C8E0F1G2J3W1Z6Y0D"];
     h.handlers["outbox.show"] = (/** @type {any} */ args) => {
       const id = resolveShortId(args.id, ids);
       if (!id) throw new CommandError("not_found", "No such action.");
