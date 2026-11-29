@@ -171,29 +171,29 @@ export function resolveShortId(input, candidates) {
   if (typeof input !== "string") return null;
   const inputUpper = input.toUpperCase();
 
-  /** @type {string[]} */
-  const matches = [];
+  /** @type {Set<string>} */
+  const matches = new Set();
 
   for (const candidate of candidates) {
     if (typeof candidate !== "string") continue;
     const candidateUpper = candidate.toUpperCase();
 
     if (candidateUpper === inputUpper) {
-      matches.push(candidate);
+      matches.add(candidate);
     } else if (inputUpper.length === 8 && candidateUpper.endsWith(inputUpper)) {
-      matches.push(candidate);
+      matches.add(candidate);
     }
   }
 
-  if (matches.length === 0) {
+  if (matches.size === 0) {
     return null;
   }
-  if (matches.length === 1) {
-    return matches[0];
+  if (matches.size === 1) {
+    return matches.values().next().value ?? null;
   }
 
-  matches.sort();
-  throw new AmbiguousIdError(matches);
+  const sortedMatches = Array.from(matches).sort();
+  throw new AmbiguousIdError(sortedMatches);
 }
 
 /**
@@ -230,13 +230,17 @@ export function deriveJobId(title, existingIds = new Set()) {
   }
 
   if (slug.length > 40) {
-    let cut = slug.slice(0, 40);
-    const lastDash = cut.lastIndexOf("-");
-    if (lastDash > 0) {
-      cut = cut.slice(0, lastDash);
+    if (slug[40] === "-") {
+      slug = slug.slice(0, 40);
+    } else {
+      let cut = slug.slice(0, 40);
+      const lastDash = cut.lastIndexOf("-");
+      if (lastDash > 0) {
+        cut = cut.slice(0, lastDash);
+      }
+      cut = cut.replace(/-+$/g, "");
+      slug = cut || slug.slice(0, 40);
     }
-    cut = cut.replace(/-+$/g, "");
-    slug = cut || slug.slice(0, 40);
   }
 
   const existing =
@@ -273,6 +277,8 @@ export function deriveJobId(title, existingIds = new Set()) {
 export function isValidRunId(id) {
   if (typeof id !== "string") return false;
   if (id.length < 1 || id.length > 48) return false;
+  const lastDash = id.lastIndexOf("-");
+  if (lastDash > 32) return false;
   return /^([a-z]([a-z0-9]*(-[a-z0-9]+)*[a-z])?-)?[1-9][0-9]{0,5}$/.test(id);
 }
 

@@ -97,6 +97,6 @@ test("data:RANK-05 rebalance generates strictly ordered, valid rank strings for 
 test("data:RANK-06 needsRebalance detects ranks reaching max length (64 chars)", () => {
   assert.equal(MAX_RANK_LENGTH, 64);
   assert.equal(needsRebalance("V".repeat(63)), false);
-  assert.equal(needsRebalance("V".repeat(64)), true);
+  assert.equal(needsRebalance("V".repeat(64)), false);
   assert.equal(needsRebalance("V".repeat(65)), true);
 });

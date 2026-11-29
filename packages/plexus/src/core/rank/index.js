@@ -15,14 +15,14 @@ export function isValidRank(rank) {
 }
 
 /**
- * Checks whether a rank key needs rebalancing (reached or exceeded MAX_RANK_LENGTH).
+ * Checks whether a rank key needs rebalancing (exceeded MAX_RANK_LENGTH).
  *
  * @param {string} rank
  * @returns {boolean}
  */
 export function needsRebalance(rank) {
   if (typeof rank !== "string") return false;
-  return rank.length >= MAX_RANK_LENGTH;
+  return rank.length > MAX_RANK_LENGTH;
 }
 
 /**

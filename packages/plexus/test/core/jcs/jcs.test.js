@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { canonicalize } from "../../../src/core/jcs/canonicalize.js";
 import {
+  canonicalize,
+  canonicalizeActionContent,
+} from "../../../src/core/jcs/canonicalize.js";
+import {
+  canonicalizeActionContent as canonicalizeActionContentFromIndex,
   contentSha256,
   jcsSha256,
   sha256Hex,
@@ -23,8 +27,21 @@ test("api:V7 test vector in README.md 3", () => {
     "295b0256cf4e6515a0cee27752aa63c1258610a0bae3250f3f972fcb3bae3944";
 
   assert.equal(canonicalize(input), expectedJcs);
+  assert.equal(canonicalizeActionContent(input), expectedJcs);
+  assert.equal(canonicalizeActionContentFromIndex(input), expectedJcs);
   assert.equal(contentSha256(input), expectedSha256);
   assert.equal(jcsSha256(input), expectedSha256);
+
+  // Extra fields on payload are ignored and produce the exact same digest
+  const payloadWithExtras = {
+    ...input,
+    id: "01JQ9C4RXT2M8B5K7Q3W1Z6Y0D",
+    job: "my-job",
+    summary: "Rebase on main",
+    state: "approved",
+  };
+  assert.equal(contentSha256(payloadWithExtras), expectedSha256);
+  assert.equal(canonicalizeActionContent(payloadWithExtras), expectedJcs);
 });
 
 test("api:JCS-01 canonicalize sorts keys by UTF-16 code units", () => {
@@ -144,5 +161,92 @@ test("api:JCS-09 canonicalize.js has zero node:* imports (browser-safe)", () => 
   assert.ok(
     !content.includes("import crypto"),
     "canonicalize.js must not import crypto",
+  );
+});
+
+test("api:JCS-10 contentSha256 and canonicalizeActionContent validate payload structure and project fields", () => {
+  const base = {
+    integration: "slack",
+    action: "post_message",
+    target: { channel: "dev" },
+    content: "hello",
+  };
+
+  // Structured content: null, object, array, number, boolean
+  assert.doesNotThrow(() =>
+    canonicalizeActionContent({ ...base, content: null }),
+  );
+  assert.doesNotThrow(() =>
+    canonicalizeActionContent({
+      ...base,
+      content: { text: "hi", attachments: [1, 2] },
+    }),
+  );
+  assert.doesNotThrow(() =>
+    canonicalizeActionContent({ ...base, content: ["a", "b"] }),
+  );
+  assert.doesNotThrow(() =>
+    canonicalizeActionContent({ ...base, content: 123 }),
+  );
+  assert.doesNotThrow(() =>
+    canonicalizeActionContent({ ...base, content: true }),
+  );
+
+  // Rejections: non-object payload
+  assert.throws(() => canonicalizeActionContent(null), TypeError);
+  assert.throws(() => canonicalizeActionContent("str"), TypeError);
+  assert.throws(() => canonicalizeActionContent([base]), TypeError);
+
+  // Rejections: missing / invalid fields
+  assert.throws(
+    () => canonicalizeActionContent({ ...base, integration: 123 }),
+    TypeError,
+  );
+  assert.throws(
+    () => canonicalizeActionContent({ ...base, action: null }),
+    TypeError,
+  );
+  assert.throws(
+    () => canonicalizeActionContent({ ...base, target: null }),
+    TypeError,
+  );
+  assert.throws(
+    () => canonicalizeActionContent({ ...base, target: "channel" }),
+    TypeError,
+  );
+  assert.throws(
+    () => canonicalizeActionContent({ ...base, target: [1, 2] }),
+    TypeError,
+  );
+  assert.throws(
+    () => canonicalizeActionContent({ ...base, content: undefined }),
+    TypeError,
+  );
+  assert.throws(
+    () => canonicalizeActionContent({ ...base, content: () => {} }),
+    TypeError,
+  );
+  assert.throws(
+    () => canonicalizeActionContent({ ...base, content: Symbol("x") }),
+    TypeError,
+  );
+  assert.throws(
+    () => canonicalizeActionContent({ ...base, content: NaN }),
+    TypeError,
+  );
+  assert.throws(
+    () => canonicalizeActionContent({ ...base, content: "\uD800" }),
+    TypeError,
+  );
+
+  // contentSha256 throws TypeError on invalid inputs
+  assert.throws(() => contentSha256(null), TypeError);
+  assert.throws(
+    () => contentSha256({ ...base, target: "not-object" }),
+    TypeError,
+  );
+  assert.throws(
+    () => contentSha256({ ...base, content: undefined }),
+    TypeError,
   );
 });

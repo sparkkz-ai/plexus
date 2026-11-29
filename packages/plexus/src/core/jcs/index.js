@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { canonicalize } from "./canonicalize.js";
+import { canonicalize, canonicalizeActionContent } from "./canonicalize.js";
 
-export { canonicalize };
+export { canonicalize, canonicalizeActionContent };
 
 /**
  * Computes lowercase hex SHA-256 hash of a string or buffer.
@@ -32,9 +32,9 @@ export function jcsSha256(value) {
  * Lowercase hex SHA-256 of the UTF-8 bytes of RFC 8785 canonical JSON of:
  * {"integration": "<id>", "action": "<name>", "target": {...}, "content": <string or JSON value>}
  *
- * @param {{ integration: string, action: string, target: unknown, content: unknown }} payload
+ * @param {unknown} payload
  * @returns {string}
  */
 export function contentSha256(payload) {
-  return jcsSha256(payload);
+  return sha256Hex(canonicalizeActionContent(payload));
 }

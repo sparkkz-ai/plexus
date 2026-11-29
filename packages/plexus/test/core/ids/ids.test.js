@@ -169,6 +169,16 @@ test("data:ID-09 resolveShortId resolves unique short id case-insensitively", ()
     resolveShortId(candidate2.toLowerCase(), candidates),
     candidate2,
   );
+
+  // Duplicate candidate entries resolve cleanly
+  assert.equal(
+    resolveShortId("3W1Z6Y0D", [candidate1, candidate1]),
+    candidate1,
+  );
+  assert.equal(
+    resolveShortId(candidate1, [candidate1, candidate1]),
+    candidate1,
+  );
 });
 
 test("data:ID-10 resolveShortId returns null when no candidate matches", () => {
@@ -233,6 +243,12 @@ test("data:ID-13 deriveJobId creates slug from title, cutting at hyphen boundary
     "fix-issue-412-ci-cd-deploy",
   );
 
+  // Boundary hyphen at exact index 40
+  assert.equal(
+    deriveJobId("tenchars01-tenchars02-tenchars03-1234567-extra"),
+    "tenchars01-tenchars02-tenchars03-1234567",
+  );
+
   // Fallback for empty title
   assert.equal(deriveJobId("***"), "job");
 });
@@ -247,6 +263,7 @@ test("data:ID-15 isValidRunId validates <n> and <series>-<n> formats", () => {
   assert.equal(isValidRunId("42"), true);
   assert.equal(isValidRunId("worker-1"), true);
   assert.equal(isValidRunId("worker-fix-3"), true);
+  assert.equal(isValidRunId(`${"a".repeat(32)}-1`), true);
 
   // Invalid cases
   assert.equal(isValidRunId("0"), false); // must be >= 1
@@ -256,6 +273,7 @@ test("data:ID-15 isValidRunId validates <n> and <series>-<n> formats", () => {
   assert.equal(isValidRunId("worker--1"), false);
   assert.equal(isValidRunId("worker1-1"), false); // series must end in a letter
   assert.equal(isValidRunId("fix-2-3"), false); // series ending in digit is invalid per schema
+  assert.equal(isValidRunId(`${"a".repeat(33)}-1`), false); // series exceeds 32 chars
   assert.equal(isValidRunId(""), false);
   assert.equal(isValidRunId(null), false);
 });

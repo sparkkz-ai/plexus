@@ -114,3 +114,41 @@ export function canonicalize(value) {
 
   throw new TypeError(`Unsupported type for canonicalization: ${typeof value}`);
 }
+
+/**
+ * Canonicalizes an action content payload ({ integration, action, target, content }).
+ * Ignores any extra properties on payload.
+ * Browser-safe: pure ES2023 with zero Node built-in imports.
+ *
+ * @param {unknown} payload
+ * @returns {string}
+ */
+export function canonicalizeActionContent(payload) {
+  if (
+    payload === null ||
+    typeof payload !== "object" ||
+    Array.isArray(payload)
+  ) {
+    throw new TypeError("Action content payload must be a non-null object");
+  }
+
+  const { integration, action, target, content } =
+    /** @type {Record<string, unknown>} */ (payload);
+
+  if (typeof integration !== "string") {
+    throw new TypeError("Action integration must be a string");
+  }
+  if (typeof action !== "string") {
+    throw new TypeError("Action name must be a string");
+  }
+  if (target === null || typeof target !== "object" || Array.isArray(target)) {
+    throw new TypeError("Action target must be a non-null object");
+  }
+  if (content === undefined || canonicalize(content) === undefined) {
+    throw new TypeError("Action content must be a valid JSON value");
+  }
+
+  return /** @type {string} */ (
+    canonicalize({ integration, action, target, content })
+  );
+}
