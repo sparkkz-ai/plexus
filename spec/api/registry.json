@@ -88,7 +88,7 @@
   "RunId": {
    "type": "string",
    "description": "<n> or <series>-<n>.",
-   "pattern": "^([a-z]([a-z0-9]*(-[a-z0-9]+)*[a-z])?-)?[1-9][0-9]{0,5}$",
+   "pattern": "^((?=[a-z0-9-]{1,32}-[1-9][0-9]{0,5}$)([a-z0-9]+-)*[a-z0-9]*[a-z]-)?[1-9][0-9]{0,5}$",
    "maxLength": 48
   },
   "Ulid": {
@@ -3903,7 +3903,8 @@
      },
      "series": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{0,30}$"
+      "pattern": "^([a-z0-9]+-)*[a-z0-9]*[a-z]$",
+      "maxLength": 32
      },
      "tier": {
       "$ref": "#/$defs/Tier"

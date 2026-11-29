@@ -27,10 +27,10 @@
       "$ref": "#/$defs/slug"
     },
     "runId": {
-      "description": "<n> or <series>-<n>. n is a positive integer without leading zeros. series is a slug that ends with a letter.",
+      "description": "<n> or <series>-<n>. n is a positive integer without leading zeros. series is a slug that ends with a letter, at most 32 characters.",
       "type": "string",
       "maxLength": 48,
-      "pattern": "^([a-z]([a-z0-9]*(-[a-z0-9]+)*[a-z])?-)?[1-9][0-9]{0,5}$"
+      "pattern": "^((?=[a-z0-9-]{1,32}-[1-9][0-9]{0,5}$)([a-z0-9]+-)*[a-z0-9]*[a-z]-)?[1-9][0-9]{0,5}$"
     },
     "label": {
       "description": "Free tag, optionally namespaced (project:<name>).",
