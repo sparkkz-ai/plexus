@@ -1,8 +1,8 @@
 // The handler table of `invoke`: one function per registry command other
 // than `client` commands, keyed by registry name.
 
-import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
 import { createInboxCommands } from "../intake/items/index.js";
+import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { CommandError } from "./errors.js";
 import { NOT_IMPLEMENTED } from "./stubs.js";
