@@ -10,7 +10,7 @@ Each test is written to be one `node:test` case against a temporary data folder 
 | R2 | For every command, call `invoke` with an input missing one required arg | `usage`, with `details.errors[0].path` naming the arg; no event appended. |
 | R3 | For every command, call it with an unknown top-level arg | `usage`. |
 | R4 | A command fails at step 6 (e.g. `job.move` to done without outcome) | No event appended; global `rev` unchanged; no git commit. |
-| R5 | Each write command in `README.md` 4.3 succeeds | Global `rev` grows by 1; the events of that `rev` have the types the table names, and every type is in the data catalogue. |
+| R5 | Each write command in `README.md` 4.3 succeeds | Global `rev` grows by the number of events the command appended, all in one transaction; the events of that `rev` have the types the table names, and every type is in the data catalogue. |
 | R6 | `registry.list` as agent, reviewer, user | Agent sees read + local + `outbox.approveFromChat`; reviewer sees read + `outbox.approve` + `outbox.reject`; user sees all except `client` and `outbox.approveFromChat`. |
 
 ## Credentials and checks

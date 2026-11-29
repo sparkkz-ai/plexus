@@ -113,7 +113,7 @@
   },
   "GlobalRev": {
    "type": "integer",
-   "description": "Store revision. +1 per committed write transaction.",
+   "description": "Store revision: the sequence number of the last event. A command that appends n events grows it by n.",
    "minimum": 0
   },
   "Status": {
