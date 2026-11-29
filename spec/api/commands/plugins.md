@@ -93,7 +93,7 @@ Errors:
 
 - `not_found`: The plugin does not exist.
 - `invalid`: Its config fails its schema; details.errors lists them.
-- `unavailable`: describe failed or reported another protocol; the plugin stays disabled with reason protocol_mismatch.
+- `unavailable`: describe failed or reported another protocol; the plugin stays disabled with reason protocol_mismatch; details.state holds the plugin's state and details.state_reason its reason (config_invalid, init:<code>, protocol_mismatch).
 
 Example:
 
@@ -124,7 +124,7 @@ Errors:
 
 - `not_found`: The plugin does not exist.
 - `conflict`: The plugin is disabled.
-- `unavailable`: It failed to start.
+- `unavailable`: It failed to start; details.state holds the plugin's state and details.state_reason its reason (config_invalid, init:<code>, protocol_mismatch).
 
 Example:
 

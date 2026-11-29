@@ -8623,7 +8623,7 @@
     },
     {
      "code": "unavailable",
-     "when": "describe failed or reported another protocol; the plugin stays disabled with reason protocol_mismatch"
+     "when": "describe failed or reported another protocol; the plugin stays disabled with reason protocol_mismatch; details.state holds the plugin's state and details.state_reason its reason (config_invalid, init:<code>, protocol_mismatch)"
     }
    ],
    "idempotent": "yes",
@@ -8731,7 +8731,7 @@
     },
     {
      "code": "unavailable",
-     "when": "It failed to start"
+     "when": "It failed to start; details.state holds the plugin's state and details.state_reason its reason (config_invalid, init:<code>, protocol_mismatch)"
     }
    ],
    "idempotent": "no",
