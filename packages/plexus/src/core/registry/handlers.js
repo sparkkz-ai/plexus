@@ -1,0 +1,116 @@
+// The handler table of `invoke`: one function per registry command other
+// than `client` commands, keyed by registry name.
+
+import { createPluginCommands } from "../supervisor/commands.js";
+import { CommandError } from "./errors.js";
+import { NOT_IMPLEMENTED } from "./stubs.js";
+
+/**
+ * @typedef {import("./load.js").CommandEntry} CommandEntry
+ * @typedef {import("./load.js").LoadedRegistry} LoadedRegistry
+ * @typedef {import("./credentials.js").Caller} Caller
+ * @typedef {import("../store/write.js").WriteCommand} WriteCommand
+ * @typedef {import("../store/write.js").WriteReply} WriteReply
+ *
+ * @typedef {Omit<WriteCommand, "command" | "actor"> & { actor?: string }} WriteSpec
+ *   A write command without the parts `invoke` fills in: `command` is the
+ *   registry name and `actor` defaults to the caller's.
+ *
+ * @typedef {object} HandlerContext
+ * @property {Caller} caller
+ * @property {CommandEntry} entry
+ * @property {string | null} actor The caller's event actor; null when the
+ *   credential names none (the agent file token).
+ * @property {(spec: WriteSpec) => Promise<unknown>} write Runs steps 6 and 7
+ *   through the write path and resolves with the command's `result`.
+ *
+ * @typedef {(args: any, ctx: HandlerContext) => unknown | Promise<unknown>} Handler
+ */
+
+/** The commands this item wires to a handler. */
+export const IMPLEMENTED = Object.freeze([
+  "plugin.list",
+  "plugin.enable",
+  "plugin.disable",
+  "plugin.restart",
+  "package.list",
+  "package.inspect",
+  "package.add",
+  "package.remove",
+  "registry.list",
+]);
+
+/**
+ * The code a stub answers with. API README 1.3 has no code for a command that
+ * is not built yet; the coordinator chose `internal` (every stub is gone by
+ * v1). The caller gets the generic message; the name goes to the log.
+ * @type {import("./errors.js").ErrorCode}
+ */
+export const NOT_IMPLEMENTED_CODE = "internal";
+
+/**
+ * The stub for a command that is not built yet.
+ * @param {string} name
+ * @returns {Handler}
+ */
+export function notImplemented(name) {
+  return () => {
+    throw new CommandError(
+      NOT_IMPLEMENTED_CODE,
+      `Command ${name} is not implemented yet.`,
+    );
+  };
+}
+
+/**
+ * `registry.list`: the commands the caller's credential may call, with
+ * schemas (`commands/server.md`).
+ * @param {LoadedRegistry} loaded
+ * @param {string} version
+ * @returns {Handler}
+ */
+export function registryList(loaded, version) {
+  return (args, ctx) => ({
+    api: loaded.registry.api,
+    version,
+    commands: loaded
+      .list()
+      .filter(
+        (c) =>
+          loaded.callers(c).includes(ctx.caller.credential) &&
+          (args.group === undefined || c.group === args.group),
+      ),
+  });
+}
+
+/**
+ * @param {object} options
+ * @param {LoadedRegistry} options.registry
+ * @param {Parameters<typeof createPluginCommands>[0]["supervisor"]} options.supervisor
+ * @param {Record<string, (args: any) => unknown>} options.packages The
+ *   `package.*` table `createPackageCommands` returns; the caller builds it
+ *   with the server's folders and hooks.
+ * @param {(pluginId: string) => boolean} [options.isSelected]
+ * @param {string} [options.version] Plexus version for `registry.list`.
+ * @returns {Record<string, Handler>}
+ */
+export function createHandlers(options) {
+  /** @type {Record<string, Handler>} */
+  const table = Object.create(null);
+  for (const name of NOT_IMPLEMENTED) table[name] = notImplemented(name);
+  const plugins = createPluginCommands({
+    supervisor: options.supervisor,
+    isSelected: options.isSelected,
+  });
+  for (const [name, fn] of [
+    ...Object.entries(plugins),
+    ...Object.entries(options.packages),
+  ]) {
+    table[name] = (args) => fn(args);
+  }
+  table["registry.list"] = registryList(
+    options.registry,
+    options.version ?? options.registry.registry.version,
+  );
+  return table;
+}
