@@ -11,6 +11,8 @@ import { createUlidGenerator } from "../../core/ids/index.js";
 import { exitCode, loadRegistry, REGISTRY } from "../../core/registry/index.js";
 import { runMcp } from "../mcp/server.js";
 import { runInit } from "./client/init/index.js";
+import { runOpen } from "./client/open/index.js";
+import { runStart } from "./client/start/index.js";
 import { dataDir, sessionsDir } from "./folders.js";
 import { formatResult, helpAll, helpCommand } from "./output.js";
 import { CliUsageError, parseArgv } from "./parse.js";
@@ -49,6 +51,7 @@ const DOCTOR_FAILED = 9;
  * @property {Record<string, ClientCommand>} clientCommands
  * @property {(folders: { data: string }) => Promise<Record<string, unknown>[]>} offlineDoctor
  *   The doctor checks that need no server (OP-3a); none until then.
+ * @property {string} [dataFlag] The global `--data`, set for client commands.
  */
 
 const loaded = loadRegistry();
@@ -98,6 +101,8 @@ function defaults() {
           stderr: /** @type {NodeJS.WritableStream} */ (d.stderr),
         }),
       init: (input, d) => runInit(input, d),
+      start: (input, d) => runStart(input, d),
+      open: (input, d) => runOpen(input, d),
     },
     offlineDoctor: async () => [],
   };
@@ -176,7 +181,7 @@ export async function runCli(argv, overrides = {}) {
     const handler = d.clientCommands[entry.name];
     if (!handler)
       return fail("internal", `plexus ${entry.cli} is not built yet.`);
-    return handler(input, d);
+    return handler(input, { ...d, dataFlag: globals.data });
   }
 
   if (d.env.PLEXUS_TOKEN?.startsWith("pxu_")) {

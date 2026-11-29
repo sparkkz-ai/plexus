@@ -12,6 +12,10 @@ import {
   SCHEDULE_COMMANDS,
 } from "../scheduler/runner.js";
 import { createSecretCommands, SECRET_COMMANDS } from "../secrets/index.js";
+import {
+  createServerCommands,
+  SERVER_COMMANDS,
+} from "../server/commands/index.js";
 import { createSessionCommands, SESSION_COMMANDS } from "../sessions/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { CommandError } from "./errors.js";
@@ -67,6 +71,7 @@ export const IMPLEMENTED = Object.freeze([
   ...OUTBOX_COMMANDS,
   ...POLICY_COMMANDS,
   ...SESSION_COMMANDS,
+  ...SERVER_COMMANDS,
 ]);
 
 /**
@@ -147,6 +152,9 @@ export function registryList(loaded, version) {
  *   it they answer like stubs.
  * @param {import("../sessions/commands.js").SessionsDeps} [options.sessions]
  *   What the session commands use. Without it they answer like stubs.
+ * @param {import("../server/commands/index.js").ServerCommandsDeps} [options.server]
+ *   The shutdown, state and folders the server commands use. Without it
+ *   they answer like stubs.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -222,6 +230,11 @@ export function createHandlers(options) {
     Object.assign(table, createSessionCommands(options.sessions));
   } else {
     for (const name of SESSION_COMMANDS) table[name] = notImplemented(name);
+  }
+  if (options.server) {
+    Object.assign(table, createServerCommands(options.server));
+  } else {
+    for (const name of SERVER_COMMANDS) table[name] = notImplemented(name);
   }
   return table;
 }
