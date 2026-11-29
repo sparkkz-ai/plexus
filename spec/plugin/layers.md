@@ -107,7 +107,7 @@ Overlay `custom/overlays/skills/send.md`:
 target: {kind: skill, name: send}
 mode: extend
 base: {version: 1.0.3, sha256: 4be0…}
-sections: {Notes: remove}
+sections: {Drafting a PR: replace, Notes: remove}
 reason: Always link the job card in PR descriptions
 ---
 ## Drafting a PR
