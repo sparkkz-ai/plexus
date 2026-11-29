@@ -18,10 +18,12 @@
     "sync:registry": "node scripts/sync-registry.js",
     "check:coverage": "node scripts/check-coverage.js",
     "test:contract": "node packages/plugin-testkit/fakes/contract.js",
+    "test:ux": "node --test --test-timeout=120000 \"packages/*/test/**/*.ux.js\"",
     "test:e2e": "node -e \"process.exit(0)\""
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@playwright/test": "1.65.1",
     "@types/markdown-it": "14.2.0",
     "@types/node": "22.20.7",
     "typescript": "5.9.3"

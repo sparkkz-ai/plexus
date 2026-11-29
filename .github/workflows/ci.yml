@@ -121,3 +121,18 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm run test:contract
+
+  ux:
+    name: ux
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ux
+      - run: node scripts/check-ux-coverage.js
