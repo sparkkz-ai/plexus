@@ -93,8 +93,8 @@ Secret `github_token`. Config: `{repos: [owner/name], me: <login>, api_url?, all
 |---|---|---|---|---|
 | `pr.create` | `{repo, head, base}` | PR body; first line `# <title>` | `head` exists on the remote, differs from `base`, no open PR for `head` | `POST /repos/{repo}/pulls`; an existing open PR for `head`→`base` returns `already_existed` |
 | `comment` | `{repo, number}` | Comment text | Issue or PR exists and is not locked | `POST /repos/{repo}/issues/{number}/comments` |
-| `review` | `{repo, number, event}` with `event` `COMMENT`, `APPROVE` or `REQUEST_CHANGES` | Review body | PR open; head unchanged since draft (`target.head_sha`, set by normalisation) | `POST /repos/{repo}/pulls/{number}/reviews` |
-| `push` | `{repo, branch, worktree, head}` | Empty string | Section 5.1 | Section 5.1 |
+| `review` | `{repo, number, event}` with `event` `COMMENT`, `APPROVE` or `REQUEST_CHANGES` | Review body | PR open; head unchanged since draft (`target.head_sha`, optional in the draft and set by normalisation) | `POST /repos/{repo}/pulls/{number}/reviews` |
+| `push` | `{repo, branch, worktree}`; `validate` sets `head` | Empty string | Section 5.1 | Section 5.1 |
 
 ### 5.1 push
 
@@ -103,7 +103,7 @@ The server runs pushes so that agent sessions need no push rights.
 - `target.worktree` is an absolute path to a git worktree; `target.head` is a full commit SHA. The agent's draft may omit `head`; `validate` sets it to the worktree's current `HEAD`, so the approval binds to exact commits.
 - `validate` must check: the worktree exists and has a remote whose URL names `target.repo`; the current branch is `target.branch`; `HEAD` equals `target.head`; `branch` is not the repository's default branch unless `plugins.integration-github.allow_default_branch_push` is true; and the push is a fast-forward of the remote branch, or the remote branch does not exist. Failure codes: `invalid` or `conflict`.
 - `preview` lists `git log --oneline <remote branch or base>..<head>` (at most 50 lines) and the changed-files count, with title "Push <n> commits to <branch>".
-- `send` runs `git -C <worktree> -c http.extraHeader="Authorization: Basic <base64 of x-access-token:<token>>" push https://github.com/<repo>.git <head>:refs/heads/<branch>`, never with `--force` or a `+` refspec, then returns the branch URL. The header value is redacted from logs.
+- `send` runs `git -C <worktree> push https://github.com/<repo>.git <head>:refs/heads/<branch>`, never with `--force` or a `+` refspec, then returns the branch URL. The auth header passes through the environment, never in argv: `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.extraheader` and `GIT_CONFIG_VALUE_0=Authorization: basic <base64 of x-access-token:<token>>`. Nothing secret appears in the process list, and a recorded fixture carries only the env key names. The header value is redacted from logs.
 
 Example draft, after `validate` has set `head`:
 
