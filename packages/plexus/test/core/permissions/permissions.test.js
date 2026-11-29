@@ -94,7 +94,8 @@ const claudeRoot = (dir) =>
  * @param {{ packages?: any[] }} [o]
  */
 async function harness(t, plugins, o = {}) {
-  const folders = await createTempFolders(t);
+  // Not given `t`: the database must close before the folder is removed.
+  const folders = await createTempFolders();
   const clock = createClock("2026-01-01T00:00:00.000Z");
   const state = openStateDb({
     dbPath: path.join(folders.dataDir, ".plexus", "state.db"),
@@ -102,7 +103,11 @@ async function harness(t, plugins, o = {}) {
     idGenerator: createIdGenerator({ clock }),
   });
   t.after(async () => {
-    if (!state.closed) await state.close();
+    try {
+      if (!state.closed) await state.close();
+    } finally {
+      await folders.cleanup();
+    }
   });
   /** @type {{ id: string, method: string, params: any }[]} */
   const calls = [];
