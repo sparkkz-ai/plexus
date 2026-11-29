@@ -887,7 +887,8 @@ export function createPlugin({ env, platform }) {
     },
 
     /**
-     * The caller's Orca chat session, else its terminal (host.md 6). With
+     * The spawned worker whose terminal handle is the caller's, else the
+     * caller's Orca chat session, else its terminal (host.md 6). With
      * `takeover_of`, the previous holder's Orca run moves to the caller.
      * @param {any} params @param {Ctx} [ctx]
      * @returns {Promise<any>}
@@ -902,14 +903,22 @@ export function createPlugin({ env, platform }) {
       const terminal = params.env.ORCA_TERMINAL_HANDLE;
       /** @type {SessionRef | null} */
       let ref = null;
-      if (isText(chat))
+      if (isText(terminal) && ctx) {
+        const listed = await workerRows(ctx);
+        const match =
+          "rows" in listed
+            ? listed.rows.find((r) => r.agentTerminalHandle === terminal)
+            : undefined;
+        if (match) ref = rowRef(match);
+      }
+      if (!ref && isText(chat))
         ref = {
           host: HOST,
           id: chat,
           name: chat.slice(0, MAX_NAME),
           data: { kind: "chat", handle: `orca_session_id:${chat}` },
         };
-      else if (isText(terminal))
+      else if (!ref && isText(terminal))
         ref = {
           host: HOST,
           id: terminal,
