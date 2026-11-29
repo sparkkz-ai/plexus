@@ -234,3 +234,28 @@ test("plan:SK-3-07 workflow contract-kit job runs npm run test:contract", () => 
   const runStep = steps.find((s) => s.run?.includes("npm run test:contract"));
   assert.ok(runStep, "contract-kit must run 'npm run test:contract'");
 });
+
+test("plan:SK-3-08 every CI job has timeout-minutes and the test script has a per-test timeout", () => {
+  const ci = loadCiWorkflow();
+  for (const [jobId, job] of Object.entries(ci.jobs)) {
+    const limit = job["timeout-minutes"];
+    assert.ok(
+      Number.isInteger(limit) && limit > 0,
+      `Job '${jobId}' must set a positive integer timeout-minutes`,
+    );
+    assert.equal(
+      limit,
+      jobId === "unit" ? 15 : 10,
+      `Job '${jobId}' timeout-minutes`,
+    );
+  }
+
+  const pkg = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"),
+  );
+  assert.match(
+    pkg.scripts.test,
+    /--test-timeout=\d+/,
+    "root package.json test script must pass --test-timeout",
+  );
+});
