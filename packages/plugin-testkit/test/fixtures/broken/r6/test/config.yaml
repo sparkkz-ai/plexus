@@ -1,0 +1,3 @@
+runtime-kit:
+  models:
+    deep: kit-deep-override

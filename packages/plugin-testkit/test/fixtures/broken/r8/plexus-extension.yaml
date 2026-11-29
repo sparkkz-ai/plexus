@@ -1,0 +1,11 @@
+id: broken-r8
+version: 0.1.0
+description: Fails R8 only
+requires:
+  plexus: ">=0.1.0"
+config_schema: config.schema.json
+plugins:
+  - id: runtime-kit
+    interface: runtime
+    entry:
+      node: plugin.js

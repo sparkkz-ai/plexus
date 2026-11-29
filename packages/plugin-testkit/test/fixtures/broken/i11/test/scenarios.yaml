@@ -1,0 +1,32 @@
+integration-kit:
+  refs.parse:
+    - text: "See KIT-1, KIT-2 and KIT-1 again"
+      refs:
+        - { system: kit, kind: item, id: KIT-1 }
+        - { system: kit, kind: item, id: KIT-2 }
+  refs.get:
+    - refs:
+        - { system: kit, kind: item, id: KIT-1 }
+        - { system: kit, kind: item, id: KIT-404 }
+    - refs:
+        - { system: kit, kind: item, id: KIT-9 }
+  poll:
+    - { fixture: first, cursor: null }
+    - { fixture: second, cursor: $previous }
+  actions.valid:
+    - { action: comment, target: { item: KIT-7 }, content: Rebased. }
+  actions.invalid:
+    - { action: comment, target: {}, content: x, field: /target/item }
+    - {
+        action: comment,
+        target: { item: KIT-404 },
+        content: x,
+        field: /target/item,
+      }
+  actions.send:
+    - {
+        action: comment,
+        target: { item: KIT-7 },
+        content: Rebased.,
+        request: 11,
+      }

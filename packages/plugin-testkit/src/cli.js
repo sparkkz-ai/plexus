@@ -72,8 +72,9 @@ if (error !== null) {
           assert.fail(plugin.inputErrors.join("; "));
         });
       }
-      for (const id of TEST_IDS) {
-        const result = plugin.results[id];
+      const all = { ...plugin.results, ...plugin.interfaceResults };
+      for (const id of [...TEST_IDS, ...Object.keys(plugin.interfaceResults)]) {
+        const result = all[id];
         test(id, (t) => {
           if (result.status === "skip") t.skip(result.detail);
           else if (result.status === "fail") assert.fail(result.detail);

@@ -5,6 +5,11 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadFixtures, loadTestInputs } from "./inputs.js";
 import {
+  INTERFACE_TEST_IDS,
+  runInterfaceTests,
+  scenarioParams,
+} from "./interfaces.js";
+import {
   configSchemaError,
   KIT_VERSION,
   SESSION_IDENTITY_PREFIXES,
@@ -84,7 +89,6 @@ const ENV_ALLOW = Object.freeze([
 
 const SERVER_ONLY_CODES = Object.freeze(["timeout", "crashed", "disabled"]);
 const UNKNOWN_METHOD = "kitUnknownMethod";
-const KIT_ONLY_FIELDS = Object.freeze(["fixture", "field", "request"]);
 const AGENT_TOKEN = "contract-kit-agent-token";
 
 /**
@@ -101,6 +105,7 @@ const AGENT_TOKEN = "contract-kit-agent-token";
  *   id: string,
  *   interface: string,
  *   results: Record<string, TestResult>,
+ *   interfaceResults: Record<string, TestResult>,
  *   inputErrors: string[],
  *   stderr: string,
  *   transcript: import("./plugin-process.js").TranscriptEntry[],
@@ -461,6 +466,15 @@ export async function runPlugin({ pkgDir, manifest, plugin, inputs, options }) {
     const procs = [];
     /** @type {Map<PluginProcess, number>} */
     const initIndex = new Map();
+    /** Processes the kit deliberately gives unmatched fixtures (H4, I11). */
+    /** @type {Set<PluginProcess>} */
+    const exempt = new Set();
+    /** @type {Record<string, TestResult>} */
+    let interfaceResults = {};
+    const interfaceIds =
+      INTERFACE_TEST_IDS[
+        /** @type {keyof typeof INTERFACE_TEST_IDS} */ (iface)
+      ] ?? [];
 
     try {
       const a = start();
@@ -666,6 +680,41 @@ export async function runPlugin({ pkgDir, manifest, plugin, inputs, options }) {
             `still running ${t.exit} ms after stdin closed without shutdown`,
           );
       await b.stop(t.kill);
+
+      // H, R and I tests, in fresh processes.
+      if (!described) {
+        for (const id of interfaceIds)
+          interfaceResults[id] = skip("describe failed (P1)");
+      } else if (interfaceIds.length > 0) {
+        interfaceResults = await runInterfaceTests({
+          iface,
+          capabilities: described.capabilities,
+          pluginId: plugin.id,
+          scenarios,
+          config,
+          fixtures,
+          root,
+          pluginDir,
+          timeouts: { call: t.call, settle: t.settle },
+          snapshot,
+          open: async ({ replayDir, exempt: isExempt, label }) => {
+            const proc = start();
+            procs.push(proc);
+            if (isExempt) exempt.add(proc);
+            proc.phase = label;
+            await proc.request("describe", describeParams, t.describe);
+            initIndex.set(proc, proc.events.length);
+            const init = await proc.request(
+              "init",
+              replayDir
+                ? { ...initParams, test: { replay_dir: replayDir } }
+                : initParams,
+              initTimeout,
+            );
+            return { proc, init };
+          },
+        });
+      }
     } finally {
       for (const proc of procs) await proc.stop(t.kill);
     }
@@ -729,11 +778,16 @@ export async function runPlugin({ pkgDir, manifest, plugin, inputs, options }) {
     } else if (options.record) {
       results.A4 = skip("not in replay mode (--record)");
     } else {
-      const unmatched = procs.flatMap((p) =>
-        p.events
-          .slice(initIndex.get(p) ?? p.events.length)
-          .filter((e) => e.type === "http" || e.type === "exec"),
-      );
+      const unmatched = procs
+        .filter((p) => !exempt.has(p))
+        .flatMap((p) =>
+          p.events
+            .slice(initIndex.get(p) ?? p.events.length)
+            .filter(
+              (e) =>
+                (e.type === "http" || e.type === "exec") && e.replayed !== true,
+            ),
+        );
       results.A4 = unmatched.length
         ? fail(
             `not in the fixtures: ${unmatched
@@ -767,6 +821,7 @@ export async function runPlugin({ pkgDir, manifest, plugin, inputs, options }) {
       id: plugin.id,
       interface: iface,
       results: ordered,
+      interfaceResults,
       inputErrors,
       stderr,
       transcript: procs.flatMap((p) => p.transcript),
@@ -809,10 +864,7 @@ async function checkPingWhileBusy(
     if (!methods[key]?.params || !Array.isArray(entries)) continue;
     for (const entry of entries) {
       if (!entry || typeof entry !== "object") continue;
-      /** @type {Record<string, unknown>} */
-      const params = { ...entry };
-      for (const f of KIT_ONLY_FIELDS) delete params[f];
-      if (key === "refs.parse") delete params.refs;
+      const params = scenarioParams(key, entry);
       if (key === "poll") {
         params.config = params.config ?? config;
         params.cursor =
@@ -881,10 +933,17 @@ export async function runPackage(pkgDir, options = {}) {
       /** @type {Record<string, TestResult>} */
       const skipped = {};
       for (const id of TEST_IDS) skipped[id] = skip("the manifest is invalid");
+      /** @type {Record<string, TestResult>} */
+      const interfaceSkipped = {};
+      for (const id of INTERFACE_TEST_IDS[
+        /** @type {keyof typeof INTERFACE_TEST_IDS} */ (plugin.interface)
+      ] ?? [])
+        interfaceSkipped[id] = skip("the manifest is invalid");
       results.push({
         id: plugin.id,
         interface: plugin.interface,
         results: skipped,
+        interfaceResults: interfaceSkipped,
         inputErrors: [],
         stderr: "",
         transcript: [],
