@@ -122,6 +122,11 @@ export async function loadResolver({ configDir, packages, log }) {
     listJobTypes: () => [...types.values()],
     /** @param {string} skill */
     skillExists: (skill) => resolution.skills.has(skill),
+    /** The resolved skills a runtime installs (runtime.md 5). */
+    skills: () =>
+      [...resolution.skills.values()]
+        .filter((r) => !r.error)
+        .map((r) => ({ name: r.name, text: r.text })),
   };
 }
 

@@ -39,6 +39,7 @@ import {
   knownSecrets,
   secretAccount,
 } from "../secrets/index.js";
+import { createSessionReconciler } from "../sessions/index.js";
 import { createDocumentStore } from "../store/documents/index.js";
 import {
   FORMAT_VERSION,
@@ -64,6 +65,7 @@ import {
   serverJsonPath,
   writeServerJson,
 } from "./lock.js";
+import { enabledRule, pluginDefs, syncAgentFiles } from "./plugins.js";
 
 export {
   acquireLock,
@@ -305,6 +307,8 @@ export async function startServer(options) {
   let writePath = null;
   /** @type {HookContext | null} */
   let ctx = null;
+  /** Re-runs the start-up regeneration of the runtime's agent files. */
+  let regenerateAgentFiles = async () => {};
   let port = 0;
   /** @type {import("../../front/http/sse/index.js").EventStream | null} */
   let stream = null;
@@ -418,8 +422,27 @@ export async function startServer(options) {
       listJobTypes: layers.listJobTypes,
       log,
     };
+    const reconciler = createSessionReconciler(
+      /** @type {any} */ ({
+        ...jobsDeps,
+        plugins: {
+          call: (
+            /** @type {string} */ id,
+            /** @type {string} */ method,
+            /** @type {Record<string, unknown>} */ params,
+          ) =>
+            /** @type {ReturnType<typeof createSupervisor>} */ (
+              supervisor
+            ).call(id, method, params),
+        },
+      }),
+    );
+    recovery.reconcile ??= reconciler.hook;
     const ownScheduler = createScheduler({
-      jobs: { "core:archive": archiveJob(jobsDeps) },
+      jobs: {
+        "core:archive": archiveJob(jobsDeps),
+        "core:sessions-reconcile": reconciler.job,
+      },
       declared: () => [
         ...(supervisor?.ids() ?? [])
           .filter((id) => supervisor?.info(id).interface === "integration")
@@ -474,8 +497,18 @@ export async function startServer(options) {
     step = "starting_plugins";
     const cacheDir =
       options.cacheDir ?? osCacheDir({ env, platform, home: os.homedir() });
+    const defs = options.plugins ?? (await pluginDefs(packages, log));
+    const liveHosts = new Set(
+      /** @type {{ host: string }[]} */ (
+        state.db
+          .prepare(
+            "SELECT DISTINCT host FROM sessions WHERE state IN ('live', 'lost')",
+          )
+          .all()
+      ).map((r) => r.host),
+    );
     supervisor = createSupervisor({
-      plugins: options.plugins ?? [],
+      plugins: defs,
       env,
       platform,
       cacheDir,
@@ -491,8 +524,12 @@ export async function startServer(options) {
         ((name) => secretStore.get(secretAccount(name))),
       configFor: (id) => settings.plugins?.[id],
       emit: relay.emit,
-      enabled: (id) =>
-        !Array.isArray(plexus.plugins) || plexus.plugins.includes(id),
+      enabled: enabledRule({
+        plexus: () => plexus,
+        defs,
+        liveHosts,
+        given: options.plugins !== undefined,
+      }),
     });
     ctx.supervisor = supervisor;
     jobsDeps.plugins = supervisor;
@@ -502,10 +539,6 @@ export async function startServer(options) {
       // A plugin that fails stays failed or disabled; the start goes on.
       log(`starting plugins: ${errorText(err)}`, err);
     }
-
-    step = "listening";
-    const registry = loadRegistry();
-    const credentials = options.credentials ?? auth.credentials;
     const plugins = supervisor;
     const { permissionsFor } = createPermissions({
       dataDir,
@@ -519,6 +552,26 @@ export async function startServer(options) {
           agent_policy: p.manifest.agent_policy ?? [],
         })),
     });
+    regenerateAgentFiles = async () => {
+      const runtime = `runtime-${plexus.runtime}`;
+      if (!plugins.has(runtime) || plugins.state(runtime).state !== "ready") {
+        return;
+      }
+      await syncAgentFiles({
+        dataDir,
+        runtime,
+        state: db,
+        plugins,
+        permissionsFor,
+        skills: layers.skills(),
+        log,
+      });
+    };
+    await regenerateAgentFiles();
+
+    step = "listening";
+    const registry = loadRegistry();
+    const credentials = options.credentials ?? auth.credentials;
     const selected = new Set([
       `host-${plexus.host}`,
       `runtime-${plexus.runtime}`,
@@ -796,6 +849,11 @@ export async function startServer(options) {
     started,
     crashed,
     supervisor: live.supervisor,
+    /**
+     * Writes the runtime's permission files for every role and installs the
+     * skills when changed, as at start-up (e.g. after `host.use`).
+     */
+    regenerateAgentFiles: () => regenerateAgentFiles(),
     /** @returns {"running" | "stopping" | "stopped"} */
     state: () => /** @type {"running" | "stopping" | "stopped"} */ (phase),
     close,
