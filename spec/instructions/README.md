@@ -42,7 +42,7 @@ The fragments in `plugins/<plugin id>/fragments/` belong to the package of that 
 2. The role text, after overlays.
 3. Every other fragment whose `roles` includes the role, in resolver order: `core/commands`, then package fragments (first-party plugin packages first, in `plugins:` order, then installed packages in `packages:` order, each in manifest order), then `custom/fragments/` in file name order.
 4. The user's profile, `config/profile.md`, under the heading `## Profile`.
-5. With `job`: the job type's playbook under `## Playbook: <type>`, and for `job_orchestrator` the charter's Instructions and Current state under `## Charter`.
+5. With `job`: the job type's playbook under `## Playbook: <type>`, and for `job_orchestrator` the charter's Instructions and Current state under `## Charter`, as `### Instructions` and `### Current state`.
 6. The footer the behaviour spec defines (`behaviour/roles.md`), under `## Session`.
 
 Front matter of every part is removed. The result's `sha256` covers the assembled text.

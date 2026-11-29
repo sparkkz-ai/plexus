@@ -5036,6 +5036,10 @@
     {
      "code": "not_found",
      "when": "The job does not exist"
+    },
+    {
+     "code": "invalid",
+     "when": "A protected section differs from the core after resolution (plugin layers.md L5); details: {rule: \"L5\"}"
     }
    ],
    "idempotent": "yes",

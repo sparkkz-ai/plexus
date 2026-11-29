@@ -14,6 +14,8 @@ Each role is a sequence of server calls at start, during work, at hand-over and 
 | `reviewer` | Session id, the action id to decide, and the line `Skill: <name>` naming the reviewer's skill (`reviewers.<name>.skill`) |
 | `poll` | Session id, source id, current cursor |
 
+The footer is one line per field, in table order, `<Label>: <value>`. Labels: `Session`, `Lease`, `Unread mail`, `Job`, `Charter`, `Run`, `Brief`, `Report`, `Work`, `Action`, `Skill`, `Source`, `Cursor`.
+
 ## Server-side role rules
 
 The credential and effect class decide most calls (API README section 2). The session's role adds these limits.

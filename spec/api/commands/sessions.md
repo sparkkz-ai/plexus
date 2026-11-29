@@ -151,6 +151,7 @@ With job, the job type's playbook text and the charter are included for job_orch
 Errors:
 
 - `not_found`: The job does not exist.
+- `invalid`: A protected section differs from the core after resolution (plugin layers.md L5); details: {rule: "L5"}.
 
 Example:
 
