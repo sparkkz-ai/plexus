@@ -650,6 +650,27 @@ test("schema:DS-2-08 unknown schema kind throws RangeError naming kind", () => {
     name: "RangeError",
     message: /unknown-kind-that-does-not-exist/,
   });
+
+  const prototypeAndInvalidKinds = [
+    "toString",
+    "constructor",
+    "__proto__",
+    "valueOf",
+    "hasOwnProperty",
+    "toString#/$defs/foo",
+    "serverJson#/$defs/serverLock",
+  ];
+
+  for (const kind of prototypeAndInvalidKinds) {
+    assert.throws(
+      () => validate(kind, {}),
+      {
+        name: "RangeError",
+        message: new RegExp(kind.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+      },
+      `Expected validate("${kind}", {}) to throw RangeError`,
+    );
+  }
 });
 
 test("schema:DS-2-09 compileCustomSchema and createValidator return structured JSON Pointer errors", () => {
@@ -734,4 +755,20 @@ test("schema:DS-2-10 RFC 6901 JSON Pointer escaping in validation errors", () =>
     `Expected error pointer "/extra~1slash~0tilde", got: ${JSON.stringify(resAdd.errors)}`,
   );
   assert.strictEqual(errAdd.path, "/extra~1slash~0tilde");
+
+  // Empty-string property name under additionalProperties: false produces pointer "/"
+  const resEmptyKey = validator({
+    "a/b": "ok",
+    "c~d": "ok",
+    "": 1,
+  });
+  assert.strictEqual(resEmptyKey.ok, false);
+  const errEmptyKey = resEmptyKey.errors.find((e) => e.pointer === "/");
+  assert.ok(
+    errEmptyKey,
+    `Expected error pointer "/", got: ${JSON.stringify(resEmptyKey.errors)}`,
+  );
+  assert.strictEqual(errEmptyKey.pointer, "/");
+  assert.strictEqual(errEmptyKey.path, "/");
+  assert.strictEqual(errEmptyKey.keyword, "additionalProperties");
 });
