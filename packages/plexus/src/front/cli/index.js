@@ -14,6 +14,7 @@ import { runInit } from "./client/init/index.js";
 import { createLoginItem } from "./client/login/index.js";
 import { runOpen } from "./client/open/index.js";
 import { runStart } from "./client/start/index.js";
+import { runUninstall } from "./client/uninstall/index.js";
 import { dataDir, sessionsDir } from "./folders.js";
 import { formatResult, helpAll, helpCommand } from "./output.js";
 import { CliUsageError, parseArgv } from "./parse.js";
@@ -106,6 +107,7 @@ function defaults() {
       init: (input, d) => runInit(input, d),
       start: (input, d) => runStart(input, d),
       open: (input, d) => runOpen(input, d),
+      uninstall: (input, d) => runUninstall(input, d),
     },
     offlineDoctor: async () => [],
     loginItem: createLoginItem({

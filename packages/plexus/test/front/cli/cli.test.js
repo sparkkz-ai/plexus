@@ -613,9 +613,9 @@ test("plan:RG-2-14 client-only commands run without the server", async (t) => {
   assert.deepEqual(seen, [{ yes: true, data: "/tmp/px" }]);
 
   // Not built yet: named, `internal`.
-  const stub = await s.run(["uninstall", "--yes"]);
+  const stub = await s.run(["restore", "/tmp/px-backup"]);
   assert.equal(stub.code, 1);
-  assert.match(stub.stderr, /^plexus: internal: .*uninstall/);
+  assert.match(stub.stderr, /^plexus: internal: .*restore/);
 });
 
 test("plan:RG-2-15 a server version that differs warns once and proceeds", async (t) => {
