@@ -21,7 +21,7 @@ A call to a plugin that is not `ready` returns `{ok: false, code: "disabled"}` a
 | Runtime | `session.start` is refused `unavailable`; agent-run sources are skipped. |
 | Integration | `outbox.draft`, `outbox.edit` and approvals are refused `unavailable` (actions.md, V1); its poll entry is skipped; ref chips show cached values. |
 
-A plugin in `failed` or `disabled` produces a `plugin` needs-you item (needs-you.md) and a doctor finding. The server keeps running.
+A plugin that is failed, or disabled after crashes, produces a `plugin` needs-you item (needs-you.md) and a doctor finding. The server keeps running.
 
 ## Events
 
