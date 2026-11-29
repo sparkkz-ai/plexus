@@ -498,6 +498,16 @@ test(
     await assert.rejects(
       h.perms.permissionsFor({ runtime: "runtime-x", role: "worker" }),
     );
+    answer = {
+      ok: true,
+      launch: { files: [], argv: [] },
+      folder: [{ path: "../outside/settings.json", content: "{}" }],
+      unmapped: [],
+    };
+    await assert.rejects(
+      h.perms.permissionsFor({ runtime: "runtime-x", role: "worker" }),
+    );
+    assert.equal(h.stateRow("runtime-x"), undefined);
     await assert.rejects(
       fs.stat(path.join(h.dataDir, ".plexus", "permissions")),
       { code: "ENOENT" },
