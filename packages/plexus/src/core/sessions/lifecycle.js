@@ -11,6 +11,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveShortId } from "../ids/index.js";
+import { findJob, loadJob, refKey } from "../jobs/read.js";
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
 import { abandoned, statusEvent } from "../runs/commands.js";
@@ -30,6 +31,7 @@ import {
   stateEvent,
   tz,
   view,
+  worktreePath,
 } from "./commands.js";
 import { holderOf } from "./leases/leases.js";
 import { leaseOf, toSession } from "./view.js";
@@ -170,19 +172,36 @@ function realPath(p) {
 }
 
 /**
+ * True when the job has a `pr` ref whose cached state is `merged` (W4).
+ * @param {Deps} deps
+ * @param {string} job
+ */
+async function prMerged(deps, job) {
+  const place = await findJob(deps.dataDir, job);
+  const card = place
+    ? await loadJob({ ...deps, plugins: undefined }, place).catch(() => null)
+    : null;
+  const state = db(deps).prepare("SELECT state FROM ref_cache WHERE key = ?");
+  return (card?.front.refs ?? []).some(
+    (/** @type {any} */ r) =>
+      r.kind === "pr" &&
+      /** @type {any} */ (state.get(refKey(r)))?.state === "merged",
+  );
+}
+
+/**
  * `remove` only when checks W1 to W4 pass; else `keep` with the failures.
  * @param {Deps} deps
  * @param {Record<string, any>} row
  */
 async function worktreeChoice(deps, row) {
   const target = refOf(row)?.worktree ?? row.cwd;
+  const find = db(deps).prepare(
+    "SELECT * FROM worktrees WHERE path = ? AND removed_at IS NULL",
+  );
   const wt = target
     ? /** @type {any} */ (
-        db(deps)
-          .prepare(
-            "SELECT * FROM worktrees WHERE path = ? AND removed_at IS NULL",
-          )
-          .get(path.resolve(target))
+        find.get(worktreePath(target)) ?? find.get(path.resolve(target))
       )
     : undefined;
   if (!wt) return { worktree: "keep", failed: ["W1"], path: null };
@@ -192,17 +211,38 @@ async function worktreeChoice(deps, row) {
   const status = await git(wt.path, ["status", "--porcelain"]);
   if (status === null || status.trim() !== "") failed.push("W3");
   const merged =
-    wt.base &&
-    (await git(wt.repo, [
-      "merge-base",
-      "--is-ancestor",
-      wt.branch,
-      wt.base,
-    ])) !== null;
+    (wt.base &&
+      (await git(wt.repo, [
+        "merge-base",
+        "--is-ancestor",
+        wt.branch,
+        wt.base,
+      ])) !== null) ||
+    (await prMerged(deps, wt.created_by_job));
   if (!merged) failed.push("W4");
   return failed.length === 0
     ? { worktree: "remove", failed, path: /** @type {string} */ (wt.path) }
     : { worktree: "keep", failed, path: null };
+}
+
+/**
+ * Deletes the branch of a removed worktree: Plexus created it, as the host
+ * refuses a `new_worktree` whose branch exists. `-d` keeps an unmerged
+ * branch; a failure is only logged.
+ * @param {Deps} deps
+ * @param {string} removed The worktree row path.
+ */
+async function deleteBranch(deps, removed) {
+  const wt = /** @type {any} */ (
+    db(deps).prepare("SELECT * FROM worktrees WHERE path = ?").get(removed)
+  );
+  if (!wt) return;
+  if ((await git(wt.repo, ["branch", "-d", wt.branch])) === null) {
+    deps.log?.(
+      `session.release: branch ${wt.branch} of ${wt.repo} kept; git branch -d failed`,
+      null,
+    );
+  }
 }
 
 /**
@@ -326,6 +366,8 @@ function sessionRelease(deps) {
       );
     }
     const ref = refOf(row);
+    // removed_at is set only when the host removed the worktree.
+    let removed = null;
     if (ref?.id !== undefined) {
       /** @type {Record<string, any>} */
       let res;
@@ -345,6 +387,7 @@ function sessionRelease(deps) {
       if (res?.ok !== true && res?.code !== "not_found") {
         throw pluginError(row.host, "release", res ?? {});
       }
+      if (res?.ok === true) removed = choice.path;
     }
     await ctx.write(
       await endSpec(
@@ -352,9 +395,10 @@ function sessionRelease(deps) {
         row,
         "released",
         /** @type {string} */ (ctx.actor),
-        choice.path,
+        removed,
       ),
     );
+    if (removed) await deleteBranch(deps, removed);
     return view(deps, id);
   };
 }

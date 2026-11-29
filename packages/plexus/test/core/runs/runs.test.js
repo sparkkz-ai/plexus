@@ -217,7 +217,7 @@ test("plan:RG-6-3", OPTS, async (t) => {
   for (const [i, result] of ["done", "partial", "failed"].entries()) {
     const run = String(i + 1);
     await h.ok("run.create", { job: "node22", brief: BRIEF });
-    await makeRunning(h, "node22", run);
+    await makeRunning(h, "node22", run, h.agentSession);
     const seq = h.lastSeq();
     const summary = await h.ok(
       "run.report",
@@ -228,7 +228,7 @@ test("plan:RG-6-3", OPTS, async (t) => {
     assert.equal(summary.ended, "2027-03-03T10:02:00+00:00");
     const rec = await runJson(h, `jobs/node22/runs/${run}/run.json`);
     assert.equal(rec.status, result);
-    assert.equal(rec.session, WORKER);
+    assert.equal(rec.session, h.agentSession);
     assert.equal(rec.ended, "2027-03-03T10:02:00+00:00");
     const report = /** @type {string} */ (
       await h.w.read(`jobs/node22/runs/${run}/report.md`)
@@ -441,7 +441,7 @@ test("api:R5", OPTS, async (t) => {
   await expectTypes("run.create", { job: "node22", brief: BRIEF }, [
     "run.created",
   ]);
-  await makeRunning(h, "node22", "1");
+  await makeRunning(h, "node22", "1", h.agentSession);
   await expectTypes("run.report", reportInput("done"), ["run.status"]);
   await expectTypes(
     "run.abandon",
