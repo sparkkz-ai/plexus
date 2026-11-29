@@ -80,7 +80,7 @@ test("data:ID-03 createUlidGenerator throws on 80-bit random component overflow"
   const gen = createUlidGenerator({ clock, randomBytes });
 
   const id1 = gen.next();
-  assert.equal(id1.slice(10), "7ZZZZZZZZZZZZZZZ");
+  assert.equal(id1.slice(10), "ZZZZZZZZZZZZZZZZ");
 
   // Next call in the same millisecond must overflow 80-bit space and throw
   assert.throws(
@@ -109,12 +109,12 @@ test("data:ID-04 createUlidGenerator handles clock moving backwards safely", () 
 });
 
 test("data:ID-05 createUlidGenerator uses injected clock and deterministic randomBytes", () => {
-  const clock = createClock("2026-01-01T00:00:00.000Z"); // 1767225600000 ms -> 01JH...
+  const clock = createClock("2026-01-01T00:00:00.000Z"); // 1767225600000 ms -> 01KDVDNA00...
   const randomBytes = () => new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   const gen = createUlidGenerator({ clock, randomBytes });
 
   const id = gen.next();
-  assert.equal(id, "01JH2E00000000000000000000");
+  assert.equal(id, "01KDVDNA000000000000000000");
 });
 
 test("data:ID-06 isValidUlid validates full 26-character ULIDs", () => {
@@ -246,7 +246,7 @@ test("data:ID-15 isValidRunId validates <n> and <series>-<n> formats", () => {
   assert.equal(isValidRunId("1"), true);
   assert.equal(isValidRunId("42"), true);
   assert.equal(isValidRunId("worker-1"), true);
-  assert.equal(isValidRunId("fix-2-3"), true);
+  assert.equal(isValidRunId("worker-fix-3"), true);
 
   // Invalid cases
   assert.equal(isValidRunId("0"), false); // must be >= 1
@@ -255,6 +255,7 @@ test("data:ID-15 isValidRunId validates <n> and <series>-<n> formats", () => {
   assert.equal(isValidRunId("worker_1"), false);
   assert.equal(isValidRunId("worker--1"), false);
   assert.equal(isValidRunId("worker1-1"), false); // series must end in a letter
+  assert.equal(isValidRunId("fix-2-3"), false); // series ending in digit is invalid per schema
   assert.equal(isValidRunId(""), false);
   assert.equal(isValidRunId(null), false);
 });
