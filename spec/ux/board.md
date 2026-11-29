@@ -164,6 +164,13 @@ The server builds one card model per job in `board.show`. The schema is `schemas
 
 The page builds inbox cards from `inbox.list` (`kind: inbox:<source>`, `title`, `tile` = the item's summary, `status`, `refs`) and reminder cards from `reminder.list` (`kind: reminder`, `title` = the text, `tile` = the due time). They have the same fields, so renderers treat all cards alike.
 
+Fields the table does not settle for each source:
+
+- Job card: `attention` is `Approve: <summary>` of the earliest action of the job in state `submitted` awaiting the user, else null.
+- Action card: `tile` is `<integration> <action>`; `refs` and `labels` are `[]`; `attention` is `Approve: <summary>` when the action is submitted and awaiting the user, else null; `updated` is the action's `updated`; `rank` is null.
+- Reminder card: `status` is null; `tile` and `updated` are the reminder's `at`; `refs` is `[]`; `attention` is null.
+- Inbox card: `kind` is `inbox:<source>`; `tile` is the item's `summary`, or empty; `updated` is the item's `updated`.
+
 ## 3. The card at three levels
 
 ### 3.1 Tile
