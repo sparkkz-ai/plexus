@@ -4,9 +4,6 @@
 
 /** The commands answered by `notImplemented`. */
 export const NOT_IMPLEMENTED = Object.freeze([
-  "session.done",
-  "session.release",
-  "session.list",
   "session.takeover",
   "role.show",
   "state.set",

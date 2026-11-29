@@ -1,9 +1,27 @@
 // The session registry (api `commands/sessions.md`, behaviour
-// `runs-sessions.md`): the session commands and the `Session` view.
+// `runs-sessions.md`): the session commands, reconciliation and the
+// `Session` view.
 
-export {
-  createSessionCommands,
-  expireStarting,
-  SESSION_COMMANDS,
+import {
+  createSessionCommands as createStartCommands,
+  SESSION_COMMANDS as START_COMMANDS,
 } from "./commands.js";
+import { createLifecycleCommands, LIFECYCLE_COMMANDS } from "./lifecycle.js";
+
+export { expireStarting } from "./commands.js";
+export { createSessionReconciler } from "./lifecycle.js";
 export { leaseOf, OVERDUE_AFTER_MS, sessionView, toSession } from "./view.js";
+
+/** The commands `createSessionCommands` answers. */
+export const SESSION_COMMANDS = Object.freeze([
+  ...START_COMMANDS,
+  ...LIFECYCLE_COMMANDS,
+]);
+
+/**
+ * @param {import("./commands.js").SessionsDeps} deps
+ * @returns {Record<string, import("../registry/handlers.js").Handler>}
+ */
+export function createSessionCommands(deps) {
+  return { ...createStartCommands(deps), ...createLifecycleCommands(deps) };
+}
