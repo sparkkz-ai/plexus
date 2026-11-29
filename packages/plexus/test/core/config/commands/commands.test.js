@@ -255,10 +255,17 @@ async function open(t) {
       w.state.db
         .prepare(
           `INSERT INTO sessions (id, role, name, host, runtime, report_to, credential,
-             token_sha256, state, created_at)
-           VALUES (?, 'worker', ?, ?, 'runtime-claude-code', 'user', 'agent', ?, ?, 0)`,
+             token_sha256, state, created_at, ended_at)
+           VALUES (?, 'orchestrator', ?, ?, 'runtime-claude-code', 'user', 'agent', ?, ?, 0, ?)`,
         )
-        .run(id, id.toLowerCase(), host, sha(id), state);
+        .run(
+          id,
+          id.toLowerCase(),
+          host,
+          sha(id),
+          state,
+          state === "ended" ? 0 : null,
+        );
     },
   };
   return h;
@@ -582,7 +589,9 @@ test("plan:LY-4-9 host.use selects the host plugin", OPTS, async (t) => {
   assert.equal(h.lastSeq(), seq);
 
   h.w.state.db
-    .prepare("UPDATE sessions SET state = 'ended' WHERE host = 'host-orca'")
+    .prepare(
+      "UPDATE sessions SET state = 'ended', ended_at = 0 WHERE host = 'host-orca'",
+    )
     .run();
   assert.deepEqual(await h.ok("host.use", { name: "tmux" }), {
     host: "host-tmux",

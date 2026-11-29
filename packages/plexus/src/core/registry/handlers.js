@@ -2,6 +2,10 @@
 // than `client` commands, keyed by registry name.
 
 import { AUTH_COMMANDS } from "../auth/index.js";
+import {
+  CONFIG_COMMANDS,
+  createConfigCommands,
+} from "../config/commands/index.js";
 import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
 import { createOutboxHandlers, OUTBOX_COMMANDS } from "../outbox/index.js";
@@ -72,6 +76,7 @@ export const IMPLEMENTED = Object.freeze([
   ...POLICY_COMMANDS,
   ...SESSION_COMMANDS,
   ...SERVER_COMMANDS,
+  ...CONFIG_COMMANDS,
 ]);
 
 /**
@@ -155,6 +160,9 @@ export function registryList(loaded, version) {
  * @param {import("../server/commands/index.js").ServerCommandsDeps} [options.server]
  *   The shutdown, state and folders the server commands use. Without it
  *   they answer like stubs.
+ * @param {import("../config/commands/index.js").ConfigCommandsDeps} [options.config]
+ *   The config folder, plexus.yaml, plugins and layers the config commands
+ *   use. Without it they answer like stubs.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -235,6 +243,11 @@ export function createHandlers(options) {
     Object.assign(table, createServerCommands(options.server));
   } else {
     for (const name of SERVER_COMMANDS) table[name] = notImplemented(name);
+  }
+  if (options.config) {
+    Object.assign(table, createConfigCommands(options.config));
+  } else {
+    for (const name of CONFIG_COMMANDS) table[name] = notImplemented(name);
   }
   return table;
 }
