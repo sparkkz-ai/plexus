@@ -103,7 +103,10 @@ export function createAuth(options) {
   async function currentUserHash() {
     if (userHash === null) {
       const token = await secrets.get(USER_TOKEN);
-      if (token) userHash = sha256Hex(token);
+      if (token) {
+        knownSecrets.add(token);
+        userHash = sha256Hex(token);
+      }
     }
     return userHash;
   }
@@ -264,6 +267,7 @@ export function createAuth(options) {
         return changed(ctx, { credential: "agent", op: "rotated" }, result);
       }
       const token = mintToken(PREFIX.user, options.randomBytes);
+      knownSecrets.add(token);
       await secrets.set(USER_TOKEN, token);
       userHash = sha256Hex(token);
       return changed(ctx, { credential: "user", op: "rotated" }, result, (d) =>

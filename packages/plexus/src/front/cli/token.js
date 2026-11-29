@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { windowsOwnerOnly } from "../../core/auth/owner-only.js";
 import { sessionsDir } from "./folders.js";
 
 /**
@@ -85,29 +86,6 @@ export async function chooseToken(ctx, data) {
   }
 }
 
-/**
- * Owner-only on Windows: the numeric-SID `icacls` method SP-4 records.
- * @param {Ctx} ctx
- * @param {string} target
- * @param {boolean} folder
- */
-async function windowsOwnerOnly(ctx, target, folder) {
-  const { stdout } = await ctx.execFile("whoami.exe", [
-    "/user",
-    "/fo",
-    "csv",
-    "/nh",
-  ]);
-  const sid = stdout.trim().split(",").at(-1)?.replaceAll('"', "");
-  if (!sid?.startsWith("S-")) throw new Error("cannot read the user SID");
-  await ctx.execFile("icacls.exe", [
-    target,
-    "/inheritance:r",
-    "/grant:r",
-    `*${sid}:${folder ? "(OI)(CI)(F)" : "(F)"}`,
-  ]);
-}
-
 /** @param {() => Promise<void>} fn */
 async function withRetry(fn) {
   for (let i = 0, wait = 50; ; i++, wait *= 2) {
@@ -130,7 +108,7 @@ async function withRetry(fn) {
 export async function writeCacheEntry(ctx, entry) {
   const dir = sessionsDir(ctx);
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  if (ctx.platform === "win32") await windowsOwnerOnly(ctx, dir, true);
+  if (ctx.platform === "win32") await windowsOwnerOnly(ctx.execFile, dir, true);
   else await fs.chmod(dir, 0o700);
   const file = path.join(
     dir,
@@ -139,7 +117,7 @@ export async function writeCacheEntry(ctx, entry) {
   const temp = path.join(dir, `.${path.basename(file)}.${ctx.ids()}.tmp`);
   const handle = await fs.open(temp, "wx", 0o600);
   try {
-    if (ctx.platform === "win32") await windowsOwnerOnly(ctx, temp, false);
+    if (ctx.platform === "win32") await windowsOwnerOnly(ctx.execFile, temp);
     await handle.writeFile(JSON.stringify(entry));
     await handle.sync();
   } finally {
@@ -170,7 +148,7 @@ export async function ancestorPids(execFile, platform, ppid) {
     return stdout.trim().split(",").filter(Boolean).map(Number);
   }
   const out = [];
-  for (let p = ppid; p > 0 && out.length < 64; ) {
+  for (let p = ppid; p > 0 && out.length < 64;) {
     out.push(p);
     const { stdout } = await execFile("ps", ["-o", "ppid=", "-p", String(p)]);
     const next = Number(stdout.trim());
