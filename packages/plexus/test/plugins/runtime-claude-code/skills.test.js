@@ -212,6 +212,48 @@ describe("runtime-claude-code installSkills", () => {
     assert.equal(none.code, "unavailable");
   });
 
+  test("plan:RC-2-14 a failed first call is retried as a first call", async (t) => {
+    /** @type {(argv: string[]) => any} */
+    let answer = (argv) =>
+      argv[3] === "add" ? { exit: 1, stderr: "spawn claude ENOENT" } : {};
+    const s = await setup(t, { answer: (argv) => answer(argv) });
+    const ADD_DIR = [...ADD, `${s.pluginDir}/marketplace`];
+    const failed = await s.install(s.skills);
+    assert.equal(failed.code, "unavailable");
+    assert.equal(fs.existsSync(s.market), false);
+    s.calls.length = 0;
+    answer = () => ({});
+    const r = await s.install(s.skills);
+    assert.deepEqual(r, {
+      ok: true,
+      installed: ["plexus-one", "plexus-two"],
+      namespace: "plexus:",
+    });
+    assert.deepEqual(s.calls, [ADD_DIR, INSTALL]);
+
+    // Add succeeded but install failed: the retry's add answers "already".
+    const u = await setup(t, {
+      answer: (argv) => answer(argv),
+    });
+    answer = (argv) =>
+      argv[2] === "install" ? { exit: 1, stderr: "network down" } : {};
+    assert.equal((await u.install(u.skills)).code, "unavailable");
+    u.calls.length = 0;
+    answer = (argv) =>
+      argv[3] === "add"
+        ? {
+            exit: 1,
+            stderr: "Marketplace 'plexus-local' is already installed",
+          }
+        : {};
+    const again = await u.install(u.skills);
+    assert.equal(again.ok, true);
+    assert.deepEqual(u.calls, [
+      [...ADD, `${u.pluginDir}/marketplace`],
+      INSTALL,
+    ]);
+  });
+
   test("plan:RC-2-7 claude_bin is the command the plugin runs", async (t) => {
     const s = await setup(t, { config: { claude_bin: "/opt/claude" } });
     await s.install(s.skills);
