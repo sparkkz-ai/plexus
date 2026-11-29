@@ -1,0 +1,723 @@
+// host-orca: sessions in Orca through its orchestration CLI (plugin/host.md 6).
+// spawn (into a folder, a worktree or a new worktree, with folder files),
+// list and whoami. send, release and takeover come in HO-1b.
+
+import crypto from "node:crypto";
+import fsp from "node:fs/promises";
+import path from "node:path";
+
+export const HOST = "orca";
+const RUNTIMES = Object.freeze(["claude-code"]);
+const DEFAULT_BIN = "orca";
+const DEFAULT_AGENTS = Object.freeze({ "claude-code": "claude" });
+const GIT = "git";
+const MAX_NAME = 120;
+const MAX_REASON = 2000;
+// README 3.2: variables a spawned session must not inherit.
+const IDENTITY_PREFIXES = Object.freeze([
+  "ORCA_",
+  "CLAUDE",
+  "TMUX",
+  "TERM_SESSION_ID",
+  "VSCODE_",
+]);
+// plugin/README.md 3: the plugin process's own variables, not the session's.
+const PLUGIN_PREFIX = "PLEXUS_PLUGIN_";
+const PLUGIN_PROTOCOL = "PLEXUS_PROTOCOL";
+const NO_COORDINATOR = "Orca needs a coordinator session";
+
+/**
+ * @typedef {"running" | "idle" | "exited"} Liveness
+ * @typedef {{host: string, id: string, name: string, worktree?: string, data?: Record<string, unknown>}} SessionRef
+ * @typedef {{exit: number, stdout: string, stderr: string}} ExecResult
+ * @typedef {{cwd?: string, env?: Record<string, string | undefined>, stdin?: string}} ExecOptions
+ * @typedef {{info: (m: string, f?: object) => void, warn: (m: string, f?: object) => void}} Log
+ * @typedef {{exec: (argv: string[], options?: ExecOptions) => Promise<ExecResult>, log?: Log}} Ctx
+ * @typedef {{ok: false, code: string, reason: string, field?: string}} Failure
+ * @typedef {{path: string, content: string, replace_if?: string[]}} FolderFile
+ */
+
+/** @param {unknown} v @returns {v is Record<string, any>} */
+const isObject = (v) =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** @param {unknown} v @returns {v is string} */
+const isText = (v) => typeof v === "string" && v.length > 0;
+
+/** @param {unknown} v @returns {v is Record<string, string>} */
+const isStringMap = (v) =>
+  isObject(v) && Object.values(v).every((x) => typeof x === "string");
+
+/** @param {unknown} v @returns {v is SessionRef} */
+const isRef = (v) => isObject(v) && isText(v.id);
+
+/** @param {string} reason @param {string} [field] @returns {Failure} */
+const invalid = (reason, field) => ({
+  ok: false,
+  code: "invalid",
+  reason,
+  ...(field ? { field } : {}),
+});
+
+/** @param {string} code @param {string} reason @returns {Failure} */
+const failure = (code, reason) => ({
+  ok: false,
+  code,
+  reason: reason.slice(0, MAX_REASON) || code,
+});
+
+/** @param {unknown} err */
+const message = (err) => (err instanceof Error ? err.message : String(err));
+
+/** @param {string} text */
+const firstLine = (text) =>
+  String(text)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find(Boolean) ?? "";
+
+/** @param {string | Buffer} text */
+const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
+
+/** @param {string} name @param {NodeJS.Platform} platform */
+const envKey = (name, platform) =>
+  platform === "win32" ? name.toUpperCase() : name;
+
+/** @param {string} name @param {NodeJS.Platform} platform */
+const isOrcaName = (name, platform) =>
+  envKey(name, platform).startsWith("ORCA_");
+
+/**
+ * Whether a session must not inherit `name`: a session-identity prefix
+ * (README 3.2) or the plugin process's own variables.
+ * @param {string} name @param {NodeJS.Platform} platform
+ */
+function keptFromSession(name, platform) {
+  const n = envKey(name, platform);
+  return (
+    IDENTITY_PREFIXES.some((p) => n.startsWith(p)) ||
+    n.startsWith(PLUGIN_PREFIX) ||
+    n === PLUGIN_PROTOCOL
+  );
+}
+
+/**
+ * The environment of an `orca` call: the plugin's own without any `ORCA_`
+ * variable, which would make Orca take the call as that session's and refuse
+ * `--from` (host.md 6). An undefined value unsets the variable.
+ * @param {Record<string, string | undefined>} own @param {NodeJS.Platform} platform
+ * @returns {Record<string, string | undefined>}
+ */
+export function orcaEnv(own, platform = process.platform) {
+  /** @type {Record<string, string | undefined>} */
+  const out = {};
+  for (const k of Object.keys(own))
+    if (isOrcaName(k, platform)) out[k] = undefined;
+  return out;
+}
+
+/**
+ * The environment of the `worker-start` call: `env` exactly, with every
+ * other session-identity or plugin-process variable unset (host.md 2.1).
+ * @param {Record<string, string>} env
+ * @param {Record<string, string | undefined>} own
+ * @param {NodeJS.Platform} platform
+ * @returns {Record<string, string | undefined>}
+ */
+export function sessionEnv(env, own, platform = process.platform) {
+  const given = new Set(Object.keys(env).map((k) => envKey(k, platform)));
+  /** @type {Record<string, string | undefined>} */
+  const out = {};
+  for (const k of Object.keys(own)) {
+    if (keptFromSession(k, platform) && !given.has(envKey(k, platform)))
+      out[k] = undefined;
+  }
+  return { ...out, ...env };
+}
+
+/**
+ * Liveness of one `worker-list --full` row (host.md 6).
+ * @param {Record<string, any>} row
+ * @returns {Liveness}
+ */
+export function rowLiveness(row) {
+  const p = isObject(row.projection) ? row.projection : {};
+  if (p.liveness?.verdict === "exited") return "exited";
+  return p.stage?.activity === "working" ? "running" : "idle";
+}
+
+/**
+ * The ref of one `worker-list --full` row, or null when it has no dispatch id.
+ * @param {Record<string, any>} row
+ * @returns {SessionRef | null}
+ */
+function rowRef(row) {
+  const id = isText(row.dispatchId)
+    ? row.dispatchId
+    : row.projection?.dispatchId;
+  if (!isText(id)) return null;
+  /** @type {Record<string, string>} */
+  const data = {};
+  if (isText(row.runId)) data.run = row.runId;
+  if (isText(row.taskId)) data.task = row.taskId;
+  if (isText(row.agentTerminalHandle)) data.handle = row.agentTerminalHandle;
+  return { host: HOST, id, name: id.slice(0, MAX_NAME), data };
+}
+
+/** @param {unknown} workspace */
+const workspacePath = (workspace) => {
+  if (!isText(workspace)) return null;
+  const at = workspace.indexOf("::");
+  return at < 0 ? null : workspace.slice(at + 2) || null;
+};
+
+/**
+ * Checks spawn params beyond the schema the server applies (host.md 2.1).
+ * @param {any} p
+ */
+function checkSpawn(p) {
+  if (!isObject(p)) return invalid("params must be an object");
+  if (!isText(p.session))
+    return invalid("session must be a string", "/session");
+  if (!isText(p.name) || p.name.length > MAX_NAME)
+    return invalid("name must be 1 to 120 characters", "/name");
+  if (p.title !== undefined && typeof p.title !== "string")
+    return invalid("title must be a string", "/title");
+  if (!isText(p.prompt)) return invalid("prompt must be a string", "/prompt");
+  if (!isObject(p.placement))
+    return invalid("placement must be an object", "/placement");
+  if (!isObject(p.runtime))
+    return invalid("runtime must be an object", "/runtime");
+  if (!RUNTIMES.includes(p.runtime.name))
+    return invalid(
+      `runtime must be one of ${RUNTIMES.join(", ")}`,
+      "/runtime/name",
+    );
+  if (!isText(p.runtime.model))
+    return invalid("runtime.model must be a model id", "/runtime/model");
+  if (p.runtime.agent !== undefined && !isText(p.runtime.agent))
+    return invalid("runtime.agent must be an Orca agent id", "/runtime/agent");
+  if (!isStringMap(p.env))
+    return invalid("env must map names to strings", "/env");
+  if (typeof p.keep_open !== "boolean")
+    return invalid("keep_open must be a boolean", "/keep_open");
+  if (p.folder_files !== undefined) {
+    if (!Array.isArray(p.folder_files))
+      return invalid("folder_files must be a list", "/folder_files");
+    for (const [i, f] of p.folder_files.entries()) {
+      if (!isObject(f) || !isText(f.path) || typeof f.content !== "string")
+        return invalid(
+          "a folder file needs a path and content",
+          `/folder_files/${i}`,
+        );
+      if (
+        f.replace_if !== undefined &&
+        (!Array.isArray(f.replace_if) || !f.replace_if.every(isText))
+      )
+        return invalid(
+          "replace_if must list SHA-256 values",
+          `/folder_files/${i}/replace_if`,
+        );
+    }
+  }
+  if (p.parent !== undefined && !isRef(p.parent))
+    return invalid("parent must be a session ref", "/parent");
+  if (p.takeover_of !== undefined && !isRef(p.takeover_of))
+    return invalid("takeover_of must be a session ref", "/takeover_of");
+  return null;
+}
+
+/**
+ * Checks a new_worktree placement (host.md 2.1). A branch or base starting
+ * with "-" would be read as an option.
+ * @param {any} placement @param {path.PlatformPath} paths
+ */
+function checkNewWorktree(placement, paths) {
+  if (!isText(placement.repo) || !paths.isAbsolute(placement.repo))
+    return invalid("placement.repo must be absolute", "/placement/repo");
+  if (!isText(placement.root) || !paths.isAbsolute(placement.root))
+    return invalid("placement.root must be absolute", "/placement/root");
+  if (!isText(placement.branch) || placement.branch.startsWith("-"))
+    return invalid(
+      "placement.branch must be a branch name",
+      "/placement/branch",
+    );
+  if (
+    placement.base !== undefined &&
+    (!isText(placement.base) || placement.base.startsWith("-"))
+  )
+    return invalid(
+      "placement.base must be a commit or branch",
+      "/placement/base",
+    );
+  return null;
+}
+
+/**
+ * The relative path segments of each folder file, or the first bad one.
+ * @param {FolderFile[]} files @param {path.PlatformPath} paths
+ * @returns {{segments: string[][]} | Failure}
+ */
+function folderFileSegments(files, paths) {
+  /** @type {string[][]} */
+  const segments = [];
+  for (const [i, f] of files.entries()) {
+    const parts = f.path.split(/[\\/]/).filter((s) => s !== "" && s !== ".");
+    if (
+      paths.isAbsolute(f.path) ||
+      path.posix.isAbsolute(f.path) ||
+      parts.length === 0 ||
+      parts.includes("..")
+    )
+      return invalid(
+        `folder file ${f.path} must be a path inside the placement folder`,
+        `/folder_files/${i}/path`,
+      );
+    segments.push(parts);
+  }
+  return { segments };
+}
+
+/** @param {string} file @returns {Promise<Buffer | null>} */
+async function readIfThere(file) {
+  try {
+    return await fsp.readFile(file);
+  } catch (err) {
+    if (/** @type {any} */ (err)?.code === "ENOENT") return null;
+    throw err;
+  }
+}
+
+/**
+ * @param {{env: Record<string, string | undefined>, platform?: NodeJS.Platform}} deps
+ *   `env` is the plugin's own environment.
+ */
+export function createPlugin({ env, platform }) {
+  const os = platform ?? process.platform;
+  const paths = os === "win32" ? path.win32 : path.posix;
+  let bin = DEFAULT_BIN;
+  /** @type {Record<string, string>} */
+  let agents = { ...DEFAULT_AGENTS };
+
+  /**
+   * Runs one `orca` command and reads its JSON answer: `{ok:true, result}`,
+   * or a failure carrying Orca's error code in `orca`.
+   * @param {Ctx} ctx @param {string[]} args @param {ExecOptions} [options]
+   * @returns {Promise<{ok: true, result: any} | (Failure & {orca?: string})>}
+   */
+  async function orca(ctx, args, options = {}) {
+    const argv = [bin, ...args];
+    const what = `${bin} ${args.slice(0, 2).join(" ")}`;
+    /** @type {ExecResult} */
+    let out;
+    try {
+      out = await ctx.exec(argv, {
+        ...options,
+        env: { ...orcaEnv(env, os), ...options.env },
+      });
+    } catch (err) {
+      return failure("unavailable", `could not run ${bin}: ${message(err)}`);
+    }
+    /** @type {any} */
+    let parsed = null;
+    try {
+      parsed = JSON.parse(out.stdout);
+    } catch {
+      parsed = null;
+    }
+    if (out.exit === 0 && parsed?.ok === true)
+      return { ok: true, result: parsed.result };
+    if (isObject(parsed?.error)) {
+      const code = String(parsed.error.code ?? "error");
+      return {
+        ...failure(
+          "unavailable",
+          `${what}: ${code}: ${firstLine(parsed.error.message ?? "")}`,
+        ),
+        orca: code,
+      };
+    }
+    return failure(
+      "unavailable",
+      `${what} exited ${out.exit}: ${firstLine(out.stderr) || firstLine(out.stdout) || "no JSON answer"}`,
+    );
+  }
+
+  /**
+   * Adds each written path to the file `git rev-parse --git-path
+   * info/exclude` names (host.md 2.1). Exclusion keeps `git status` clean;
+   * failing to add it does not stop the spawn.
+   * @param {Ctx} ctx @param {string} folder @param {string[][]} segments
+   */
+  async function exclude(ctx, folder, segments) {
+    try {
+      const out = await ctx.exec([
+        GIT,
+        "-C",
+        folder,
+        "rev-parse",
+        "--git-path",
+        "info/exclude",
+      ]);
+      const named = firstLine(out.stdout);
+      if (out.exit !== 0 || !named)
+        throw new Error(firstLine(out.stderr) || `exit ${out.exit}`);
+      const file = paths.resolve(folder, named);
+      const text = (await readIfThere(file))?.toString("utf8") ?? "";
+      const have = new Set(text.split(/\r?\n/));
+      const add = segments
+        .map((s) => `/${s.join("/")}`)
+        .filter((l) => !have.has(l));
+      if (add.length === 0) return;
+      await fsp.mkdir(paths.dirname(file), { recursive: true });
+      const sep = text === "" || text.endsWith("\n") ? "" : "\n";
+      await fsp.writeFile(file, `${text}${sep}${add.join("\n")}\n`);
+    } catch (err) {
+      ctx.log?.warn(
+        `folder files in ${folder} were not added to git's exclude file`,
+        {
+          error: message(err),
+        },
+      );
+    }
+  }
+
+  /**
+   * Writes the folder files after checking every existing one against its
+   * `replace_if` (host.md 2.1): a conflict writes nothing.
+   * @param {string} folder @param {FolderFile[]} files @param {string[][]} segments
+   * @returns {Promise<Failure | null>}
+   */
+  async function writeFolderFiles(folder, files, segments) {
+    const targets = segments.map((s) => paths.join(folder, ...s));
+    for (const [i, f] of files.entries()) {
+      const existing = await readIfThere(targets[i]);
+      if (existing && !(f.replace_if ?? []).includes(sha256(existing)))
+        return failure(
+          "conflict",
+          `${f.path} exists in ${folder} and was not written by Plexus`,
+        );
+    }
+    for (const [i, f] of files.entries()) {
+      await fsp.mkdir(paths.dirname(targets[i]), { recursive: true });
+      await fsp.writeFile(targets[i], f.content);
+    }
+    return null;
+  }
+
+  /**
+   * Creates a worktree with Orca for a `new_worktree` placement and returns
+   * its path, refusing a branch that exists or a path outside `root`
+   * (host.md 6).
+   * @param {Ctx} ctx @param {any} placement @param {string} name
+   * @returns {Promise<{path: string} | Failure>}
+   */
+  async function newWorktree(ctx, placement, name) {
+    const { repo, branch, base, root } = placement;
+    /** @type {ExecResult} */
+    let found;
+    try {
+      found = await ctx.exec([
+        GIT,
+        "-C",
+        repo,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `refs/heads/${branch}`,
+      ]);
+    } catch (err) {
+      return failure("unavailable", `could not run ${GIT}: ${message(err)}`);
+    }
+    // rev-parse --verify --quiet exits 0 for a branch, 1 for none.
+    if (found.exit === 0)
+      return invalid(`branch ${branch} already exists`, "/placement/branch");
+    if (found.exit !== 1)
+      return failure(
+        "unavailable",
+        `${GIT} rev-parse exited ${found.exit}: ${firstLine(found.stderr)}`,
+      );
+    const made = await orca(ctx, [
+      "worktree",
+      "create",
+      "--name",
+      name,
+      "--repo",
+      `path:${repo}`,
+      ...(isText(base) ? ["--base-branch", base] : []),
+      "--branch",
+      branch,
+      "--no-parent",
+      "--setup",
+      "skip",
+      "--json",
+    ]);
+    if (!("result" in made)) return made;
+    const created = made.result?.worktree?.path;
+    if (!isText(created) || !paths.isAbsolute(created))
+      return failure(
+        "unavailable",
+        `${bin} worktree create named no worktree path`,
+      );
+    const rel = paths.relative(root, created);
+    if (rel === "" || rel.startsWith("..") || paths.isAbsolute(rel)) {
+      const removed = await orca(ctx, [
+        "worktree",
+        "rm",
+        "--worktree",
+        `path:${created}`,
+        "--json",
+      ]);
+      const note =
+        "result" in removed
+          ? "it was removed"
+          : `removing it failed (${removed.reason}); branch ${branch} was left`;
+      return invalid(
+        `Orca made the worktree at ${created}, not under ${root}; ${note}`,
+        "/placement/root",
+      );
+    }
+    return { path: created };
+  }
+
+  return {
+    describe: {
+      id: "host-orca",
+      interface: "host",
+      protocol: 1,
+      version: "0.1.0",
+      capabilities: {
+        spawn: "cli",
+        wake: "live",
+        completion_push: true,
+        runtime_launch: "agent",
+        runtimes: [...RUNTIMES],
+      },
+      timeouts: { spawn: 120000 },
+      max_concurrency: 4,
+    },
+
+    /** @param {any} params */
+    async init(params) {
+      const config = isObject(params?.config) ? params.config : {};
+      bin = isText(config.orca_bin) ? config.orca_bin : DEFAULT_BIN;
+      agents = isStringMap(config.agents)
+        ? { ...DEFAULT_AGENTS, ...config.agents }
+        : { ...DEFAULT_AGENTS };
+      return { ok: true };
+    },
+
+    /**
+     * Starts an Orca worker from the coordinator `parent` (host.md 6): a new
+     * worktree first when asked, then the folder files, then `worker-start`
+     * with the prompt as the spec on stdin.
+     * @param {any} params @param {Ctx} ctx
+     * @returns {Promise<any>}
+     */
+    async spawn(params, ctx) {
+      const bad = checkSpawn(params);
+      if (bad) return bad;
+      const { placement, runtime, parent } = params;
+      if (!parent) return failure("refused", NO_COORDINATOR);
+      if (!isText(parent.data?.handle))
+        return invalid(
+          "parent must carry its Orca handle in data.handle",
+          "/parent/data/handle",
+        );
+      const agent = runtime.agent ?? agents[runtime.name];
+      if (!isText(agent))
+        return invalid(
+          `no Orca agent for runtime ${runtime.name}`,
+          "/runtime/agent",
+        );
+      /** @type {FolderFile[]} */
+      const files = params.folder_files ?? [];
+      const seg = folderFileSegments(files, paths);
+      if (!("segments" in seg)) return seg;
+
+      /** @type {string} */
+      let folder;
+      let leftBehind = "";
+      if (placement.kind === "new_worktree") {
+        const badPlace = checkNewWorktree(placement, paths);
+        if (badPlace) return badPlace;
+        const made = await newWorktree(ctx, placement, params.name);
+        if (!("path" in made)) return made;
+        folder = made.path;
+        leftBehind = ` (worktree ${folder} and branch ${placement.branch} were left in place)`;
+      } else if (placement.kind === "folder" || placement.kind === "worktree") {
+        if (!isText(placement.path) || !paths.isAbsolute(placement.path))
+          return invalid("placement.path must be absolute", "/placement/path");
+        folder = placement.path;
+      } else {
+        return invalid("unknown placement kind", "/placement/kind");
+      }
+
+      if (files.length > 0) {
+        /** @type {Failure | null} */
+        let wrote;
+        try {
+          wrote = await writeFolderFiles(folder, files, seg.segments);
+        } catch (err) {
+          wrote = failure(
+            "unavailable",
+            `could not write folder files in ${folder}: ${message(err)}`,
+          );
+        }
+        if (wrote)
+          return {
+            ...wrote,
+            reason: `${wrote.reason}${leftBehind}`.slice(0, MAX_REASON),
+          };
+        if (placement.kind !== "folder")
+          await exclude(ctx, folder, seg.segments);
+      }
+
+      if (params.takeover_of)
+        ctx.log?.warn(
+          "takeover: Orca run routing was not moved; the mailbox still works",
+          {
+            takeover_of: params.takeover_of.id,
+          },
+        );
+
+      const started = await orca(
+        ctx,
+        [
+          "orchestration",
+          "worker-start",
+          "--spec-file",
+          "-",
+          "--worktree",
+          `path:${folder}`,
+          "--agent",
+          agent,
+          "--model",
+          runtime.model,
+          "--task-title",
+          isText(params.title) ? params.title : params.name,
+          "--display-name",
+          params.name,
+          ...(params.keep_open ? ["--keep-open"] : []),
+          "--from",
+          parent.data.handle,
+          "--json",
+        ],
+        { stdin: params.prompt, env: sessionEnv(params.env, env, os) },
+      );
+      if (!("result" in started))
+        return failure(started.code, `${started.reason}${leftBehind}`);
+      const r = started.result ?? {};
+      if (!isText(r.dispatchId))
+        return failure(
+          "unavailable",
+          `${bin} worker-start gave no dispatch id${leftBehind}`,
+        );
+      /** @type {Record<string, string>} */
+      const data = {};
+      if (isText(r.runId)) data.run = r.runId;
+      if (isText(r.taskId)) data.task = r.taskId;
+      data.from = parent.data.handle;
+      if (isText(r.terminal)) data.handle = r.terminal;
+      /** @type {SessionRef} */
+      const ref = { host: HOST, id: r.dispatchId, name: params.name };
+      if (placement.kind === "new_worktree")
+        ref.worktree = workspacePath(r.workspace) ?? folder;
+      ref.data = data;
+      return { ok: true, ref };
+    },
+
+    /**
+     * HO-1b.
+     * @param {any} _params @param {Ctx} _ctx
+     * @returns {Promise<any>}
+     */
+    async send(_params, _ctx) {
+      return failure("unsupported", "send is not built yet");
+    },
+
+    /**
+     * HO-1b.
+     * @param {any} _params @param {Ctx} _ctx
+     * @returns {Promise<any>}
+     */
+    async release(_params, _ctx) {
+      return failure("unsupported", "release is not built yet");
+    },
+
+    /**
+     * Every worker Orca lists, page by page (host.md 6).
+     * @param {any} _params @param {Ctx} ctx
+     * @returns {Promise<any>}
+     */
+    async list(_params, ctx) {
+      /** @type {{ref: SessionRef, liveness: Liveness}[]} */
+      const sessions = [];
+      const seen = new Set();
+      /** @type {string | null} */
+      let cursor = null;
+      do {
+        const page = await orca(ctx, [
+          "orchestration",
+          "worker-list",
+          "--json",
+          "--full",
+          ...(cursor ? ["--cursor", cursor] : []),
+        ]);
+        if (!("result" in page)) return failure(page.code, page.reason);
+        const rows = Array.isArray(page.result?.workers)
+          ? page.result.workers
+          : [];
+        for (const row of rows.filter(isObject)) {
+          const ref = rowRef(row);
+          if (ref && !seen.has(ref.id)) {
+            seen.add(ref.id);
+            sessions.push({ ref, liveness: rowLiveness(row) });
+          }
+        }
+        const next = page.result?.page?.nextCursor;
+        cursor = isText(next) && next !== cursor ? next : null;
+      } while (cursor);
+      return { ok: true, sessions };
+    },
+
+    /**
+     * The caller's Orca chat session, else its terminal (host.md 6).
+     * `takeover_of` routing is HO-1b.
+     * @param {any} params @param {Ctx} [ctx]
+     * @returns {Promise<any>}
+     */
+    async whoami(params, ctx) {
+      if (!isObject(params)) return invalid("params must be an object");
+      if (!isStringMap(params.env))
+        return invalid("env must map names to strings", "/env");
+      if (params.pids !== undefined && !Array.isArray(params.pids))
+        return invalid("pids must be a list of integers", "/pids");
+      const chat = params.env.ORCA_AGENT_SESSION_ID;
+      const terminal = params.env.ORCA_TERMINAL_HANDLE;
+      /** @type {SessionRef | null} */
+      let ref = null;
+      if (isText(chat))
+        ref = {
+          host: HOST,
+          id: chat,
+          name: chat.slice(0, MAX_NAME),
+          data: { kind: "chat", handle: `orca_session_id:${chat}` },
+        };
+      else if (isText(terminal))
+        ref = {
+          host: HOST,
+          id: terminal,
+          name: terminal.slice(0, MAX_NAME),
+          data: { kind: "terminal", handle: terminal },
+        };
+      if (!ref)
+        return failure("not_found", "the caller is not in an Orca session");
+      if (params.takeover_of)
+        ctx?.log?.warn(
+          "takeover: Orca run routing was not moved; the mailbox still works",
+        );
+      return { ok: true, ref };
+    },
+  };
+}
