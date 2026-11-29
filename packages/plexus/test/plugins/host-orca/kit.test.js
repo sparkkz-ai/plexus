@@ -1,5 +1,5 @@
-// HO-1a: the contract kit on the host-orca package (contract-tests.md
-// section 5, P1 to P11, H1 to H4, H9, H10), replaying
+// HO-1a, HO-1b: the contract kit on the host-orca package (contract-tests.md
+// section 5, P1 to P11, H1 to H11), replaying
 // test/fixtures/host-orca/exec.json.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -55,6 +55,11 @@ describe("host-orca contract kit", () => {
     test(`kit:${id}`, () => is(id, "pass"));
   }
 
+  // HO-1b: send, release with the children rules, and takeover.
+  for (const id of ["H5", "H6", "H7", "H8", "H11"]) {
+    test(`kit:${id}`, () => is(id, "pass"));
+  }
+
   test("plan:HO-1a-1 every call keeps to the fixtures and the schemas (A1 to A5)", () => {
     for (const id of ["A1", "A2", "A3", "A4", "A5"]) is(id, "pass");
   });
@@ -65,13 +70,4 @@ describe("host-orca contract kit", () => {
     is("P6", "skip", /no capability group absent/));
   test("kit:P7 skips: no delayed fixture", () =>
     is("P7", "skip", /delay_ms 10000/));
-
-  // send, release and takeover are HO-1b; until then they are unsupported.
-  test("plan:HO-1a-2 send and release are not built yet (H5, H6 fail; H7, H8, H11 skip)", () => {
-    is("H5", "fail", /unsupported/);
-    is("H6", "fail", /unsupported/);
-    is("H7", "skip", /no release scenario/);
-    is("H8", "skip", /no release scenario/);
-    is("H11", "skip", /takeover_of/);
-  });
 });

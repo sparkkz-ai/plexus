@@ -84,6 +84,164 @@
       "exit": 0,
       "stderr": "",
       "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"workers\": [\n      {\n        \"dispatchId\": \"ctx_4536ae76e61b\",\n        \"taskId\": \"task_170f2ea63e86\",\n        \"runId\": \"run_77\",\n        \"workerState\": \"succeeded\",\n        \"dispatchStatus\": \"completed\",\n        \"agentTerminalHandle\": \"structworker_db3fbdf5-1a2b-4c3d-8e4f-5a6b7c8d9e0f\",\n        \"terminalState\": \"released\",\n        \"coordinatedFrom\": null,\n        \"projection\": {\n          \"id\": \"ctx_4536ae76e61b\",\n          \"dispatchId\": \"ctx_4536ae76e61b\",\n          \"taskId\": \"task_170f2ea63e86\",\n          \"runId\": \"run_77\",\n          \"role\": \"worker\",\n          \"parent\": null,\n          \"provider\": {\n            \"id\": \"claude\",\n            \"model\": \"sonnet\"\n          },\n          \"host\": {\n            \"kind\": \"local\",\n            \"id\": \"local\"\n          },\n          \"workspace\": {\n            \"id\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/app-node21\",\n            \"kind\": \"folder_or_worktree\"\n          },\n          \"stage\": {\n            \"worker\": \"succeeded\",\n            \"dispatch\": \"completed\",\n            \"detail\": \"settled\",\n            \"activity\": \"unknown\"\n          },\n          \"outcome\": \"succeeded\",\n          \"liveness\": {\n            \"verdict\": \"exited\",\n            \"observedAt\": 1795930339978,\n            \"source\": \"resource_release\"\n          }\n        }\n      }\n    ],\n    \"counts\": {\n      \"active\": 2,\n      \"retained\": 0,\n      \"released\": 1\n    },\n    \"page\": {\n      \"limit\": 2,\n      \"total\": 3,\n      \"hasMore\": false,\n      \"nextCursor\": null\n    },\n    \"scope\": {\n      \"source\": \"all\"\n    }\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-show",
+        "--dispatch",
+        "plexus-kit-unknown",
+        "--json"
+      ],
+      "exit": 1,
+      "stderr": "error: dispatch_not_found: Worker Dispatch plexus-kit-unknown was not found.\n",
+      "stdout": "{\"ok\":false,\"error\":{\"code\":\"dispatch_not_found\",\"message\":\"Worker Dispatch plexus-kit-unknown was not found.\"}}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-show",
+        "--dispatch",
+        "plexus-kit-unknown",
+        "--json"
+      ],
+      "exit": 1,
+      "stderr": "error: dispatch_not_found: Worker Dispatch plexus-kit-unknown was not found.\n",
+      "stdout": "{\"ok\":false,\"error\":{\"code\":\"dispatch_not_found\",\"message\":\"Worker Dispatch plexus-kit-unknown was not found.\"}}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-show",
+        "--dispatch",
+        "ctx_4536ae76e61b",
+        "--json"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatchId\": \"ctx_4536ae76e61b\",\n    \"taskId\": \"task_170f2ea63e86\",\n    \"runId\": \"run_77\",\n    \"state\": \"succeeded\",\n    \"stage\": \"settled\",\n    \"liveness\": \"exited\",\n    \"activity\": \"unknown\",\n    \"lastActivity\": \"3 minutes ago\",\n    \"terminal\": \"structworker_5d6e7f80-91a2-4b3c-8d4e-5f60718293a4\",\n    \"terminalState\": \"released\",\n    \"workspace\": \"/w/app-node21\",\n    \"waitingOnHuman\": \"unknown\"\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-show",
+        "--dispatch",
+        "ctx_9f13a2b4c5d6",
+        "--json"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatchId\": \"ctx_9f13a2b4c5d6\",\n    \"taskId\": \"task_3c1a7e8f9a0b\",\n    \"runId\": \"run_77\",\n    \"state\": \"ready\",\n    \"stage\": \"input_accepted\",\n    \"liveness\": \"live\",\n    \"activity\": \"working\",\n    \"lastActivity\": \"just now\",\n    \"terminal\": \"structworker_b81d0c2e-3f4a-4b5c-8d6e-7f8091a2b3c4\",\n    \"terminalState\": \"active\",\n    \"workspace\": \"/w/app-node22\",\n    \"waitingOnHuman\": \"unknown\"\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-list",
+        "--run",
+        "run_77",
+        "--json",
+        "--full"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"workers\": [\n      {\n        \"dispatchId\": \"ctx_2b4d6f8a0c1e\",\n        \"taskId\": \"task_2b4d6f8a0c1e\",\n        \"runId\": \"run_77\",\n        \"workerState\": \"ready\",\n        \"dispatchStatus\": \"dispatched\",\n        \"agentTerminalHandle\": \"structworker_03a90229-1b2c-4d3e-8f4a-5b6c7d8e9f01\",\n        \"terminalState\": \"active\",\n        \"coordinatedFrom\": null,\n        \"projection\": {\n          \"id\": \"ctx_2b4d6f8a0c1e\",\n          \"dispatchId\": \"ctx_2b4d6f8a0c1e\",\n          \"taskId\": \"task_2b4d6f8a0c1e\",\n          \"runId\": \"run_77\",\n          \"role\": \"worker\",\n          \"parent\": {\n            \"taskId\": \"task_3c1a7e8f9a0b\"\n          },\n          \"provider\": {\n            \"id\": \"claude\",\n            \"model\": \"sonnet\"\n          },\n          \"host\": {\n            \"kind\": \"local\",\n            \"id\": \"local\"\n          },\n          \"workspace\": {\n            \"id\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/app-node22\",\n            \"kind\": \"folder_or_worktree\"\n          },\n          \"stage\": {\n            \"worker\": \"ready\",\n            \"dispatch\": \"dispatched\",\n            \"detail\": \"input_accepted\",\n            \"activity\": \"working\"\n          },\n          \"outcome\": \"in_progress\",\n          \"liveness\": {\n            \"verdict\": \"live\",\n            \"observedAt\": 1795930339978,\n            \"source\": \"execution_host\"\n          }\n        }\n      },\n      {\n        \"dispatchId\": \"ctx_9f13a2b4c5d6\",\n        \"taskId\": \"task_3c1a7e8f9a0b\",\n        \"runId\": \"run_77\",\n        \"workerState\": \"ready\",\n        \"dispatchStatus\": \"dispatched\",\n        \"agentTerminalHandle\": \"structworker_b81d0c2e-3f4a-4b5c-8d6e-7f8091a2b3c4\",\n        \"terminalState\": \"active\",\n        \"coordinatedFrom\": null,\n        \"projection\": {\n          \"id\": \"ctx_9f13a2b4c5d6\",\n          \"dispatchId\": \"ctx_9f13a2b4c5d6\",\n          \"taskId\": \"task_3c1a7e8f9a0b\",\n          \"runId\": \"run_77\",\n          \"role\": \"worker\",\n          \"parent\": null,\n          \"provider\": {\n            \"id\": \"claude\",\n            \"model\": \"sonnet\"\n          },\n          \"host\": {\n            \"kind\": \"local\",\n            \"id\": \"local\"\n          },\n          \"workspace\": {\n            \"id\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/app-node22\",\n            \"kind\": \"folder_or_worktree\"\n          },\n          \"stage\": {\n            \"worker\": \"ready\",\n            \"dispatch\": \"dispatched\",\n            \"detail\": \"input_accepted\",\n            \"activity\": \"working\"\n          },\n          \"outcome\": \"in_progress\",\n          \"liveness\": {\n            \"verdict\": \"live\",\n            \"observedAt\": 1795930339978,\n            \"source\": \"execution_host\"\n          }\n        }\n      }\n    ],\n    \"scope\": {\n      \"source\": \"run\",\n      \"runId\": \"run_77\"\n    },\n    \"page\": {\n      \"limit\": 100,\n      \"total\": 2,\n      \"hasMore\": false,\n      \"nextCursor\": null\n    }\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-abandon",
+        "--dispatch",
+        "ctx_9f13a2b4c5d6",
+        "--json"
+      ],
+      "exit": 1,
+      "stderr": "error: dispatch_inactive: Dispatch ctx_9f13a2b4c5d6 cannot be abandoned now. Orchestration mutation request ID: 9a12a77e-5b6c-4d7e-8f90-a1b2c3d4e5f6.\n",
+      "stdout": "{\"ok\":false,\"error\":{\"code\":\"dispatch_inactive\",\"message\":\"Dispatch ctx_9f13a2b4c5d6 cannot be abandoned now. Orchestration mutation request ID: 9a12a77e-5b6c-4d7e-8f90-a1b2c3d4e5f6.\",\"data\":{\"orchestrationRequestId\":\"45eab83e-2674-4155-8904-e6c2f495d1ed\",\"originalCommand\":[\"orca\",\"orchestration\",\"worker-abandon\",\"--dispatch\",\"ctx_9f13a2b4c5d6\",\"--json\"]}}}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-show",
+        "--dispatch",
+        "ctx_5e6f7a8b9c0d",
+        "--json"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatchId\": \"ctx_5e6f7a8b9c0d\",\n    \"taskId\": \"task_5e6f7a8b9c0d\",\n    \"runId\": \"run_77\",\n    \"state\": \"succeeded\",\n    \"stage\": \"settled\",\n    \"liveness\": \"live\",\n    \"activity\": \"idle\",\n    \"lastActivity\": \"1 minute ago\",\n    \"terminal\": \"structworker_e4f50617-2839-4a4b-9c5d-6e7f8091a2b3\",\n    \"terminalState\": \"reclaimable\",\n    \"autoReleaseAt\": \"2026-11-29T05:29:51Z\",\n    \"workspace\": \"/w/orca-workspaces/app/node22-4\",\n    \"waitingOnHuman\": \"unknown\"\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-release",
+        "--dispatch",
+        "ctx_5e6f7a8b9c0d",
+        "--json"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatchId\": \"ctx_5e6f7a8b9c0d\",\n    \"state\": \"released\",\n    \"processAction\": \"closed_agent_terminal\",\n    \"archive\": \"transcript [captured]\"\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "worktree",
+        "rm",
+        "--worktree",
+        "path:/w/orca-workspaces/app/node22-4",
+        "--json"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"removed\": true\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-start",
+        "--spec-file",
+        "-",
+        "--worktree",
+        "path:/w/app-node21",
+        "--agent",
+        "claude",
+        "--model",
+        "sonnet",
+        "--task-title",
+        "node21",
+        "--display-name",
+        "node21",
+        "--from",
+        "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11",
+        "--json"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatchId\": \"ctx_c4d5e6f7a8b9\",\n    \"taskId\": \"task_c4d5e6f7a8b9\",\n    \"runId\": \"run_77\",\n    \"state\": \"ready\",\n    \"agent\": \"claude\",\n    \"model\": \"sonnet\",\n    \"effort\": \"medium\",\n    \"mode\": \"structured\",\n    \"terminal\": \"structworker_d3e4f506-1728-4394-a5b6-c7d8e9f0a1b2\",\n    \"workspace\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/app-node21\",\n    \"next\": \"Orca wakes you when workers report; end your turn when you're done.\"\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "run-use",
+        "--id",
+        "run_41",
+        "--from",
+        "structworker_d3e4f506-1728-4394-a5b6-c7d8e9f0a1b2",
+        "--json"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"runId\": \"run_41\",\n    \"objective\": \"node21\"\n  }\n}\n"
     }
   ]
 }
