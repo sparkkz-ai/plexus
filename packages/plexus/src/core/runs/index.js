@@ -3,8 +3,8 @@
 
 import { createRunCommands } from "./commands.js";
 
-export { abandonedRuns } from "./recovery.js";
 export { RUN_RECORD_KIND } from "./records.js";
+export { abandonedRuns } from "./recovery.js";
 
 /** The commands `createRunHandlers` answers. */
 export const RUN_COMMANDS = Object.freeze([

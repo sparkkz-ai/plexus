@@ -6,8 +6,8 @@ import { abandoned, statusEvent } from "./commands.js";
 import {
   jobRuns,
   now,
-  recordText,
   RUN_RECORD_KIND,
+  recordText,
   runPlace,
 } from "./records.js";
 

@@ -15,9 +15,9 @@ import {
   jobRuns,
   nextRunId,
   now,
+  RUN_RECORD_KIND,
   readRecord,
   recordText,
-  RUN_RECORD_KIND,
   runPlace,
   summaryOf,
 } from "./records.js";
