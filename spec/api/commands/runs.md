@@ -20,6 +20,7 @@ Errors:
 
 - `not_found`: The job does not exist.
 - `conflict`: The job is done or archived.
+- `invalid`: The brief breaks the brief format (documents.md 6.1): no Goal section, front matter outside the brief schema, or over the size limit.
 
 Example:
 

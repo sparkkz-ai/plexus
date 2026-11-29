@@ -36,6 +36,7 @@ Errors:
 
 - `not_found`: The integration, action or job does not exist.
 - `invalid`: target or content fails the action's schema, or the plugin's validate returns ok: false; details.reason holds its reason.
+- `conflict`: The plugin's validate returns conflict (the external state does not allow the action); details.reason holds its reason.
 - `unavailable`: The integration plugin is not enabled or timed out.
 
 Example:
@@ -74,6 +75,7 @@ Errors:
 
 - `not_found`: The action does not exist.
 - `conflict`: The action is not in draft.
+- `invalid`: The plugin's validate returns ok: false, or a normalised target that differs from the stored one; the action stays in draft and details.reason holds its reason.
 - `unavailable`: Under auto, the integration is unavailable; the action is left submitted and shown to the user.
 
 Example:
