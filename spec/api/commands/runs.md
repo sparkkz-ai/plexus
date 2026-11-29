@@ -69,6 +69,7 @@ Errors:
 - `not_found`: The job or run does not exist.
 - `conflict`: The run is not running (a report is replaceable only while the run is running; writing it makes the run terminal), unless the call repeats the report already written.
 - `invalid`: body lacks one of the headings ## Result, ## What was done, ## Evidence, ## Open questions, ## Proposed outward actions, ## Context.
+- `forbidden`: The caller is not the run's worker session or the user.
 
 Example:
 
