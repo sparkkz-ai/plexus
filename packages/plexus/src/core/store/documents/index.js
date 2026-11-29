@@ -1,7 +1,4 @@
-import fs from "node:fs/promises";
-import { checkLimits } from "./limits.js";
-import { normaliseText, parseDocument } from "./parse.js";
-import { renderDocument } from "./render.js";
+import { atomicWrite, prepareDocument } from "./store.js";
 
 export { KINDS } from "./kinds.js";
 export {
@@ -20,28 +17,19 @@ export {
   parseEntries,
 } from "./parse.js";
 export { renderDocument, serialiseFrontMatter, setSection } from "./render.js";
+export {
+  atomicWrite,
+  createDocumentStore,
+  documentRev,
+  prepareDocument,
+  StoreError,
+} from "./store.js";
 
 /**
- * Prepares the bytes the server writes: LF line endings, no byte-order mark,
- * exactly one final newline (documents.md 1.1).
- * @param {string | import("./parse.js").ParsedDocument} content
- * @param {string} kind
- * @param {import("./kinds.js").KindOptions} [options]
- * @returns {string}
- */
-export function prepareDocument(content, kind, options) {
-  const rendered =
-    typeof content === "string" ? content : renderDocument(content, kind);
-  const text = normaliseText(rendered).replace(/\n*$/, "\n");
-  const doc = parseDocument(text, kind, options);
-  checkLimits(text, doc, kind, options);
-  return text;
-}
-
-/**
- * Validates and writes a document. A document that breaks the grammar,
- * its schema or a limit fails with `invalid` and the file is not touched.
- * Atomic replacement belongs to the document store (DS-3b).
+ * Validates and writes a document atomically. A document that breaks the
+ * grammar, its schema or a limit fails with `invalid` and the file is not
+ * touched. Server writes that need zones, revisions or undo use
+ * `createDocumentStore`.
  * @param {string} filePath
  * @param {string | import("./parse.js").ParsedDocument} content
  * @param {string} kind
@@ -50,6 +38,6 @@ export function prepareDocument(content, kind, options) {
  */
 export async function writeDocument(filePath, content, kind, options) {
   const text = prepareDocument(content, kind, options);
-  await fs.writeFile(filePath, text, "utf8");
+  await atomicWrite(filePath, text);
   return text;
 }
