@@ -4,6 +4,7 @@
 import { execFile as nodeExecFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { windowsOwnerOnly } from "./owner-only.js";
 import { mintToken, PREFIX } from "./tokens.js";
 
 /**
@@ -46,29 +47,6 @@ export async function readAgentToken(dataDir) {
     if (/** @type {any} */ (err)?.code === "ENOENT") return null;
     throw err;
   }
-}
-
-/**
- * Owner-only on Windows by the user's numeric SID, as SP-4 records (the CLI's
- * session token cache does the same).
- * @param {ExecFile} execFile
- * @param {string} target
- */
-async function windowsOwnerOnly(execFile, target) {
-  const { stdout } = await execFile("whoami.exe", [
-    "/user",
-    "/fo",
-    "csv",
-    "/nh",
-  ]);
-  const sid = stdout.trim().split(",").at(-1)?.replaceAll('"', "");
-  if (!sid?.startsWith("S-")) throw new Error("cannot read the user SID");
-  await execFile("icacls.exe", [
-    target,
-    "/inheritance:r",
-    "/grant:r",
-    `*${sid}:(F)`,
-  ]);
 }
 
 /** @param {() => Promise<void>} fn */
