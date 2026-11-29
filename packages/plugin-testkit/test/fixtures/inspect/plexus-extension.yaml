@@ -1,0 +1,15 @@
+id: inspect
+version: 0.0.1
+requires:
+  plexus: ">=0.1.0"
+secrets:
+  - a_token
+  - b_token
+plugins:
+  - id: integration-inspect
+    interface: integration
+    entry:
+      node: plugin.js
+      args: ["--flag"]
+    secrets: [a_token]
+    env_passthrough: [KEEP_ME]

@@ -1,0 +1,9 @@
+id: broken-p4
+version: 0.0.1
+requires:
+  plexus: ">=0.1.0"
+plugins:
+  - id: integration-broken-p4
+    interface: integration
+    entry:
+      node: plugin.js

@@ -1,0 +1,12 @@
+id: m9-pass
+version: 1.0.0
+requires:
+  plexus: ">=0.1.0"
+secrets:
+  - a_token
+plugins:
+  - id: integration-nine
+    interface: integration
+    entry:
+      node: plugin.js
+    secrets: [a_token]

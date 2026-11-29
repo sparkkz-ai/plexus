@@ -1,0 +1,11 @@
+id: broken-a3
+version: 0.0.1
+requires:
+  plexus: ">=0.1.0"
+secrets:
+  - broken_token
+plugins:
+  - id: integration-broken-a3
+    interface: integration
+    entry:
+      node: plugin.js

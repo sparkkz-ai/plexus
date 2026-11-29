@@ -1,0 +1,13 @@
+id: m5-pass
+version: 1.0.0
+requires:
+  plexus: ">=0.1.0"
+plugins:
+  - id: integration-five
+    interface: integration
+    entry:
+      node: plugin.js
+  - id: integration-five-b
+    interface: integration
+    entry:
+      node: plugin.js

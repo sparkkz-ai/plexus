@@ -1,0 +1,8 @@
+integration-good:
+  refs.parse:
+    - text: "See GOOD-1 and GOOD-2"
+      refs:
+        - { system: good, kind: item, id: "1" }
+        - { system: good, kind: item, id: "2" }
+  refs.get:
+    - refs: [{ system: good, kind: item, id: "1" }]

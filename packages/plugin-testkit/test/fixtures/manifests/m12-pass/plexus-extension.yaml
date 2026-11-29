@@ -1,0 +1,8 @@
+id: m12-pass
+version: 1.0.0
+requires:
+  plexus: ">=0.1.0"
+overlays:
+  - overlays/skills/hello.md
+job_types:
+  - job-types/bug.yaml

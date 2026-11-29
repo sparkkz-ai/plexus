@@ -1,0 +1,13 @@
+{
+  "interactions": [
+    {
+      "request": { "method": "GET", "url": "https://good.invalid/items/1" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": { "title": "First item" }
+      },
+      "delay_ms": 10000
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+id: m10-fail
+version: 1.0.0
+requires:
+  plexus: ">=0.1.0"
+dashboard:
+  - type: action
+    kind: job
+    label: Set secret
+    command: secret.set

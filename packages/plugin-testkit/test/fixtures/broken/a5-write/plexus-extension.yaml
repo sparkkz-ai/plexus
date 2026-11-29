@@ -1,0 +1,9 @@
+id: broken-a5-write
+version: 0.0.1
+requires:
+  plexus: ">=0.1.0"
+plugins:
+  - id: integration-broken-a5-write
+    interface: integration
+    entry:
+      node: plugin.js
