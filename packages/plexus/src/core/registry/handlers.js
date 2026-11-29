@@ -8,6 +8,7 @@ import {
 } from "../config/commands/index.js";
 import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
+import { createMailCommands, MAIL_COMMANDS } from "../mail/index.js";
 import { createOutboxHandlers, OUTBOX_COMMANDS } from "../outbox/index.js";
 import { createPolicyHandlers, POLICY_COMMANDS } from "../policy/index.js";
 import { createRunHandlers, RUN_COMMANDS } from "../runs/index.js";
@@ -84,6 +85,7 @@ export const IMPLEMENTED = Object.freeze([
   ...CONFIG_COMMANDS,
   ...LEASE_COMMANDS,
   ...STORAGE_COMMANDS,
+  ...MAIL_COMMANDS,
 ]);
 
 /**
@@ -263,6 +265,8 @@ export function createHandlers(options) {
   }
   if (options.jobs) Object.assign(table, createStorageHandlers(options.jobs));
   else for (const name of STORAGE_COMMANDS) table[name] = notImplemented(name);
+  if (options.jobs) Object.assign(table, createMailCommands(options.jobs));
+  else for (const name of MAIL_COMMANDS) table[name] = notImplemented(name);
   if (options.review) Object.assign(table, options.review.wrap(table));
   return table;
 }
