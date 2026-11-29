@@ -1,7 +1,11 @@
 import path from "node:path";
 import { eventText, usesCardLog } from "../events/index.js";
 import { shortUlid } from "../ids/index.js";
-import { parseDocument } from "../store/documents/index.js";
+import {
+  parseDocument,
+  prepareDocument,
+  setSection,
+} from "../store/documents/index.js";
 import {
   compactEntries,
   historyWithEntries,
@@ -57,14 +61,87 @@ export function logEntry(event, timezone) {
 }
 
 /**
- * The job whose card Log an event goes to: its envelope `job` (SCR-021),
- * or `data.job` for an event whose writer did not copy it.
+ * The job an event goes to: its envelope `job` (SCR-021), or `data.job` for
+ * an event whose writer did not copy it, or for a `session.*` event the job
+ * of its `sessions` row.
  * @param {EventRecord} event
+ * @param {Map<string, string | null>} sessionJob From `sessionJobs`.
  * @returns {string | null}
  */
-function eventJob(event) {
-  const job = event.job ?? event.data?.job;
+function eventJob(event, sessionJob) {
+  const job =
+    event.job ??
+    event.data?.job ??
+    (event.type.startsWith("session.") && event.session
+      ? sessionJob.get(event.session)
+      : null);
   return typeof job === "string" && job !== "" ? job : null;
+}
+
+/**
+ * @template T
+ * @param {import("../store/state/index.js").StateDb} state
+ * @param {(db: import("node:sqlite").DatabaseSync) => T} fn
+ * @returns {T}
+ */
+function withReader(state, fn) {
+  // A separate connection sees only committed rows, and does not wait for
+  // the write queue the caller may be running in.
+  const reader = state.openReader();
+  try {
+    return fn(reader.db);
+  } finally {
+    reader.close();
+  }
+}
+
+/**
+ * The `sessions` row job of each `session.*` event without an envelope job.
+ * @param {import("../store/state/index.js").StateDb} state
+ * @param {EventRecord[]} events
+ * @returns {Map<string, string | null>} Session id to job.
+ */
+function sessionJobs(state, events) {
+  /** @type {Map<string, string | null>} */
+  const out = new Map();
+  const lookups = events.filter(
+    (e) => e.type.startsWith("session.") && !e.job && e.session,
+  );
+  if (lookups.length === 0) return out;
+  withReader(state, (db) => {
+    const get = db.prepare("SELECT job FROM sessions WHERE id = ?");
+    for (const e of lookups) {
+      const id = /** @type {string} */ (e.session);
+      const row = /** @type {{ job: string | null } | undefined} */ (
+        get.get(id)
+      );
+      out.set(id, row?.job ?? null);
+    }
+  });
+  return out;
+}
+
+/**
+ * Renders each job's events with `fn`. A job whose file fails its schema,
+ * grammar or a limit (`invalid`, documents.md 7) holds that job's events, so
+ * they render once the file is fixed; other jobs still render, and any
+ * other error fails the call.
+ * @param {Map<string, number[]>} jobs Job to the seqs of its events.
+ * @param {(job: string) => Promise<void>} fn
+ * @returns {Promise<{ held: number[] }>}
+ */
+async function renderJobs(jobs, fn) {
+  /** @type {number[]} */
+  const held = [];
+  for (const [job, seqs] of jobs) {
+    try {
+      await fn(job);
+    } catch (err) {
+      if (/** @type {any} */ (err)?.code !== "invalid") throw err;
+      held.push(...seqs);
+    }
+  }
+  return { held };
 }
 
 /**
@@ -113,83 +190,17 @@ export function listedSessions(rows) {
 }
 
 /**
- * The card renderer: the card Log (documents.md 3.3) with compaction to
- * `history.md` (section 4), the card Sessions section and the charter
- * Sessions section (3.4, 5).
- *
- * The runner hands it events with `rendered = 0`, including every
- * `session.*` event (state.md section 3, step 3).
+ * The Sessions renderer: the card Sessions section and the charter Sessions
+ * section (documents.md 3.4, 5), re-rendered from the `sessions` rows for
+ * every `session.*` event (state.md section 3, step 3).
  * @param {CardRendererOptions} options
  */
-export function createCardRenderer(options) {
+export function createSessionsRenderer(options) {
   const { store, state, dataDir } = options;
   const zone = zoneGetter(options.timezone);
   const kindOptions = options.kindOptions ?? (() => undefined);
   const jobFile = (/** @type {string} */ job, /** @type {string} */ name) =>
     path.join(dataDir, "jobs", job, name);
-
-  /**
-   * @template T
-   * @param {(db: import("node:sqlite").DatabaseSync) => T} fn
-   * @returns {T}
-   */
-  function withReader(fn) {
-    // A separate connection sees only committed rows, and does not wait for
-    // the write queue the caller may be running in.
-    const reader = state.openReader();
-    try {
-      return fn(reader.db);
-    } finally {
-      reader.close();
-    }
-  }
-
-  /**
-   * Appends Log lines to a job's card, then compacts the Log into
-   * `history.md`. A line among the last 20 entries of the job's Log (history
-   * and card together) is skipped. A job without a card is skipped.
-   * @param {string} job
-   * @param {string[]} lines
-   */
-  async function appendLog(job, lines) {
-    const cardPath = jobFile(job, "job.md");
-    const card = await store.read(cardPath);
-    if (!card) return;
-    const ko = kindOptions(job);
-    const cardLog = sectionEntries(
-      parseDocument(card.text, CARD_KIND, ko),
-      "Log",
-    );
-    const historyPath = jobFile(job, "history.md");
-    const history = await store.read(historyPath);
-    const historyLog = history
-      ? sectionEntries(parseDocument(history.text, HISTORY_KIND, ko), "Log")
-      : [];
-    const added = newEntries([...historyLog, ...cardLog], lines);
-    if (added.length === 0) return;
-    const { kept, moved } = compactEntries([...cardLog, ...added], {
-      keep: LOG_KEEP,
-    });
-    if (moved.length > 0) {
-      const next = historyWithEntries(
-        history?.text ?? null,
-        job,
-        "Log",
-        moved,
-        ko,
-      );
-      if (next !== null) {
-        await store.write(historyPath, next, HISTORY_KIND, {
-          expectRev: history?.rev ?? null,
-          kindOptions: ko,
-        });
-      }
-    }
-    await store.setSection(cardPath, CARD_KIND, "Log", kept.join("\n"), {
-      expectRev: card.rev,
-      kindOptions: ko,
-    });
-  }
 
   /**
    * Writes one generated section when its body differs.
@@ -219,7 +230,7 @@ export function createCardRenderer(options) {
   async function renderSessions(job) {
     const rows = /** @type {SessionRow[]} */ (
       /** @type {unknown} */ (
-        withReader((db) =>
+        withReader(state, (db) =>
           db.prepare("SELECT * FROM sessions WHERE job = ?").all(job),
         )
       )
@@ -243,84 +254,133 @@ export function createCardRenderer(options) {
   }
 
   return {
-    name: "cards",
+    name: "sessions",
     /** @param {EventRecord} event */
     applies(event) {
-      return usesCardLog(event) || event.type.startsWith("session.");
+      return event.type.startsWith("session.");
     },
     /**
-     * Renders each job's card Log and Sessions. A job whose card, history or
-     * charter fails its schema or grammar (`invalid`, documents.md 7) is
-     * left alone and all of that job's events are held, so its Log keeps
-     * its order once the file is fixed; the other jobs still render.
+     * Re-renders the Sessions sections of each job the events name. A job
+     * whose card or charter is `invalid` holds its `session.*` events.
+     * @param {EventRecord[]} events
+     * @returns {Promise<{ held: number[] }>}
+     */
+    async render(events) {
+      const sessionJob = sessionJobs(state, events);
+      /** @type {Map<string, number[]>} */
+      const jobs = new Map();
+      for (const event of events) {
+        if (!event.type.startsWith("session.")) continue;
+        const job = eventJob(event, sessionJob);
+        if (job) jobs.set(job, [...(jobs.get(job) ?? []), event.seq]);
+      }
+      return renderJobs(jobs, renderSessions);
+    },
+    renderSessions,
+  };
+}
+
+/**
+ * The card renderer: the card Log (documents.md 3.3) with compaction to
+ * `history.md` (section 4). Sessions sections are the Sessions renderer's;
+ * `renderSessions` is kept here for callers that render them directly.
+ *
+ * The runner hands it events with `rendered = 0`.
+ * @param {CardRendererOptions} options
+ */
+export function createCardRenderer(options) {
+  const { store, state, dataDir } = options;
+  const zone = zoneGetter(options.timezone);
+  const kindOptions = options.kindOptions ?? (() => undefined);
+  const jobFile = (/** @type {string} */ job, /** @type {string} */ name) =>
+    path.join(dataDir, "jobs", job, name);
+  const sessions = createSessionsRenderer(options);
+
+  /**
+   * Appends Log lines to a job's card, then compacts the Log into
+   * `history.md`. A line among the last 20 entries of the job's Log (history
+   * and card together) is skipped. A job without a card is skipped. The new
+   * card is checked before `history.md` is written, so a card no write can
+   * pass leaves both files alone.
+   * @param {string} job
+   * @param {string[]} lines
+   */
+  async function appendLog(job, lines) {
+    const cardPath = jobFile(job, "job.md");
+    const card = await store.read(cardPath);
+    if (!card) return;
+    const ko = kindOptions(job);
+    const cardLog = sectionEntries(
+      parseDocument(card.text, CARD_KIND, ko),
+      "Log",
+    );
+    const historyPath = jobFile(job, "history.md");
+    const history = await store.read(historyPath);
+    const historyLog = history
+      ? sectionEntries(parseDocument(history.text, HISTORY_KIND, ko), "Log")
+      : [];
+    const added = newEntries([...historyLog, ...cardLog], lines);
+    if (added.length === 0) return;
+    const { kept, moved } = compactEntries([...cardLog, ...added], {
+      keep: LOG_KEEP,
+    });
+    const body = kept.join("\n");
+    prepareDocument(
+      setSection(card.text, CARD_KIND, "Log", body, ko),
+      CARD_KIND,
+      ko,
+    );
+    if (moved.length > 0) {
+      const next = historyWithEntries(
+        history?.text ?? null,
+        job,
+        "Log",
+        moved,
+        ko,
+      );
+      if (next !== null) {
+        await store.write(historyPath, next, HISTORY_KIND, {
+          expectRev: history?.rev ?? null,
+          kindOptions: ko,
+        });
+      }
+    }
+    await store.setSection(cardPath, CARD_KIND, "Log", body, {
+      expectRev: card.rev,
+      kindOptions: ko,
+    });
+  }
+
+  return {
+    name: "cards",
+    applies: usesCardLog,
+    /**
+     * Appends each job's card Log entries. A job whose card or history is
+     * `invalid` holds all of its card Log events, so its Log keeps its order
+     * once the file is fixed; the other jobs still render.
      * @param {EventRecord[]} events
      * @returns {Promise<{ held: number[] }>}
      */
     async render(events) {
       const timezone = zone();
-      /** @type {Map<string, string | null>} */
-      const sessionJob = new Map();
-      const lookups = events.filter(
-        (e) => e.type.startsWith("session.") && !e.job && e.session,
-      );
-      if (lookups.length > 0) {
-        withReader((db) => {
-          const get = db.prepare("SELECT job FROM sessions WHERE id = ?");
-          for (const e of lookups) {
-            const id = /** @type {string} */ (e.session);
-            const row = /** @type {{ job: string | null } | undefined} */ (
-              get.get(id)
-            );
-            sessionJob.set(id, row?.job ?? null);
-          }
-        });
-      }
-      /** @type {Map<string, { lines: string[], sessions: boolean, seqs: number[] }>} */
-      const jobs = new Map();
-      const work = (/** @type {string} */ job) => {
-        let w = jobs.get(job);
-        if (!w) {
-          w = { lines: [], sessions: false, seqs: [] };
-          jobs.set(job, w);
-        }
-        return w;
-      };
+      const sessionJob = sessionJobs(state, events);
+      /** @type {Map<string, { lines: string[], seqs: number[] }>} */
+      const work = new Map();
       for (const event of events) {
-        /** @type {Set<string>} */
-        const touched = new Set();
-        if (usesCardLog(event)) {
-          const job = eventJob(event);
-          if (job) {
-            work(job).lines.push(logEntry(event, timezone));
-            touched.add(job);
-          }
-        }
-        if (event.type.startsWith("session.")) {
-          const job =
-            event.job ??
-            (event.session ? sessionJob.get(event.session) : null) ??
-            null;
-          if (job) {
-            work(job).sessions = true;
-            touched.add(job);
-          }
-        }
-        for (const job of touched) work(job).seqs.push(event.seq);
+        if (!usesCardLog(event)) continue;
+        const job = eventJob(event, sessionJob);
+        if (!job) continue;
+        const w = work.get(job) ?? { lines: [], seqs: [] };
+        w.lines.push(logEntry(event, timezone));
+        w.seqs.push(event.seq);
+        work.set(job, w);
       }
-      /** @type {number[]} */
-      const held = [];
-      for (const [job, w] of jobs) {
-        try {
-          if (w.lines.length > 0) await appendLog(job, w.lines);
-          if (w.sessions) await renderSessions(job);
-        } catch (err) {
-          if (/** @type {any} */ (err)?.code !== "invalid") throw err;
-          held.push(...w.seqs);
-        }
-      }
-      return { held };
+      return renderJobs(
+        new Map([...work].map(([job, w]) => [job, w.seqs])),
+        (job) => appendLog(job, /** @type {any} */ (work.get(job)).lines),
+      );
     },
     appendLog,
-    renderSessions,
+    renderSessions: sessions.renderSessions,
   };
 }

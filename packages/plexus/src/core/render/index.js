@@ -1,9 +1,10 @@
-import { createCardRenderer } from "./cards.js";
+import { createCardRenderer, createSessionsRenderer } from "./cards.js";
 import { createJournalRenderer } from "./journal.js";
 import { createSnapshotRenderer } from "./snapshot.js";
 
 export {
   createCardRenderer,
+  createSessionsRenderer,
   ENDED_SESSIONS_SHOWN,
   listedSessions,
   logEntry,
@@ -42,15 +43,22 @@ export { isoWithOffset } from "./time.js";
  */
 
 /**
- * Every core renderer, in the order of state.md section 3 step 4: card Log
- * and Sessions with charter Sessions, journal, action snapshots. Pass `list`
+ * Every core renderer, in the order of state.md section 3 step 4: card Log,
+ * card and charter Sessions, journal, action snapshots. Pass `list`
  * to `createRenderRunner` wherever a runner is created, since the runner
  * marks an event rendered once every registered renderer has run.
  * @param {CoreRendererOptions} options
  */
 export function createCoreRenderers(options) {
   const cards = createCardRenderer(options);
+  const sessions = createSessionsRenderer(options);
   const journal = createJournalRenderer(options);
   const snapshots = createSnapshotRenderer(options);
-  return { cards, journal, snapshots, list: [cards, journal, snapshots] };
+  return {
+    cards,
+    sessions,
+    journal,
+    snapshots,
+    list: [cards, sessions, journal, snapshots],
+  };
 }

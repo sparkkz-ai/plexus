@@ -164,9 +164,8 @@ export function snapshotText(row, log, timezone) {
 
 /**
  * The action snapshot renderer: rewrites `actions/<yyyy-mm>/<id>.md` whole
- * from the rows for every `action.state` event it is given. The runner
- * hands it the transitions that have a card Log or journal line; the write
- * path hands it the others directly.
+ * from the rows for every `action.state` event the runner hands it
+ * (state.md section 3, step 3).
  * @param {SnapshotRendererOptions} options
  */
 export function createSnapshotRenderer(options) {
