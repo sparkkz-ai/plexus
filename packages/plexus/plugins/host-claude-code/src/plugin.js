@@ -149,27 +149,6 @@ export function parseBackgrounded(stdout) {
 }
 
 /**
- * The folder holding Claude Code's session records: config `sessions_dir`
- * (a relative one is taken from the package folder), else
- * `$CLAUDE_CONFIG_DIR/sessions`, else `~/.claude/sessions` (host.md 7,
- * SCR-017).
- * @param {{sessionsDir?: unknown, env: Record<string, string | undefined>, homedir: string, packageDir: string, platform?: NodeJS.Platform}} where
- */
-export function resolveSessionsDir({
-  sessionsDir,
-  env,
-  homedir,
-  packageDir,
-  platform = process.platform,
-}) {
-  const p = platform === "win32" ? path.win32 : path.posix;
-  if (isText(sessionsDir)) return p.resolve(packageDir, sessionsDir);
-  const configDir = env.CLAUDE_CONFIG_DIR;
-  if (isText(configDir)) return p.join(configDir, "sessions");
-  return p.join(homedir, ".claude", "sessions");
-}
-
-/**
  * Liveness of one `claude agents --all --json` entry (host.md 7, SCR-017).
  * Only `state: "stopped"` or an entry with no pid is `exited`: `done` and
  * `failed` describe the last turn of a session that is still alive, and
@@ -363,6 +342,8 @@ function checkSpawn(p) {
     );
   if (p.runtime.env !== undefined && !isStringMap(p.runtime.env))
     return invalid("runtime.env must map names to strings", "/runtime/env");
+  if (p.runtime.stdin !== undefined && typeof p.runtime.stdin !== "string")
+    return invalid("runtime.stdin must be a string", "/runtime/stdin");
   if (!isStringMap(p.env))
     return invalid("env must map names to strings", "/env");
   if (Array.isArray(p.folder_files) && p.folder_files.length > 0)
@@ -482,43 +463,21 @@ async function run(ctx, argv, options) {
 }
 
 /**
- * @param {{env: Record<string, string | undefined>, homedir: string, packageDir: string, platform?: NodeJS.Platform, writeSocket?: SocketWriter}} deps
- *   `env` is the plugin's own environment; `homedir` the user's home folder;
+ * @param {{env: Record<string, string | undefined>, homedir: string, platform?: NodeJS.Platform, writeSocket?: SocketWriter}} deps
+ *   `env` is the plugin's own environment; `homedir` the user's home folder,
+ *   whose `.claude/sessions` holds Claude Code's session records (host.md 7);
  *   `writeSocket` writes one payload to a session socket.
  */
 export function createPlugin({
   env,
   homedir,
-  packageDir,
   platform,
   writeSocket = defaultWriteSocket,
 }) {
   const os = platform ?? process.platform;
   const paths = os === "win32" ? path.win32 : path.posix;
-  const defaultSessionsDir = resolveSessionsDir({
-    env: {},
-    homedir,
-    packageDir,
-    platform: os,
-  });
+  const sessionsDir = paths.join(homedir, ".claude", "sessions");
   let bin = DEFAULT_BIN;
-  let sessionsDir = resolveSessionsDir({
-    env,
-    homedir,
-    packageDir,
-    platform: os,
-  });
-
-  /**
-   * Options for `claude agents` and `claude stop`: with a sessions folder
-   * other than the default, Claude Code's config folder is its parent, so
-   * these commands see the same sessions as the records (SCR-036 (2)).
-   * @returns {ExecOptions | undefined}
-   */
-  const claudeOptions = () =>
-    sessionsDir === defaultSessionsDir
-      ? undefined
-      : { env: { CLAUDE_CONFIG_DIR: paths.dirname(sessionsDir) } };
 
   /**
    * Every session Claude Code reports, with its records (host.md 7).
@@ -526,11 +485,7 @@ export function createPlugin({
    * @returns {Promise<{ok: true, sessions: SeenSession[]} | ReturnType<typeof failure>>}
    */
   async function survey(ctx) {
-    const r = await run(
-      ctx,
-      [bin, "agents", "--all", "--json"],
-      claudeOptions(),
-    );
+    const r = await run(ctx, [bin, "agents", "--all", "--json"]);
     if (!("out" in r)) return r;
     /** @type {unknown} */
     let agents;
@@ -612,21 +567,15 @@ export function createPlugin({
     async init(params) {
       const config = isObject(params?.config) ? params.config : {};
       bin = isText(config.claude_bin) ? config.claude_bin : DEFAULT_BIN;
-      sessionsDir = resolveSessionsDir({
-        sessionsDir: config.sessions_dir,
-        env,
-        homedir,
-        packageDir,
-        platform: os,
-      });
       return { ok: true };
     },
 
     /**
      * Runs `runtime.argv` in the placement folder; the printed id is the
      * ref id (host.md 7). For `new_worktree` it first adds a worktree of
-     * `repo` on the new branch at `<root>/<name>`. The prompt goes on stdin
-     * when the runtime left it out of argv (runtime.md 3). `takeover_of`
+     * `repo` on the new branch at `<root>/<name>`. `runtime.stdin`, when
+     * given, goes on stdin (host.md 2.1); without it, so does a prompt the
+     * runtime left out of argv (runtime.md 3). `takeover_of`
      * needs nothing: Claude Code has no host-side routing (host.md 4, 7).
      * @param {any} params @param {Ctx} ctx
      */
@@ -703,7 +652,9 @@ export function createPlugin({
       for (const k of unset) childEnv[k] = undefined;
       /** @type {ExecOptions} */
       const options = { cwd, env: childEnv };
-      if (!runtime.argv.includes(params.prompt)) options.stdin = params.prompt;
+      if (typeof runtime.stdin === "string") options.stdin = runtime.stdin;
+      else if (!runtime.argv.includes(params.prompt))
+        options.stdin = params.prompt;
       /** @type {ExecResult} */
       let out;
       try {
@@ -786,11 +737,7 @@ export function createPlugin({
             "refused",
             `session ${ref.id} was opened by the user, not started with ${bin} --bg, so ${bin} stop cannot end it; close it in its terminal`,
           );
-        const stop = await run(
-          ctx,
-          [bin, "stop", session.jobId],
-          claudeOptions(),
-        );
+        const stop = await run(ctx, [bin, "stop", session.jobId]);
         if (!("out" in stop)) return stop;
       }
       if (params.worktree === "remove" && isText(ref.worktree)) {
@@ -821,8 +768,9 @@ export function createPlugin({
     },
 
     /**
-     * The first of `pids` with a session record, its `sessionId` as the ref
-     * id (host.md 7). `takeover_of` needs nothing: Claude Code has no
+     * The first of `pids` with a session record: its `jobId` as the ref id
+     * when it has one, else its `sessionId`; its `name`, else the
+     * `sessionId`, as the ref name (host.md 7). `takeover_of` needs nothing: Claude Code has no
      * host-side routing.
      * @param {any} params
      */
@@ -836,11 +784,12 @@ export function createPlugin({
       for (const pid of pids) {
         if (pid < 1) continue;
         const record = await readRecord(path.join(sessionsDir, `${pid}.json`));
-        if (!record || !isText(record.sessionId)) continue;
-        const id = record.sessionId;
+        const id = record && recordId(record);
+        if (!id) continue;
+        const fallback = isText(record.sessionId) ? record.sessionId : id;
         return {
           ok: true,
-          ref: { host: HOST, id, name: refName(record.name, id) },
+          ref: { host: HOST, id, name: refName(record.name, fallback) },
           pid,
         };
       }

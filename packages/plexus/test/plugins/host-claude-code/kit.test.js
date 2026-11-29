@@ -1,6 +1,8 @@
 // HC-1a, HC-1b: the contract kit on the host-claude-code package
 // (contract-tests.md section 5, P1 to P11, H1 to H11), replaying
-// test/fixtures/host-claude-code/ with the records in test/sessions/.
+// test/fixtures/host-claude-code/ with the records in
+// test/home/.claude/sessions/: the plugin always reads ~/.claude (host.md 7,
+// SCR-036), so the kit runs it with that test folder as its home.
 import assert from "node:assert/strict";
 import path from "node:path";
 import { before, describe, test } from "node:test";
@@ -18,7 +20,10 @@ describe("host-claude-code contract kit", () => {
   /** @type {any} */
   let plugin;
   before(async () => {
-    run = await runPackage(PKG);
+    const home = path.join(PKG, "test", "home");
+    run = await runPackage(PKG, {
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+    });
     plugin = run.plugins.find(
       (/** @type {any} */ p) => p.id === "host-claude-code",
     );
