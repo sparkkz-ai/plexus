@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "claude_bin": { "type": "string", "default": "claude" },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cheap": { "type": "string", "default": "haiku" },
+        "default": { "type": "string", "default": "sonnet" },
+        "deep": { "type": "string", "default": "opus" }
+      },
+      "default": {}
+    }
+  }
+}
