@@ -4,7 +4,7 @@ The contract kit checks one plugin against this unit without the real server or 
 
 ## 1. Running the kit
 
-- Package `plexus-contract-kit`, built on `node:test`, separate from the server and the registry. Command: `npx plexus-contract-kit <package dir>`. Option `--plugin <id>` limits the run to one plugin; `--record` records fixtures (section 3).
+- Package `plexus-plugin-testkit`, built on `node:test`, separate from the server and the registry. Command: `npx plexus-plugin-testkit <package dir>`. Option `--plugin <id>` limits the run to one plugin; `--record` records fixtures (section 3).
 - The kit validates the manifest (group M), then starts each plugin exactly as the supervisor would (README 3), with:
   - config from `<package>/test/config.yaml` (`{<plugin id>: {...}}`), validated against the config schema;
   - fake secret values from `test/secrets.yaml`;
