@@ -36,8 +36,18 @@ const MIN_NODE_MAJOR = 22;
 
 class StepError extends Error {}
 
+/** Design order of the defaults; the first installed one is the default. */
+const PREFERRED = ["orca", "claude-code"];
+
+/** @param {string} name */
+const rank = (name) => {
+  const i = PREFERRED.indexOf(name);
+  return i === -1 ? PREFERRED.length : i;
+};
+
 /**
- * Names of the bundled plugins with this prefix, sorted.
+ * Names of the bundled plugins with this prefix, preferred ones first, then
+ * by name.
  * @param {string} dir
  * @param {string} prefix
  */
@@ -46,7 +56,7 @@ async function installed(dir, prefix) {
   return names
     .filter((n) => n.startsWith(prefix))
     .map((n) => n.slice(prefix.length))
-    .sort();
+    .sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** @param {string} file */
