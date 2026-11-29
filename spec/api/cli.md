@@ -18,11 +18,11 @@ plexus [global flags] <command words> [positional args] [--flag value]...
 | Integers, numbers | Parsed; a bad number is `usage`. |
 | Booleans | `--flag` sets true, `--no-flag` sets false. |
 | Arrays | Repeat the flag: `--status active --status waiting`. An array of objects takes one JSON object per flag. |
-| Objects and free JSON values | JSON text: `--target '{"repo":"example-org/app","number":412}'`. For `config set <key> <value>`, the value is parsed as JSON and taken as a string if that fails. |
+| Objects and free JSON values | JSON text: `--target '{"repo":"example-org/app","number":412}'`. An arg whose schema also allows a string (such as the `config set` value) is parsed as JSON and taken as a string if that fails. |
 | Text args | Each arg in `text_args` also accepts `--<arg>-file <path>`; `-` reads stdin. Giving both forms is `usage`. |
 | `--` | Ends flags; later words are positional. |
 
-Global flags, accepted anywhere on the line: `--json`, `--quiet`, `--data <dir>`, `--all` (section 4), `--help`, `--version`. No registry command arg may use these names; the client-only `init` and `restore` declare `data` with the same meaning, the data folder they act on.
+Global flags, accepted anywhere on the line: `--json`, `--quiet`, `--data <dir>`, `--all` (section 4), `--help`, `--version`. No other registry command arg may use these names: the client-only `init` and `restore` declare `data`, the data folder they act on, and `auth.signOut` declares `all`; for those commands the flag sets the arg.
 
 The CLI validates the input against the bundled `args` schema before it contacts the server. Unknown flags, missing required args and schema failures exit 2 without a request. Section 3 relaxes this for `user` commands.
 
