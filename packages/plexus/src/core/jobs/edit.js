@@ -21,6 +21,7 @@ import {
   findJob,
   kindOptionsOf,
   loadJob,
+  refKey,
   summarise,
   timezoneOf,
 } from "./read.js";
@@ -99,9 +100,6 @@ export function eventView(deps, e) {
     data: e.data,
   };
 }
-
-/** @param {{ system: string, kind: string, id: string }} r */
-const refKey = (r) => `${r.system}:${r.kind}:${r.id}`;
 
 /** @param {any} r */
 const cleanRef = (r) => ({

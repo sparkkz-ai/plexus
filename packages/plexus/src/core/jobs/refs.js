@@ -2,7 +2,7 @@
 // `ref_cache` table (api `commands/jobs.md`, plugin `integration.md`).
 
 import { isoWithOffset } from "../render/time.js";
-import { timezoneOf } from "./read.js";
+import { logOf, refKey, timezoneOf } from "./read.js";
 
 /**
  * @typedef {import("./read.js").JobsDeps} JobsDeps
@@ -12,14 +12,6 @@ import { timezoneOf } from "./read.js";
 
 /** Refs one `refs.get` call takes (integration.md). */
 const BATCH = 50;
-
-/** @param {{ system: string, kind: string, id: string }} r */
-const refKey = (r) => `${r.system}:${r.kind}:${r.id}`;
-
-/** @param {JobsDeps} deps @param {string} message */
-function logOf(deps, message) {
-  (deps.log ?? ((m) => process.stderr.write(`${m}\n`)))(message, null);
-}
 
 /**
  * Ids of the integration plugins that are ready.
@@ -113,7 +105,10 @@ function refGet(deps) {
       error: null,
     }));
     const now = deps.clock.nowMs();
-    const ready = new Set(integrations(deps));
+    // A ref's system is the plugin name: plugin id `integration-<system>`.
+    const ready = new Map(
+      integrations(deps).map((id) => [id.slice(id.indexOf("-") + 1), id]),
+    );
     /** @type {Map<string, typeof items>} */
     const bySystem = new Map();
     for (const item of items) {
@@ -126,13 +121,14 @@ function refGet(deps) {
     /** @type {{ key: string, ref: Ref, row: CacheRow }[]} */
     const fresh = [];
     for (const [system, list] of bySystem) {
-      if (!ready.has(system)) {
+      const plugin = ready.get(system);
+      if (!plugin) {
         for (const item of list) item.error = `no ready integration ${system}`;
         continue;
       }
       for (let i = 0; i < list.length; i += BATCH) {
         const batch = list.slice(i, i + BATCH);
-        const res = await call(deps, system, "refs.get", {
+        const res = await call(deps, plugin, "refs.get", {
           refs: batch.map(({ ref }) => ({
             system: ref.system,
             kind: ref.kind,

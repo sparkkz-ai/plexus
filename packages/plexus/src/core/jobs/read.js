@@ -246,6 +246,19 @@ export function settingsOf(deps) {
   return deps.settings?.() ?? {};
 }
 
+/** @param {{ system: string, kind: string, id: string }} r */
+export const refKey = (r) => `${r.system}:${r.kind}:${r.id}`;
+
+/**
+ * Writes to the server log, or stderr without one.
+ * @param {JobsDeps} deps
+ * @param {string} message
+ * @param {unknown} [error]
+ */
+export function logOf(deps, message, error = null) {
+  (deps.log ?? ((m) => process.stderr.write(`${m}\n`)))(message, error);
+}
+
 /** @param {JobsDeps} deps */
 export function timezoneOf(deps) {
   return settingsOf(deps).timezone ?? "system";
