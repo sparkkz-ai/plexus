@@ -4,7 +4,6 @@
 
 /** The commands answered by `notImplemented`. */
 export const NOT_IMPLEMENTED = Object.freeze([
-  "file.open",
   "session.done",
   "session.release",
   "session.list",
@@ -29,7 +28,4 @@ export const NOT_IMPLEMENTED = Object.freeze([
   "storage.report",
   "storage.compactHistory",
   "doctor.run",
-  "event.list",
-  "server.stop",
-  "server.restart",
 ]);

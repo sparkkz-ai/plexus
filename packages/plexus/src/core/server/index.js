@@ -142,6 +142,9 @@ export const SHUTDOWN_LIMITS = Object.freeze({
  * @property {boolean} [handleSignals] Shut down on SIGTERM and SIGINT; a
  *   second one skips to step 7.
  * @property {(message: string, error: unknown) => void} [log]
+ * @property {() => void} [respawn] Starts the new server process after
+ *   `server.restart` has stopped this one; default, this process's command
+ *   line again, detached.
  */
 
 /** A start-up failure: one line naming the step and the doctor check. */
@@ -445,6 +448,15 @@ export async function startServer(options) {
         }),
         version,
         auth: auth.commands,
+        server: {
+          stop: close,
+          respawn: options.respawn,
+          state,
+          dataDir,
+          configDir,
+          platform,
+          log,
+        },
       }),
       ...options.handlers,
     };
