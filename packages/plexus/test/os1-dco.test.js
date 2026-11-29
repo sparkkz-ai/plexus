@@ -70,17 +70,23 @@ function runGit(directory, globalConfig, args, extraEnv = {}) {
 }
 
 function invokeDco(script, directory, globalConfig, baseSha, headSha) {
-  return execFileSync(process.execPath, ["--input-type=module", "-e", script], {
-    cwd: directory,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      BASE_SHA: baseSha,
-      GIT_CONFIG_GLOBAL: globalConfig,
-      GIT_CONFIG_NOSYSTEM: "1",
-      HEAD_SHA: headSha,
-    },
-  });
+  const scriptPath = path.join(path.dirname(directory), "dco-check.sh");
+  fs.writeFileSync(scriptPath, script);
+  try {
+    return execFileSync(process.execPath, [scriptPath], {
+      cwd: directory,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        BASE_SHA: baseSha,
+        GIT_CONFIG_GLOBAL: globalConfig,
+        GIT_CONFIG_NOSYSTEM: "1",
+        HEAD_SHA: headSha,
+      },
+    });
+  } finally {
+    fs.rmSync(scriptPath, { force: true });
+  }
 }
 
 function checkDco(script, directory, globalConfig, baseSha, headSha) {
@@ -135,6 +141,7 @@ test("ci:OS1-DCO declares the required pull request workflow and check job", () 
     workflow,
     /uses: actions\/setup-node@v4\n {8}with:\n {10}node-version: '22'/,
   );
+  assert.match(workflow, /^ {8}shell: node \{0\}$/m);
 });
 
 test("ci:OS1-DCO-enforcement accepts signed commits and rejects unsigned commits", (context) => {

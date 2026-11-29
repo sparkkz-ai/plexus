@@ -21,7 +21,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         shell: node {0}
         run: |
-          import { execFileSync } from 'node:child_process';
+          const { execFileSync } = process.getBuiltinModule('node:child_process');
 
           const range = `${process.env.BASE_SHA}..${process.env.HEAD_SHA}`;
           const commits = execFileSync('git', ['rev-list', '--no-merges', range], {
