@@ -123,7 +123,11 @@ test(
       (/** @type {any} */ e) =>
         e.role === "worker" && e.data_dir === "/kit/data",
     );
-    const settings = JSON.parse(base.launch.files[0].content);
+    const settings = JSON.parse(
+      base.launch.files.find(
+        (/** @type {any} */ f) => f.name === "settings.json",
+      ).content,
+    );
     settings.permissions.deny.push(...DENIED_BASH);
     settings.permissions.ask.push(...ASKED_BASH);
     const entry = {
@@ -131,12 +135,11 @@ test(
       policy: corePolicy("worker", [pkg]),
       launch: {
         ...base.launch,
-        files: [
-          {
-            name: "settings.json",
-            content: `${JSON.stringify(settings, null, 2)}\n`,
-          },
-        ],
+        files: base.launch.files.map((/** @type {any} */ f) =>
+          f.name === "settings.json"
+            ? { ...f, content: `${JSON.stringify(settings, null, 2)}\n` }
+            : f,
+        ),
       },
     };
     inputs.scenarios["runtime-claude-code"] = {
