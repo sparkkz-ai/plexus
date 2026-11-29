@@ -1,5 +1,5 @@
-// integration-github: refs (plugin/integration.md 2 and 5). The poll and
-// actions groups are declared absent until they are built.
+// integration-github: refs and poll (plugin/integration.md 2, 3 and 5). The
+// actions group is declared absent until it is built.
 
 const DEFAULT_API = "https://api.github.com";
 const TTL_MS = 10 * 60 * 1000;
@@ -7,6 +7,24 @@ const MAX_REFS = 100;
 const MAX_GET = 50;
 const MAX_TEXT = 100000;
 const DEFAULT_RETRY_S = 60;
+const LOOKUP_CONCURRENCY = 6;
+const OVERLAP_MS = 2 * 60 * 1000;
+const POLL_TIMEOUT_MS = 120000;
+const SEARCH_PAGE = 100;
+// GitHub search returns at most 1000 results: 10 pages of 100.
+const SEARCH_PAGES = 10;
+const MAX_EVENT_TEXT = 2000;
+const MAX_BY = 120;
+// Among events at the same time, the first listed describes the change.
+const EVENT_RANK = Object.freeze([
+  "merged",
+  "closed",
+  "reviewed",
+  "checks_failed",
+  "review_requested",
+  "commented",
+  "opened",
+]);
 const KINDS = Object.freeze(["pr", "issue"]);
 const NAME = "[A-Za-z0-9_.-]+";
 const REF_TEXT = new RegExp(
@@ -15,6 +33,8 @@ const REF_TEXT = new RegExp(
   "gi",
 );
 const REF_ID = new RegExp(`^(${NAME})/(${NAME})#([1-9][0-9]*)$`);
+const REPO = new RegExp(`^${NAME}/${NAME}$`);
+const MAX_ITEMS = 500;
 const FAILED_CHECKS = Object.freeze(["failure", "timed_out"]);
 const DECISIVE_REVIEWS = Object.freeze([
   "APPROVED",
@@ -29,6 +49,9 @@ const DECISIVE_REVIEWS = Object.freeze([
  * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}}} Found
  * @typedef {{found: Found} | {code: string} | {retryAfter: number}} Outcome
  * @typedef {{at: number, outcome: Promise<Outcome>}} CacheEntry
+ * @typedef {{type: string, text: string, by?: string}} PollEvent
+ * @typedef {{key: string, kind: string, title: string, url?: string, updated: string, refs?: Ref[], event?: PollEvent}} PollItem
+ * @typedef {{item: PollItem, repo: string, n: number, updatedMs: number, createdMs: number, author: string, open: boolean}} Seen
  */
 
 /** @param {string} name */
@@ -51,6 +74,50 @@ function canonicalId(owner, repo, number) {
 const isObject = (v) =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 
+/** @param {unknown} v @returns {number} epoch ms, NaN when not a time */
+const timeOf = (v) => (typeof v === "string" ? Date.parse(v) : Number.NaN);
+
+/** @param {number} ms ISO time to the second */
+const isoSecond = (ms) =>
+  new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(".000Z", "Z");
+
+/**
+ * Maps `list` through `fn`, at most `limit` at a time, keeping input order.
+ * Once `halt` holds for a result, no further item is started.
+ * @template T, R
+ * @param {T[]} list @param {number} limit
+ * @param {(v: T) => Promise<R>} fn @param {(r: R) => boolean} [halt]
+ * @returns {Promise<(R | undefined)[]>}
+ */
+async function mapBounded(list, limit, fn, halt = () => false) {
+  /** @type {(R | undefined)[]} */
+  const out = new Array(list.length).fill(undefined);
+  let next = 0;
+  let halted = false;
+  const worker = async () => {
+    while (!halted && next < list.length) {
+      const i = next++;
+      out[i] = await fn(list[i]);
+      if (halt(out[i])) halted = true;
+    }
+  };
+  const workers = Math.min(limit, list.length);
+  await Promise.all(Array.from({ length: workers }, worker));
+  return out;
+}
+
+/**
+ * The URL of the `rel="<rel>"` page in a Link header.
+ * @param {string | null} link @param {string} rel @returns {string | null}
+ */
+function linkOf(link, rel) {
+  for (const part of (link ?? "").split(",")) {
+    const m = /^\s*<([^>]+)>\s*;\s*rel="([a-z]+)"\s*$/.exec(part);
+    if (m && m[2] === rel) return m[1];
+  }
+  return null;
+}
+
 /**
  * @param {string} reason @param {string} field
  */
@@ -60,6 +127,93 @@ const invalid = (reason, field) => ({
   reason,
   field,
 });
+
+/** @param {{retryAfter: number}} o */
+const rateLimited = (o) => ({
+  ok: false,
+  code: "rate_limited",
+  reason: "GitHub rate limit reached",
+  retry_after_s: o.retryAfter,
+});
+
+/** @param {Outcome} o */
+function pollFailure(o) {
+  if ("retryAfter" in o) return rateLimited(o);
+  const code = "code" in o ? o.code : "internal";
+  return { ok: false, code, reason: `a GitHub request failed (${code})` };
+}
+
+/** @param {{miss: Outcome}} r */
+const notFound = (r) => "code" in r.miss && r.miss.code === "not_found";
+
+/**
+ * Reads the cursor. `since` (integration.md 5) is null when there is no usable
+ * one, which makes the poll a first poll (PL2). `after` and `start` are set
+ * while a result is continued with `more` (PL6): the next page holds keys
+ * after `after`, and the final cursor's `since` is `start`.
+ * @param {unknown} cursor
+ * @returns {{since: number | null, after: string | null, start: number | null}}
+ */
+function readCursor(cursor) {
+  const none = { since: null, after: null, start: null };
+  if (typeof cursor !== "string") return none;
+  let c;
+  try {
+    c = JSON.parse(cursor);
+  } catch {
+    return none;
+  }
+  if (!isObject(c)) return none;
+  const since = timeOf(c.since);
+  const start = timeOf(c.start);
+  const paged = typeof c.after === "string" && !Number.isNaN(start);
+  return {
+    since: Number.isNaN(since) ? null : since,
+    after: paged ? c.after : null,
+    start: paged ? start : null,
+  };
+}
+
+/** @param {string} q */
+const searchPath = (q) =>
+  `/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=${SEARCH_PAGE}`;
+
+/** @param {any} who */
+const loginOf = (who) => String(who?.login ?? "");
+
+/**
+ * A search result or issue as a poll item, with what the events need.
+ * @param {any} raw @returns {Seen | null}
+ */
+function toSeen(raw) {
+  const m = /\/repos\/([^/]+)\/([^/]+)$/.exec(
+    String(raw?.repository_url ?? ""),
+  );
+  if (!m) return null;
+  const key = canonicalId(m[1], m[2], String(raw?.number ?? ""));
+  const updatedMs = timeOf(raw?.updated_at);
+  if (key === null || Number.isNaN(updatedMs)) return null;
+  /** @type {PollItem} */
+  const item = {
+    key,
+    kind: isObject(raw?.pull_request) ? "pr" : "issue",
+    title: String(raw?.title ?? "").slice(0, 300) || key,
+    updated: new Date(updatedMs).toISOString(),
+  };
+  if (typeof raw?.html_url === "string" && /^https?:\/\//.test(raw.html_url)) {
+    item.url = raw.html_url;
+  }
+  const [repo, n] = key.split("#");
+  return {
+    item,
+    repo,
+    n: Number(n),
+    updatedMs,
+    createdMs: timeOf(raw?.created_at),
+    author: loginOf(raw?.user),
+    open: raw?.state === "open",
+  };
+}
 
 /**
  * Builds the plugin implementation for `serve`.
@@ -72,9 +226,10 @@ export function createPlugin({ now }) {
   /** @type {Map<string, CacheEntry>} */
   const cache = new Map();
 
-  /** @param {Ctx} ctx @param {string} path */
+  /** @param {Ctx} ctx @param {string} path a path under api_url, or a URL */
   function request(ctx, path) {
-    return ctx.http(api + path, {
+    const url = /^https?:\/\//.test(path) ? path : api + path;
+    return ctx.http(url, {
       method: "GET",
       headers: {
         authorization: `Bearer ${token}`,
@@ -114,7 +269,7 @@ export function createPlugin({ now }) {
   /**
    * GET a path; a response that is not 2xx becomes an Outcome.
    * @param {Ctx} ctx @param {string} path
-   * @returns {Promise<{body: any} | {miss: Outcome}>}
+   * @returns {Promise<{body: any, headers: Headers} | {miss: Outcome}>}
    */
   async function read(ctx, path) {
     let res;
@@ -124,7 +279,54 @@ export function createPlugin({ now }) {
       return { miss: { code: "unavailable" } };
     }
     if (!res.ok) return { miss: failure(res) };
-    return { body: await res.json() };
+    return { body: await res.json(), headers: res.headers };
+  }
+
+  /**
+   * Reads every page of a search, following `rel="next"`. `complete` is
+   * false when GitHub says the results are incomplete, when fewer results
+   * were read than `total_count`, or when a later page failed; a first-page
+   * failure or any rate limit is a miss. `status` is the failing HTTP status.
+   * @param {Ctx} ctx @param {string} q
+   * @returns {Promise<{raws: any[], complete: boolean, date: number} | {miss: Outcome, status?: number}>}
+   */
+  async function search(ctx, q) {
+    /** @type {any[]} */
+    const raws = [];
+    let complete = true;
+    let date = Number.NaN;
+    let path = searchPath(q);
+    for (let page = 1; page <= SEARCH_PAGES; page++) {
+      let res;
+      try {
+        res = await request(ctx, path);
+      } catch {
+        res = null;
+      }
+      if (!res?.ok) {
+        /** @type {Outcome} */
+        const miss = res ? failure(res) : { code: "unavailable" };
+        if (page === 1 || "retryAfter" in miss) {
+          return { miss, status: res?.status };
+        }
+        complete = false;
+        break;
+      }
+      const body = await res.json();
+      if (page === 1) date = timeOf(res.headers.get("date"));
+      if (Array.isArray(body?.items)) raws.push(...body.items);
+      if (body?.incomplete_results === true) complete = false;
+      const total = Number(body?.total_count);
+      if (Number.isFinite(total) && total <= raws.length) break;
+      const next = linkOf(res.headers.get("link"), "next");
+      if (!next?.startsWith(`${api}/`)) {
+        if (Number.isFinite(total)) complete = false;
+        break;
+      }
+      if (page === SEARCH_PAGES) complete = false;
+      path = next;
+    }
+    return { raws, complete, date };
   }
 
   /**
@@ -264,6 +466,120 @@ export function createPlugin({ now }) {
     return outcome;
   }
 
+  /**
+   * The event describing the latest change to one item at or after
+   * `cutoff`, leaving out the user's own actions (PL4).
+   * @param {Ctx} ctx @param {Seen} s @param {number} cutoff @param {string} who
+   * @returns {Promise<{event?: PollEvent} | {miss: Outcome}>}
+   */
+  async function eventFor(ctx, s, cutoff, who) {
+    /** @param {string} login */
+    const mine = (login) => login.toLowerCase() === who.toLowerCase();
+    /** @type {{at: number, event: PollEvent}[]} */
+    const seen = [];
+    /**
+     * @param {string} type @param {number} at @param {string} text
+     * @param {string} [by]
+     */
+    const add = (type, at, text, by) => {
+      if (Number.isNaN(at) || at < cutoff) return;
+      if (by !== undefined && mine(by)) return;
+      /** @type {PollEvent} */
+      const event = { type, text: text.slice(0, MAX_EVENT_TEXT) };
+      if (by) event.by = by.slice(0, MAX_BY);
+      seen.push({ at, event });
+    };
+    const name = (/** @type {string} */ by) => by || "someone";
+
+    add("opened", s.createdMs, `Opened by ${name(s.author)}`, s.author);
+
+    const first = await read(
+      ctx,
+      `/repos/${s.repo}/issues/${s.n}/timeline?per_page=100`,
+    );
+    /** @type {any[]} */
+    let entries = [];
+    if ("miss" in first) {
+      if (!notFound(first)) return first;
+    } else {
+      entries = Array.isArray(first.body) ? first.body : [];
+      // The timeline runs oldest first; recent events are on the last page.
+      const last = linkOf(first.headers.get("link"), "last");
+      if (last?.startsWith(`${api}/`)) {
+        const more = await read(ctx, last);
+        if ("miss" in more) {
+          if (!notFound(more)) return more;
+        } else if (Array.isArray(more.body)) {
+          entries = entries.concat(more.body);
+        }
+      }
+    }
+    for (const e of entries) {
+      const actor = loginOf(e?.actor);
+      if (e?.event === "commented") {
+        const by = loginOf(e.user) || actor;
+        add("commented", timeOf(e.created_at), `${name(by)} commented`, by);
+      } else if (e?.event === "reviewed") {
+        const by = loginOf(e.user) || actor;
+        const state = String(e.state ?? "").toLowerCase();
+        const verb =
+          state === "approved"
+            ? "approved"
+            : state === "changes_requested"
+              ? "requested changes"
+              : "reviewed";
+        add("reviewed", timeOf(e.submitted_at), `${name(by)} ${verb}`, by);
+      } else if (e?.event === "review_requested") {
+        if (mine(loginOf(e.requested_reviewer))) {
+          const text = `${name(actor)} requested your review`;
+          add("review_requested", timeOf(e.created_at), text, actor);
+        }
+      } else if (e?.event === "merged" || e?.event === "closed") {
+        const verb = e.event === "merged" ? "Merged" : "Closed";
+        add(e.event, timeOf(e.created_at), `${verb} by ${name(actor)}`, actor);
+      }
+    }
+
+    if (s.item.kind === "pr" && s.open && mine(s.author)) {
+      const pr = await read(ctx, `/repos/${s.repo}/pulls/${s.n}`);
+      if ("miss" in pr) {
+        if (!notFound(pr)) return pr;
+      } else if (pr.body?.head?.sha) {
+        const sha = encodeURIComponent(String(pr.body.head.sha));
+        const runs = await read(
+          ctx,
+          `/repos/${s.repo}/commits/${sha}/check-runs?per_page=100`,
+        );
+        if ("miss" in runs) {
+          if (!notFound(runs)) return runs;
+        } else {
+          /** @type {any[]} */
+          const all = Array.isArray(runs.body?.check_runs)
+            ? runs.body.check_runs
+            : [];
+          const failed = all.filter(
+            (c) =>
+              FAILED_CHECKS.includes(c?.conclusion) &&
+              timeOf(c?.completed_at) >= cutoff,
+          );
+          if (failed.length > 0) {
+            const at = Math.max(...failed.map((c) => timeOf(c.completed_at)));
+            const names = failed.map((c) => String(c?.name ?? "check"));
+            add("checks_failed", at, `CI failed: ${names.join(", ")}`);
+          }
+        }
+      }
+    }
+
+    if (seen.length === 0) return {};
+    seen.sort(
+      (a, b) =>
+        b.at - a.at ||
+        EVENT_RANK.indexOf(a.event.type) - EVENT_RANK.indexOf(b.event.type),
+    );
+    return { event: seen[0].event };
+  }
+
   /** @param {unknown} ref @returns {ref is Ref} */
   function validRef(ref) {
     if (!isObject(ref)) return false;
@@ -281,10 +597,11 @@ export function createPlugin({ now }) {
       version: "0.1.0",
       capabilities: {
         refs: true,
-        poll: false,
+        poll: true,
         actions: false,
         ref_kinds: [...KINDS],
       },
+      timeouts: { poll: POLL_TIMEOUT_MS },
       max_concurrency: 2,
     },
 
@@ -321,6 +638,197 @@ export function createPlugin({ now }) {
         // Unreachable at start-up: stay ready (integration.md 1).
       }
       return { ok: true };
+    },
+
+    /**
+     * integration.md 3 and 5. The set searches are not limited by time, so
+     * `sets` is always complete (PL5); events come only after the first poll
+     * (PL2, SD22) and only for items updated since the cursor minus 2 minutes.
+     * @param {any} params @param {Ctx} ctx
+     */
+    async poll(params, ctx) {
+      if (!isObject(params?.config)) {
+        return invalid("config must be an object", "/config");
+      }
+      const cursor = params.cursor;
+      if (cursor !== null && typeof cursor !== "string") {
+        return invalid("cursor must be a string or null", "/cursor");
+      }
+      if (!Array.isArray(params.jobs)) {
+        return invalid("jobs must be a list", "/jobs");
+      }
+      /** @type {any[]} */
+      const jobs = params.jobs;
+      const badJob = jobs.findIndex(
+        (j) => !isObject(j) || !Array.isArray(j.refs),
+      );
+      if (badJob >= 0) {
+        return invalid("each job must have a list of refs", `/jobs/${badJob}`);
+      }
+      const config = params.config;
+      const who =
+        typeof config.me === "string" && config.me.length > 0 ? config.me : me;
+      const scope = (Array.isArray(config.repos) ? config.repos : [])
+        .filter((r) => typeof r === "string" && REPO.test(r))
+        .map((r) => ` repo:${r}`)
+        .join("");
+      const { since, after, start } = readCursor(cursor);
+      const cutoff = since === null ? null : since - OVERLAP_MS;
+
+      /** @type {Map<string, Ref[]>} */
+      const tracked = new Map();
+      for (const job of jobs) {
+        for (const ref of job.refs) {
+          if (ref?.role !== "tracked" || !validRef(ref)) continue;
+          const key = ref.id.toLowerCase();
+          const list = tracked.get(key) ?? [];
+          if (!list.some((r) => r.kind === ref.kind)) {
+            list.push({ system: ref.system, kind: ref.kind, id: ref.id });
+          }
+          tracked.set(key, list);
+        }
+      }
+
+      /** @type {[string, string | null, string][]} */
+      const queries = [
+        [
+          "review_requested",
+          "review_requested",
+          `is:pr is:open review-requested:${who}`,
+        ],
+        ["assigned", "assigned", `is:open assignee:${who}`],
+      ];
+      if (cutoff !== null) {
+        const from = isoSecond(cutoff);
+        queries.push([
+          "your pull requests",
+          null,
+          `is:pr author:${who} updated:>=${from}`,
+        ]);
+      }
+      let serverNow = Number.NaN;
+      /** @type {Map<string, Seen>} */
+      const all = new Map();
+      /** @type {Record<string, string[]>} */
+      const sets = {};
+      for (const [label, set, q] of queries) {
+        const r = await search(ctx, q + scope);
+        if ("miss" in r) {
+          if (r.status === 422) {
+            return {
+              ok: false,
+              code: "invalid",
+              reason: `GitHub rejected the search for ${label} (422); check me and repos in the config`,
+              field: "/config",
+            };
+          }
+          return pollFailure(r.miss);
+        }
+        // GitHub's clock positions the cursor, so local clock skew cannot
+        // open a gap between polls.
+        if (Number.isNaN(serverNow)) serverNow = r.date;
+        /** @type {Set<string>} */
+        const keys = new Set();
+        for (const raw of r.raws) {
+          const s = toSeen(raw);
+          if (!s) continue;
+          keys.add(s.item.key);
+          if (!all.has(s.item.key)) all.set(s.item.key, s);
+        }
+        // An incomplete set is left out, so it keeps its last membership
+        // (PL5) and nothing leaves the inbox wrongly.
+        if (set && r.complete) sets[set] = [...keys];
+      }
+      const at = start ?? (Number.isNaN(serverNow) ? now() : serverNow);
+
+      if (cutoff !== null) {
+        const missing = [...tracked.keys()].filter((k) => !all.has(k));
+        const reads = await mapBounded(
+          missing,
+          LOOKUP_CONCURRENCY,
+          (key) => {
+            const [, owner, repo, n] = /** @type {RegExpExecArray} */ (
+              REF_ID.exec(key)
+            );
+            return read(ctx, `/repos/${owner}/${repo}/issues/${n}`);
+          },
+          (r) => "miss" in r && !notFound(r),
+        );
+        for (const r of reads) {
+          if (!r) continue;
+          if ("miss" in r) {
+            if (notFound(r)) continue;
+            return pollFailure(r.miss);
+          }
+          const s = toSeen(r.body);
+          if (s && s.updatedMs >= cutoff && !all.has(s.item.key)) {
+            all.set(s.item.key, s);
+          }
+        }
+      }
+
+      // Items hold the set members on a first poll (PL2) and new or changed
+      // things later (PL3), in pages of MAX_ITEMS ordered by key (PL6).
+      // Unchanged members fill any room left on a later poll's last page.
+      const changed = [...all.values()].filter(
+        (s) => cutoff === null || s.updatedMs >= cutoff,
+      );
+      const order = changed
+        .map((s) => s.item.key)
+        .filter((k) => after === null || k > after)
+        .sort();
+      const page = new Set(order.slice(0, MAX_ITEMS));
+      const more = order.length > MAX_ITEMS;
+      if (cutoff !== null && !more) {
+        for (const s of all.values()) {
+          if (page.size >= MAX_ITEMS) break;
+          if (s.updatedMs < cutoff) page.add(s.item.key);
+        }
+      }
+
+      /** @type {Map<string, PollEvent>} */
+      const events = new Map();
+      if (cutoff !== null) {
+        const due = changed.filter((s) => page.has(s.item.key));
+        const found = await mapBounded(
+          due,
+          LOOKUP_CONCURRENCY,
+          (s) => eventFor(ctx, s, cutoff, who),
+          (r) => "miss" in r,
+        );
+        for (const [i, r] of found.entries()) {
+          if (!r) continue;
+          if ("miss" in r) return pollFailure(r.miss);
+          if (r.event) events.set(due[i].item.key, r.event);
+        }
+      }
+
+      const items = [...all.values()]
+        .filter((s) => page.has(s.item.key))
+        .map((s) => {
+          /** @type {PollItem} */
+          const item = { ...s.item };
+          const refs = tracked.get(item.key);
+          if (refs) item.refs = refs;
+          const event = events.get(item.key);
+          if (event) item.event = event;
+          return item;
+        });
+      if (!more) {
+        return {
+          ok: true,
+          items,
+          cursor: JSON.stringify({ since: isoSecond(at) }),
+          sets,
+        };
+      }
+      // A first poll's continuation has no `since`, so it stays a first poll.
+      /** @type {Record<string, string>} */
+      const next = {};
+      if (since !== null) next.since = isoSecond(since);
+      next.after = order[MAX_ITEMS - 1];
+      next.start = isoSecond(at);
+      return { ok: true, items, cursor: JSON.stringify(next), sets, more };
     },
 
     refs: {
@@ -371,23 +879,22 @@ export function createPlugin({ now }) {
             `/refs/${bad}`,
           );
         }
-        const items = [];
-        for (const ref of /** @type {Ref[]} */ (refs)) {
-          const outcome = await lookup(ctx, ref);
-          if ("retryAfter" in outcome) {
-            return {
-              ok: false,
-              code: "rate_limited",
-              reason: "GitHub rate limit reached",
-              retry_after_s: outcome.retryAfter,
-            };
-          }
-          items.push(
-            "found" in outcome
-              ? { ref, ok: true, ...outcome.found }
-              : { ref, ok: false, code: outcome.code },
-          );
-        }
+        // Bounded parallel lookups keep a cold batch of 50 within the call
+        // timeout (plugin/README.md 3.6).
+        const outcomes = await mapBounded(
+          /** @type {Ref[]} */ (refs),
+          LOOKUP_CONCURRENCY,
+          (ref) => lookup(ctx, ref),
+          (o) => "retryAfter" in o,
+        );
+        const limited = outcomes.find((o) => o && "retryAfter" in o);
+        if (limited && "retryAfter" in limited) return rateLimited(limited);
+        const items = /** @type {Ref[]} */ (refs).map((ref, i) => {
+          const outcome = /** @type {Outcome} */ (outcomes[i]);
+          return "found" in outcome
+            ? { ref, ok: true, ...outcome.found }
+            : { ref, ok: false, code: /** @type {any} */ (outcome).code };
+        });
         return { ok: true, items };
       },
     },

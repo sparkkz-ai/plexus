@@ -1,5 +1,6 @@
-// IG-1a: the contract kit on the integration-github package (contract-tests.md
-// section 5, P1 to P11, I1, I2), replaying test/fixtures/integration-github/.
+// IG-1a, IG-1b: the contract kit on the integration-github package
+// (contract-tests.md section 5, P1 to P11, I1 to I5), replaying
+// test/fixtures/integration-github/.
 import assert from "node:assert/strict";
 import path from "node:path";
 import { before, describe, test } from "node:test";
@@ -49,6 +50,9 @@ describe("integration-github contract kit", () => {
     "P11",
     "I1",
     "I2",
+    "I3",
+    "I4",
+    "I5",
   ]) {
     test(`kit:${id}`, () => is(id, "pass"));
   }
@@ -61,8 +65,8 @@ describe("integration-github contract kit", () => {
     is("I11", "pass");
   });
 
-  test("IG-1a poll and actions tests have no input yet and never pass", () => {
-    for (const id of ["I3", "I4", "I5", "I6", "I7", "I8", "I9", "I10"]) {
+  test("IG-1b actions tests have no input yet and never pass", () => {
+    for (const id of ["I6", "I7", "I8", "I9", "I10"]) {
       is(id, "skip");
     }
   });

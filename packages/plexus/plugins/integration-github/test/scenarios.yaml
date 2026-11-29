@@ -16,3 +16,18 @@ integration-github:
     - refs:
         - { system: github, kind: pr, id: "example-org/app#500", role: tracked }
         - { system: github, kind: pr, id: "example-org/tools#3" }
+  poll:
+    - { fixture: first, cursor: null }
+    - fixture: second
+      cursor: "$previous"
+      jobs:
+        - id: job-1
+          status: active
+          refs:
+            - {
+                system: github,
+                kind: pr,
+                id: "example-org/app#500",
+                role: tracked,
+              }
+    - { fixture: limited, cursor: "$previous" }
