@@ -10,10 +10,12 @@ import os from "node:os";
 import path from "node:path";
 import { createHttpHandler } from "../../front/http/index.js";
 import { loadSettings } from "../config/index.js";
+import { appendEvents } from "../events/index.js";
 import { createGitLayer } from "../git/index.js";
 import { createUlidGenerator } from "../ids/index.js";
 import { createPackageCommands } from "../packages/index.js";
 import {
+  createEventRelay,
   createHandlers,
   createInvoke,
   createTestCredentialSource,
@@ -143,7 +145,9 @@ export class StartupError extends Error {
   /**
    * @param {Step} step
    * @param {string} reason
-   * @param {{ url?: string }} [extra] `url` of the server already running.
+   * @param {{ url?: string, cause?: unknown }} [extra] `url` of the server
+   *   already running; `cause`, the error the step threw (a migration
+   *   refusal carries its `code` and `details` there).
    */
   constructor(step, reason, extra = {}) {
     const check =
@@ -151,6 +155,7 @@ export class StartupError extends Error {
     const text = reason.replace(/\s*\r?\n\s*/g, " ").replace(/\.$/, "");
     super(
       `start-up failed at ${step}: ${text}. Run: plexus doctor --check ${check}`,
+      extra.cause === undefined ? undefined : { cause: extra.cause },
     );
     this.name = "StartupError";
     this.step = step;
@@ -239,7 +244,7 @@ export async function startServer(options) {
       probeHealth: options.probeHealth ?? defaultProbeHealth,
     });
   } catch (err) {
-    throw new StartupError("locking", errorText(err));
+    throw new StartupError("locking", errorText(err), { cause: err });
   }
   if (lock.ok === false) {
     throw new StartupError("locking", lock.reason, { url: lock.url });
@@ -384,6 +389,19 @@ export async function startServer(options) {
         .run();
     });
 
+    // Events the supervisor and package commands emit outside a command are
+    // the server's own changes; the next render pass renders them.
+    const db = state;
+    const relay = createEventRelay({
+      outside: (event) => {
+        db.writeTransaction((tx) =>
+          appendEvents(tx, [{ ...event, actor: "server" }]),
+        ).catch((err) =>
+          log(`recording ${event.type} failed: ${errorText(err)}`, err),
+        );
+      },
+    });
+
     step = "starting_plugins";
     supervisor = createSupervisor({
       plugins: options.plugins ?? [],
@@ -400,8 +418,7 @@ export async function startServer(options) {
       timers,
       resolveSecret: options.resolveSecret ?? (() => undefined),
       configFor: (id) => settings.plugins?.[id],
-      // Seam for RG-1b: pass the event relay's `emit` here.
-      emit: () => {},
+      emit: relay.emit,
     });
     ctx.supervisor = supervisor;
     try {
@@ -418,7 +435,7 @@ export async function startServer(options) {
       ...createHandlers({
         registry,
         supervisor,
-        // Seam for RG-1b: pass the event relay's `emit` here too.
+        relay,
         packages: createPackageCommands({
           dataDir,
           configDir,
@@ -427,6 +444,7 @@ export async function startServer(options) {
           newId: nextId,
           env,
           platform,
+          emit: relay.emit,
         }),
         version,
       }),
@@ -492,7 +510,7 @@ export async function startServer(options) {
     phase = "stopped";
     await abandonStart();
     if (err instanceof StartupError) throw err;
-    throw new StartupError(step, errorText(err));
+    throw new StartupError(step, errorText(err), { cause: err });
   }
 
   try {

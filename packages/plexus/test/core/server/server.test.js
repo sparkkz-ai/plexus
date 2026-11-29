@@ -504,3 +504,23 @@ test("plan:SV-1-8", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const server = await h.start();
   assert.equal(server.address, "127.0.0.1");
 });
+
+test("plan:SV-1-10", { timeout: TEST_TIMEOUT_MS }, async (t) => {
+  // RG-1b relay: a plugin event outside any command is recorded as the
+  // server's own event.
+  const h = await openServerHarness(t);
+  await h.start({ plugins: [pluginDef("integration-broken")] });
+  const row = await waitFor(
+    () =>
+      h.db((db) =>
+        db
+          .prepare(
+            "SELECT actor, data FROM events WHERE type = 'plugin.state' LIMIT 1",
+          )
+          .get(),
+      ),
+    "a plugin.state event",
+  );
+  assert.equal(row.actor, "server");
+  assert.equal(JSON.parse(String(row.data)).plugin, "integration-broken");
+});
