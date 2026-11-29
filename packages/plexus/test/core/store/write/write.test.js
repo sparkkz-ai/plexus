@@ -356,6 +356,11 @@ test("plan:DS-7-batch-serialised", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const gate = new Promise((r) => {
     release = () => r(undefined);
   });
+  /** @type {() => void} */
+  let reachedA3 = () => {};
+  const atA3 = new Promise((r) => {
+    reachedA3 = () => r(undefined);
+  });
   // `a` holds the lock until released; release it whatever happens below,
   // so a failed assertion cannot leave `a`, `b` and `flushed` pending.
   const a = h.wp.run(
@@ -365,6 +370,7 @@ test("plan:DS-7-batch-serialised", { timeout: TEST_TIMEOUT_MS }, async (t) => {
       async documents(docs) {
         await docs.write(h.abs(BRIEF), "## Goal\n\nDo it.\n", "Brief");
         order.push("A3");
+        reachedA3();
         await gate;
       },
       rows: () => {
@@ -378,8 +384,18 @@ test("plan:DS-7-batch-serialised", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   /** @type {Promise<unknown>} */
   let flushed = Promise.resolve();
   try {
-    // Wait until A is inside step 3, holding the lock.
-    for (let i = 0; i < 10000 && !order.includes("A3"); i++) await ticks(1);
+    // Wait until A is inside step 3, holding the lock. Its first document
+    // write runs a real render and git commit first, so wait on the event
+    // with a time bound rather than a tick count.
+    await Promise.race([
+      atA3,
+      new Promise((_, reject) =>
+        setTimeout(
+          () => reject(new Error("A never reached step 3")),
+          30000,
+        ).unref(),
+      ),
+    ]);
     b = h.wp.run(
       briefCommand(h, BRIEF8, {
         check: () => order.push("B1"),
