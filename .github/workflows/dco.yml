@@ -1,0 +1,45 @@
+name: dco
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  dco:
+    name: dco
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify DCO sign-offs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: node {0}
+        run: |
+          const { execFileSync } = process.getBuiltinModule('node:child_process');
+
+          const range = `${process.env.BASE_SHA}..${process.env.HEAD_SHA}`;
+          const commits = execFileSync('git', ['rev-list', '--no-merges', range], {
+            encoding: 'utf8',
+          }).trim().split('\n').filter(Boolean);
+          let invalid = false;
+
+          for (const sha of commits) {
+            const message = execFileSync('git', ['show', '-s', '--format=%B', sha], {
+              encoding: 'utf8',
+            });
+            if (!/^Signed-off-by:\s+\S.*<[^>\s]+@[^>\s]+>\s*$/m.test(message)) {
+              const subject = execFileSync('git', ['show', '-s', '--format=%s', sha], {
+                encoding: 'utf8',
+              }).trim();
+              console.error(`${sha} ${subject}`);
+              invalid = true;
+            }
+          }
+
+          if (invalid) process.exitCode = 1;
