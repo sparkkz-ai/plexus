@@ -124,6 +124,8 @@ export function fakePackages() {
  * @param {any} [options.supervisor]
  * @param {any} [options.packages] The `package.*` handler table; defaults
  *   to `fakePackages()`.
+ * @param {any} [options.relay] The event relay of the `plugin.*` and
+ *   `package.*` handlers.
  * @param {boolean} [options.spy] Replace every handler with a spy that
  *   returns null.
  * @returns {Promise<InvokeHarness>}
@@ -221,6 +223,7 @@ export async function openInvokeHarness(t, options = {}) {
     registry: LOADED,
     supervisor: options.supervisor ?? fakeSupervisor({}),
     packages: options.packages ?? fakePackages(),
+    relay: options.relay,
   });
   /** @type {Record<string, any>} */
   const handlers = Object.create(null);
