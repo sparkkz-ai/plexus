@@ -721,7 +721,7 @@ test("data:config-example-folder", async () => {
     home: path.join(EXAMPLE_DIR, "no-home"),
   });
   assert.equal(r.configDir, EXAMPLE_DIR);
-  assert.equal(r.dataDir, "/home/dev/plexus-data");
+  assert.equal(r.dataDir, path.normalize("/home/dev/plexus-data"));
   assert.equal(r.dataDirSource, "location.json");
   assert.equal(r.plexus.host, "orca");
   assert.equal(r.plexus.retention.cache_days, 30);
