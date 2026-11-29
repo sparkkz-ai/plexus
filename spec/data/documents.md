@@ -66,7 +66,7 @@ A write that would exceed a limit fails with error `invalid` and changes nothing
 | Decisions | 20 entries or 4,096 bytes | compacted (section 4) |
 | Log | 10 entries | compacted |
 | Job type append section | its `keep`, default 20 entries | compacted |
-| One decision entry | 1,000 characters, one line | invalid |
+| One decision text (`job.decide`), excluding the date prefix the server adds | 1,000 characters, one line | invalid |
 | One log text (`job.log`) | 300 characters, one line | invalid |
 | `title` | 120 characters | invalid |
 | charter Instructions / Current state | 8,000 / 4,000 characters | invalid |
