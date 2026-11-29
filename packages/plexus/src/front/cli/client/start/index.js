@@ -109,6 +109,7 @@ async function detached(input, d, data, clock) {
   });
   child.unref();
 
+  const spawnedMs = clock.nowMs();
   const deadline = clock.nowMs() + START_WAIT_MS;
   for (;;) {
     const server = await findServer(data);
@@ -121,10 +122,13 @@ async function detached(input, d, data, clock) {
   }
 
   const tail = await logTail(data, clock.nowMs());
+  // Log `ts` has whole seconds; a line from before this spawn is an old failure.
+  const since = Math.floor(spawnedMs / 1000) * 1000;
   const failure = tail
     .map((line) => {
       try {
-        return String(JSON.parse(line).msg ?? "");
+        const record = JSON.parse(line);
+        return Date.parse(record.ts) < since ? "" : String(record.msg ?? "");
       } catch {
         return "";
       }
