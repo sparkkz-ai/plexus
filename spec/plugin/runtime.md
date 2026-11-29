@@ -107,24 +107,24 @@ Capabilities: `{interactive: true, agent: "claude"}`.
 
 | `interactive` | argv |
 |---|---|
-| true | `claude --bg --name <name> --model <model> <permission_argv…> -p <prompt>` |
-| false | `claude -p <prompt> --model <model> --output-format <text\|json> <permission_argv…>` |
+| true | `claude --bg --name <name> --model <model> <permission_argv…> -- <prompt>` |
+| false | `claude -p <prompt> --model <model> --output-format <text\|json> --permission-prompts none <permission_argv…>` |
 
-With a long prompt, `-p` is given without a value and the prompt goes on stdin.
+With a long prompt (over 8 000 characters), `-- <prompt>` is omitted when `interactive` is true and `<prompt>` after `-p` is omitted when `interactive` is false, and the prompt goes on stdin.
 
-**permissions.** One settings file in the harness's JSON format. `<data>` and `<config>` are the absolute folder paths. For role `worker` (abridged):
+**permissions.** One settings file in the harness's JSON format. `<data>`, `<config>` and `<cache>` are the root-anchored absolute folder paths: on POSIX `/Users/alice/data` becomes `//Users/alice/data` (prepend one `/`), and on Windows `C:\Users\alice\data` becomes `//c/Users/alice/data` (lowercase drive letter without `:`, `/` separators). Claude Code's `Edit(path)` rule governs both `Edit` and `Write` tools (`Write(path)` rules are ignored with a warning). For role `worker` (abridged):
 
 ```json
 {"permissions": {
   "allow": ["Bash(plexus:*)", "mcp__plexus", "mcp__plugin_plexus_plexus",
-            "Edit(//<data>/jobs/*/notes/**)", "Write(//<data>/jobs/*/notes/**)",
-            "Edit(//<data>/jobs/*/runs/*/work/**)", "Write(//<data>/jobs/*/runs/*/work/**)",
-            "Edit(//<data>/jobs/*/runs/*/attachments/**)", "Write(//<data>/jobs/*/runs/*/attachments/**)"],
-  "deny":  ["Edit(//<config>/**)", "Write(//<config>/**)",
-            "Edit(//<data>/.plexus/**)", "Write(//<data>/.plexus/**)",
-            "Edit(//<data>/jobs/*/job.md)", "Write(//<data>/jobs/*/job.md)",
-            "…one Edit and one Write rule per server-owned path…",
-            "Read(//<data>/.plexus/agent.token)", "Read(//<cache>/sessions/**)",
+            "Edit(<data>/jobs/*/notes/**)",
+            "Edit(<data>/jobs/*/runs/*/work/**)",
+            "Edit(<data>/jobs/*/runs/*/attachments/**)"],
+  "deny":  ["Edit(<config>/**)",
+            "Edit(<data>/.plexus/**)",
+            "Edit(<data>/jobs/*/job.md)",
+            "…one Edit rule per server-owned path…",
+            "Read(<data>/.plexus/agent.token)", "Read(<cache>/sessions/**)",
             "Bash(git push:*)",
             "Bash(plexus open:*)", "Bash(plexus init:*)", "Bash(plexus restore:*)",
             "Bash(plexus uninstall:*)", "Bash(plexus start --break-lock:*)",
@@ -136,13 +136,13 @@ With a long prompt, `-p` is given without a value and the prompt goes on stdin.
 | Abstract rule | Claude Code rule |
 |---|---|
 | `shell: [a, b, …]` | `Bash(a b …:*)` |
-| `write: <glob>` | `Edit(//<folder>/<glob>)` and `Write(//<folder>/<glob>)` |
-| `read: <glob>` | `Read(//<folder>/<glob>)` |
+| `write: <glob>` | `Edit(<root>/<glob>)` |
+| `read: <glob>` | `Read(<root>/<glob>)` |
 | `read_secret_store` | The `Bash(…)` rules for `security`, `secret-tool` and `cmdkey` shown above |
 | `mcp: "*"`, launch form | `--strict-mcp-config --mcp-config {file:mcp.json}`, where `mcp.json` holds only the `plexus` server (for `deny`); for `ask`, no flag and no allow rule, so the harness asks |
 | `mcp: "*"`, folder form, deny | `mcp__<server>` in `deny` for each server name found in `~/.claude.json`, the folder's `.mcp.json` and enabled plugins' MCP files; names it cannot find go in `unmapped` |
 | `allow_mcp` (poll) | `mcp__<server>__<tool>` in `allow` |
-| Roles `poll`, `reviewer` | `allow` holds `Read`, `Glob`, `Grep`, the Plexus rules and any `allow_mcp` tools; `deny` adds `Edit(//**)` and `Write(//**)`. Other tools are refused in a `-p` run and asked in an interactive one |
+| Roles `poll`, `reviewer` | `allow` holds `Read`, `Glob`, `Grep`, the Plexus rules and any `allow_mcp` tools; `deny` adds `Edit(//**)`. Other tools are refused in a `-p` run and asked in an interactive one |
 
 Launch form: file `settings.json` with the JSON above, `mcp.json`, and argv `--settings {file:settings.json}` plus the MCP flags. Folder form: the same JSON at `.claude/settings.local.json`.
 
@@ -165,6 +165,6 @@ marketplace/plexus/.mcp.json                  {"mcpServers":{"plexus":{"command"
 marketplace/plexus/skills/<name>/…            copied from each path
 ```
 
-First call: `claude plugin marketplace add <dir>` and `claude plugin install plexus@plexus-local`. Later calls rewrite the folder, then `claude plugin marketplace update plexus-local` and reinstall the plugin. Result `namespace: "plexus:"`. Empty list: `claude plugin uninstall plexus@plexus-local` and `claude plugin marketplace remove plexus-local`. Tools of the plugin's MCP server appear to agents as `mcp__plugin_plexus_plexus__<tool>`; the permission allow list includes that form too.
+First call: `claude plugin marketplace add <dir>` and `claude plugin install plexus@plexus-local`. Later calls rewrite the folder, then `claude plugin marketplace update plexus-local` and `claude plugin update plexus@plexus-local`. Result `namespace: "plexus:"`. Empty list: `claude plugin uninstall plexus@plexus-local` and `claude plugin marketplace remove plexus-local` (treating "not found" as idempotent success). Tools of the plugin's MCP server appear to agents as `mcp__plugin_plexus_plexus__<tool>`; the permission allow list includes that form too.
 
 The MCP server reads `PLEXUS_TOKEN` from its environment, which it inherits from the session, so the registered command carries no token.
