@@ -21,6 +21,10 @@ import {
   SERVER_COMMANDS,
 } from "../server/commands/index.js";
 import { createSessionCommands, SESSION_COMMANDS } from "../sessions/index.js";
+import {
+  createLeaseCommands,
+  LEASE_COMMANDS,
+} from "../sessions/leases/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { CommandError } from "./errors.js";
 import { NOT_IMPLEMENTED } from "./stubs.js";
@@ -77,6 +81,7 @@ export const IMPLEMENTED = Object.freeze([
   ...SESSION_COMMANDS,
   ...SERVER_COMMANDS,
   ...CONFIG_COMMANDS,
+  ...LEASE_COMMANDS,
 ]);
 
 /**
@@ -236,8 +241,10 @@ export function createHandlers(options) {
   else for (const name of POLICY_COMMANDS) table[name] = notImplemented(name);
   if (options.sessions) {
     Object.assign(table, createSessionCommands(options.sessions));
+    Object.assign(table, createLeaseCommands(options.sessions));
   } else {
     for (const name of SESSION_COMMANDS) table[name] = notImplemented(name);
+    for (const name of LEASE_COMMANDS) table[name] = notImplemented(name);
   }
   if (options.server) {
     Object.assign(table, createServerCommands(options.server));
