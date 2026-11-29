@@ -86,8 +86,8 @@ The commit of outside writes comes first and separately, so a command's commit h
 Message format:
 
 - Subject at most 72 characters; `<detail>` is cut with `…` to fit.
-- Body: one line per rendered event of the command (the journal text), at most 20 lines, then `… and <n> more`. An outside-changes commit lists the paths instead, at most 20.
-- Trailers, in this order: `Plexus-Command: <command>` or `Plexus-Schedule: <entry-id>`; `Plexus-Actor: <actor>`; `Plexus-Events: <first seq>-<last seq>` when events were recorded.
+- Body: one line per rendered event of the command (the journal text), at most 20 lines, then `… and <n> more`. An outside-changes commit lists the paths instead, at most 20, then `… and <n> more`.
+- Trailers, in this order: `Plexus-Command: <command>` or `Plexus-Schedule: <entry-id>`; `Plexus-Actor: <actor>`; `Plexus-Events: <first seq>-<last seq>` when events were recorded. A start-up outside-changes or recover commit has no `Plexus-Command` or `Plexus-Schedule` trailer; its actor is `server`.
 - `examples/commit-messages.txt` shows five messages; the fourth (`config.applyProposal`) is in the config repository, the others in the data repository.
 
 Rules:
