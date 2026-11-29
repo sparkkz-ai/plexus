@@ -1,5 +1,6 @@
 // `plexus init` (api cli.md section 6.1): check Node and git, create the
-// config folder and the data folder as git repositories with `plexus.yaml`,
+// config folder and the data folder as git repositories by running migration
+// step `0001-initial` and adding the chosen plugins to `plexus.yaml`,
 // write both credentials, start the server (which writes the permission files
 // and installs the skills), install the login item and open the dashboard.
 // Each step skips when its result is already in place, so a re-run changes
@@ -20,12 +21,12 @@ import {
   readAgentToken,
 } from "../../../../core/auth/index.js";
 import { createGitLayer } from "../../../../core/git/index.js";
+import { applyStep, loadSteps } from "../../../../core/migrations/index.js";
 import {
   createSecretStore,
   USER_TOKEN,
 } from "../../../../core/secrets/index.js";
 import { atomicWrite } from "../../../../core/store/documents/index.js";
-import { FORMAT_VERSION } from "../../../../core/store/state/index.js";
 import { GITIGNORE_LINES } from "../../../../core/store/write.js";
 import { configDir, dataDir } from "../../folders.js";
 import { findServer } from "../../server.js";
@@ -279,34 +280,37 @@ export async function runInit(input, d) {
       if (!(await exists(path.join(config, ".git")))) {
         await git(["init", "--quiet", config]);
       }
-      /** @type {[string, string][]} */
-      const files = [
-        [".gitignore", `${GITIGNORE_LINES.config.join("\n")}\n`],
-        [path.join("config", "settings.yaml"), ""],
-        [
-          "plexus.yaml",
-          YAML.stringify({
-            format_version: FORMAT_VERSION,
-            migrations: ["0001-initial"],
-            host,
-            runtime,
-            plugins: [
-              `host-${host}`,
-              `runtime-${runtime}`,
-              ...DEFAULT_INTEGRATIONS,
-            ],
-            send_policy: { github: { mode: "ask" } },
-          }),
-        ],
-      ];
-      const written = [];
-      for (const [rel, text] of files) {
-        const target = path.join(config, rel);
-        if (await exists(target)) continue;
-        await atomicWrite(target, text);
-        written.push(target);
-      }
-      await commit("config", folders, written, clock);
+      // The step writes plexus.yaml, both .gitignore files, the empty folders
+      // and state.db; init adds what only it knows.
+      const initial = (await loadSteps()).find((x) => x.id === "0001-initial");
+      await applyStep({
+        step: /** @type {import("../../../../core/migrations/index.js").Step} */ (
+          initial
+        ),
+        dataDir: data,
+        configDir: config,
+        clock,
+        nextId: d.ids,
+      });
+      const yamlPath = path.join(config, "plexus.yaml");
+      const doc = YAML.parseDocument(await fs.readFile(yamlPath, "utf8"));
+      doc.set("host", host);
+      doc.set("runtime", runtime);
+      doc.set("plugins", [
+        `host-${host}`,
+        `runtime-${runtime}`,
+        ...DEFAULT_INTEGRATIONS,
+      ]);
+      doc.set("send_policy", { github: { mode: "ask" } });
+      await atomicWrite(yamlPath, String(doc));
+      const settings = path.join(config, "config", "settings.yaml");
+      if (!(await exists(settings))) await atomicWrite(settings, "");
+      await commit(
+        "config",
+        folders,
+        [path.join(config, ".gitignore"), settings, yamlPath],
+        clock,
+      );
       await log(
         2,
         `config folder ${config} created with host ${host} and runtime ${runtime}`,
