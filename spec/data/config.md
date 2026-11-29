@@ -77,7 +77,7 @@ An outlet with no `send_policy` entry has `{mode: ask, actions: {}, chat_approva
 | `storage.warn_size_gb` | number > 0 | 2 | Size report warning threshold for the data folder. |
 | `review.decision_timeout_minutes` | integer ≥ 1 | 30 | An action awaiting a reviewer with no decision by then waits for the user instead. |
 | `sessions.start_timeout` | duration | `10m` | A session still `starting` after this is ended. |
-| `sessions.lost_after` | duration | `24h` | A session `lost` for this long is ended; its running run becomes `abandoned`. |
+| `sessions.lost_after` | duration | `24h` | A session `lost` for this long is ended; its running run becomes `abandoned`. Measured from `sessions.last_seen_at`, falling back to `started_at`. |
 | `delivery.overdue_after` | duration | `15m` | An unacknowledged message older than this is overdue and shown to the user. |
 | `git.author_name` | string | `Plexus` | Author and committer name of server commits. |
 | `git.author_email` | string | `plexus@localhost` | Author and committer email. |
