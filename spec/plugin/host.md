@@ -21,7 +21,7 @@ Params: `{session, role, name, title?, prompt, placement, runtime, folder_files?
 | `prompt` | First user turn for the session. Delivered verbatim |
 | `placement` | `folder {path}`, `worktree {path}` or `new_worktree {repo, branch, base?, root}` (the API spec's `Placement`, plus `root`, which the core sets as the data spec's `worktrees` table says). For `new_worktree` the plugin creates a worktree of `repo` on a new branch `branch` from `base`, at a path under `root`, and returns its absolute path in `ref.worktree`. The plugin must refuse (`invalid`) if `branch` already exists |
 | `runtime` | `{name, agent?, model, argv?, env?}`. With `runtime_launch: argv` the plugin runs `argv` with `runtime.env` added; with `agent` it starts the host's agent `agent` with model `model` |
-| `folder_files` | With `runtime_launch: agent` only. The plugin writes each file, relative to the placement folder, after the folder exists and before the agent starts. An existing file is overwritten only if its SHA-256 is in `replace_if`; otherwise spawn fails with `conflict` naming the file. In a git worktree, each written path is added to `<git dir>/info/exclude` |
+| `folder_files` | With `runtime_launch: agent` only. The plugin writes each file, relative to the placement folder, after the folder exists and before the agent starts. An existing file is overwritten only if its SHA-256 is in `replace_if`; otherwise spawn fails with `conflict` naming the file. In a git worktree, each written path is added to the file `git rev-parse --git-path info/exclude` names (in a linked worktree this is the repository's common `info/exclude`; git does not read a per-worktree one) |
 | `env` | Added to the session's environment exactly. It holds `PLEXUS_TOKEN`: the token `session.start` minted, bound to this session and its role (a reviewer token for role `reviewer`). The plugin must not write the token anywhere else, and must remove from the session's environment every variable with a session-identity prefix (README 3.2) that it did not receive in `env` |
 | `keep_open` | The session stays available for the user to type into after its task ends |
 | `parent` | The coordinator's ref. For sessions the server starts itself (reviewers), the ref of the orchestrator lease holder, or absent when no session holds it. The core never routes a reviewer's mail to this parent; it is only for hosts that require one |
@@ -38,7 +38,7 @@ Result by capability `spawn`:
 
 ### 2.2 send
 
-Params `{ref, text}`. Wakes the session with one line of text from the core (at most 500 characters, no newline). The plugin must deliver `text` verbatim, as a new user turn if the session is idle, or queued for its next turn if it is running. Result `{ok:true}` means the host accepted it, not that the agent read it. The mailbox stays the record (design section 4).
+Params `{ref, text}`. Wakes the session with one line of text from the core (at most 500 characters, no newline). The plugin must deliver `text` verbatim, as a new user turn if the session is idle, or queued for its next turn if it is running. Result `{ok:true}` means the host accepted it, not that the agent read it. The mailbox stays the record (design section 4). A host may wrap the text in its own header; the text itself must arrive unchanged.
 
 Failures: `not_found` (the host has no such session), `unavailable` (the host is not running), `unsupported` (`wake: none`).
 
@@ -112,21 +112,25 @@ If the name is taken by a live session, the core adds `-2`, `-3`, and so on.
 
 Capabilities: `spawn: cli`, `wake: live`, `completion_push: true`, `runtime_launch: agent`, `runtimes: [claude-code]`. Manifest `whoami_env: [ORCA_AGENT_SESSION_ID, ORCA_TERMINAL_HANDLE]`; `env_passthrough: []`.
 
+The plugin runs every `orca` command with `execFile`, an argument array, and the server's environment minus every variable whose name starts with `ORCA_`. Orca otherwise treats the call as coming from the session those variables name and refuses `--from` for any other session (`consumer_fenced`).
+
 | Operation | Orca CLI |
 |---|---|
 | spawn, `folder` or `worktree` | Write `folder_files`; `orca orchestration worker-start --spec-file <tmp> --worktree path:<path> --agent <runtime.agent> --model <runtime.model> --task-title <title or name> --display-name <name> [--keep-open] --from <parent.data.handle> --json` |
-| spawn, `new_worktree` | `orca worktree create --name <name> --repo path:<repo> --base-branch <base> --no-parent --json` (path under `root`, checked), `git -C <path> switch -c <branch>`, write `folder_files`, then as above with `--worktree path:<path>` |
+| spawn, `new_worktree` | `orca worktree create --name <name> --repo path:<repo> --base-branch <base> --branch <branch> --no-parent --setup skip --json`; the plugin refuses (`invalid`) if `result.worktree.path` is not under `root`, removing the worktree it made. Then write `folder_files` and continue as above with `--worktree path:<path>`. Orca chooses the path itself, so the core's `root` for `host-orca` is Orca's workspace folder for the project |
 | spawn, no `parent` | `refused` with reason "Orca needs a coordinator session". For a reviewer, the action waits for the user (`awaiting: user`) and appears in needs-you |
-| send | `orca orchestration send --to dispatch:<ref.id> --subject Plexus --body <text>`, plus `--from <ref.data.from>` when the session has a parent; for a `whoami` ref of kind `chat`, `--to` names the chat session |
-| release | `orca orchestration worker-release --dispatch <ref.id>`. With `children: keep`, the plugin first runs `worker-list --json`; if the session has live children it uses `worker-abandon` instead, and returns `refused` if Orca refuses that. `worker-stop` is used only with `children: stop` |
+| send | `orca orchestration worker-show --dispatch <ref.id> --json` first; if `liveness` is `exited`, return `not_found` and send nothing. Otherwise `orca orchestration send --to dispatch:<ref.id> --type status --subject Plexus --body <text> --run <ref.data.run>`, plus `--from <ref.data.from>` when the session has a parent; for a `whoami` ref of kind `chat`, `--to` names the chat session. Orca's `dispatch_not_found` maps to `not_found`. Orca adds a `From`/`Subject`/`Reply` header around `text`; the text itself is unchanged |
+| release | `worker-show --dispatch <ref.id> --json`. If `liveness` is `exited` and `terminalState` is `released`, return `{ok:true}`. If `state` is `succeeded`, `failed` or `stopped`: `worker-release --dispatch <ref.id>`. Otherwise: with `children: keep`, list the session's children (`worker-list --run <ref.data.run> --json --full`, rows whose `projection.parent.taskId` is this session's task id, `ref.data.task`); if any is `live`, use `worker-abandon` and return `refused` if Orca refuses it; else `worker-stop --dispatch <ref.id>` followed by `worker-release --dispatch <ref.id>`. With `children: stop`, `worker-stop` then `worker-release`. Orca's `dispatch_not_found` maps to `not_found` |
 | release, `worktree: remove` | `orca worktree rm --worktree path:<ref.worktree> --json` (no `--force`, no `--delete-branch`) |
-| list | `orca orchestration worker-list --json`; Orca's `liveness` maps `running`→`running`, `ready` or `idle`→`idle`, `exited`→`exited` |
+| list | `orca orchestration worker-list --json --full`, following `page.nextCursor` until it is null. Each row's `projection.liveness.verdict` `exited` → `exited`; `live` with `projection.stage.activity` `working` → `running`; any other `live` row → `idle` |
 | whoami | `ORCA_AGENT_SESSION_ID` → ref `{id: <that>, data: {kind: "chat", handle}}`; else `ORCA_TERMINAL_HANDLE` → `{id: <that>, data: {kind: "terminal", handle: <that>}}` |
 | takeover | `orca orchestration run-use --id <takeover_of.data.run> --from <new session's handle>`; the new ref keeps `data.run` |
 
-`ref` from spawn: `{host: "orca", id: <dispatch id>, name, worktree?, data: {run: <Run id from the receipt>, from: <parent's Orca handle>, handle: <this session's Orca handle from the receipt>}}`. A ref's `data.handle` is what the plugin passes as `--from` when that session is the `parent` of a new spawn. For a `whoami` ref, `handle` is `orca_session_id:<ORCA_AGENT_SESSION_ID>`.
+`ref` from spawn: `{host: "orca", id: <receipt dispatchId>, name, worktree?: <receipt workspace after the first "::">, data: {run: <receipt runId>, task: <receipt taskId>, from: <parent's Orca handle>, handle: <receipt terminal>}}`. A ref's `data.handle` is what the plugin passes as `--from` when that session is the `parent` of a new spawn. For a `whoami` ref, `handle` is `orca_session_id:<ORCA_AGENT_SESSION_ID>`.
 
 Folder files: for runtime `claude-code`, `.claude/settings.local.json` (runtime.md 6).
+
+Worker fragment: after `session.done`, the worker sends `orca orchestration send --type worker_done --outcome <succeeded|failed> --subject <job id> --body <one line>` exactly as Orca's preamble shows. A worker that ends a turn without it makes Orca mail its coordinator an `escalation` ("Worker stopped without reporting"); the coordinator treats those as noise while the Plexus session is `live`.
 
 ## 7. Claude Code mapping (`host-claude-code`)
 
@@ -158,4 +162,4 @@ The coordinator calls `session.start({job: "node22", run: "3", role: "worker", t
  "parent":{"host":"orca","id":"ctx_51a0","name":"node22","data":{"run":"run_77"}}}}
 ```
 
-The parent ref above also carries `"handle":"orca_session_id:4e2c…"`, which the plugin passes as `--from`. Result: `{"ok":true,"ref":{"host":"orca","id":"ctx_9f13","name":"node22-3","data":{"run":"run_77","from":"orca_session_id:4e2c…","handle":"orca_session_id:b81d…"}}}`.
+The parent ref above also carries `"handle":"orca_session_id:4e2c…"`, which the plugin passes as `--from`. Result: `{"ok":true,"ref":{"host":"orca","id":"ctx_9f13","name":"node22-3","data":{"run":"run_77","task":"task_3c1a","from":"orca_session_id:4e2c…","handle":"orca_session_id:b81d…"}}}`.
