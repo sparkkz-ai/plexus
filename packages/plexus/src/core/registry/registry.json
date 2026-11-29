@@ -4188,6 +4188,10 @@
     {
      "code": "invalid",
      "when": "body lacks one of the headings ## Result, ## What was done, ## Evidence, ## Open questions, ## Proposed outward actions, ## Context"
+    },
+    {
+     "code": "forbidden",
+     "when": "The caller is not the run's worker session or the user"
     }
    ],
    "idempotent": "yes",
