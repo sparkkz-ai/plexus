@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.dev/schemas/plugin/extension-manifest.schema.json",
+  "title": "plexus-extension.yaml (parsed as YAML 1.2, validated as JSON)",
+  "type": "object",
+  "required": ["id", "version", "requires"],
+  "additionalProperties": false,
+  "patternProperties": {"^x-": {}},
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}$"},
+    "version": {"type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?$"},
+    "description": {"type": "string", "maxLength": 300},
+    "requires": {
+      "type": "object", "required": ["plexus"], "additionalProperties": false,
+      "properties": {"plexus": {"type": "string", "description": "npm semver range"}}
+    },
+    "plugins": {"type": "array", "default": [], "items": {"$ref": "#/$defs/plugin"}},
+    "skills": {"type": "array", "default": [], "items": {"$ref": "#/$defs/relPath"}},
+    "fragments": {
+      "type": "array", "default": [],
+      "items": {
+        "type": "object", "required": ["file", "roles"], "additionalProperties": false,
+        "properties": {
+          "file": {"$ref": "#/$defs/relPath"},
+          "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "runtime.schema.json#/$defs/role"}}
+        }
+      }
+    },
+    "overlays": {"type": "array", "default": [], "items": {"$ref": "#/$defs/relPath"}},
+    "job_types": {"type": "array", "default": [], "items": {"$ref": "#/$defs/relPath"}},
+    "schedules": {"type": "array", "default": [], "items": {"$ref": "#/$defs/schedule"}},
+    "dashboard": {"type": "array", "default": [], "items": {"$ref": "#/$defs/contribution"}},
+    "config_schema": {"$ref": "#/$defs/relPath"},
+    "secrets": {"type": "array", "default": [], "items": {"$ref": "#/$defs/secret"}},
+    "agent_policy": {
+      "description": "Deny or ask rules added to the core permission policy (runtime.md 4.1)",
+      "type": "array", "default": [],
+      "items": {
+        "type": "object", "required": ["action", "effect"], "additionalProperties": false,
+        "properties": {
+          "action": {"$ref": "runtime.schema.json#/$defs/action"},
+          "effect": {"enum": ["deny", "ask"]},
+          "roles": {"type": "array", "uniqueItems": true, "items": {"$ref": "runtime.schema.json#/$defs/role"}}
+        }
+      }
+    },
+    "protected": {
+      "description": "Core manifest only. Rejected in any other package.",
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["kind", "name", "heading"], "additionalProperties": false,
+        "properties": {"kind": {"enum": ["role", "skill", "fragment"]}, "name": {"type": "string"}, "heading": {"type": "string"}}
+      }
+    }
+  },
+  "$defs": {
+    "relPath": {"type": "string", "minLength": 1, "pattern": "^(?![/\\\\])(?![A-Za-z]:)(?!.*(^|[/\\\\])\\.\\.([/\\\\]|$))[^\\0]+$"},
+    "plugin": {
+      "type": "object",
+      "required": ["id", "interface", "entry"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^(host|runtime|integration)-[a-z0-9][a-z0-9-]{0,40}$"},
+        "interface": {"enum": ["host", "runtime", "integration"]},
+        "entry": {
+          "oneOf": [
+            {"type": "object", "required": ["node"], "additionalProperties": false, "properties": {"node": {"$ref": "#/$defs/relPath"}, "args": {"type": "array", "items": {"type": "string"}}}},
+            {"type": "object", "required": ["command"], "additionalProperties": false, "properties": {"command": {"$ref": "#/$defs/relPath"}, "args": {"type": "array", "items": {"type": "string"}}}}
+          ]
+        },
+        "config_schema": {"$ref": "#/$defs/relPath"},
+        "secrets": {"type": "array", "items": {"type": "string"}, "description": "Subset of the package's secrets; default all"},
+        "env_passthrough": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}},
+        "whoami_env": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}, "description": "Host plugins only"}
+      }
+    },
+    "secret": {
+      "oneOf": [
+        {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        {"type": "object", "required": ["name"], "additionalProperties": false,
+         "properties": {"name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"}, "description": {"type": "string", "maxLength": 300}, "required": {"type": "boolean", "default": true}}}
+      ]
+    },
+    "schedule": {
+      "type": "object",
+      "required": ["id", "role", "skill", "prompt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}$"},
+        "role": {"const": "poll"},
+        "skill": {"type": "string"},
+        "prompt": {"type": "string", "maxLength": 4000},
+        "tier": {"enum": ["cheap", "default", "deep"], "default": "cheap"},
+        "interval": {"type": "string", "pattern": "^[1-9][0-9]*(m|h)$"},
+        "cron": {"type": "string"},
+        "working_hours": {"type": "boolean", "default": true},
+        "mcp_read": {"type": "array", "default": [],
+          "items": {"type": "object", "required": ["server", "tools"], "additionalProperties": false,
+            "properties": {"server": {"type": "string"}, "tools": {"type": "array", "items": {"type": "string"}, "minItems": 1}}}}
+      },
+      "oneOf": [{"required": ["interval"]}, {"required": ["cron"]}]
+    },
+    "contribution": {
+      "oneOf": [
+        {
+          "type": "object", "required": ["type", "kind", "module"], "additionalProperties": false,
+          "properties": {"type": {"const": "cardRenderer"}, "kind": {"$ref": "#/$defs/cardKind"}, "module": {"type": "string", "pattern": "^ui/[A-Za-z0-9._/-]+\\.m?js$"}}
+        },
+        {
+          "type": "object", "required": ["type", "kind", "label", "command"], "additionalProperties": false,
+          "properties": {
+            "type": {"const": "action"},
+            "kind": {"$ref": "#/$defs/cardKind"},
+            "label": {"type": "string", "minLength": 1, "maxLength": 40},
+            "command": {"type": "string", "pattern": "^[a-z][A-Za-z]*(\\.[a-z][A-Za-z]*)+$"},
+            "params": {"$ref": "#/$defs/paramObject"},
+            "confirm": {"type": "boolean", "default": false}
+          }
+        }
+      ]
+    },
+    "paramObject": {"type": "object", "additionalProperties": {"$ref": "#/$defs/paramValue"}},
+    "paramValue": {
+      "oneOf": [
+        {"type": ["string", "number", "boolean", "null"]},
+        {"type": "object", "required": ["$from"], "additionalProperties": false, "properties": {"$from": {"type": "string", "pattern": "^(/[^/]*)*$"}}},
+        {"type": "object", "required": ["$ask"], "additionalProperties": false, "properties": {"$ask": {"type": "string", "maxLength": 80}, "multiline": {"type": "boolean"}}},
+        {"allOf": [{"$ref": "#/$defs/paramObject"}, {"not": {"anyOf": [{"required": ["$from"]}, {"required": ["$ask"]}]}}]}
+      ]
+    },
+    "cardKind": {"type": "string", "pattern": "^([a-z][a-z0-9-]*|(job|inbox|action|ref):[a-z0-9-]+(/[a-z0-9_.]+)?)$"}
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.dev/schemas/plugin/protocol.schema.json",
+  "title": "Plexus plugin protocol 1: envelopes, results and shared types",
+  "$defs": {
+    "request": {
+      "description": "Server to plugin. The only message the server sends; plugins never send requests or notifications.",
+      "type": "object",
+      "required": ["jsonrpc", "id", "method", "params"],
+      "additionalProperties": false,
+      "properties": {
+        "jsonrpc": {"const": "2.0"},
+        "id": {"type": "integer", "minimum": 1},
+        "method": {"type": "string", "pattern": "^[a-z][A-Za-z]*(\\.[a-z][A-Za-z]*)?$"},
+        "params": {"type": "object"}
+      }
+    },
+    "response": {
+      "description": "Plugin to server. Exactly one of result or error.",
+      "type": "object",
+      "required": ["jsonrpc", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "jsonrpc": {"const": "2.0"},
+        "id": {"type": ["integer", "null"]},
+        "result": {"$ref": "#/$defs/result"},
+        "error": {"$ref": "#/$defs/rpcError"}
+      },
+      "oneOf": [{"required": ["result"]}, {"required": ["error"]}]
+    },
+    "rpcError": {
+      "description": "Protocol faults only. Domain failures use result {ok:false}.",
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {"enum": [-32700, -32600, -32601, -32602, -32603]},
+        "message": {"type": "string"},
+        "data": {}
+      }
+    },
+    "result": {"oneOf": [{"$ref": "#/$defs/ok"}, {"$ref": "#/$defs/fail"}]},
+    "ok": {
+      "type": "object",
+      "required": ["ok"],
+      "properties": {"ok": {"const": true}}
+    },
+    "fail": {
+      "type": "object",
+      "required": ["ok", "code", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {"const": false},
+        "code": {"$ref": "#/$defs/failCode"},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "field": {"type": "string", "description": "JSON Pointer into params, for code invalid"},
+        "retry_after_s": {"type": "integer", "minimum": 1, "description": "For code rate_limited"}
+      }
+    },
+    "failCode": {
+      "description": "Plugin-returned codes, then (last three) codes the server synthesises; plugins must not return those.",
+      "enum": ["unsupported", "invalid", "not_found", "conflict", "unauthorized", "rate_limited", "unavailable", "refused", "internal", "timeout", "crashed", "disabled"]
+    },
+    "describeParams": {
+      "type": "object",
+      "required": ["protocol", "plexus_version"],
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {"const": 1},
+        "plexus_version": {"type": "string"}
+      }
+    },
+    "describeResult": {
+      "type": "object",
+      "required": ["ok", "id", "interface", "protocol", "version", "capabilities"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {"const": true},
+        "id": {"type": "string", "pattern": "^(host|runtime|integration)-[a-z0-9][a-z0-9-]{0,40}$"},
+        "interface": {"enum": ["host", "runtime", "integration"]},
+        "protocol": {"type": "integer"},
+        "version": {"type": "string"},
+        "capabilities": {"type": "object"},
+        "timeouts": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 1000, "maximum": 600000},
+          "description": "Per-method timeout in milliseconds; overrides the 30 000 ms default"
+        },
+        "max_concurrency": {"type": "integer", "minimum": 1, "maximum": 16, "default": 1}
+      }
+    },
+    "initParams": {
+      "type": "object",
+      "required": ["config", "secrets", "plugin_dir", "data_dir", "plexus_version", "log_level"],
+      "additionalProperties": false,
+      "properties": {
+        "config": {"type": "object", "description": "Merged and schema-validated plugins.<id> subtree"},
+        "secrets": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Declared and resolved secrets only"},
+        "plugin_dir": {"type": "string", "description": "Absolute path of the plugin's own work directory, outside the data folder"},
+        "data_dir": {"type": "string", "description": "Absolute path of the data folder; read-only for plugins, which never read .plexus/"},
+        "plexus_version": {"type": "string"},
+        "log_level": {"enum": ["error", "warn", "info", "debug"]},
+        "test": {
+          "type": "object",
+          "description": "Present only under the contract test kit",
+          "properties": {"replay_dir": {"type": "string"}, "record_dir": {"type": "string"}}
+        }
+      }
+    },
+    "ref": {
+      "description": "A typed link to an external object. role is set by the core, not by plugins.",
+      "type": "object",
+      "required": ["system", "kind", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "system": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "kind": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "id": {"type": "string", "minLength": 1, "maxLength": 512},
+        "role": {"enum": ["primary", "tracked", "related"]}
+      }
+    },
+    "sessionRef": {
+      "description": "Returned by a host's spawn or whoami; stored by the core as the session's host_ref.",
+      "type": "object",
+      "required": ["host", "id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "host": {"type": "string", "description": "Host name, e.g. orca"},
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "worktree": {"type": "string", "description": "Absolute path, when the host created a worktree"},
+        "data": {"type": "object", "description": "Opaque to the core; owned by the host plugin", "maxProperties": 32}
+      }
+    }
+  }
+}
