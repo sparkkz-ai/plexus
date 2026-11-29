@@ -518,6 +518,41 @@ const refusedAtOnce = async (h, id, method, params) => {
   );
 };
 
+test("plan:PS-5b-11 a direct start cancels a pending restart, so a later crash keeps the backoff order", async (t) => {
+  const h = await integration(t);
+  await h.supervisor.start(INTEGRATION);
+  await crash(h);
+  // The 1 s restart is pending; a direct start brings the plugin up now.
+  await h.supervisor.start(INTEGRATION);
+  assert.equal(h.supervisor.state(INTEGRATION).state, "ready");
+  assert.equal(h.timers.pending(), 0, "the pending restart was cancelled");
+  await crash(h);
+  assert.equal(h.timers.pending(), 1, "one restart pending");
+  await restartsAfter(h, 2000);
+});
+
+test("plan:PS-5b-12 a backoff restart overtaken by disable or stop emits no restarted", async (t) => {
+  for (const action of ["disable", "stop"]) {
+    const h = await integration(t);
+    await h.supervisor.start(INTEGRATION);
+    await crash(h);
+    const before = starts(h);
+    h.timers.advance(1000);
+    assert.equal(starts(h), before + 1, "the backoff restart is in flight");
+    await h.drive(h.supervisor[action](INTEGRATION));
+    await sleep(30);
+    assert.deepEqual(
+      pluginEvents(h).map((e) => e.state),
+      action === "disable" ? ["crashed", "disabled"] : ["crashed"],
+      action,
+    );
+    assert.equal(
+      h.supervisor.state(INTEGRATION).state,
+      action === "disable" ? "disabled" : "stopped",
+    );
+  }
+});
+
 test("behaviour:PL-01 a draft for a disabled integration is refused unavailable", async (t) => {
   const h = await setup(t, {
     plugins: [fakeDef("integration")],
