@@ -81,7 +81,7 @@ const BEFORE_2 = "plexus: before migrate to format 2";
  * Data and config folders at format 1, both committed git repositories,
  * with a format-1 `state.db`.
  * @param {import("node:test").TestContext} t
- * @param {{ format?: number }} [opts]
+ * @param {{ format?: number, gitCommits?: boolean }} [opts]
  */
 async function formatOneFolders(t, opts = {}) {
   const { rootDir, dataDir, configDir, cleanup } = await createTempFolders();
@@ -95,6 +95,7 @@ async function formatOneFolders(t, opts = {}) {
     host: "claude-code",
     runtime: "claude-code",
     plugins: [],
+    ...(opts.gitCommits === false ? { git_commits: false } : {}),
   });
   await commitFile(configDir, "plexus.yaml", yaml, "seed config");
   await commitFile(
@@ -548,4 +549,28 @@ test("plan:OP-2-3 a folder with no plexus.yaml refuses", async (t) => {
     assert.equal(/** @type {any} */ (err).code, "invalid");
     return true;
   });
+});
+
+test("plan:OP-2-4 with git_commits false the step applies and nothing is committed", async (t) => {
+  const f = await formatOneFolders(t, { gitCommits: false });
+  const before = {
+    data: await subjects(f.dataDir),
+    config: await subjects(f.configDir),
+  };
+  await f.run();
+
+  await assertGolden(f);
+  assert.deepEqual(await subjects(f.dataDir), before.data);
+  assert.deepEqual(await subjects(f.configDir), before.config);
+  const { stdout: dataStatus } = await runGit(f.dataDir, [
+    "status",
+    "--porcelain",
+  ]);
+  assert.ok(dataStatus.includes(REPORT_1), dataStatus);
+  assert.ok(dataStatus.includes(REPORT_2), dataStatus);
+  const { stdout: configStatus } = await runGit(f.configDir, [
+    "status",
+    "--porcelain",
+  ]);
+  assert.ok(configStatus.includes("plexus.yaml"), configStatus);
 });
