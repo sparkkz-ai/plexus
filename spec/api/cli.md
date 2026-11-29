@@ -130,7 +130,7 @@ These have effect `client`. They run in the user's shell, need no server, and ar
 | `plexus mcp` | Runs the MCP server on stdin and stdout (`mcp.md`). | 0 when stdin closes |
 | `plexus open` | Reads the user token from the OS secret store, calls `auth.pairingLink`, and opens the link in the default browser. It never prints the link. | 0; 6 no user token; 8 server down |
 | `plexus restore <dir> [--data <target>] [--config <target>]` | Section 6.3. | 0; 4 a target not empty; 3 backup files missing |
-| `plexus uninstall [--yes]` | Section 6.4. | 0 |
+| `plexus uninstall [--yes]` | Section 6.4. | 0; 4 not confirmed; 1 a step failed (every step still runs) |
 
 `plexus doctor` is a registry command (`doctor.run`). When the server is down, the CLI runs the checks that need no server, reading the data and config folders only, and adds an `error` finding "server not running" with fix `plexus start`. `plexus doctor --check` sets `strict`. Doctor writes nothing.
 
@@ -169,7 +169,7 @@ Each target must be absent or empty, and no server may hold `<data target>/.plex
 
 ### 6.4 `plexus uninstall`
 
-Asks `Uninstall Plexus? The data and config folders are kept. [y/N]` unless `--yes`. Then, in order: reads the user token and calls `server.stop` if the server runs; removes the login item (on Windows, with `.plexus/start-login.mjs`); calls the runtime plugin's `installSkills` with an empty list; deletes `.plexus/permissions/`; deletes `location.json`, `.plexus/agent.token`, the session token cache folder (section 2) and the user token from the OS secret store. It prints that the data and config folders were kept, with their paths.
+Asks `Uninstall Plexus? The data and config folders are kept. [y/N]` unless `--yes`. Then, in order: reads the user token and calls `server.stop` if the server runs; removes the login item (on Windows, with `.plexus/start-login.mjs`); calls the runtime plugin's `installSkills` with an empty list, then clears that plugin's `core.skills` hash so a later `init` installs the skills again; deletes `.plexus/permissions/`; deletes `location.json`, `.plexus/agent.token`, the session token cache folder (section 2) and the user token from the OS secret store. It prints that the data and config folders were kept, with their paths.
 
 ## 7. Help
 
