@@ -145,7 +145,7 @@ Capabilities: `spawn: cli`, `wake: live`, `completion_push: false`, `runtime_lau
 | whoami | Walk `pids` and return the first pid that has `~/.claude/sessions/<pid>.json`, with its `sessionId` as `ref.id` |
 | takeover | No host-side routing; nothing to move |
 
-The session socket format is Claude Code's own and is not a documented interface. The plugin's contract tests run against a recorded fixture; a mismatch at run time returns `unavailable`, and the mailbox still holds the message.
+The plugin always uses Claude Code's default config folder, `~/.claude`; `CLAUDE_CONFIG_DIR` never reaches plugins (README 3.2), and the plugin has no setting for another folder. The session socket format is Claude Code's own and is not a documented interface. The plugin's contract tests run against a recorded fixture; a mismatch at run time returns `unavailable`, and the mailbox still holds the message.
 
 ## 8. Worked example: a worker on Orca
 
