@@ -22,8 +22,8 @@ export {
 
 /**
  * The scheduler jobs `core:retention` and `core:size-report`. Retention reads
- * its limits from `plexus.yaml` at each run.
- * @param {import("../jobs/read.js").JobsDeps} deps
+ * its limits from `plexus.yaml` at each run, and `deps.cacheDir` then too.
+ * @param {import("./retention.js").RetentionDeps} deps
  * @returns {Record<string, import("../scheduler/runner.js").Job>}
  */
 export function storageJobs(deps) {

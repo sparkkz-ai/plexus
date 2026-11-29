@@ -331,8 +331,8 @@ test(
   "plan:FU-20-9 retention keeps scratch a live session uses, and scratch used within the limit",
   OPTS,
   async (t) => {
-    const h = await openJobsHarness(t, { cacheDir: "" });
-    h.deps.cacheDir = cacheOf(h);
+    const h = await openJobsHarness(t);
+    const deps = { ...h.deps, cacheDir: cacheOf(h) };
     insertSession(h, { id: ULID(1), state: "live", job: "node22", run: "1" });
     insertSession(h, { id: ULID(2), state: "lost", job: "node22", run: "2" });
     await putCache(h, "scratch/node22/1/old.txt", 200);
@@ -340,7 +340,7 @@ test(
     await putCache(h, "scratch/node22/3/old.txt", 200);
     await putCache(h, "scratch/node22/3/new.txt", 29);
 
-    const deleted = await runRetention(h.deps, h.w.wp, LIMITS);
+    const deleted = await runRetention(deps, h.w.wp, LIMITS);
 
     assert.equal(await inCache(h, "scratch/node22/1/old.txt"), true);
     assert.equal(await inCache(h, "scratch/node22/2/old.txt"), true);
@@ -354,8 +354,8 @@ test(
   "plan:FU-20-10 retention prunes scratch past the limit that no live session uses",
   OPTS,
   async (t) => {
-    const h = await openJobsHarness(t, { cacheDir: "" });
-    h.deps.cacheDir = cacheOf(h);
+    const h = await openJobsHarness(t);
+    const deps = { ...h.deps, cacheDir: cacheOf(h) };
     insertSession(h, { id: ULID(1), days: 1, job: "node22", run: "1" });
     await putCache(h, "scratch/node22/1/a.txt", 31);
     await putCache(h, "scratch/node22/1/sub/b.txt", 40);
@@ -365,7 +365,7 @@ test(
     await putCache(h, "sessions/key.json", 400);
     await putCache(h, "plugins/host-fake/x.txt", 400);
 
-    const deleted = await runRetention(h.deps, h.w.wp, LIMITS);
+    const deleted = await runRetention(deps, h.w.wp, LIMITS);
     await h.w.fire();
 
     assert.equal(await inCache(h, "scratch/node22"), false);
@@ -383,11 +383,11 @@ test(
   "plan:FU-20-11 the core:retention job prunes scratch under the deps cache folder",
   OPTS,
   async (t) => {
-    const h = await openJobsHarness(t, { cacheDir: "" });
-    h.deps.cacheDir = cacheOf(h);
+    const h = await openJobsHarness(t);
+    const deps = { ...h.deps, cacheDir: cacheOf(h) };
     await putCache(h, "scratch/node22/1/a.txt", 31);
 
-    await storageJobs(h.deps)["core:retention"](
+    await storageJobs(deps)["core:retention"](
       /** @type {any} */ ({
         writePath: h.w.wp,
         ctx: { configDir: h.w.configDir },
