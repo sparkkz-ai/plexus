@@ -343,7 +343,7 @@ test("plan:LY-2-1 assembly order of instructions README 2.2 for each role", () =
     [
       {
         path: "custom/overlays/roles/worker.md",
-        text: "---\ntarget: {kind: role, name: worker}\nmode: extend\nbase: {version: 1.0.0, sha256: 0000000000000000000000000000000000000000000000000000000000000000}\nreason: Add a step\n---\n## Start\n\nStart worker, overlaid.\n",
+        text: "---\ntarget: {kind: role, name: worker}\nmode: extend\nbase: {version: 1.0.0, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}\nreason: Add a step\n---\n## Start\n\nStart worker, overlaid.\n",
       },
     ],
   );
