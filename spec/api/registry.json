@@ -2794,7 +2794,15 @@
       "description": "Merged by key; null removes a key."
      },
      "expect_rev": {
-      "$ref": "#/$defs/Rev"
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Rev"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null: expect the document not to exist yet (README section 4.2)."
      }
     },
     "required": [
@@ -2905,7 +2913,15 @@
       }
      },
      "expect_rev": {
-      "$ref": "#/$defs/Rev"
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Rev"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null: expect the document not to exist yet (README section 4.2)."
      }
     },
     "required": [
@@ -3008,7 +3024,15 @@
       "default": "replace"
      },
      "expect_rev": {
-      "$ref": "#/$defs/Rev"
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Rev"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null: expect the document not to exist yet (README section 4.2)."
      }
     },
     "required": [
@@ -3235,7 +3259,15 @@
       "$ref": "#/$defs/Markdown"
      },
      "expect_rev": {
-      "$ref": "#/$defs/Rev"
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Rev"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null: expect the document not to exist yet (README section 4.2)."
      }
     },
     "required": [
@@ -5103,7 +5135,15 @@
       "$ref": "#/$defs/Markdown"
      },
      "expect_rev": {
-      "$ref": "#/$defs/Rev"
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Rev"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null: expect the document not to exist yet (README section 4.2)."
      }
     },
     "required": [
@@ -6181,7 +6221,15 @@
       "maxLength": 200
      },
      "expect_rev": {
-      "$ref": "#/$defs/Rev"
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Rev"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null: expect the document not to exist yet (README section 4.2)."
      }
     },
     "required": [

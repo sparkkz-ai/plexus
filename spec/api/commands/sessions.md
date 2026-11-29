@@ -12,7 +12,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `session.list` | `plexus session list` | read: agent, reviewer, user | yes | `state`?: SessionState[]<br>`role`?: Role<br>`job`?: JobId<br>`limit`?: Limit<br>`cursor`?: Cursor<br>`id`?: IdIn[]<br>`lease`?: boolean | page of Session |
 | `session.takeover` | `plexus session takeover` | local: agent, user | no | `role`: orchestrator \| job_orchestrator<br>`job`?: JobId | {lease, previous, acked_seq} |
 | `role.show` | `plexus role <role>` | read: agent, reviewer, user | yes | `role`: Role<br>`job`?: JobId | {role, text, sha256} |
-| `state.set` | `plexus state set` | local: agent, user | yes | `text`: Markdown<br>`expect_rev`?: Rev | {rev} |
+| `state.set` | `plexus state set` | local: agent, user | yes | `text`: Markdown<br>`expect_rev`?: Rev or null | {rev} |
 
 ## session.start
 
