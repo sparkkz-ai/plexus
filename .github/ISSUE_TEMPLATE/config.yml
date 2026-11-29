@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/sparkkz-ai/plexus/security/advisories/new
+    about: Do not open a public issue. Report vulnerabilities privately as described in SECURITY.md.
+  - name: Security policy
+    url: https://github.com/sparkkz-ai/plexus/blob/main/SECURITY.md
+    about: Threat model, trust boundaries and the private reporting route.
