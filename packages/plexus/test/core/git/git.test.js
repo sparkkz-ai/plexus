@@ -542,3 +542,51 @@ test("data:commit-serialised", async (t) => {
   const { stdout } = await runGit(dataDir, ["status", "--porcelain"]);
   assert.equal(stdout, "");
 });
+
+test("plan:DS-7-git-exact", async (t) => {
+  const { dataDir, git } = await setup(t);
+  const a = "jobs/node22/runs/1/brief.md";
+  const b = "jobs/node22/runs/2/brief.md";
+  git.recordWrite("data", a, await write(dataDir, a, "brief 1\n"));
+  git.recordWrite("data", b, await write(dataDir, b, "brief 2\n"));
+  await write(dataDir, "jobs/node22/notes/n.md", "note\n");
+
+  const first = await git.commit("data", {
+    ...jobMove,
+    paths: [a],
+    exact: true,
+  });
+  assert.equal(first.ok, true);
+  assert.equal(first.committed, true);
+  const log = await gitLog(dataDir);
+  assert.equal(log[1].subject, "plexus: outside changes (1 files)");
+  assert.deepEqual(await filesIn(dataDir, "HEAD~1"), [
+    "jobs/node22/notes/n.md",
+  ]);
+  assert.deepEqual(await filesIn(dataDir, "HEAD"), [a]);
+  // b is another command's pending write: neither committed nor outside.
+  assert.deepEqual(await git.outsideWrites("data"), []);
+  const before = (await gitLog(dataDir)).length;
+
+  const second = await git.commit("data", {
+    ...jobMove,
+    paths: [b],
+    exact: true,
+  });
+  assert.equal(second.committed, true);
+  const after = await gitLog(dataDir);
+  assert.equal(after.length, before + 1);
+  assert.deepEqual(await filesIn(dataDir, "HEAD"), [b]);
+  const { stdout } = await runGit(dataDir, ["status", "--porcelain"]);
+  assert.equal(stdout, "");
+});
+
+test("plan:DS-7-git-default-unchanged", async (t) => {
+  const { dataDir, git } = await setup(t);
+  const a = "jobs/node22/runs/1/brief.md";
+  const b = "jobs/node22/runs/2/brief.md";
+  git.recordWrite("data", a, await write(dataDir, a, "brief 1\n"));
+  git.recordWrite("data", b, await write(dataDir, b, "brief 2\n"));
+  await git.commit("data", { ...jobMove, paths: [a] });
+  assert.deepEqual(await filesIn(dataDir, "HEAD"), [a, b]);
+});
