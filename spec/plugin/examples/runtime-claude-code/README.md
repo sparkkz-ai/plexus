@@ -5,7 +5,7 @@ Behaviour: runtime.md 6. Capabilities `{interactive: true, agent: "claude"}`.
 | Method | Mapping |
 |---|---|
 | `model` | `haiku`, `sonnet`, `opus`, overridable in `models` |
-| `launch` | `claude --bg --name … -p …` (interactive) or `claude -p … --output-format …`; prompt on stdin above 8 000 characters |
+| `launch` | `claude --bg --name … -- …` (interactive) or `claude -p … --output-format … --permission-prompts none`; prompt on stdin above 8 000 characters |
 | `permissions` | `settings.json` with `permissions.allow/deny/ask` (workspace allows, config-folder and server-owned denies, `agent.token` read deny, `plexus` client-command denies), `mcp.json`, `--settings`, `--strict-mcp-config`; folder form `.claude/settings.local.json` |
 | `installSkills` | Local marketplace `plexus-local` with plugin `plexus` in `PLEXUS_PLUGIN_DIR`, registered with `claude plugin marketplace add` and `claude plugin install` |
 

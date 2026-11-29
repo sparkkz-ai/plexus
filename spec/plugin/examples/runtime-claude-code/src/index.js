@@ -12,10 +12,9 @@ serve({
   },
   async launch({ prompt, model, name, interactive, permission_argv = [], output = "text" }) {
     const long = prompt.length > 8000;
-    const p = long ? ["-p"] : ["-p", prompt];
     const argv = interactive
-      ? [cfg.claude_bin, "--bg", "--name", name, "--model", model, ...permission_argv, ...p]
-      : [cfg.claude_bin, ...p, "--model", model, "--output-format", output, ...permission_argv];
+      ? [cfg.claude_bin, "--bg", "--name", name, "--model", model, ...permission_argv, ...(long ? [] : ["--", prompt])]
+      : [cfg.claude_bin, ...(long ? ["-p"] : ["-p", prompt]), "--model", model, "--output-format", output, "--permission-prompts", "none", ...permission_argv];
     return { argv, env: {}, ...(long ? { stdin: prompt } : {}) };
   },
   permissions: todo,

@@ -134,11 +134,11 @@ Capabilities: `spawn: cli`, `wake: live`, `completion_push: false`, `runtime_lau
 
 | Operation | Mechanism |
 |---|---|
-| spawn | Run `runtime.argv` (from `runtime.launch` with `interactive: true`; runtime.md 6) with cwd = placement path. For `new_worktree`, the plugin first runs `git -C <repo> worktree add -b <branch> <root>/<name> <base>`. The process prints the background session id, which becomes `ref.id` |
-| send | Find the session record in `~/.claude/sessions/*.json` whose session id is `ref.id`, and write `text` to that session's input socket. If the record or socket is absent, `not_found` |
+| spawn | Run `runtime.argv` (from `runtime.launch` with `interactive: true`; runtime.md 6) with cwd = placement path. For `new_worktree`, the plugin first runs `git -C <repo> worktree add -b <branch> <root>/<name> <base>`. The process prints `backgrounded · <id> · <name>`, and `<id>` becomes `ref.id` |
+| send | Find the session record in `~/.claude/sessions/*.json` whose `jobId` or `sessionId` equals `ref.id`, authenticate on `messagingSocketPath` with the key in `~/.claude/sessions/<pid>.*.key`, and write the user message frame carrying `text`. If the record, key or socket is absent, `not_found` |
 | release | `claude stop <ref.id>`. The plugin never uses `claude rm`, which deletes the worktree; `worktree: remove` runs `git -C <repo> worktree remove <ref.worktree>` without `--force` |
-| list | `claude agents --json` for background sessions plus the records in `~/.claude/sessions/`; a record whose process is gone is `exited` |
-| whoami | Walk `pids` and return the first pid that has `~/.claude/sessions/<pid>.json`, with its session id as `ref.id` |
+| list | `claude agents --all --json` for background sessions (`status: "busy"` → `running`, `status: "idle"` → `idle`, `state` in `stopped`/`done`/`failed` → `exited`) plus the records in `~/.claude/sessions/`; a record whose process is gone is `exited` |
+| whoami | Walk `pids` and return the first pid that has `~/.claude/sessions/<pid>.json`, with its `sessionId` as `ref.id` |
 | takeover | No host-side routing; nothing to move |
 
 The session socket format is Claude Code's own and is not a documented interface. The plugin's contract tests run against a recorded fixture; a mismatch at run time returns `unavailable`, and the mailbox still holds the message.
