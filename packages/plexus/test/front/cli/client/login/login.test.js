@@ -230,21 +230,28 @@ test("plan:PK-2-5 the systemd unit runs plexus start --foreground with PLEXUS_DA
     "user",
     "plexus.service",
   );
-  await s.item.install(s.f);
+  // Fixed POSIX folders with a space: the unit is the only place they appear,
+  // and the expected text does not depend on the runner's path separator.
+  const data = "/srv/plexus data";
+  const defaults = { data, config: s.f.config };
+  await s.item.install(defaults);
   let text = await fs.readFile(unit, "utf8");
   assert.ok(
     text.includes(`ExecStart="${NODE}" "${BIN}" start --foreground\n`),
     text,
   );
-  assert.ok(text.includes(`Environment="PLEXUS_DATA=${s.f.data}"\n`), text);
+  assert.ok(
+    text.includes(`Environment="PLEXUS_DATA=/srv/plexus data"\n`),
+    text,
+  );
   assert.ok(!text.includes("PLEXUS_CONFIG_DIR"));
   assert.ok(text.includes("WantedBy=default.target"));
 
-  await s.item.remove(s.f);
-  await s.item.install(s.custom);
+  await s.item.remove(defaults);
+  await s.item.install({ data, config: "/srv/plexus config" });
   text = await fs.readFile(unit, "utf8");
   assert.ok(
-    text.includes(`Environment="PLEXUS_CONFIG_DIR=${s.configDir}"\n`),
+    text.includes(`Environment="PLEXUS_CONFIG_DIR=/srv/plexus config"\n`),
     text,
   );
 });
