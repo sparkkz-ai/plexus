@@ -146,11 +146,12 @@ test("plan:RG-2-2 syntax: words, kebab flags, types, arrays, JSON and --", async
   assert.equal(r.entry?.name, "storage.report");
 
   // Global flags anywhere; `--` ends flags.
-  r = await p(["job", "--json", "log", "node22", "--quiet", "--", "--text"]);
+  r = await p(["job", "--json", "log", "--quiet", "--", "--all"]);
   assert.equal(r.entry?.name, "job.log");
   assert.equal(r.globals.json, true);
   assert.equal(r.globals.quiet, true);
-  assert.deepEqual(r.input, { id: "node22" });
+  assert.equal(r.globals.all, false);
+  assert.deepEqual(r.input, { id: "--all" });
   await assert.rejects(p(["job", "log", "--", "a", "b"]), { code: "usage" });
 
   r = await p(["--data", "/tmp/d", "--all", "job", "list"]);

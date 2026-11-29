@@ -534,7 +534,9 @@ test("plan:RG-2-12 help and version come from the registry", async (t) => {
   const s = await setup(t);
   let r = await s.run(["help"]);
   assert.equal(r.code, 0);
-  for (const group of Object.keys(REGISTRY.groups)) {
+  for (const group of /** @type {string[]} */ (
+    /** @type {unknown} */ (REGISTRY.groups)
+  )) {
     assert.match(r.stdout, new RegExp(`^${group}`, "m"));
   }
   for (const c of REGISTRY.commands.filter((x) =>
