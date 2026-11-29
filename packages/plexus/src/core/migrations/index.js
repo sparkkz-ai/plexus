@@ -374,6 +374,93 @@ function changeLine(c) {
 const isoSeconds = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
 /**
+ * Runs one step (operations.md section 1.4 step 3): a dry run, then the real
+ * apply inside a database transaction that also sets `user_version`, appends
+ * `migration.applied` and records the step in `plexus.yaml`. On failure the
+ * transaction is rolled back and `plexus.yaml` is left as it was. Commits are
+ * the caller's.
+ *
+ * @param {object} options
+ * @param {Step} options.step
+ * @param {string} options.dataDir
+ * @param {string} options.configDir
+ * @param {{ nowMs(): number }} options.clock
+ * @param {() => string} options.nextId
+ * @param {DatabaseSync} [options.db] Default: `state.db`, opened and closed here.
+ * @param {(line: string) => void} [options.log] Dry-run lines and step log lines.
+ * @returns {Promise<Change[]>} The real apply's changes.
+ */
+export async function applyStep(options) {
+  const { step, dataDir, configDir, clock, nextId } = options;
+  const log = options.log ?? (() => {});
+  const yamlPath = path.join(configDir, "plexus.yaml");
+  let db = options.db;
+  if (!db) {
+    const dbPath = stateDbPath(dataDir);
+    await fs.mkdir(path.dirname(dbPath), { recursive: true });
+    db = new DatabaseSync(dbPath);
+    db.exec("PRAGMA busy_timeout = 5000;");
+  }
+  /** @param {boolean} dryRun */
+  const ctx = (dryRun) =>
+    createStepContext({
+      dataDir,
+      configDir,
+      db: /** @type {DatabaseSync} */ (db),
+      dryRun,
+      log,
+    });
+  try {
+    // The dry run's transaction is always rolled back.
+    db.exec("BEGIN IMMEDIATE");
+    let dry;
+    try {
+      dry = await step.apply(ctx(true));
+    } finally {
+      rollbackQuietly(db);
+    }
+    const dryChanges = dry?.changes ?? [];
+    if (dryChanges.length === 0) {
+      log(`dry run ${step.id}: 0 changes`);
+    } else {
+      log(`dry run ${step.id}: ${step.describe}`);
+      for (const c of dryChanges) log(changeLine(c));
+    }
+
+    const old = await fs.readFile(yamlPath, "utf8").catch(() => null);
+    const restore = () =>
+      old === null
+        ? fs.rm(yamlPath, { force: true })
+        : atomicWrite(yamlPath, old);
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const changes = (await step.apply(ctx(false)))?.changes ?? [];
+      db.exec(`PRAGMA user_version = ${Number(step.to)}`);
+      appendEvents({ db, nowMs: clock.nowMs(), nextId }, [
+        {
+          type: "migration.applied",
+          actor: "server",
+          data: { step: step.id, from: step.from, to: step.to },
+        },
+      ]);
+      const next = YAML.parseDocument(old ?? "");
+      next.set("format_version", step.to);
+      const list = /** @type {string[]} */ (next.toJS()?.migrations ?? []);
+      if (!list.includes(step.id)) next.set("migrations", [...list, step.id]);
+      await atomicWrite(yamlPath, String(next));
+      db.exec("COMMIT");
+      return changes;
+    } catch (err) {
+      rollbackQuietly(db);
+      await restore();
+      throw err;
+    }
+  } finally {
+    if (!options.db) db.close();
+  }
+}
+
+/**
  * Brings the folders to this server's format at start-up (step `migrating`).
  * A refusal throws MigrationError and writes nothing; a failed step throws
  * its own error after logging it.
@@ -521,65 +608,17 @@ export async function migrate(options) {
     });
     for (const dir of repos) await commit(dir, before, true);
 
-    let doc = yamlDoc;
     for (const step of pending) {
-      /** @param {boolean} dryRun */
-      const ctx = (dryRun) =>
-        createStepContext({
+      try {
+        const changes = await applyStep({
+          step,
           dataDir,
           configDir,
+          clock,
+          nextId,
           db,
-          dryRun,
           log: (line) => note("info", line),
         });
-      try {
-        // The dry run's transaction is always rolled back.
-        db.exec("BEGIN IMMEDIATE");
-        let dry;
-        try {
-          dry = await step.apply(ctx(true));
-        } finally {
-          rollbackQuietly(db);
-        }
-        const dryChanges = dry?.changes ?? [];
-        if (dryChanges.length === 0) {
-          note("info", `dry run ${step.id}: 0 changes`);
-        } else {
-          note("info", `dry run ${step.id}: ${step.describe}`);
-          for (const c of dryChanges) note("info", changeLine(c));
-        }
-        await flush();
-
-        db.exec("BEGIN IMMEDIATE");
-        let changes;
-        const next = YAML.parseDocument(String(doc));
-        try {
-          changes = (await step.apply(ctx(false)))?.changes ?? [];
-          db.exec(`PRAGMA user_version = ${Number(step.to)}`);
-          appendEvents({ db, nowMs: clock.nowMs(), nextId }, [
-            {
-              type: "migration.applied",
-              actor: "server",
-              data: { step: step.id, from: step.from, to: step.to },
-            },
-          ]);
-          next.set("format_version", step.to);
-          const list = /** @type {string[]} */ (next.toJS()?.migrations ?? []);
-          if (!list.includes(step.id)) {
-            next.set("migrations", [...list, step.id]);
-          }
-          await atomicWrite(yamlPath, String(next));
-          try {
-            db.exec("COMMIT");
-          } catch (err) {
-            await atomicWrite(yamlPath, String(doc));
-            throw err;
-          }
-        } catch (err) {
-          rollbackQuietly(db);
-          throw err;
-        }
-        doc = next;
         note("info", `applied ${step.id}: ${changes.length} changes`);
         await flush();
         const message = formatCommitMessage({

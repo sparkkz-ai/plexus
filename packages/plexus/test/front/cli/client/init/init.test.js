@@ -695,10 +695,12 @@ test("plan:FU-13-1 init runs 0001-initial and a re-run changes nothing", async (
   assert.deepEqual(yaml.migrations, ["0001-initial"]);
   assert.equal(readStateDb(s.dataDir).userVersion, 1);
 
+  // runGit writes its isolated config on first use: read the heads first.
+  const heads = [await head(s.dataDir), await head(s.configDir)];
   const before = {
+    heads,
     data: await snapshot(s.dataDir),
     config: await snapshot(s.configDir),
-    heads: [await head(s.dataDir), await head(s.configDir)],
   };
   s.clock.advance(60_000);
   const second = await s.run(argv);
