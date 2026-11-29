@@ -1,0 +1,17 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "files": {
+    "includes": [
+      "packages/**",
+      "package.json",
+      "biome.json",
+      "tsconfig.json",
+      "!spec",
+      "!node_modules"
+    ]
+  },
+  "formatter": {
+    "lineEnding": "lf",
+    "indentStyle": "space"
+  }
+}
