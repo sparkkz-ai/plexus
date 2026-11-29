@@ -36,8 +36,8 @@ worktree of <path>, sends it a wake-up, lists it and releases it.
 
   --repo <path>       A throwaway git repository with at least one commit, that
                       Claude Code already trusts (required)
-  --claude <path>     The claude executable (default: claude; on Windows give
-                      the full path of claude.exe)
+  --claude <path>     The claude executable (default: claude; on Windows, for
+                      an npm install, give the full path of claude.cmd)
   --model <id>        Model id (default: the runtime's cheap tier)
   --base <ref>        Commit or branch the worktree starts from (default: HEAD)
   --timeout <s>       Seconds to wait for the session at each step (default ${DEFAULT_TIMEOUT_S})
@@ -219,14 +219,32 @@ export function redactList(sessions, ownId) {
   );
 }
 
+const KEEP = new Set([
+  "pid",
+  "id",
+  "sessionId",
+  "kind",
+  "status",
+  "state",
+  "startedAt",
+]);
+
 /**
- * A `claude agents --json` entry fit to print: `cwd` always hidden, `name`
- * hidden unless it is the smoke session's.
+ * A `claude agents --json` entry fit to print, through an allow-list: the
+ * keys stay, but only the KEEP fields, numbers, booleans and the smoke
+ * session's own `name` keep their values.
  * @param {Record<string, any>} entry @param {string} ownName
  */
 export function redactEntry(entry, ownName) {
-  const out = { ...entry };
-  if ("cwd" in out) out.cwd = "<redacted>";
-  if ("name" in out && out.name !== ownName) out.name = "<redacted>";
-  return out;
+  return Object.fromEntries(
+    Object.entries(entry).map(([k, v]) => [
+      k,
+      (KEEP.has(k) && (v === null || typeof v !== "object")) ||
+      typeof v === "number" ||
+      typeof v === "boolean" ||
+      (k === "name" && v === ownName)
+        ? v
+        : "<redacted>",
+    ]),
+  );
 }

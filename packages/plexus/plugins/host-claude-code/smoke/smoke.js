@@ -5,7 +5,7 @@
 // Run it by hand before a release; see README.md. CI never runs it against
 // real Claude Code.
 
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -41,7 +41,8 @@ const PLEXUS_PKG = path.resolve(HOST_PKG, "..", "..");
 const POLL_MS = 1000;
 const CALL_MS = 30000;
 const SLOW_CALL_MS = 120000;
-const EXEC_MS = 60000;
+// The tests shorten it; it is not an option.
+const EXEC_MS = Number(process.env.PX_SMOKE_EXEC_MS) || 60000;
 const STOP_MS = 5000;
 const STDERR_LINES = 20;
 const LOG_LINES = 15;
@@ -102,7 +103,22 @@ function claudeEnv() {
 }
 
 /**
- * Runs `argv` without a shell; a `.cmd` or `.bat` file runs through
+ * Kills a child and its descendants: `claude.cmd` runs claude under cmd.exe.
+ * @param {import("node:child_process").ChildProcess} child
+ */
+function killTree(child) {
+  if (process.platform === "win32" && child.pid)
+    execFile(
+      "taskkill",
+      ["/pid", String(child.pid), "/t", "/f"],
+      { windowsHide: true },
+      () => {},
+    );
+  else child.kill("SIGKILL");
+}
+
+/**
+ * Runs `argv` without a shell, for at most EXEC_MS; a `.cmd` or `.bat` file runs through
  * `cmd.exe /d /s /c` on Windows (plugin/README.md 3.1).
  * @param {string[]} argv @param {{env?: Record<string, string>}} [options]
  * @returns {Promise<ExecResult>}
@@ -120,13 +136,33 @@ function exec(argv, options = {}) {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
+    /** @type {NodeJS.Timeout | undefined} */
+    let timer;
+    let done = false;
+    /** @param {ExecResult} r */
+    const finish = (r) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(r);
+    };
     const child = spawn(cmd, args, {
       env: options.env ?? process.env,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
-    const timer = setTimeout(() => child.kill(), EXEC_MS);
+    // A descendant can hold the pipes open, so resolve without waiting for close.
+    timer = setTimeout(() => {
+      killTree(child);
+      child.stdout.destroy();
+      child.stderr.destroy();
+      finish({
+        exit: -1,
+        stdout,
+        stderr: `${stderr}timed out after ${EXEC_MS / 1000} s`,
+      });
+    }, EXEC_MS);
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (d) => {
@@ -135,14 +171,10 @@ function exec(argv, options = {}) {
     child.stderr.on("data", (d) => {
       stderr += d;
     });
-    child.on("error", (err) => {
-      clearTimeout(timer);
-      resolve({ exit: -1, stdout, stderr: `${stderr}${err.message}` });
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      resolve({ exit: code ?? -1, stdout, stderr });
-    });
+    child.on("error", (err) =>
+      finish({ exit: -1, stdout, stderr: `${stderr}${err.message}` }),
+    );
+    child.on("close", (code) => finish({ exit: code ?? -1, stdout, stderr }));
   });
 }
 
@@ -194,6 +226,7 @@ class Smoke {
     /** @type {number | undefined} */
     this.marker = undefined;
     this.interrupted = false;
+    this.spawnTried = false;
   }
 
   /** @returns {Promise<number>} the exit code */
@@ -343,6 +376,20 @@ class Smoke {
         }
       : result;
 
+  /** One `list` call, printed with other sessions redacted. */
+  async listed() {
+    const result = await this.call(
+      this.host,
+      "list",
+      {},
+      {
+        print: this.printList,
+      },
+    );
+    this.expectOk(result, "list");
+    return result;
+  }
+
   /** The smoke session's record in the sessions folder, if any. */
   async ownRecord() {
     const id = this.ref?.id;
@@ -489,6 +536,7 @@ class Smoke {
   }
 
   async spawn() {
+    this.spawnTried = true;
     const result = await this.call(
       this.host,
       "spawn",
@@ -606,20 +654,13 @@ class Smoke {
       [this.o.claude, "logs", /** @type {Ref} */ (this.ref).id],
       { env: claudeEnv() },
     );
+    if (logs.exit !== 0) show("logs:", brief(logs));
     show(`${this.o.claude} logs (last ${LOG_LINES} lines):`, "");
     for (const l of lastLines(logs.stdout, LOG_LINES)) out(`    ${l}`);
   }
 
   async list() {
-    const result = await this.call(
-      this.host,
-      "list",
-      {},
-      {
-        print: this.printList,
-      },
-    );
-    this.expectOk(result, "list");
+    const result = await this.listed();
     const own = this.own(result.sessions);
     if (!own) fail("list does not report the session");
     if (!["running", "idle"].includes(own.liveness))
@@ -640,15 +681,7 @@ class Smoke {
   }
 
   async releasedStep() {
-    const result = await this.call(
-      this.host,
-      "list",
-      {},
-      {
-        print: this.printList,
-      },
-    );
-    this.expectOk(result, "list");
+    const result = await this.listed();
     const own = this.own(result.sessions);
     if (own && own.liveness !== "exited")
       fail(`list reports the released session ${own.liveness}`);
@@ -679,15 +712,7 @@ class Smoke {
       );
       return;
     }
-    const result = await this.call(
-      this.host,
-      "list",
-      {},
-      {
-        print: this.printList,
-      },
-    );
-    this.expectOk(result, "list");
+    const result = await this.listed();
     /** @type {string[]} */
     const missing = [];
     for (const { pid, record } of live) {
@@ -738,6 +763,25 @@ class Smoke {
           show(
             "left:",
             `session ${this.ref.id}; stop it with: ${this.o.claude} stop ${this.ref.id}`,
+          );
+        }
+      }
+    }
+    if (!this.ref && this.spawnTried) {
+      // spawn may have started a session it did not report; its name is unique.
+      const lost = (await this.agents(false)).find(
+        (e) => e?.name === this.names.name && e?.id,
+      );
+      if (lost) {
+        const id = String(lost.id);
+        const stop = await this.cmd([this.o.claude, "stop", id], {
+          env: claudeEnv(),
+        });
+        if (stop.exit !== 0) {
+          clean = false;
+          show(
+            "left:",
+            `session ${id}; stop it with: ${this.o.claude} stop ${id}`,
           );
         }
       }
