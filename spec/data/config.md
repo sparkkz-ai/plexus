@@ -106,7 +106,7 @@ Cron expressions have five fields (minute, hour, day of month, month, day of wee
 | `PLEXUS_CONFIG_DIR` | Absolute path of the config folder. Overrides the platform default (section 6). |
 | `PLEXUS_DATA` | Absolute path of the data folder. Overrides `location.json` (section 6). |
 | `PLEXUS_TOKEN` | The session-bound credential a session passes to the CLI or MCP server; the session comes from the token. The host plugin sets it from the token `session.start` mints. For a hand-started session, the CLI and MCP server read the token from the session token cache (`<OS cache dir>/plexus/sessions/`, API `cli.md` section 2); setting `PLEXUS_TOKEN` there is an optional override. |
-| `PLEXUS_CONFIG__<PATH>` | Overrides a settings key. `<PATH>` is the key's segments upper-cased and joined by `__`, for example `PLEXUS_CONFIG__SERVER__PORT=7421`. Only keys whose segments match `[a-z0-9_]+` can be overridden, so `plugins.<id>` keys (ids contain hyphens) cannot. The value is parsed as a YAML 1.2 scalar or flow collection. |
+| `PLEXUS_CONFIG__<PATH>` | Overrides a settings key. `<PATH>` is the key's segments upper-cased and joined by `__`, for example `PLEXUS_CONFIG__SERVER__PORT=7421`. Only keys whose segments match `[a-z0-9_]+` can be overridden, so `plugins.<id>` keys (ids contain hyphens) cannot. A key whose value is a map keyed by ids (`plugins`, `schedules`) cannot be overridden as a whole either. The value is parsed as a YAML 1.2 scalar or flow collection. |
 | `PLEXUS_SECRET_<NAME>` | A secret's value, with the environment-variable secret backend (section 7). |
 
 No other `PLEXUS_` name is read as a setting. An override for a key that does not exist makes start-up fail.
