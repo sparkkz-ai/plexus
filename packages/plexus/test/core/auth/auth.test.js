@@ -21,6 +21,8 @@ import {
   UNKNOWN_AGENT,
 } from "./harness.js";
 
+/** Random bytes of one fill value, distinct from the harness's. @param {number} fill */
+const fixedBytes = (fill) => (/** @type {number} */ n) => Buffer.alloc(n, fill);
 const FORMAT = /^px[aur]_[A-Za-z0-9_-]{43}$/;
 const COMMANDS = LOADED.list().filter((c) => c.effect !== "client");
 
@@ -79,18 +81,20 @@ test("plan:SV-2-1 tokens have the spec's prefixes and 43 base64url characters; h
   assert.equal(hashesEqual(h, null), false);
 });
 
-test("plan:SV-2-2 start-up writes the agent file token owner-only and keeps an existing one", {
-  ...OPTS,
-  skip: skipOn(["win32"]),
-}, async (t) => {
-  const h = await openAuthHarness(t);
-  const file = path.join(h.w.dataDir, ".plexus", "agent.token");
-  const text = await fs.readFile(file, "utf8");
-  assert.match(text, /^pxa_[A-Za-z0-9_-]{43}\n$/);
-  assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
-  await h.auth.ensureAgentToken();
-  assert.equal(await fs.readFile(file, "utf8"), text);
-});
+skipOn(
+  "win32",
+  "plan:SV-2-2 start-up writes the agent file token owner-only and keeps an existing one",
+  OPTS,
+  async (/** @type {any} */ t) => {
+    const h = await openAuthHarness(t);
+    const file = path.join(h.w.dataDir, ".plexus", "agent.token");
+    const text = await fs.readFile(file, "utf8");
+    assert.match(text, /^pxa_[A-Za-z0-9_-]{43}\n$/);
+    assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+    await h.auth.ensureAgentToken();
+    assert.equal(await fs.readFile(file, "utf8"), text);
+  },
+);
 
 test(
   "plan:SV-2-3 on Windows the agent file token gets an owner-only ACL for the user's SID, with no token on a command line",
@@ -110,7 +114,7 @@ test(
       },
     });
     const first = await fileToken(h.w.dataDir);
-    h.secrets.items.set(USER_TOKEN, mintToken(PREFIX.user, countingBytes()));
+    h.secrets.items.set(USER_TOKEN, mintToken(PREFIX.user, fixedBytes(101)));
     const res = await h.call(
       "auth.rotate",
       { credential: "agent" },
@@ -139,7 +143,7 @@ test(
   async (t) => {
     const h = await openAuthHarness(t);
     const file = await fileToken(h.w.dataDir);
-    const session = mintToken(PREFIX.agent, countingBytes());
+    const session = mintToken(PREFIX.agent, fixedBytes(102));
     h.addSession({ token: session, role: "orchestrator" });
     const before = h.events().length;
     const names = COMMANDS.filter(
@@ -161,7 +165,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openAuthHarness(t);
-    const token = mintToken(PREFIX.reviewer, countingBytes());
+    const token = mintToken(PREFIX.reviewer, fixedBytes(103));
     h.addSession({ token, role: "reviewer" });
     const who = await h.call("auth.whoami", {}, { token });
     assert.equal(who.ok, true, JSON.stringify(who));
@@ -181,7 +185,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openAuthHarness(t);
-    const user = mintToken(PREFIX.user, countingBytes());
+    const user = mintToken(PREFIX.user, fixedBytes(104));
     h.secrets.items.set(USER_TOKEN, user);
     const session = mintToken(PREFIX.agent, () => Buffer.alloc(32, 9));
     const id = h.addSession({ token: session, role: "worker" });
@@ -212,7 +216,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openAuthHarness(t);
-    h.secrets.items.set(USER_TOKEN, mintToken(PREFIX.user, countingBytes()));
+    h.secrets.items.set(USER_TOKEN, mintToken(PREFIX.user, fixedBytes(105)));
     const tokens = [
       UNKNOWN_AGENT,
       `pxu_${"Z".repeat(43)}`,
@@ -231,7 +235,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openAuthHarness(t);
-    const token = mintToken(PREFIX.agent, countingBytes());
+    const token = mintToken(PREFIX.agent, fixedBytes(106));
     const id = h.addSession({ token, role: "worker" });
     assert.equal((await h.call("auth.whoami", {}, { token })).ok, true);
     h.setState(id, "lost");
@@ -251,7 +255,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openAuthHarness(t);
-    const token = mintToken(PREFIX.reviewer, countingBytes());
+    const token = mintToken(PREFIX.reviewer, fixedBytes(107));
     const id = h.addSession({ token, role: "reviewer", state: "starting" });
     assert.equal((await h.call("auth.whoami", {}, { token })).ok, true);
     h.setState(id, "lost");
@@ -281,7 +285,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openAuthHarness(t);
-    const user = mintToken(PREFIX.user, countingBytes());
+    const user = mintToken(PREFIX.user, fixedBytes(108));
     h.secrets.items.set(USER_TOKEN, user);
     const old = await fileToken(h.w.dataDir);
     const worker = mintToken(PREFIX.agent, () => Buffer.alloc(32, 200));
@@ -329,7 +333,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openAuthHarness(t);
-    const old = mintToken(PREFIX.user, countingBytes());
+    const old = mintToken(PREFIX.user, fixedBytes(109));
     h.secrets.items.set(USER_TOKEN, old);
     const a = h.addBrowser("cookie-browser-a-0000000000000000000000000000");
     const b = h.addBrowser("cookie-browser-b-0000000000000000000000000000");
@@ -376,7 +380,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openAuthHarness(t);
-    const user = mintToken(PREFIX.user, countingBytes());
+    const user = mintToken(PREFIX.user, fixedBytes(110));
     h.secrets.items.set(USER_TOKEN, user);
     const a = h.addBrowser("cookie-browser-a-0000000000000000000000000000");
     const b = h.addBrowser("cookie-browser-b-0000000000000000000000000000");
@@ -420,7 +424,7 @@ test(
       await h.call(
         "auth.whoami",
         {},
-        { token: mintToken(PREFIX.user, countingBytes()) },
+        { token: mintToken(PREFIX.user, fixedBytes(111)) },
       ),
       401,
     );
