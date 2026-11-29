@@ -392,7 +392,11 @@ function checkNewWorktree(placement, name, paths) {
       "placement.branch must be a branch name",
       "/placement/branch",
     );
-  if (placement.base !== undefined && !isText(placement.base))
+  // A base starting with "-" would be read by git as an option.
+  if (
+    placement.base !== undefined &&
+    (!isText(placement.base) || placement.base.startsWith("-"))
+  )
     return invalid(
       "placement.base must be a commit or branch",
       "/placement/base",
@@ -579,7 +583,7 @@ export function createPlugin({
         : { code: "not_found", reason: `no key file for session pid ${pid}` };
     const key = await readRecord(path.join(sessionsDir, file));
     if (!key)
-      return { code: "not_found", reason: `key file ${file} is unreadable` };
+      return { code: "unavailable", reason: `key file ${file} is unreadable` };
     if (!isText(key.peerToken))
       return {
         code: "unavailable",
@@ -634,6 +638,8 @@ export function createPlugin({
       let cwd;
       /** @type {{worktree?: string, data?: Record<string, unknown>}} */
       let extra = {};
+      // Named in a failure after the worktree was added; it is left in place.
+      let leftBehind = "";
       if (placement.kind === "new_worktree") {
         const badPlace = checkNewWorktree(placement, params.name, paths);
         if (badPlace) return badPlace;
@@ -682,6 +688,7 @@ export function createPlugin({
         ]);
         if (!("out" in add)) return add;
         extra = { worktree: cwd, data: { repo } };
+        leftBehind = ` (worktree ${cwd} and branch ${branch} were left in place)`;
       } else if (["folder", "worktree"].includes(placement.kind)) {
         if (!isText(placement.path) || !paths.isAbsolute(placement.path))
           return invalid("placement.path must be absolute", "/placement/path");
@@ -704,19 +711,19 @@ export function createPlugin({
       } catch (err) {
         return failure(
           "unavailable",
-          `could not start ${runtime.argv[0]}: ${message(err)}`,
+          `could not start ${runtime.argv[0]}: ${message(err)}${leftBehind}`,
         );
       }
       if (out.exit !== 0)
         return failure(
           "unavailable",
-          `${runtime.argv[0]} exited ${out.exit}: ${firstLine(out.stderr) || firstLine(out.stdout)}`,
+          `${runtime.argv[0]} exited ${out.exit}: ${firstLine(out.stderr) || firstLine(out.stdout)}${leftBehind}`,
         );
       const started = parseBackgrounded(out.stdout);
       if (!started)
         return failure(
           "unavailable",
-          `${runtime.argv[0]} printed no background session id`,
+          `${runtime.argv[0]} printed no background session id${leftBehind}`,
         );
       return {
         ok: true,
