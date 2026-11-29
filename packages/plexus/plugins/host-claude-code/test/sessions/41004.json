@@ -1,0 +1,16 @@
+{
+  "pid": 41004,
+  "sessionId": "30754a55-a68e-4797-96e7-ff991d8d8b18",
+  "cwd": "/w/review-7f3a",
+  "startedAt": 1795921814002,
+  "procStart": "134403940853876777",
+  "version": "2.1.332",
+  "peerProtocol": 1,
+  "kind": "bg",
+  "entrypoint": "cli",
+  "messagingSocketPath": "/tmp/cc-socks/41004.sock",
+  "name": "review-7f3a",
+  "jobId": "30754a55",
+  "status": "idle",
+  "updatedAt": 1795921814100
+}

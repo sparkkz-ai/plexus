@@ -1,0 +1,44 @@
+{
+  "calls": [
+    {
+      "argv": [
+        "claude",
+        "--bg",
+        "--name",
+        "node22-3",
+        "--model",
+        "sonnet",
+        "--settings",
+        "/d/.plexus/permissions/runtime-claude-code/worker/settings.json",
+        "--",
+        "Run `plexus role worker`, then do the brief."
+      ],
+      "exit": 0,
+      "stdout": "backgrounded · 5092f015 · node22-3\n  claude agents             list sessions\n  claude attach 5092f015    open in this terminal\n  claude logs 5092f015      show recent output\n  claude stop 5092f015      stop this session\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "claude",
+        "--bg",
+        "--name",
+        "review-7f3a",
+        "--model",
+        "haiku",
+        "--settings",
+        "/d/.plexus/permissions/runtime-claude-code/reviewer/settings.json",
+        "--",
+        "Review the action."
+      ],
+      "exit": 0,
+      "stdout": "backgrounded · 30754a55 · review-7f3a\n  claude agents             list sessions\n  claude attach 30754a55    open in this terminal\n  claude logs 30754a55      show recent output\n  claude stop 30754a55      stop this session\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "agents", "--all", "--json"],
+      "exit": 0,
+      "stdout": "[{\"pid\":41001,\"id\":\"5092f015\",\"cwd\":\"/w/app-node22\",\"kind\":\"background\",\"startedAt\":1795921813574,\"sessionId\":\"5092f015-5951-448b-9944-85031f5cb38a\",\"name\":\"node22-3\",\"status\":\"busy\",\"state\":\"working\"},{\"pid\":41004,\"id\":\"30754a55\",\"cwd\":\"/w/review-7f3a\",\"kind\":\"background\",\"startedAt\":1795921814002,\"sessionId\":\"30754a55-a68e-4797-96e7-ff991d8d8b18\",\"name\":\"review-7f3a\",\"status\":\"idle\",\"state\":\"blocked\"},{\"pid\":41002,\"id\":\"b1be932e\",\"cwd\":\"/w/app\",\"kind\":\"interactive\",\"startedAt\":1795920485891,\"sessionId\":\"b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2\",\"name\":\"plexus\",\"status\":\"idle\",\"state\":\"working\"},{\"id\":\"77d7221b\",\"cwd\":\"/w/app-node21\",\"kind\":\"background\",\"startedAt\":1795900000000,\"sessionId\":\"77d7221b-0c1d-4e2f-8a9b-0123456789ab\",\"name\":\"node21-1\",\"state\":\"stopped\"}]\n",
+      "stderr": ""
+    }
+  ]
+}

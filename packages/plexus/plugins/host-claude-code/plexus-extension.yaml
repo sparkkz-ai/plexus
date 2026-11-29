@@ -1,0 +1,10 @@
+id: host-claude-code
+version: 0.1.0
+description: Run Plexus sessions as Claude Code background sessions
+requires: { plexus: ">=0.1.0 <2" }
+plugins:
+  - id: host-claude-code
+    interface: host
+    entry: { node: src/index.js }
+    whoami_env: []
+config_schema: config.schema.json

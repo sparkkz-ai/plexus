@@ -1,0 +1,16 @@
+{
+  "pid": 41003,
+  "sessionId": "c0ffee12-3456-4789-abcd-ef0123456789",
+  "cwd": "/w/app-node20",
+  "startedAt": 1795800000000,
+  "procStart": "134403940853870000",
+  "version": "2.1.332",
+  "peerProtocol": 1,
+  "kind": "bg",
+  "entrypoint": "cli",
+  "messagingSocketPath": "/tmp/cc-socks/41003.sock",
+  "name": "node20-2",
+  "jobId": "c0ffee12",
+  "status": "busy",
+  "updatedAt": 1795800000100
+}

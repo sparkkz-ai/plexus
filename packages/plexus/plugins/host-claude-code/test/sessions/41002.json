@@ -1,0 +1,15 @@
+{
+  "pid": 41002,
+  "sessionId": "b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2",
+  "cwd": "/w/app",
+  "startedAt": 1795920485891,
+  "procStart": "134403940853876111",
+  "version": "2.1.332",
+  "peerProtocol": 1,
+  "kind": "interactive",
+  "entrypoint": "cli",
+  "messagingSocketPath": "/tmp/cc-socks/41002.sock",
+  "name": "plexus",
+  "status": "idle",
+  "updatedAt": 1795920486059
+}
