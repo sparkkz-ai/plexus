@@ -124,7 +124,7 @@ Host and runtime entries:
 | R4 | `permissions` returns a schema-valid result for every role; the same input gives byte-identical output |
 | R5 | Every rule in the v1 policy (runtime.md 4.1) appears either in the output (per the scenario's expected mapping) or in `unmapped` with a note; no `allow` rule reaches roles `poll` or `reviewer`; for a path that both an allow and a deny rule cover, the output denies it |
 | R6 | `permissions` and `launch` make no command or write |
-| R7 | `installSkills` twice with the same list gives the same result and the same harness state; with a subset, the removed skills are gone |
+| R7 | `installSkills` twice with the same list gives the same result and the same harness state; with a subset, the removed skills are gone. The fakes' recording files (`calls.jsonl`, `config.json`, `env.json`) are not harness state |
 | R8 | `installSkills` with an empty list leaves no Plexus skill registered |
 
 ### I: Integration
@@ -172,7 +172,7 @@ M1 to M12 are the rules in README 2.5. Each has one passing and one failing fixt
 
 ## 6. Fake plugins
 
-Each fake is a package in the kit, passes the kit, and records every call as a JSON line `{ts, method, params}` (secrets redacted) in `<plugin_dir>/calls.jsonl`. Their behaviour is controlled by config:
+Each fake is a package in the kit, passes the kit, and records every call as a JSON line `{ts, method, params}` (secrets redacted) in `<plugin_dir>/calls.jsonl`. Each fake writes its effective config at `init` to `<plugin_dir>/config.json` and reads it at start, so keys that affect `describe` apply from the next start. Each fake writes the names (not values) of its environment to `<plugin_dir>/env.json` at start. Their behaviour is controlled by config:
 
 | Key | Effect |
 |---|---|
@@ -187,5 +187,5 @@ Each fake is a package in the kit, passes the kit, and records every call as a J
 | Fake | Behaviour |
 |---|---|
 | `host-fake` | Host name `fake`. Capabilities `spawn: cli, wake: live, completion_push: false, runtime_launch: argv, runtimes: [fake]`. `spawn` records the session in memory and, when config `run: true`, runs `runtime.argv` with `env` (end-to-end tests use a scripted worker). `send` appends the text to `<plugin_dir>/sessions/<id>.inbox`. `list` reports `running` until the process exits, then `exited`. Config `children: {<session id>: [ids]}` makes `release` with `keep` return `refused` |
-| `runtime-fake` | Runtime name `fake`, agent `fake`. `model` returns `fake-<tier>`. `launch` returns `[process.execPath, <config script>]` plus `permission_argv`. `permissions` returns one launch file `policy.json` holding the policy and `--policy {file:policy.json}`. `installSkills` writes the list to `<plugin_dir>/skills.json` |
-| `integration-fake` | Integration name `fake`. Refs `FAKE-<n>`, kind `item`. `poll` returns the next entry of config `pages` and cursor `"<page index>"`. Actions `note.post {channel}` and `item.create {project}`; `validate` fails when `channel` is `forbidden`; `send` appends to `<plugin_dir>/sent.jsonl` and returns `https://fake.invalid/<id>` |
+| `runtime-fake` | Runtime name `fake`, agent `fake`. `model` returns `fake-<tier>`. `launch` returns `[process.execPath, <config script>]` plus `permission_argv`, and passes the prompt on stdin; config `script` names the launch script (absent: `launch` returns `unavailable`). `permissions` returns one launch file `policy.json` holding the policy and `--policy {file:policy.json}`. `installSkills` writes the list to `<plugin_dir>/skills.json` |
+| `integration-fake` | Integration name `fake`. Declares one secret, `token`. Refs `FAKE-<n>`, kind `item`. `poll` returns the next entry of config `pages` and cursor `"<page index>"`. `pages` entries are `{items, sets?, more?}` (a bare array is `items`); the cursor is the index of the last page returned (`"-1"` before the first); past the end, `items` is empty and the cursor unchanged. Actions `note.post {channel}` and `item.create {project}`; `validate` fails when `channel` is `forbidden`; `send` appends to `<plugin_dir>/sent.jsonl` and returns `https://fake.invalid/<id>` |
