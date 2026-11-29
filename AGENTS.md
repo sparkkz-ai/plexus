@@ -69,15 +69,35 @@ Questions go to the session that started you with `orca orchestration ask`; end 
 
 ## Models
 
-Coordinators map an item's tier to the model below when starting a session. The model id is passed to the agent runtime that serves it.
+Coordinators map an item's tier to a model when starting a session. The agent runtime and model ids depend on the machine running the build; use the table for the platform you are on.
 
-| Tier | Model | Use for | Avoid for | Cost note | Context notes |
-|---|---|---|---|---|---|
-| cheap | `openai/gpt-6-luna` | Size S items marked `cheap` in `items.md`: skeleton, licence and community files | Any item touching credentials, approval, permission files or concurrency | Lowest cost; not yet measured | Not yet measured; keep read lists short |
-| default | `google/gemini-3.8-flash` | Size S and M items marked `default`; lane orchestrators; integrators; documentation reviews | Items marked `deep`; reviews of code | Mid cost; not yet measured | Not yet measured |
-| deep | `google/gemini-4-carbon` | Items marked `deep` and all L items; the build coordinator; every code review; escalated runs | Routine S items where a lower tier passed | Highest cost; not yet measured | Not yet measured |
+| Tier | Use for | Avoid for |
+|---|---|---|
+| cheap | Size S items marked `cheap` in `items.md`: skeleton, licence and community files | Any item touching credentials, approval, permission files or concurrency |
+| default | Size S and M items marked `default`; lane orchestrators; integrators; documentation reviews | Items marked `deep`; reviews of code |
+| deep | Items marked `deep` and all L items; the build coordinator; every code review; escalated runs | Routine S items where a lower tier passed |
 
-All three tiers run in the `opencode` agent (version 2): the coordinator starts a worker with `--agent opencode --model <model id>` from the table. Model ids use opencode's `provider/model` form.
+### On Windows: OpenCode with OpenRouter
+
+All three tiers run in the `opencode` agent (version 2): the coordinator starts a worker with `--agent opencode --model <model id>`. Model ids use opencode's `provider/model` form.
+
+| Tier | Model | Cost note | Context notes |
+|---|---|---|---|
+| cheap | `openai/gpt-6-luna` | Lowest cost; not yet measured | Not yet measured; keep read lists short |
+| default | `google/gemini-3.8-flash` | Mid cost; not yet measured | Not yet measured |
+| deep | `google/gemini-4-carbon` | Highest cost; not yet measured | Not yet measured |
+
+### On macOS: GitHub Copilot
+
+All three tiers run in the `copilot` agent: the coordinator starts a worker with `--agent copilot` and no `--model`.
+
+| Tier | Preferred model | Cost note | Context notes |
+|---|---|---|---|
+| cheap | `claude-sonnet-5.5` | Not yet measured | Not yet measured |
+| default | `claude-sonnet-5.5` | Not yet measured | Not yet measured |
+| deep | `claude-opus-5.5` | Not yet measured | Not yet measured |
+
+Orca does not accept `--model` for the `copilot` agent, and it passes a `/model` message to the worker as task text instead of running it as a command. Until one of those changes, every tier runs on Copilot's default model, `claude-opus-5.5`. The `Assisted-by:` trailer names the model the worker actually ran on.
 
 Record measured cost and context limits per tier here after the first sprint, and revise the tier assignments in `items.md` if a tier fails more often than the escalation rule allows.
 
