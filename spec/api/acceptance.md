@@ -138,7 +138,7 @@ Each test is written to be one `node:test` case against a temporary data folder 
 
 | # | Given / when | Then |
 |---|---|---|
-| P1 | Open a pairing link | 303 to `/` with `Set-Cookie: plexus_session=…; HttpOnly; SameSite=Strict`. |
+| P1 | Open a pairing link | 200 page with `Cache-Control: no-store` and `Set-Cookie: plexus_session=…; HttpOnly; SameSite=Strict`, which navigates to `/`. |
 | P2 | Open the same link again | 403; no cookie. |
 | P3 | Open a link 61 s after issue (injected clock) | 403. |
 | P4 | `auth.signOut` then a request with the old cookie | 401. |

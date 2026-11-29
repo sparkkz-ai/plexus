@@ -176,10 +176,10 @@ Route `/pair?code=<code>`. The server handles it before serving any page:
 
 | Case | Server response | Screen |
 |---|---|---|
-| Valid code, first use, within 60 s | Sets the cookie `plexus_session` (HttpOnly, SameSite=Strict), redirects to `/` | The board; first-run setup when it applies (§4) |
+| Valid code, first use, within 60 s | 200 page that sets the cookie `plexus_session` (HttpOnly, SameSite=Strict) and navigates to `/` with `location.replace` (api `http.md` §5) | The board; first-run setup when it applies (§4) |
 | Code already used, expired, or unknown | 403, no cookie | "This sign-in link has expired or was already used. Open a new one from the tray menu or with `plexus open`." plus the §3.1 instructions |
 
-The code is removed from the address bar by the redirect, so it does not stay in history.
+The code is removed from the address bar by `location.replace`, so it does not stay in history.
 
 ### 3.3 Signed-out state
 
