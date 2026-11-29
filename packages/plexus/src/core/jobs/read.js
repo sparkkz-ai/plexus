@@ -4,6 +4,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isoWithOffset } from "../render/time.js";
+import { jobRuns, summaryOf as runSummaryOf } from "../runs/records.js";
+import { toSession } from "../sessions/view.js";
 import { parseDocument } from "../store/documents/index.js";
 
 export const CARD_KIND = "Job card";
@@ -26,10 +28,6 @@ export const CARD_KIND = "Job card";
  *   (config.md); `SETTINGS_DEFAULTS` when absent.
  * @property {(name: string) => JobType | undefined} [jobTypes] The layer
  *   resolver's job types; only the core type `task` when absent.
- * @property {(job: string) => unknown[]} [runs] `RunSummary` list of a job;
- *   empty when absent.
- * @property {(job: string) => unknown[]} [sessions] `Session` list of a job;
- *   empty when absent.
  * @property {() => (JobType & { layer?: string })[]} [listJobTypes] Every job
  *   type of the layer resolver, for `jobType.list`; only `task` when absent.
  * @property {PluginCaller} [plugins] The plugin supervisor, for the refs
@@ -338,8 +336,49 @@ export async function jobView(deps, job, note) {
     sections,
     charter: charter ? charter.text : null,
     notes: await fileNames(path.join(job.dir, "notes")),
-    runs: deps.runs?.(job.id) ?? [],
-    sessions: deps.sessions?.(job.id) ?? [],
+    runs: await runsOf(deps, job),
+    sessions: sessionsOf(deps, job.id),
     note,
   };
+}
+
+/**
+ * The job's `RunSummary` list, newest first as `run.list` orders it.
+ * @param {JobsDeps} deps
+ * @param {LoadedJob} job
+ */
+async function runsOf(deps, job) {
+  /** @param {{ run: string, created: string }} r */
+  const key = (r) => [
+    -Date.parse(r.created),
+    -Number(/[0-9]+$/.exec(r.run)?.[0] ?? 0),
+    r.run,
+  ];
+  const runs = (await jobRuns(deps.store, job.dir)).map((r) => ({
+    r,
+    k: key(r),
+  }));
+  runs.sort((a, b) => {
+    for (let i = 0; i < a.k.length; i++) {
+      if (a.k[i] !== b.k[i]) return a.k[i] < b.k[i] ? -1 : 1;
+    }
+    return 0;
+  });
+  return runs.map((x) => runSummaryOf(x.r));
+}
+
+/**
+ * The job's `Session` list, newest first as `session.list` orders it.
+ * @param {JobsDeps} deps
+ * @param {string} id
+ */
+function sessionsOf(deps, id) {
+  const db = deps.state.db;
+  const rows = db
+    .prepare(
+      "SELECT * FROM sessions WHERE job = ? ORDER BY created_at DESC, rowid DESC",
+    )
+    .all(id);
+  const options = { timezone: timezoneOf(deps), nowMs: deps.clock.nowMs() };
+  return rows.map((r) => toSession(db, /** @type {any} */ (r), options));
 }
