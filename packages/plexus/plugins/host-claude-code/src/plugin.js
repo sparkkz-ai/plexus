@@ -25,7 +25,6 @@ const PLUGIN_PREFIX = "PLEXUS_PLUGIN_";
 const PLUGIN_PROTOCOL = "PLEXUS_PROTOCOL";
 const MAX_WAKE = 500;
 const GIT = "git";
-const EXITED_STATES = Object.freeze(["stopped", "done", "failed"]);
 const RECORD_FILE = /^([1-9][0-9]*)\.json$/;
 // A Windows named pipe path, `\\.\pipe\<name>` in either slash direction.
 const PIPE_PATH = /^[\\/]{2}[.?][\\/]pipe[\\/](.+)$/i;
@@ -172,16 +171,17 @@ export function resolveSessionsDir({
 
 /**
  * Liveness of one `claude agents --all --json` entry (host.md 7, SCR-017).
- * `state: "blocked"` (waiting for the user) keeps the liveness of `status`.
+ * Only `state: "stopped"` or an entry with no pid is `exited`: `done` and
+ * `failed` describe the last turn of a session that is still alive, and
+ * `blocked` (waiting for the user) is too, so all take the liveness of
+ * `status`. Interactive entries have `status` and no `state`.
  * @param {Record<string, any>} entry
  * @returns {Liveness}
  */
 export function agentLiveness(entry) {
-  if (EXITED_STATES.includes(entry.state)) return "exited";
-  if (entry.status === "busy") return "running";
-  if (entry.status === "idle") return "idle";
-  // No pid: a finished session. A live process of unknown status is running.
-  return Number.isSafeInteger(entry.pid) ? "running" : "exited";
+  if (entry.state === "stopped" || !Number.isSafeInteger(entry.pid))
+    return "exited";
+  return entry.status === "idle" ? "idle" : "running";
 }
 
 /** @param {unknown} name @param {string} id */
