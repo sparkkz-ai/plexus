@@ -1,0 +1,359 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/auth.test"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "url": "https://example-team.slack.com/",
+          "team": "Example Team",
+          "user": "me",
+          "team_id": "T0TEAM001",
+          "user_id": "U0MEMBER1"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.history?channel=C0WATCH01&limit=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "messages": [
+            {
+              "type": "message",
+              "user": "U0OTHER01",
+              "text": "Morning all",
+              "ts": "1764400000.000100"
+            }
+          ],
+          "has_more": true
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.history?channel=C0WATCH02&limit=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sat, 29 Nov 2025 07:10:00 GMT"
+        },
+        "body": {
+          "ok": true,
+          "messages": [],
+          "has_more": false
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/search.messages?query=%3C%40U0MEMBER1%3E&sort=timestamp&sort_dir=desc&count=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "query": "<@U0MEMBER1>",
+          "messages": {
+            "total": 1,
+            "matches": [
+              {
+                "type": "message",
+                "ts": "1764399000.000200",
+                "user": "U0OTHER01",
+                "text": "<@U0MEMBER1> earlier question",
+                "channel": {
+                  "id": "C0OTHER99",
+                  "name": "support"
+                },
+                "permalink": "https://example-team.slack.com/archives/C0OTHER99/p1764399000000200"
+              }
+            ],
+            "paging": {
+              "count": 1,
+              "total": 1,
+              "page": 1,
+              "pages": 1
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.history?channel=C0WATCH01&oldest=1764400000.000100&limit=200"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "messages": [
+            {
+              "type": "message",
+              "user": "U0OTHER01",
+              "text": "Deploy is done\nAll services green.",
+              "ts": "1764400300.000300"
+            },
+            {
+              "type": "message",
+              "subtype": "channel_join",
+              "user": "U0OTHER02",
+              "text": "<@U0OTHER02> has joined the channel",
+              "ts": "1764400150.000250"
+            },
+            {
+              "type": "message",
+              "user": "U0MEMBER1",
+              "text": "Starting the deploy",
+              "ts": "1764400100.000200"
+            }
+          ],
+          "has_more": false
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.history?channel=C0WATCH02&oldest=1764400200.000000&limit=200"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "messages": [
+            {
+              "type": "message",
+              "user": "U0OTHER02",
+              "text": "<@U0MEMBER1> can you review the rollout plan?",
+              "ts": "1764400400.000400"
+            }
+          ],
+          "has_more": false
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/search.messages?query=%3C%40U0MEMBER1%3E&sort=timestamp&sort_dir=desc&count=100&page=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "query": "<@U0MEMBER1>",
+          "messages": {
+            "total": 3,
+            "matches": [
+              {
+                "type": "message",
+                "ts": "1764400500.000500",
+                "user": "U0OTHER01",
+                "text": "<@U0MEMBER1> ping on the release notes",
+                "channel": {
+                  "id": "C0OTHER99",
+                  "name": "support"
+                },
+                "permalink": "https://example-team.slack.com/archives/C0OTHER99/p1764400500000500"
+              },
+              {
+                "type": "message",
+                "ts": "1764400400.000400",
+                "user": "U0OTHER02",
+                "text": "<@U0MEMBER1> can you review the rollout plan?",
+                "channel": {
+                  "id": "C0WATCH02",
+                  "name": "random"
+                },
+                "permalink": "https://example-team.slack.com/archives/C0WATCH02/p1764400400000400"
+              },
+              {
+                "type": "message",
+                "ts": "1764399000.000200",
+                "user": "U0OTHER01",
+                "text": "<@U0MEMBER1> earlier question",
+                "channel": {
+                  "id": "C0OTHER99",
+                  "name": "support"
+                },
+                "permalink": "https://example-team.slack.com/archives/C0OTHER99/p1764399000000200"
+              }
+            ],
+            "paging": {
+              "count": 100,
+              "total": 3,
+              "page": 1,
+              "pages": 1
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.info?channel=C0WATCH01"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "channel": {
+            "id": "C0WATCH01",
+            "name": "deploys",
+            "is_channel": true,
+            "is_member": true
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.info?channel=C0WATCH01"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "channel": {
+            "id": "C0WATCH01",
+            "name": "deploys",
+            "is_channel": true,
+            "is_member": true
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.info?channel=C0WATCH01"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "channel": {
+            "id": "C0WATCH01",
+            "name": "deploys",
+            "is_channel": true,
+            "is_member": true
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.info?channel=C0WATCH01"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "channel": {
+            "id": "C0WATCH01",
+            "name": "deploys",
+            "is_channel": true,
+            "is_member": true
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.info?channel=C0NOTMEM1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": true,
+          "channel": {
+            "id": "C0NOTMEM1",
+            "name": "random",
+            "is_channel": true,
+            "is_member": false
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.info?channel=C0MISSING"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "ok": false,
+          "error": "channel_not_found"
+        }
+      },
+      "delay_ms": 0
+    }
+  ]
+}

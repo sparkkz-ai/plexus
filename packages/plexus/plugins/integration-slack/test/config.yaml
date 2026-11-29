@@ -1,0 +1,3 @@
+integration-slack:
+  member_id: U0MEMBER1
+  channels: [C0WATCH01, C0WATCH02]
