@@ -3,7 +3,6 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "claude_bin": {"type": "string", "default": "claude"},
-    "sessions_dir": {"type": "string", "description": "Default ~/.claude/sessions"}
+    "claude_bin": {"type": "string", "default": "claude"}
   }
 }

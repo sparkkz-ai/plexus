@@ -140,8 +140,8 @@ With a long prompt (over 8 000 characters), `-- <prompt>` is omitted when `inter
 | `read: <glob>` | `Read(<root>/<glob>)` |
 | `read_secret_store` | The `Bash(…)` rules for `security`, `secret-tool` and `cmdkey` shown above |
 | `mcp: "*"`, launch form | `--strict-mcp-config --mcp-config {file:mcp.json}`, where `mcp.json` holds only the `plexus` server (for `deny`); for `ask`, no flag and no allow rule, so the harness asks |
-| `mcp: "*"`, folder form, deny | `mcp__<server>` in `deny` for each server name found in `~/.claude.json`, the folder's `.mcp.json` and enabled plugins' MCP files; names it cannot find go in `unmapped` |
-| `allow_mcp` (poll) | `mcp__<server>__<tool>` in `allow` |
+| `mcp: "*"`, folder form, deny | `mcp__<server>` in `deny` for each server name found in `~/.claude.json` and enabled plugins' MCP files, and the file sets `"enableAllProjectMcpServers": false` so that servers in the folder's `.mcp.json` are not enabled without the user's approval; names it cannot find go in `unmapped` |
+| `allow_mcp` (poll) | `mcp__<server>__<tool>` in `allow`. For role `poll`, the `mcp: "*"` deny excepts the servers in `allow_mcp`; in the launch form `mcp.json` also holds each such server's definition from `~/.claude.json`, and in the folder form those servers are not denied |
 | Roles `poll`, `reviewer` | `allow` holds `Read`, `Glob`, `Grep`, the Plexus rules and any `allow_mcp` tools; `deny` adds `Edit(//**)`. Other tools are refused in a `-p` run and asked in an interactive one |
 
 Launch form: file `settings.json` with the JSON above, `mcp.json`, and argv `--settings {file:settings.json}` plus the MCP flags. Folder form: the same JSON at `.claude/settings.local.json`.
