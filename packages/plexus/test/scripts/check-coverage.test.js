@@ -238,11 +238,26 @@ test("plan:PD3 check-coverage lexical scanner rejects comments, fixtures, plain 
   }
 });
 
-test("plan:PD3 check-coverage repository currently reports 0 covered and 469 missing", () => {
+test("plan:PD3 check-coverage reports scenario coverage correctly", () => {
+  // (a) Against an empty temp testRoots directory, checkCoverage reports covered.size === 0 and missing.size === 469
+  const emptyTmp = createTempDir();
+  try {
+    const emptyCoverage = checkCoverage({
+      specDir: path.resolve("spec"),
+      testRoots: [emptyTmp],
+    });
+    assert.equal(emptyCoverage.total, 469);
+    assert.equal(emptyCoverage.covered.size, 0);
+    assert.equal(emptyCoverage.missing.size, 469);
+  } finally {
+    cleanTempDir(emptyTmp);
+  }
+
+  // (b) Against the live repository default testRoots, coverage.total === 469 and coverage.covered.size + coverage.missing.size === 469 (and coverage.covered.has('api:V7') === true)
   const coverage = checkCoverage({
     specDir: path.resolve("spec"),
   });
   assert.equal(coverage.total, 469);
-  assert.equal(coverage.covered.size, 0);
-  assert.equal(coverage.missing.size, 469);
+  assert.equal(coverage.covered.size + coverage.missing.size, 469);
+  assert.equal(coverage.covered.has("api:V7"), true);
 });
