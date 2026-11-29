@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/charter.schema.json",
+  "title": "Front matter of jobs/<job-id>/charter.md",
+  "type": "object",
+  "required": ["created", "ext"],
+  "additionalProperties": false,
+  "properties": {
+    "created": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "worktree": {
+      "description": "The job orchestrator's working copy, when it has one.",
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "repo": { "type": "string", "minLength": 1 },
+        "branch": { "type": "string", "minLength": 1 }
+      }
+    },
+    "ext": { "$ref": "common.schema.json#/$defs/ext" }
+  }
+}

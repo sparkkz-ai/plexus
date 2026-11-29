@@ -251,13 +251,17 @@ test("schema:DS-2-overlay-01 overlay and job-type schemas validate", () => {
   const overlaySample = {
     target: { kind: "skill", name: "send" },
     mode: "extend",
-    base: `4be0${"0".repeat(60)}`,
+    base: {
+      version: "1.0.3",
+      sha256: `4be0${"0".repeat(60)}`,
+    },
     reason: "Add team headers to outgoing email",
   };
   const resOverlay = validate("overlay", overlaySample);
   assert.strictEqual(resOverlay.ok, true, JSON.stringify(resOverlay.errors));
 
   const jobTypeSample = {
+    name: "review",
     title: "Code Review",
     description: "Multi-model code review flow",
     sections: [{ name: "Review Findings", mode: "replace" }],
@@ -596,6 +600,7 @@ test("schema:DS-2-07 schema lookup by clean kind name, filename, and full uri wi
     jsonrpc: "2.0",
     id: 1,
     method: "plugin.ping",
+    params: {},
   });
   assert.strictEqual(resProtoReq.ok, true, JSON.stringify(resProtoReq.errors));
 
@@ -631,7 +636,10 @@ test("schema:DS-2-07 schema lookup by clean kind name, filename, and full uri wi
   const resOverlayPath = validate("plugin/overlay.schema.json", {
     target: { kind: "skill", name: "send" },
     mode: "extend",
-    base: `4be0${"0".repeat(60)}`,
+    base: {
+      version: "1.0.3",
+      sha256: `4be0${"0".repeat(60)}`,
+    },
     reason: "test overlay",
   });
   assert.strictEqual(resOverlayPath.ok, true);

@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/common.schema.json",
+  "title": "Shared definitions for Plexus data formats",
+  "$defs": {
+    "timestamp": {
+      "description": "ISO 8601 date-time to the second with an explicit offset. Used in every Markdown and YAML document.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "ulid": {
+      "description": "26-character ULID, Crockford base32, upper case.",
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "slug": {
+      "description": "Lower-case name: letters, digits and single hyphens; starts and ends with a letter or digit; 1-64 characters.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "jobId": {
+      "$ref": "#/$defs/slug"
+    },
+    "runId": {
+      "description": "<n> or <series>-<n>. n is a positive integer without leading zeros. series is a slug that ends with a letter.",
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^([a-z]([a-z0-9]*(-[a-z0-9]+)*[a-z])?-)?[1-9][0-9]{0,5}$"
+    },
+    "label": {
+      "description": "Free tag, optionally namespaced (project:<name>).",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._/-]*)?$"
+    },
+    "ref": {
+      "description": "Typed link to an external object.",
+      "type": "object",
+      "required": ["system", "kind", "id", "role"],
+      "additionalProperties": false,
+      "properties": {
+        "system": { "$ref": "#/$defs/slug", "description": "Integration name, e.g. github." },
+        "kind": { "$ref": "#/$defs/slug", "description": "Object kind within the system, e.g. pr, issue." },
+        "id": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\s]+$", "description": "System-specific canonical id. Opaque to the core." },
+        "role": { "enum": ["primary", "tracked", "related"] }
+      }
+    },
+    "tier": { "enum": ["cheap", "default", "deep"] },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "duration": {
+      "description": "Positive integer followed by s, m, h or d.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*(s|m|h|d)$"
+    },
+    "ext": {
+      "description": "Plugin fields, keyed by plugin id. Kept unchanged when the plugin is absent.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/slug" },
+      "additionalProperties": { "type": "object" }
+    },
+    "actor": {
+      "description": "Who caused a change. Set by the server from the authenticated caller.",
+      "type": "string",
+      "pattern": "^(user|server|session:[0-9A-HJKMNP-TV-Z]{26}|reviewer:[0-9A-HJKMNP-TV-Z]{26}|plugin:[a-z0-9]+(-[a-z0-9]+)*|schedule:[a-z0-9:/_-]+)$"
+    },
+    "role": { "enum": ["orchestrator", "job_orchestrator", "worker", "poll", "reviewer"] },
+    "mailbox": {
+      "description": "Mailbox address.",
+      "type": "string",
+      "pattern": "^(user|role:orchestrator|role:job_orchestrator:[a-z0-9]+(-[a-z0-9]+)*|session:[0-9A-HJKMNP-TV-Z]{26})$"
+    },
+    "messageKind": { "enum": ["chat", "request", "question", "answer", "notice", "worker_done"] }
+  }
+}

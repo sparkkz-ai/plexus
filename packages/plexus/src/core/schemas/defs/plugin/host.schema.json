@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.dev/schemas/plugin/host.schema.json",
+  "title": "Plexus plugin protocol 1: Host interface",
+  "$defs": {
+    "capabilities": {
+      "type": "object",
+      "required": ["spawn", "wake", "completion_push", "runtime_launch", "runtimes"],
+      "additionalProperties": false,
+      "properties": {
+        "spawn": {"enum": ["cli", "agent-tool", "user", "none"]},
+        "wake": {"enum": ["live", "none"]},
+        "completion_push": {"type": "boolean"},
+        "runtime_launch": {"enum": ["argv", "agent"], "description": "argv: the host runs runtime.argv; agent: the host starts the runtime by its agent name"},
+        "runtimes": {"type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true}
+      }
+    },
+    "placement": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["folder", "worktree", "new_worktree"]},
+        "path": {"type": "string", "description": "Absolute. Required for folder and worktree."},
+        "repo": {"type": "string", "description": "Absolute path of the main checkout. Required for new_worktree."},
+        "branch": {"type": "string", "description": "Required for new_worktree"},
+        "base": {"type": "string", "description": "Start point for new_worktree; default the repository HEAD"},
+        "root": {"type": "string", "description": "Absolute worktree root the new worktree must be created under; set by the core"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"enum": ["folder", "worktree"]}}}, "then": {"required": ["path"]}},
+        {"if": {"properties": {"kind": {"const": "new_worktree"}}}, "then": {"required": ["repo", "branch", "root"]}}
+      ]
+    },
+    "folderFile": {
+      "type": "object",
+      "required": ["path", "content"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string", "description": "Relative to the placement folder; no '..'"},
+        "content": {"type": "string"},
+        "replace_if": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "description": "SHA-256 values of content the file may hold and be overwritten"}
+      }
+    },
+    "spawnParams": {
+      "type": "object",
+      "required": ["session", "role", "name", "prompt", "placement", "runtime", "env", "keep_open"],
+      "additionalProperties": false,
+      "properties": {
+        "session": {"type": "string", "description": "The core's session id (ULID)"},
+        "role": {"enum": ["job_orchestrator", "worker", "reviewer"]},
+        "name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "title": {"type": "string", "maxLength": 200},
+        "prompt": {"type": "string", "minLength": 1, "maxLength": 20000},
+        "placement": {"$ref": "#/$defs/placement"},
+        "runtime": {
+          "type": "object",
+          "required": ["name", "model"],
+          "additionalProperties": false,
+          "properties": {
+            "name": {"type": "string", "description": "Runtime name, e.g. claude-code"},
+            "agent": {"type": "string", "description": "The host's own name for the runtime, e.g. claude"},
+            "model": {"type": "string", "description": "Model id from runtime.model(tier)"},
+            "argv": {"type": "array", "items": {"type": "string"}, "description": "Present when runtime_launch is argv"},
+            "env": {"type": "object", "additionalProperties": {"type": "string"}}
+          }
+        },
+        "folder_files": {"type": "array", "items": {"$ref": "#/$defs/folderFile"}, "description": "Present when runtime_launch is agent"},
+        "env": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Session environment from the core: PLEXUS_TOKEN, the token bound to this session and role"},
+        "keep_open": {"type": "boolean"},
+        "parent": {"$ref": "protocol.schema.json#/$defs/sessionRef"},
+        "takeover_of": {"$ref": "protocol.schema.json#/$defs/sessionRef"}
+      }
+    },
+    "spawnResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["ok", "ref"],
+          "additionalProperties": false,
+          "properties": {"ok": {"const": true}, "ref": {"$ref": "protocol.schema.json#/$defs/sessionRef"}}
+        },
+        {
+          "type": "object",
+          "required": ["ok", "tool_call"],
+          "additionalProperties": false,
+          "description": "spawn: agent-tool",
+          "properties": {
+            "ok": {"const": true},
+            "tool_call": {
+              "type": "object",
+              "required": ["tool", "input", "id_from"],
+              "additionalProperties": false,
+              "properties": {
+                "tool": {"type": "string"},
+                "input": {"type": "object"},
+                "id_from": {"type": "string", "description": "JSON Pointer to the session id in the tool's result"}
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["ok", "user_steps"],
+          "additionalProperties": false,
+          "description": "spawn: user",
+          "properties": {"ok": {"const": true}, "user_steps": {"type": "string", "maxLength": 4000}}
+        },
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "sendParams": {
+      "type": "object",
+      "required": ["ref", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": {"$ref": "protocol.schema.json#/$defs/sessionRef"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\n\\r]*$"}
+      }
+    },
+    "releaseParams": {
+      "type": "object",
+      "required": ["ref", "children", "worktree"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": {"$ref": "protocol.schema.json#/$defs/sessionRef"},
+        "children": {"enum": ["keep", "stop"]},
+        "worktree": {"enum": ["keep", "remove"]}
+      }
+    },
+    "listResult": {
+      "type": "object",
+      "required": ["ok", "sessions"],
+      "properties": {
+        "ok": {"const": true},
+        "sessions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ref", "liveness"],
+            "additionalProperties": false,
+            "properties": {
+              "ref": {"$ref": "protocol.schema.json#/$defs/sessionRef"},
+              "liveness": {"enum": ["running", "idle", "exited"]}
+            }
+          }
+        }
+      }
+    },
+    "whoamiParams": {
+      "type": "object",
+      "required": ["env"],
+      "additionalProperties": false,
+      "properties": {
+        "env": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Only the names the manifest lists in whoami_env"},
+        "pids": {"type": "array", "items": {"type": "integer"}, "description": "The caller's ancestor process ids, nearest first"},
+        "takeover_of": {"$ref": "protocol.schema.json#/$defs/sessionRef"}
+      }
+    },
+    "whoamiResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["ok", "ref"],
+          "additionalProperties": false,
+          "properties": {"ok": {"const": true}, "ref": {"$ref": "protocol.schema.json#/$defs/sessionRef"}, "pid": {"type": "integer", "description": "The entry of pids that identified the session, when the host identifies sessions by process"}}
+        },
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    }
+  }
+}

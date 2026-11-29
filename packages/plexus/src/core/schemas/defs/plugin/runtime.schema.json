@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.dev/schemas/plugin/runtime.schema.json",
+  "title": "Plexus plugin protocol 1: Agent runtime interface",
+  "$defs": {
+    "capabilities": {
+      "type": "object",
+      "required": ["interactive", "agent"],
+      "additionalProperties": false,
+      "properties": {
+        "interactive": {"type": "boolean", "description": "launch() can return argv for an interactive session that can be woken later"},
+        "agent": {"type": "string", "description": "Default name hosts use for this runtime, e.g. claude"}
+      }
+    },
+    "tier": {"enum": ["cheap", "default", "deep"]},
+    "role": {"enum": ["orchestrator", "job_orchestrator", "worker", "poll", "reviewer"]},
+    "launchParams": {
+      "type": "object",
+      "required": ["role", "prompt", "model", "cwd", "interactive"],
+      "additionalProperties": false,
+      "properties": {
+        "role": {"$ref": "#/$defs/role"},
+        "prompt": {"type": "string", "minLength": 1},
+        "model": {"type": "string"},
+        "cwd": {"type": "string"},
+        "name": {"type": "string"},
+        "interactive": {"type": "boolean"},
+        "permission_argv": {"type": "array", "items": {"type": "string"}, "description": "The launch argv from permissions() for this role"},
+        "output": {"enum": ["text", "json"], "default": "text"}
+      }
+    },
+    "launchResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["ok", "argv", "env"],
+          "additionalProperties": false,
+          "properties": {
+            "ok": {"const": true},
+            "argv": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "env": {"type": "object", "additionalProperties": {"type": "string"}},
+            "stdin": {"type": "string", "description": "Text to write to the process's stdin, if the prompt goes there"}
+          }
+        },
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "modelParams": {
+      "type": "object", "required": ["tier"], "additionalProperties": false,
+      "properties": {"tier": {"$ref": "#/$defs/tier"}}
+    },
+    "modelResult": {
+      "oneOf": [
+        {"type": "object", "required": ["ok", "id"], "additionalProperties": false,
+         "properties": {"ok": {"const": true}, "id": {"type": "string", "minLength": 1}}},
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "folder": {"enum": ["data", "config", "cache"], "default": "data", "description": "The folder a path glob is relative to; cache is cache_dir, Plexus's folder in the OS cache folder"},
+    "action": {
+      "description": "Abstract action. shell: a command prefix; mcp: a server name or *; write, read: a path glob relative to folder; read_secret_store: the OS secret store tools",
+      "type": "object",
+      "oneOf": [
+        {"required": ["shell"], "properties": {"shell": {"type": "array", "items": {"type": "string"}, "minItems": 1}}, "additionalProperties": false},
+        {"required": ["mcp"], "properties": {"mcp": {"type": "string"}, "except": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false},
+        {"required": ["write"], "properties": {"write": {"type": "string", "minLength": 1}, "folder": {"$ref": "#/$defs/folder"}}, "additionalProperties": false},
+        {"required": ["read"], "properties": {"read": {"type": "string", "minLength": 1}, "folder": {"$ref": "#/$defs/folder"}}, "additionalProperties": false},
+        {"required": ["read_secret_store"], "properties": {"read_secret_store": {"const": true}}, "additionalProperties": false}
+      ]
+    },
+    "policyRule": {
+      "type": "object",
+      "required": ["action", "effect"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {"$ref": "#/$defs/action"},
+        "effect": {"enum": ["deny", "ask", "allow"], "description": "allow appears only in core rules; package rules are deny or ask"}
+      }
+    },
+    "permissionsParams": {
+      "type": "object",
+      "required": ["role", "policy", "plexus_command", "data_dir", "config_dir", "cache_dir"],
+      "additionalProperties": false,
+      "properties": {
+        "role": {"$ref": "#/$defs/role"},
+        "policy": {"type": "array", "items": {"$ref": "#/$defs/policyRule"}, "description": "The rules that apply to this role"},
+        "plexus_command": {"type": "array", "items": {"type": "string"}, "description": "argv prefix of the Plexus CLI"},
+        "mcp_command": {"type": "array", "items": {"type": "string"}, "description": "argv that starts the Plexus MCP server"},
+        "data_dir": {"type": "string"},
+        "config_dir": {"type": "string"},
+        "cache_dir": {"type": "string", "description": "<OS cache dir>/plexus: scratch/ and the session token cache sessions/"},
+        "allow_mcp": {"type": "array", "description": "Role poll only: MCP read tools the agent-run source declares",
+          "items": {"type": "object", "required": ["server", "tools"], "additionalProperties": false,
+            "properties": {"server": {"type": "string"}, "tools": {"type": "array", "items": {"type": "string"}, "minItems": 1}}}}
+      }
+    },
+    "permissionsResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["ok", "launch", "folder", "unmapped"],
+          "additionalProperties": false,
+          "properties": {
+            "ok": {"const": true},
+            "launch": {
+              "type": "object",
+              "required": ["files", "argv"],
+              "additionalProperties": false,
+              "properties": {
+                "files": {"type": "array", "items": {"type": "object", "required": ["name", "content"], "additionalProperties": false,
+                  "properties": {"name": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"}, "content": {"type": "string"}}}},
+                "argv": {"type": "array", "items": {"type": "string"}, "description": "May contain {file:<name>}, replaced by the absolute path the server wrote"}
+              }
+            },
+            "folder": {"type": "array", "items": {"$ref": "host.schema.json#/$defs/folderFile"}},
+            "unmapped": {
+              "type": "array",
+              "description": "Rules the harness cannot enforce fully, with the reason",
+              "items": {
+                "type": "object", "required": ["rule", "note"], "additionalProperties": false,
+                "properties": {"rule": {"$ref": "#/$defs/policyRule"}, "note": {"type": "string", "maxLength": 200}}
+              }
+            }
+          }
+        },
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "installSkillsParams": {
+      "type": "object",
+      "required": ["skills", "mcp_command"],
+      "additionalProperties": false,
+      "properties": {
+        "skills": {"type": "array", "items": {"type": "object", "required": ["name", "path"], "additionalProperties": false,
+          "properties": {"name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}, "path": {"type": "string", "description": "Absolute folder holding the resolved SKILL.md"}}}},
+        "mcp_command": {"type": "array", "items": {"type": "string"}, "description": "argv of the Plexus MCP server, to register with the harness"}
+      }
+    },
+    "installSkillsResult": {
+      "oneOf": [
+        {"type": "object", "required": ["ok", "installed"], "additionalProperties": false,
+         "properties": {"ok": {"const": true}, "installed": {"type": "array", "items": {"type": "string"}}, "namespace": {"type": "string", "description": "Prefix the harness shows, e.g. plexus:"}}},
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    }
+  }
+}

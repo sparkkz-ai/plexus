@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/job.schema.json",
+  "title": "Front matter of jobs/<job-id>/job.md",
+  "description": "The job id is the folder name and is not repeated here. Body sections are specified in documents.md, section 3.",
+  "type": "object",
+  "required": ["type", "status", "title", "refs", "labels", "rank", "created", "ext"],
+  "additionalProperties": false,
+  "properties": {
+    "type": { "$ref": "common.schema.json#/$defs/slug", "description": "A job type name from the job type registry. Core ships task." },
+    "status": { "enum": ["todo", "active", "waiting", "parked", "done"] },
+    "outcome": { "enum": ["completed", "cancelled"] },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\\n]+$" },
+    "refs": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "common.schema.json#/$defs/ref" },
+      "contains": { "properties": { "role": { "const": "primary" } } },
+      "minContains": 0,
+      "maxContains": 1
+    },
+    "labels": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/label" }
+    },
+    "waiting_on": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\n]+$" },
+    "rank": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[0-9A-Za-z]*[1-9A-Za-z]$" },
+    "created": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "closed": { "$ref": "common.schema.json#/$defs/timestamp", "description": "When the job last moved to done." },
+    "fields": { "type": "object", "description": "Extra fields declared by the job type; validated by the type's fields schema." },
+    "ext": { "$ref": "common.schema.json#/$defs/ext" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "done" } } },
+      "then": { "required": ["outcome", "closed"] },
+      "else": { "not": { "anyOf": [ { "required": ["outcome"] }, { "required": ["closed"] } ] } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "waiting" } } },
+      "then": { "required": ["waiting_on"] },
+      "else": { "not": { "required": ["waiting_on"] } }
+    }
+  ]
+}

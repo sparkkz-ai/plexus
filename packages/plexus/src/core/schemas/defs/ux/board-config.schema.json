@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.dev/schemas/ux/board-config.v1.json",
+  "title": "Board settings",
+  "description": "The value of the settings key `board` in config/settings.yaml or config/local.yaml. The data specification owns the key (schemas/settings.schema.json, `board`); this schema is the same definition with the shared patterns inlined. Work columns merge by `id`: a higher layer replaces an entry with the same id.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "columns": {
+      "description": "Work columns. Each is a match rule over card fields. A card is in the first work column, in list order, whose rule matches it; otherwise in its status column.",
+      "type": "array",
+      "default": [],
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "match"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"$ref": "#/$defs/slug", "not": {"enum": ["inbox", "todo", "active", "waiting", "parked", "done"]}},
+          "title": {"type": "string", "minLength": 1, "maxLength": 40},
+          "match": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "description": "Every criterion given must match. Criteria other than labels_all are 'one of'. labels_all needs every label.",
+            "properties": {
+              "status": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["todo", "active", "waiting", "parked", "done"]}},
+              "type": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/slug"}},
+              "labels_any": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/label"}},
+              "labels_all": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/label"}},
+              "ref_system": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/slug"}},
+              "ref_kind": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/slug"}}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "slug": {"type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "label": {"type": "string", "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._/-]*)?$"}
+  },
+  "examples": [
+    {
+      "columns": [
+        {"id": "reviews", "title": "Reviews", "match": {"type": ["review"], "status": ["todo", "active"]}},
+        {"id": "build", "title": "Build work", "match": {"status": ["active"], "labels_all": ["project:build"]}}
+      ]
+    }
+  ]
+}
