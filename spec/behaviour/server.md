@@ -53,7 +53,7 @@ A failure in any start-up step must stop the process with a non-zero exit and on
 |---|---|
 | R1 | Delete temporary files (`.*.plexus-tmp-*`) older than one hour in both folders. |
 | R2 | Commit outside writes in each repository (zones.md); after a crash, message `plexus: recover uncommitted changes`. |
-| R3 | Create `.plexus/agent.token` if missing; restore missing `.gitignore` lines in both repositories. |
+| R3 | Create `.plexus/agent.token` if missing; restore missing `.gitignore` lines in both repositories, replacing a `.gitignore` that is a symbolic link (data `operations.md` section 2). |
 | R4 | Each action in `sending` becomes `failed` with `error {code: "interrupted", reason: "server stopped during send; result unknown"}`, and the drafter box gets a `notice` (actions.md). It is never resent without the user's Retry. |
 | R5 | Each scheduler entry with `running_since` set is cleared and recorded `failed` with reason `interrupted`. |
 | R6 | Render every event with `rendered = 0`, in `seq` order; rewrite every action snapshot that differs from its rows. |
