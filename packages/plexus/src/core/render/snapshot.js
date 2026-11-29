@@ -204,20 +204,29 @@ export function createSnapshotRenderer(options) {
 
   /**
    * Writes the snapshots of the given actions that differ from their rows.
+   * With `invalid`, an action whose snapshot fails its schema is added to it
+   * and skipped instead of failing the call.
    * @param {string[]} ids
+   * @param {Set<string>} [invalid]
    * @returns {Promise<string[]>} The paths written.
    */
-  async function writeSnapshots(ids) {
+  async function writeSnapshots(ids, invalid) {
     const timezone = zone();
     /** @type {string[]} */
     const written = [];
     for (const { row, log } of readActions(ids)) {
       const rel = snapshotPath(row.id, Number(row.created_at));
       const file = path.join(dataDir, ...rel.split("/"));
-      const text = snapshotText(row, log, timezone);
-      const current = await store.read(file);
-      if (current?.text === text) continue;
-      await store.write(file, text, KIND);
+      try {
+        const text = snapshotText(row, log, timezone);
+        const current = await store.read(file);
+        if (current?.text === text) continue;
+        await store.write(file, text, KIND);
+      } catch (err) {
+        if (!invalid || /** @type {any} */ (err)?.code !== "invalid") throw err;
+        invalid.add(row.id);
+        continue;
+      }
       written.push(file);
     }
     return written;
@@ -229,16 +238,24 @@ export function createSnapshotRenderer(options) {
     applies(event) {
       return event.type === "action.state";
     },
-    /** @param {EventRecord[]} events */
+    /**
+     * Rewrites the snapshots of the actions the events name. An action whose
+     * snapshot fails validation (`invalid`) holds its events; the other
+     * actions still render.
+     * @param {EventRecord[]} events
+     * @returns {Promise<{ held: number[] }>}
+     */
     async render(events) {
-      const ids = [
-        ...new Set(
-          events
-            .filter((e) => e.type === "action.state")
-            .map((e) => String(e.data.action_id)),
-        ),
-      ];
-      await writeSnapshots(ids);
+      const mine = events.filter((e) => e.type === "action.state");
+      const ids = [...new Set(mine.map((e) => String(e.data.action_id)))];
+      /** @type {Set<string>} */
+      const invalid = new Set();
+      await writeSnapshots(ids, invalid);
+      return {
+        held: mine
+          .filter((e) => invalid.has(String(e.data.action_id)))
+          .map((e) => e.seq),
+      };
     },
     /**
      * Rewrites one action's snapshot when it differs from the rows.

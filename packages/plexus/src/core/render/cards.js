@@ -117,9 +117,8 @@ export function listedSessions(rows) {
  * `history.md` (section 4), the card Sessions section and the charter
  * Sessions section (3.4, 5).
  *
- * The runner hands it events with `rendered = 0`. A session or action event
- * that has neither a card Log nor a journal line is inserted rendered, so
- * the write path calls `render` (or `renderSessions`) with it directly.
+ * The runner hands it events with `rendered = 0`, including every
+ * `session.*` event (state.md section 3, step 3).
  * @param {CardRendererOptions} options
  */
 export function createCardRenderer(options) {
@@ -249,42 +248,77 @@ export function createCardRenderer(options) {
     applies(event) {
       return usesCardLog(event) || event.type.startsWith("session.");
     },
-    /** @param {EventRecord[]} events */
+    /**
+     * Renders each job's card Log and Sessions. A job whose card, history or
+     * charter fails its schema or grammar (`invalid`, documents.md 7) is
+     * left alone and all of that job's events are held, so its Log keeps
+     * its order once the file is fixed; the other jobs still render.
+     * @param {EventRecord[]} events
+     * @returns {Promise<{ held: number[] }>}
+     */
     async render(events) {
       const timezone = zone();
-      /** @type {Map<string, string[]>} */
-      const logs = new Map();
-      /** @type {Set<string>} */
-      const sessionJobs = new Set();
-      /** @type {string[]} */
-      const sessionIds = [];
-      for (const event of events) {
-        if (usesCardLog(event)) {
-          const job = eventJob(event);
-          if (job) {
-            const lines = logs.get(job) ?? [];
-            lines.push(logEntry(event, timezone));
-            logs.set(job, lines);
-          }
-        }
-        if (event.type.startsWith("session.")) {
-          if (event.job) sessionJobs.add(event.job);
-          else if (event.session) sessionIds.push(event.session);
-        }
-      }
-      for (const [job, lines] of logs) await appendLog(job, lines);
-      if (sessionIds.length > 0) {
+      /** @type {Map<string, string | null>} */
+      const sessionJob = new Map();
+      const lookups = events.filter(
+        (e) => e.type.startsWith("session.") && !e.job && e.session,
+      );
+      if (lookups.length > 0) {
         withReader((db) => {
           const get = db.prepare("SELECT job FROM sessions WHERE id = ?");
-          for (const id of sessionIds) {
+          for (const e of lookups) {
+            const id = /** @type {string} */ (e.session);
             const row = /** @type {{ job: string | null } | undefined} */ (
               get.get(id)
             );
-            if (row?.job) sessionJobs.add(row.job);
+            sessionJob.set(id, row?.job ?? null);
           }
         });
       }
-      for (const job of sessionJobs) await renderSessions(job);
+      /** @type {Map<string, { lines: string[], sessions: boolean, seqs: number[] }>} */
+      const jobs = new Map();
+      const work = (/** @type {string} */ job) => {
+        let w = jobs.get(job);
+        if (!w) {
+          w = { lines: [], sessions: false, seqs: [] };
+          jobs.set(job, w);
+        }
+        return w;
+      };
+      for (const event of events) {
+        /** @type {Set<string>} */
+        const touched = new Set();
+        if (usesCardLog(event)) {
+          const job = eventJob(event);
+          if (job) {
+            work(job).lines.push(logEntry(event, timezone));
+            touched.add(job);
+          }
+        }
+        if (event.type.startsWith("session.")) {
+          const job =
+            event.job ??
+            (event.session ? sessionJob.get(event.session) : null) ??
+            null;
+          if (job) {
+            work(job).sessions = true;
+            touched.add(job);
+          }
+        }
+        for (const job of touched) work(job).seqs.push(event.seq);
+      }
+      /** @type {number[]} */
+      const held = [];
+      for (const [job, w] of jobs) {
+        try {
+          if (w.lines.length > 0) await appendLog(job, w.lines);
+          if (w.sessions) await renderSessions(job);
+        } catch (err) {
+          if (/** @type {any} */ (err)?.code !== "invalid") throw err;
+          held.push(...w.seqs);
+        }
+      }
+      return { held };
     },
     appendLog,
     renderSessions,
