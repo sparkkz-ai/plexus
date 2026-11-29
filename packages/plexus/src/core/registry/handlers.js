@@ -1,6 +1,7 @@
 // The handler table of `invoke`: one function per registry command other
 // than `client` commands, keyed by registry name.
 
+import { AUTH_COMMANDS } from "../auth/index.js";
 import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
 import { createSecretCommands, SECRET_COMMANDS } from "../secrets/index.js";
@@ -52,6 +53,7 @@ export const IMPLEMENTED = Object.freeze([
   "inbox.dismiss",
   "inbox.restore",
   ...SECRET_COMMANDS,
+  ...AUTH_COMMANDS,
 ]);
 
 /**
@@ -119,6 +121,8 @@ export function registryList(loaded, version) {
  * @param {{store: import("../secrets/store.js").SecretStore}} [options.secrets]
  *   The secret store the `secret.*` commands use. Without it they answer
  *   like stubs.
+ * @param {Record<string, Handler>} [options.auth] The `auth.*` table
+ *   `createAuth` returns. Without it they answer like stubs.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -175,5 +179,7 @@ export function createHandlers(options) {
     table,
     createInboxCommands({ state: options.state, ...options.inbox }),
   );
+  if (options.auth) Object.assign(table, options.auth);
+  else for (const name of AUTH_COMMANDS) table[name] = notImplemented(name);
   return table;
 }

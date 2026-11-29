@@ -150,7 +150,7 @@ test(
 );
 
 test(
-  "plan:RG-1a-14 a write by the agent file token has no actor and fails internal",
+  "plan:RG-1a-14 a write by the agent file token has actor agent (SCR-049)",
   OPTS,
   async (t) => {
     const { w, h } = await open(t);
@@ -175,24 +175,15 @@ test(
         }),
       });
     };
-    const subjects = await w.subjects();
-    const res = await h.call("job.log", exampleInput("job.log"), "agent");
-    assert.equal(res.ok, false, JSON.stringify(res));
-    assert.equal(res.error.code, "internal");
-    assert.ok(h.logged.some((l) => /no event actor/.test(l.message)));
-    await w.fire();
-    assert.equal(h.events(), 0);
-    assert.deepEqual(await w.subjects(), subjects);
-
-    // The same handler with a session token or the user credential writes.
-    for (const who of /** @type {const} */ (["worker", "user"])) {
+    // SCR-049: the file token's actor is `agent`, so its writes succeed.
+    for (const who of /** @type {const} */ (["agent", "worker", "user"])) {
       const ok = await h.call("job.log", exampleInput("job.log"), who);
       assert.equal(ok.ok, true, JSON.stringify(ok));
     }
-    assert.deepEqual(actors, [null, `session:${h.sessions.worker}`, "user"]);
+    assert.deepEqual(actors, ["agent", `session:${h.sessions.worker}`, "user"]);
     assert.deepEqual(
       w.all("SELECT actor FROM events ORDER BY seq").map((r) => r.actor),
-      [`session:${h.sessions.worker}`, "user"],
+      ["agent", `session:${h.sessions.worker}`, "user"],
     );
   },
 );

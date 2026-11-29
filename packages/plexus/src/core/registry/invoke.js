@@ -45,13 +45,15 @@ function takesShortIds(entry) {
 
 /**
  * The event actor of a caller (data `common.schema.json` `actor`). The agent
- * file token identifies no session and has none.
+ * file token identifies no session; its actor is `agent` (SCR-049).
  * @param {Caller} caller
  * @returns {string | null}
  */
 export function actorOf(caller) {
   if (caller.credential === "user") return "user";
-  if (caller.session === undefined) return null;
+  if (caller.session === undefined) {
+    return caller.credential === "agent" ? "agent" : null;
+  }
   return caller.credential === "reviewer"
     ? `reviewer:${caller.session}`
     : `session:${caller.session}`;

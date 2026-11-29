@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHttpHandler } from "../../front/http/index.js";
 import { createEventStream, trackCommits } from "../../front/http/sse/index.js";
+import { createAuth } from "../auth/index.js";
 import { loadSettings } from "../config/index.js";
 import { appendEvents } from "../events/index.js";
 import { createGitLayer } from "../git/index.js";
@@ -19,10 +20,10 @@ import {
   createEventRelay,
   createHandlers,
   createInvoke,
-  createTestCredentialSource,
   loadRegistry,
 } from "../registry/index.js";
 import { resolveTimeZone } from "../scheduler/index.js";
+import { createSecretStore } from "../secrets/index.js";
 import { createDocumentStore } from "../store/documents/index.js";
 import {
   FORMAT_VERSION,
@@ -128,7 +129,9 @@ export const SHUTDOWN_LIMITS = Object.freeze({
  * @property {string} [cacheDir]
  * @property {(name: string) => string | undefined | null | Promise<string | undefined | null>} [resolveSecret]
  * @property {import("../registry/credentials.js").CredentialSource} [credentials]
- *   Until SV-2, a test credential source.
+ *   Replaces the real credential source (tests).
+ * @property {import("../secrets/store.js").SecretStore} [secrets] The secret
+ *   store holding the user token; the OS store of the platform by default.
  * @property {Record<string, import("../registry/handlers.js").Handler>} [handlers]
  *   Handlers that replace the registry's.
  * @property {Record<string, string>} [gitEnv] Added to git's environment.
@@ -177,25 +180,6 @@ function errorText(err) {
  */
 function timestamp(ms) {
   return `${new Date(ms).toISOString().slice(0, 19)}+00:00`;
-}
-
-/**
- * R3: creates `.plexus/agent.token` when missing, owner-only.
- * @param {string} dataDir
- * @param {(size: number) => Buffer} randomBytes
- */
-async function ensureAgentToken(dataDir, randomBytes) {
-  const file = path.join(dataDir, ".plexus", "agent.token");
-  try {
-    await fs.access(file);
-    return;
-  } catch {}
-  const token = `pxa_${randomBytes(32).toString("base64url")}\n`;
-  try {
-    await fs.writeFile(file, token, { flag: "wx", mode: 0o600 });
-  } catch (err) {
-    if (/** @type {any} */ (err)?.code !== "EEXIST") throw err;
-  }
 }
 
 /**
@@ -381,7 +365,15 @@ export async function startServer(options) {
 
     step = "recovering";
     await inner.startup({ crashed });
-    await ensureAgentToken(dataDir, options.randomBytes ?? nodeRandomBytes);
+    const auth = createAuth({
+      dataDir,
+      state,
+      secrets: options.secrets ?? createSecretStore({ platform, env }),
+      clock,
+      randomBytes: options.randomBytes ?? nodeRandomBytes,
+      platform,
+    });
+    await auth.ensureAgentToken();
     await recovery.interruptedSends?.(ctx);
     await recovery.staleSchedules?.(ctx);
     await recovery.abandonedRuns?.(ctx);
@@ -434,7 +426,7 @@ export async function startServer(options) {
 
     step = "listening";
     const registry = loadRegistry();
-    const credentials = options.credentials ?? createTestCredentialSource();
+    const credentials = options.credentials ?? auth.credentials;
     const handlers = {
       ...createHandlers({
         registry,
@@ -451,6 +443,7 @@ export async function startServer(options) {
           emit: relay.emit,
         }),
         version,
+        auth: auth.commands,
       }),
       ...options.handlers,
     };
