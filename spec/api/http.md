@@ -72,7 +72,7 @@ Every response has `Cache-Control: no-store`. `rev` and `X-Plexus-Rev` are the g
 | 403 | A valid credential that may not call the command, or a failed H1–H4 check |
 | 413, 415 | Body too large, wrong content type (code `usage`) |
 
-A `503 unavailable` from a plugin timeout carries `Retry-After: 30`. A plugin result with a retry time (`rate_limited`) carries that time.
+A `503 unavailable` from a plugin timeout carries `Retry-After: 30`.
 
 ## 4. Server-Sent Events: `GET /api/events`
 
