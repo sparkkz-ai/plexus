@@ -61,7 +61,9 @@ Rules:
 - A reviewer reuses the item's worktree, so `--name`, `--repo` and `--base-branch` are not passed.
 - Read progress with `orca orchestration worker-read`, mail with `orca orchestration check`; answer with `orca orchestration reply --id <message id>`.
 - After the report is read, `orca orchestration worker-release`. After the branch merges, `orca worktree rm`. Never remove a worktree holding commits that are not on a pushed branch.
-- Orca caps nesting. If a lane orchestrator's `worker-start` is refused, the coordinator starts the worker from the lane's brief and forwards the report path to the lane orchestrator.
+- Orca 1.4.278 allowed two levels below the coordinator (SP-2); children join the coordinator's Run, and a child's `worker_done` goes to the worker that started it. A lane orchestrator's brief must say it is asked to start workers, because Orca's preamble forbids helpers otherwise. If a lane orchestrator's `worker-start` is refused, the coordinator starts the worker from the lane's brief and forwards the report path to the lane orchestrator.
+- A worker cannot `run-use` its own Run (`worker_cannot_coordinate_own_run`). After `run-use`, the old coordinator's `check` is refused (`consumer_fenced`) and the whole Run mailbox, read and unread, belongs to the new one.
+- Instructions to a worker go in the brief file. Claude's auto mode may refuse a command that a mailed message asks for.
 
 ## 2. Lane charters
 
