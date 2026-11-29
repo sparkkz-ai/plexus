@@ -358,9 +358,17 @@ function fakePlugins() {
   const calls = [];
   /** @type {Record<string, any>} */
   const plugins = {
-    github: { interface: "integration", state: "ready", fail: false },
-    jira: { interface: "integration", state: "ready", fail: true },
-    claude: { interface: "host", state: "ready", fail: false },
+    "integration-github": {
+      interface: "integration",
+      state: "ready",
+      fail: false,
+    },
+    "integration-jira": {
+      interface: "integration",
+      state: "ready",
+      fail: true,
+    },
+    "host-claude": { interface: "host", state: "ready", fail: false },
   };
   return {
     calls,
@@ -708,7 +716,7 @@ test(
     // Only integrations are asked; the failing one is skipped and logged.
     assert.deepEqual(
       plugins.calls.map((c) => c.id),
-      ["github", "jira"],
+      ["integration-github", "integration-jira"],
     );
     assert.ok(h.logged.some((l) => l.message.includes("jira")));
 
@@ -736,6 +744,14 @@ test(
     assert.equal(got.items[1].title, null);
     assert.ok(got.items[1].error);
     assert.equal(got.items[2].error, "not_found");
+    // The ref's system names the plugin `integration-<system>`.
+    assert.deepEqual(
+      plugins.calls.map((c) => [c.id, c.method]),
+      [
+        ["integration-github", "refs.get"],
+        ["integration-jira", "refs.get"],
+      ],
+    );
 
     // A second call is served from the cache for the good ref.
     plugins.calls.length = 0;
@@ -744,7 +760,7 @@ test(
     assert.equal(plugins.calls.length, 0);
     assert.equal(cached.items[0].fetched, "2027-03-03T10:02:00+00:00");
     // refresh bypasses it; a failure keeps the cached values.
-    plugins.plugins.github.fail = true;
+    plugins.plugins["integration-github"].fail = true;
     const refreshed = await h.ok("ref.get", {
       refs: [r("github", "o/a#1")],
       refresh: true,
