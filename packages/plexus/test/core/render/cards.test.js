@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  EVENT_TYPES,
-  usesCardLog,
-} from "../../../src/core/events/index.js";
+import { EVENT_TYPES, usesCardLog } from "../../../src/core/events/index.js";
 import { logEntry } from "../../../src/core/render/index.js";
 import { ACTION, ITEM, PROPOSAL, REMINDER } from "../events/helpers.js";
 import {
@@ -152,6 +149,9 @@ function card(id = "node22", log = "") {
 type: task
 status: active
 title: Job ${id}
+refs: []
+labels: []
+rank: a0V
 created: 2027-03-02T09:14:00+00:00
 ext: {}
 ---
@@ -463,7 +463,10 @@ test("data:card-sessions-hand-edit is overwritten at the next render", async (t)
     sectionLines(await h.read("jobs/node22/job.md"), "Sessions"),
     [],
   );
-  assert.match(String(await h.read("jobs/node22/job.md")), /## Sessions\n\n## Log/);
+  assert.match(
+    String(await h.read("jobs/node22/job.md")),
+    /## Sessions\n\n## Log/,
+  );
 });
 
 test("data:charter-sessions-only job orchestrators, and no charter is created", async (t) => {

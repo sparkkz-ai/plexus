@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contentSha256 } from "../../../src/core/jcs/index.js";
-import {
-  isoWithOffset,
-  snapshotPath,
-} from "../../../src/core/render/index.js";
+import { isoWithOffset, snapshotPath } from "../../../src/core/render/index.js";
 import {
   parseDocument,
   renderDocument,
@@ -16,7 +13,11 @@ const EXAMPLE = "actions/2027-03/01JQ9C4RXT5N7Q2M8W0B3D6F9H.md";
 const DRAFTER = "session:01JQ8M2Z7VK3R9TX5B2N4H6CDE";
 const ms = (/** @type {string} */ iso) => Date.parse(iso);
 
-const TARGET = { repo: "example-org/app", head: "feature/node22", base: "main" };
+const TARGET = {
+  repo: "example-org/app",
+  head: "feature/node22",
+  base: "main",
+};
 const CONTENT = {
   title: "Upgrade the build to Node 22",
   body: "Upgrades the build and CI images to Node 22.\n\nKeeps Node 20 in the CI matrix for one more release.\n",
@@ -30,6 +31,7 @@ const CONTENT = {
  * @param {{ at: string, from?: string, to: string, actor: string, note?: string }[]} log
  */
 async function insertAction(h, row, log) {
+  /** @type {Record<string, any>} */
   const full = {
     id: ACTION,
     job: "node22",
@@ -204,13 +206,11 @@ test("data:snapshot-times use the timezone offset", async (t) => {
   const h = await openCardHarness(t, { timezone: "Pacific/Auckland" });
   await insertSentExample(h);
   await h.renderers.snapshots.writeSnapshot(ACTION);
-  const fm = parseDocument(String(await h.read(EXAMPLE)), "Action snapshot")
-    .frontMatter;
-  assert.equal(fm?.created, "2027-03-03T23:38:02+13:00");
-  assert.equal(
-    /** @type {any} */ (fm?.approval).at,
-    "2027-03-03T23:45:12+13:00",
+  const fm = /** @type {Record<string, any>} */ (
+    parseDocument(String(await h.read(EXAMPLE)), "Action snapshot").frontMatter
   );
+  assert.equal(fm.created, "2027-03-03T23:38:02+13:00");
+  assert.equal(fm.approval.at, "2027-03-03T23:45:12+13:00");
 });
 
 test("data:snapshot-string-content is the body verbatim", async (t) => {
@@ -336,8 +336,7 @@ test("data:snapshot-rewritten-whole after every state change", async (t) => {
   });
   await h.runner.run();
   const fm = /** @type {Record<string, any>} */ (
-    parseDocument(String(await h.read(EXAMPLE)), "Action snapshot")
-      .frontMatter
+    parseDocument(String(await h.read(EXAMPLE)), "Action snapshot").frontMatter
   );
   assert.equal(fm.state, "failed");
   assert.deepEqual(fm.error, { code: "timeout", reason: "no answer" });
@@ -349,7 +348,10 @@ test("data:snapshot-rewritten-whole after every state change", async (t) => {
 test("data:snapshot-state-events without a journal line are rendered when handed over", async (t) => {
   const h = await openCardHarness(t);
   await insertSentExample(h);
-  await h.exec("UPDATE actions SET state = 'sending', sent_at = NULL, result = NULL WHERE id = ?", ACTION);
+  await h.exec(
+    "UPDATE actions SET state = 'sending', sent_at = NULL, result = NULL WHERE id = ?",
+    ACTION,
+  );
   // submitted -> sending has no card Log or journal line, so it is inserted
   // rendered; the write path hands it to the snapshot renderer directly.
   const ev = await stateEvent(h, "sending", "submitted");
@@ -357,8 +359,7 @@ test("data:snapshot-state-events without a journal line are rendered when handed
   assert.equal(h.renderers.snapshots.applies(ev), true);
   await h.renderers.snapshots.render([ev]);
   const fm = /** @type {Record<string, any>} */ (
-    parseDocument(String(await h.read(EXAMPLE)), "Action snapshot")
-      .frontMatter
+    parseDocument(String(await h.read(EXAMPLE)), "Action snapshot").frontMatter
   );
   assert.equal(fm.state, "sending");
 });

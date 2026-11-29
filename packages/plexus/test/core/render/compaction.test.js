@@ -161,7 +161,7 @@ test("data:compaction-split keeps the newest entries and, for Decisions, the byt
   });
   const long = Array.from(
     { length: 5 },
-    (_, i) => `- 2027-03-0${i + 1} ${"x".repeat(1000)}`,
+    (_, i) => `- 2027-03-0${i + 1} ${"x".repeat(1100)}`,
   );
   const split = compactEntries(long, { keep: 20, maxBytes: 4096 });
   assert.equal(split.kept.length, 3);
@@ -217,7 +217,10 @@ test("data:render-rerun-idempotent-cards", async (t) => {
         [...lines.slice(1), "- 2027-03-03 11:40 note: r0"].join("\n"),
       ),
     );
-    await h.put("jobs/node22/history.md", `# History: node22\n\n## Log\n\n${lines[0]}\n`);
+    await h.put(
+      "jobs/node22/history.md",
+      `# History: node22\n\n## Log\n\n${lines[0]}\n`,
+    );
     await h.reopen();
     await h.runner.run();
     assert.equal(await h.read("jobs/node22/job.md"), expectedCard);
