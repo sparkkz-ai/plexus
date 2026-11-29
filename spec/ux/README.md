@@ -198,6 +198,7 @@ Rules:
 3. Reconnect uses backoff 1 s, 2 s, 4 s, 8 s, then every 15 s. After the first failed attempt the connection dot shows `◌ Reconnecting`. After 30 s without a connection the page enters the offline state.
 4. While offline, the page polls `GET /health` every 15 s; on success it reconnects the stream and refetches the open screen.
 5. A cookie rejected on reconnect (HTTP 401) sends the page to `/signin`.
+6. When the page becomes visible again (`visibilitychange`), it refetches the open screen, because Safari does not run handlers in hidden pages.
 
 ## 10. Stale-revision conflicts
 

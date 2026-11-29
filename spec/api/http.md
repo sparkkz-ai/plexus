@@ -113,10 +113,10 @@ The server holds at most 1,000 live connections. The tray app and each dashboard
 
 1. A user-credential client (the tray app, or `plexus open`) calls `auth.pairingLink`. The server makes a code of 32 random bytes (base64url), keeps it in memory with an expiry 60 seconds ahead, and returns `http://127.0.0.1:<port>/pair?code=<code>`.
 2. The browser opens the link. The server checks H1, then the code.
-3. Valid and unused: the server deletes the code, creates a `browser_sessions` row, and responds `303 See Other`, `Location: /`, with `Set-Cookie: plexus_session=<id>; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`.
+3. Valid and unused: the server deletes the code, creates a `browser_sessions` row, and responds `200` with `Cache-Control: no-store` and `Set-Cookie: plexus_session=<id>; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`. The page navigates to `/` with `location.replace("/")`, and has a meta-refresh to `/` as a fallback. It is not a `303` redirect, because a browser drops the `SameSite=Strict` cookie on a redirect that follows a link opened from another site.
 4. Unknown, used or expired: `403` with a page that says "This sign-in link has expired or was already used. Open a new one from the tray menu or with `plexus open`." No cookie is set.
 
-Each successful `/api` request with the cookie moves its expiry to 30 days from then. `auth.signOut` deletes the calling browser session (or all with `all: true`) and responds with `Set-Cookie: plexus_session=; Max-Age=0`.
+Each successful `/api` request with the cookie moves its expiry to 30 days from then, and its response sends `Set-Cookie` again with a fresh `Max-Age=2592000`, so the browser's expiry follows the server's. A `plexus_session` cookie the server does not know counts as no credential (401), never as an error; cookies on `127.0.0.1` are shared across ports. `auth.signOut` deletes the calling browser session (or all with `all: true`) and responds with `Set-Cookie: plexus_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`. The clearing cookie needs `Path=/`, or the original cookie is not removed.
 
 The pairing link carries a one-time code, not a credential, and it is never printed to a terminal. The dashboard links that the CLI prints for `user` commands (`cli.md` section 3) carry no code; they work only in a browser that is already signed in.
 
