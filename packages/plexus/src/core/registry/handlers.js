@@ -3,6 +3,7 @@
 
 import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
+import { createSecretCommands, SECRET_COMMANDS } from "../secrets/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { CommandError } from "./errors.js";
 import { NOT_IMPLEMENTED } from "./stubs.js";
@@ -50,6 +51,7 @@ export const IMPLEMENTED = Object.freeze([
   "inbox.accept",
   "inbox.dismiss",
   "inbox.restore",
+  ...SECRET_COMMANDS,
 ]);
 
 /**
@@ -114,6 +116,9 @@ export function registryList(loaded, version) {
  * @param {{ db: import("node:sqlite").DatabaseSync }} [options.state] The
  *   state database the inbox commands read and write.
  * @param {import("../intake/items/index.js").InboxOptions} [options.inbox]
+ * @param {{store: import("../secrets/store.js").SecretStore}} [options.secrets]
+ *   The secret store the `secret.*` commands use. Without it they answer
+ *   like stubs.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -149,6 +154,19 @@ export function createHandlers(options) {
   }
   if (options.jobs) Object.assign(table, createJobHandlers(options.jobs));
   else for (const name of JOB_COMMANDS) table[name] = notImplemented(name);
+  if (options.secrets) {
+    const supervisor = /** @type {any} */ (options.supervisor);
+    Object.assign(
+      table,
+      createSecretCommands({
+        store: options.secrets.store,
+        listPackages: /** @type {any} */ (options.packages["package.list"]),
+        secretChanged: (name) => supervisor.secretChanged?.(name),
+      }),
+    );
+  } else {
+    for (const name of SECRET_COMMANDS) table[name] = notImplemented(name);
+  }
   table["registry.list"] = registryList(
     options.registry,
     options.version ?? options.registry.registry.version,
