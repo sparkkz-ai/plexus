@@ -1,0 +1,4 @@
+integration-jira:
+  base_url: https://tracker.example.com
+  me: me@example.com
+  projects: [ABC, DEF]

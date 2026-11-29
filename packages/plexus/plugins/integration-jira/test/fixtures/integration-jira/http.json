@@ -1,0 +1,533 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/myself"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "accountId": "5b10a2844c20165700ede21g",
+          "emailAddress": "me@example.com",
+          "displayName": "Me"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/myself"
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "errorMessages": [
+            "You are not authenticated. Authentication required to perform this operation."
+          ],
+          "errors": {}
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-1?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-1",
+          "fields": {
+            "summary": "CI upgrades",
+            "status": {
+              "name": "To Do",
+              "statusCategory": {
+                "key": "new",
+                "name": "To Do"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/DEF-3?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "DEF-3",
+          "fields": {
+            "summary": "Drop Node 18",
+            "status": {
+              "name": "Done",
+              "statusCategory": {
+                "key": "done",
+                "name": "Done"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-404?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "errorMessages": [
+            "Issue does not exist or you do not have permission to see it."
+          ],
+          "errors": {}
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-404?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "errorMessages": [
+            "Issue does not exist or you do not have permission to see it."
+          ],
+          "errors": {}
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "transitions": [
+            {
+              "id": "21",
+              "name": "In Review",
+              "to": {
+                "name": "In Review",
+                "statusCategory": {
+                  "key": "indeterminate",
+                  "name": "In Progress"
+                }
+              }
+            },
+            {
+              "id": "31",
+              "name": "Back to To Do",
+              "to": {
+                "name": "To Do",
+                "statusCategory": {
+                  "key": "new",
+                  "name": "To Do"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/editmeta"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "fields": {
+            "summary": {
+              "name": "Summary",
+              "required": true,
+              "operations": ["set"]
+            },
+            "description": {
+              "name": "Description",
+              "required": false,
+              "operations": ["set"]
+            },
+            "labels": {
+              "name": "Labels",
+              "required": false,
+              "operations": ["add", "set", "remove"]
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/project/ABC"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC",
+          "name": "Apps",
+          "issueTypes": [
+            {
+              "id": "10001",
+              "name": "Task"
+            },
+            {
+              "id": "10002",
+              "name": "Bug"
+            },
+            {
+              "id": "10000",
+              "name": "Epic"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "transitions": [
+            {
+              "id": "21",
+              "name": "In Review",
+              "to": {
+                "name": "In Review",
+                "statusCategory": {
+                  "key": "indeterminate",
+                  "name": "In Progress"
+                }
+              }
+            },
+            {
+              "id": "31",
+              "name": "Back to To Do",
+              "to": {
+                "name": "To Do",
+                "statusCategory": {
+                  "key": "new",
+                  "name": "To Do"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/editmeta"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "fields": {
+            "summary": {
+              "name": "Summary",
+              "required": true,
+              "operations": ["set"]
+            },
+            "description": {
+              "name": "Description",
+              "required": false,
+              "operations": ["set"]
+            },
+            "labels": {
+              "name": "Labels",
+              "required": false,
+              "operations": ["add", "set", "remove"]
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/project/ABC"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC",
+          "name": "Apps",
+          "issueTypes": [
+            {
+              "id": "10001",
+              "name": "Task"
+            },
+            {
+              "id": "10002",
+              "name": "Bug"
+            },
+            {
+              "id": "10000",
+              "name": "Epic"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "transitions": [
+            {
+              "id": "21",
+              "name": "In Review",
+              "to": {
+                "name": "In Review",
+                "statusCategory": {
+                  "key": "indeterminate",
+                  "name": "In Progress"
+                }
+              }
+            },
+            {
+              "id": "31",
+              "name": "Back to To Do",
+              "to": {
+                "name": "To Do",
+                "statusCategory": {
+                  "key": "new",
+                  "name": "To Do"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/editmeta"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "fields": {
+            "summary": {
+              "name": "Summary",
+              "required": true,
+              "operations": ["set"]
+            },
+            "description": {
+              "name": "Description",
+              "required": false,
+              "operations": ["set"]
+            },
+            "labels": {
+              "name": "Labels",
+              "required": false,
+              "operations": ["add", "set", "remove"]
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/project/ABC"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC",
+          "name": "Apps",
+          "issueTypes": [
+            {
+              "id": "10001",
+              "name": "Task"
+            },
+            {
+              "id": "10002",
+              "name": "Bug"
+            },
+            {
+              "id": "10000",
+              "name": "Epic"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    }
+  ]
+}
