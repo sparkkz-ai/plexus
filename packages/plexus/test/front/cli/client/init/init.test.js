@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import YAML from "yaml";
 import {
@@ -656,4 +657,98 @@ test("plan:PK-1b-9 an unattended run from an answers file completes every step",
     .split("\n")
     .map((l) => JSON.parse(l).step);
   assert.deepEqual([...new Set(steps)], [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+/**
+ * `user_version` and the `migration.applied` events of `state.db`.
+ * @param {string} data
+ */
+function readStateDb(data) {
+  const db = new DatabaseSync(path.join(data, ".plexus", "state.db"), {
+    readOnly: true,
+  });
+  try {
+    return {
+      userVersion: Number(
+        db.prepare("PRAGMA user_version").get()?.user_version,
+      ),
+      applied: db
+        .prepare("SELECT data FROM events WHERE type = 'migration.applied'")
+        .all()
+        .map((r) => JSON.parse(String(r.data))),
+    };
+  } finally {
+    db.close();
+  }
+}
+
+test("plan:FU-13-1 init runs 0001-initial and a re-run changes nothing", async (t) => {
+  const s = await setup(t);
+  const argv = ["init", "--yes", "--data", s.dataDir, "--config", s.configDir];
+  const first = await s.run(argv);
+  assert.equal(first.code, 0, first.stderr);
+
+  const yaml = YAML.parse(
+    await fs.readFile(path.join(s.configDir, "plexus.yaml"), "utf8"),
+  );
+  assert.equal(yaml.format_version, 1);
+  assert.deepEqual(yaml.migrations, ["0001-initial"]);
+  assert.equal(readStateDb(s.dataDir).userVersion, 1);
+
+  const before = {
+    data: await snapshot(s.dataDir),
+    config: await snapshot(s.configDir),
+    heads: [await head(s.dataDir), await head(s.configDir)],
+  };
+  s.clock.advance(60_000);
+  const second = await s.run(argv);
+  assert.equal(second.code, 0, second.stderr);
+  const after = {
+    data: await snapshot(s.dataDir),
+    config: await snapshot(s.configDir),
+    heads: [await head(s.dataDir), await head(s.configDir)],
+  };
+  assert.deepEqual(after.config, before.config);
+  assert.deepEqual(after.heads, before.heads);
+  for (const [p, bytes] of before.data) {
+    assert.equal(after.data.get(p), bytes, p);
+  }
+  assert.equal(readStateDb(s.dataDir).userVersion, 1);
+});
+
+test("plan:FU-13-2 the step's folders, schema and migration.applied event are in place", async (t) => {
+  const s = await setup(t);
+  const r = await s.run([
+    "init",
+    "--yes",
+    "--data",
+    s.dataDir,
+    "--config",
+    s.configDir,
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  for (const name of ["jobs", "archive", "actions", "journal"]) {
+    assert.ok((await fs.stat(path.join(s.dataDir, name))).isDirectory(), name);
+  }
+  for (const name of ["config", "custom"]) {
+    assert.ok(
+      (await fs.stat(path.join(s.configDir, name))).isDirectory(),
+      name,
+    );
+  }
+  assert.deepEqual(readStateDb(s.dataDir).applied, [
+    { step: "0001-initial", from: 0, to: 1 },
+  ]);
+  // The init-specific values follow the step's keys.
+  const yaml = YAML.parse(
+    await fs.readFile(path.join(s.configDir, "plexus.yaml"), "utf8"),
+  );
+  assert.deepEqual(Object.keys(yaml), [
+    "format_version",
+    "migrations",
+    "host",
+    "runtime",
+    "plugins",
+    "send_policy",
+  ]);
 });
