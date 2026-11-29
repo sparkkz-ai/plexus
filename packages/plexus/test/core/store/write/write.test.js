@@ -4,7 +4,10 @@ import path from "node:path";
 import test from "node:test";
 import { appendEvent } from "../../../../src/core/events/index.js";
 import { RECOVER_SUBJECT } from "../../../../src/core/git/index.js";
-import { FLUSH_DELAY_MS } from "../../../../src/core/store/write.js";
+import {
+  FLUSH_DELAY_MS,
+  GITIGNORE_LINES,
+} from "../../../../src/core/store/write.js";
 import { commitFile } from "../../../helpers/index.js";
 import { skipOn } from "../../../helpers/platform.js";
 import {
@@ -302,7 +305,10 @@ test("plan:DS-7-batch-deferred", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const b = await h.wp.run(logCommand(h, "two"));
   assert.equal(h.timers.length, 1);
   assert.ok(h.timers[0].ms <= 1000);
-  assert.equal(count(await h.read(CARD), "note: one"), 0);
+  // Command two writes the card, so command one is rendered and committed
+  // before two's step 3 (operations.md section 2); two is still deferred.
+  assert.equal(count(await h.read(CARD), "note: one"), 1);
+  assert.equal(count(await h.read(CARD), "note: two"), 0);
 
   await h.fire();
   const subjects = await h.subjects();
@@ -382,8 +388,9 @@ test("plan:DS-7-batch-serialised", { timeout: TEST_TIMEOUT_MS }, async (t) => {
     flushed = h.wp.flush().then(() => order.push("flush"));
     await ticks();
     assert.deepEqual(order, ["A1", "A3"]);
+    // A's first document write committed the queued "first" (finding 1).
     const before = await h.subjects();
-    assert.equal(before.length, 3);
+    assert.equal(before.length, 4);
   } finally {
     release();
   }
@@ -606,13 +613,18 @@ skipOn(
     await fs.symlink(outside, h.abs(".gitignore"));
 
     const result = await h.restart({ crashed: true });
-    assert.ok(!result.gitignore.includes("data"));
+    assert.ok(result.gitignore.includes("data"));
     assert.equal(await fs.readFile(outside, "utf8"), "TOPSECRET\n");
-    assert.ok((await fs.lstat(h.abs(".gitignore"))).isSymbolicLink());
-    assert.ok(h.logged.some((l) => /\.gitignore/.test(l.message)));
-    const committed = await h
-      .gitOut(h.dataDir, ["show", "HEAD:.gitignore"])
-      .catch(() => "");
+    const stat = await fs.lstat(h.abs(".gitignore"));
+    assert.ok(stat.isFile() && !stat.isSymbolicLink());
+    assert.equal(
+      await h.read(".gitignore"),
+      `${GITIGNORE_LINES.data.join("\n")}\n`,
+    );
+    assert.ok(h.logged.some((l) => l.message.includes(".gitignore")));
+    const committed = await h.gitOut(h.dataDir, ["show", "HEAD:.gitignore"]);
     assert.equal(count(committed, "TOPSECRET"), 0);
+    assert.equal(await h.gitOut(h.dataDir, ["ls-files", ".plexus"]), "");
+    assert.equal(await h.status(), "");
   },
 );
