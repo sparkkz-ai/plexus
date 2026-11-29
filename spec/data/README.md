@@ -143,7 +143,7 @@ The rule from the design: a file in git if a person or agent reads it as text or
 | Migration step id | `NNNN-<slug>` | core | — |
 | Mailbox | `user`, `role:orchestrator`, `role:job_orchestrator:<job-id>`, `session:<session-id>` | derived | — |
 | Role lease key | `orchestrator`, `job_orchestrator:<job-id>` | derived | — |
-| Actor | `user`, `server`, `session:<id>`, `reviewer:<id>`, `plugin:<plugin-id>`, `schedule:<entry-id>` | set by the server from the caller | — |
+| Actor | `user`, `server`, `agent` (the agent file token, no session), `session:<id>`, `reviewer:<id>`, `plugin:<plugin-id>`, `schedule:<entry-id>` | set by the server from the caller | — |
 
 - A job id never changes after creation. v1 has no rename.
 - Commands accept a full ULID or its short form. A short form that matches more than one id of its kind fails with `invalid` and lists the matches in `details.matches`.
