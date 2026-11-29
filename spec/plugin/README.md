@@ -387,3 +387,4 @@ Names this unit defines that other units use as written here. Names owned by the
 | ref state `open`, `active`, `closed`; `state_label` | refs.get result | integration.md, UX |
 | permission policy rule `{action, effect}`; actions `shell`, `mcp`, `write`, `read`, `read_secret_store`; `folder` `data` or `config`; effects `deny`, `ask`, `allow` | Core policy passed to `permissions` | runtime.md, behaviour |
 | plugin_state key `core.permissions` | Hashes of written folder permission files | runtime.md, data |
+| plugin_state key `core.skills` | Hash of the skills and `mcp_command` last passed to `installSkills` | runtime.md, behaviour |

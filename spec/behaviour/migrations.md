@@ -24,7 +24,7 @@ Steps are idempotent, so rerunning a step after a failure or a crash is safe. An
 | 1 | User | `npm i -g @<scope>/plexus@<version>`. The running server keeps running the old code. |
 | 2 | CLI | Each CLI call compares its own version with `/health` `version`. If they differ it prints one warning to stderr: `Plexus <cli> is installed but the server runs <server>. Run: plexus restart`. A different `api` makes every call `unavailable` (API README section 5). Doctor reports `version_mismatch`. |
 | 3 | User | `plexus restart` (a dashboard link) or the tray's Restart. |
-| 4 | Server | Start-up migrates if needed. At start-up the server asks the runtime plugin for permission files for every role and writes them, and calls `installSkills`, whenever the result would differ from what it last wrote (hashes in `plugin_state`). |
+| 4 | Server | Start-up migrates if needed. At start-up the server asks the runtime plugin for permission files for every role and writes them, and calls `installSkills`, whenever the result would differ from what it last wrote (hashes in `plugin_state` keys core.permissions and core.skills, plugin spec `runtime.md` section 4.2). |
 
 ## Rollback
 

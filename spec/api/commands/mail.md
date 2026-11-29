@@ -19,6 +19,7 @@ Errors:
 - `not_found`: The session, job or reply_to message does not exist.
 - `conflict`: to names a session that is ended or lost.
 - `forbidden`: kind is worker_done (server only), or kind is chat or request and the caller is not the user.
+- `invalid`: kind is answer and reply_to is missing.
 
 Example:
 

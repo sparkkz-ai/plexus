@@ -8,12 +8,12 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `job.list` | `plexus job list` | read: agent, reviewer, user | yes | `status`?: Status[]<br>`label`?: Label<br>`type`?: string<br>`ref`?: string<br>`archived`?: boolean<br>`limit`?: Limit<br>`cursor`?: Cursor | page of JobSummary |
 | `job.show` | `plexus job show <id>` | read: agent, reviewer, user | yes | `id`: JobId<br>`note`?: string | Job |
 | `job.create` | `plexus job create` | local: agent, user | keyed | `id`: JobId<br>`title`: string<br>`type`?: string<br>`status`?: Status<br>`labels`?: Label[]<br>`refs`?: Ref[]<br>`fields`?: object<br>`card`?: string<br>`summary`?: Markdown | Job |
-| `job.setFields` | `plexus job set-fields <id>` | local: agent, user | yes | `id`: JobId<br>`title`?: string<br>`labels`?: Label[]<br>`add_labels`?: Label[]<br>`remove_labels`?: Label[]<br>`refs`?: Ref[]<br>`add_refs`?: Ref[]<br>`remove_refs`?: string[]<br>`fields`?: object<br>`expect_rev`?: Rev | JobSummary |
-| `job.move` | `plexus job move <id> <status>` | local: agent, user | yes | `id`: JobId<br>`status`?: Status<br>`outcome`?: Outcome<br>`waiting_on`?: string<br>`before`?: JobId<br>`after`?: JobId<br>`add_labels`?: Label[]<br>`remove_labels`?: Label[]<br>`expect_rev`?: Rev | JobSummary |
-| `job.setSection` | `plexus job set-section <id> <section>` | local: agent, user | no | `id`: JobId<br>`section`: string<br>`text`: Markdown<br>`mode`?: replace \| append<br>`expect_rev`?: Rev | {id, section, rev} |
+| `job.setFields` | `plexus job set-fields <id>` | local: agent, user | yes | `id`: JobId<br>`title`?: string<br>`labels`?: Label[]<br>`add_labels`?: Label[]<br>`remove_labels`?: Label[]<br>`refs`?: Ref[]<br>`add_refs`?: Ref[]<br>`remove_refs`?: string[]<br>`fields`?: object<br>`expect_rev`?: Rev or null | JobSummary |
+| `job.move` | `plexus job move <id> <status>` | local: agent, user | yes | `id`: JobId<br>`status`?: Status<br>`outcome`?: Outcome<br>`waiting_on`?: string<br>`before`?: JobId<br>`after`?: JobId<br>`add_labels`?: Label[]<br>`remove_labels`?: Label[]<br>`expect_rev`?: Rev or null | JobSummary |
+| `job.setSection` | `plexus job set-section <id> <section>` | local: agent, user | no | `id`: JobId<br>`section`: string<br>`text`: Markdown<br>`mode`?: replace \| append<br>`expect_rev`?: Rev or null | {id, section, rev} |
 | `job.log` | `plexus job log <id>` | local: agent, user | no | `id`: JobId<br>`text`: string | Event |
 | `job.decide` | `plexus job decide <id>` | local: agent, user | no | `id`: JobId<br>`text`: string | Event |
-| `job.setCharter` | `plexus job set-charter <id>` | local: agent, user | yes | `id`: JobId<br>`text`: Markdown<br>`expect_rev`?: Rev | {id, rev} |
+| `job.setCharter` | `plexus job set-charter <id>` | local: agent, user | yes | `id`: JobId<br>`text`: Markdown<br>`expect_rev`?: Rev or null | {id, rev} |
 | `ref.parse` | `plexus ref parse` | read: agent, reviewer, user | yes | `text`: string | {refs} |
 | `ref.get` | `plexus ref get` | read: agent, reviewer, user | yes | `refs`: Ref[]<br>`refresh`?: boolean | {items} |
 | `reminder.add` | `plexus reminder add` | local: agent, user | no | `at`: Timestamp<br>`text`: string<br>`job`?: JobId | Reminder |

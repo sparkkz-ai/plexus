@@ -124,7 +124,7 @@ These have effect `client`. They run in the user's shell, need no server, and ar
 
 | Command | Behaviour | Exit |
 |---|---|---|
-| `plexus init [--data <dir>] [--config <dir>] [--host <h>] [--runtime <r>] [--no-login-item] [--yes] [--answers <file>]` | Section 6.1. | 0, or 1 with the failed step named |
+| `plexus init [--data <dir>] [--config <dir>] [--host <h>] [--runtime <r>] [--no-login-item] [--yes] [--answers <file>]` | Section 6.1. | 0, or 1 with the failed step named (steps 1 to 7; step 8 never causes exit 1) |
 | `plexus start [--foreground] [--break-lock]` | Without `--foreground`: starts the server as a detached process, then polls `/health` for up to 15 seconds and prints the URL. If a server is already running for the folder, prints "already running at <url>". With `--foreground`: runs the server in this process until it stops; login items use this. | 0 running, or after a clean foreground stop; 8 failed to start, with the step named and the last 20 lines of the day's `.plexus/logs/server-<yyyy-mm-dd>.log` |
 | `plexus stop`, `plexus restart` | The registry commands `server.stop` and `server.restart`. As `user` commands, they print a dashboard link (section 3); the tray app's Stop and Restart call them directly. | 0 |
 | `plexus mcp` | Runs the MCP server on stdin and stdout (`mcp.md`). | 0 when stdin closes |
@@ -149,7 +149,7 @@ The steps run in this order. Each first checks whether its result is already in 
 | 5 | Create the user token in the OS secret store (service `plexus`, account `user-token`). | The entry exists. |
 | 6 | Start the server (`plexus start`). At start-up the server migrates the database, asks the runtime plugin for permission files and writes them, and calls `installSkills` (plugin specification, `runtime.md` sections 4 and 5). | `/health` answers. |
 | 7 | Unless `--no-login-item`: install the login item (section 6.2). | The login item exists. |
-| 8 | When a desktop session is present: open the dashboard as `plexus open` does. | — |
+| 8 | When a desktop session is present: open the dashboard as `plexus open` does. If the dashboard cannot be opened, `init` prints a warning naming the dashboard URL and `plexus open`, and still exits 0. | — |
 
 ### 6.2 Start at login
 
@@ -158,7 +158,7 @@ The login item runs the server when the user logs in. It is optional; `init` ins
 | Platform | Login item | Runs |
 |---|---|---|
 | macOS | launchd agent `~/Library/LaunchAgents/plexus.server.plist`, loaded with `launchctl bootstrap gui/<uid>`; `RunAtLoad` true, `KeepAlive` false | `plexus start --foreground` |
-| Windows | Shortcut `Plexus.lnk` in the user's Startup folder (`shell:startup`) | `plexus start` (minimised; it exits once the server answers) |
+| Windows | Shortcut `Plexus.lnk` in the user's Startup folder (`shell:startup`). A shortcut has no environment block, so it runs `node.exe` on the launcher script `<data>/.plexus/start-login.mjs`, which sets `PLEXUS_DATA` and `PLEXUS_CONFIG_DIR` and then runs `plexus start --foreground`. The launcher is ignored by git, and is written and removed together with the shortcut | `plexus start --foreground`, through the launcher |
 | Linux | systemd user unit `~/.config/systemd/user/plexus.service`, enabled with `systemctl --user enable` | `plexus start --foreground` |
 
 Each item passes `PLEXUS_DATA` and, when set at `init`, `PLEXUS_CONFIG_DIR`.
@@ -169,7 +169,7 @@ Each target must be absent or empty, and no server may hold `<data target>/.plex
 
 ### 6.4 `plexus uninstall`
 
-Asks `Uninstall Plexus? The data and config folders are kept. [y/N]` unless `--yes`. Then, in order: reads the user token and calls `server.stop` if the server runs; removes the login item; calls the runtime plugin's `installSkills` with an empty list; deletes `.plexus/permissions/`; deletes `location.json`, `.plexus/agent.token`, the session token cache folder (section 2) and the user token from the OS secret store. It prints that the data and config folders were kept, with their paths.
+Asks `Uninstall Plexus? The data and config folders are kept. [y/N]` unless `--yes`. Then, in order: reads the user token and calls `server.stop` if the server runs; removes the login item (on Windows, with `.plexus/start-login.mjs`); calls the runtime plugin's `installSkills` with an empty list; deletes `.plexus/permissions/`; deletes `location.json`, `.plexus/agent.token`, the session token cache folder (section 2) and the user token from the OS secret store. It prints that the data and config folders were kept, with their paths.
 
 ## 7. Help
 

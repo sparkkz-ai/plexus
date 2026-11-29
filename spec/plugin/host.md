@@ -58,6 +58,8 @@ Params `{}`. Result `{ok, sessions: [{ref, liveness}]}`, with `liveness` `runnin
 
 Params `{env, pids?, takeover_of?}`. Identifies the calling session for a session the user opened (the orchestrator, or a `spawn: user` session). Such a session calls `session.register` with the agent file token. The CLI reads `whoami_env` from `host.status`, sends only the variables named there and its ancestor process ids, and the server forwards them to `whoami`. Result `{ok, ref, pid?}` or `not_found` when the caller is not in a host session. `pid` is the entry of `pids` that identified the session, returned by a plugin that identifies sessions by process. `takeover_of` has the meaning of section 4.
 
+A session the core started whose host cannot set `env` (section 6) also calls `session.register`: when the `whoami` ref's `host` and `id` match a session the core recorded that has not ended, the core adopts that session and returns its token, minted again as for any repeat register, instead of creating a session (behaviour spec, `runs-sessions.md`).
+
 `session.register` returns a token bound to the new session. The CLI or MCP server that called it caches the token in an owner-only file keyed by `ref.id` and finds it there on later calls from the same host session, by the `whoami_env` values or by `pid` (API `cli.md` section 2). The host plugin takes no part in this.
 
 ## 3. Capabilities and degradation
@@ -92,7 +94,7 @@ Takeover is a change of role lease in the core. The host plugin is involved only
 2. It passes the previous holder's ref as `takeover_of` in `spawn`, or in `whoami` when the user opened the new session.
 3. The plugin moves host-side routing from `takeover_of` to the new session, if its host has any, before returning. Failure to move it returns `{ok:true, ref}` plus a log warning: the mailbox still works.
 4. The new session reads its mailbox from the acknowledged cursor.
-5. The core releases the old session with `children: keep`. If the plugin returns `refused`, the core leaves the old session running, marks it `ended` in the registry, and shows the user "close the old session in the host".
+5. The old holder keeps running and is not released. It receives a notice, and its later lease-guarded calls are refused `forbidden`. The user or the new holder can release it with `session.release`.
 
 Changing host (`host.use`, user credential) affects new spawns only. Each recorded session keeps `ref.host`; the core routes `send`, `release` and `list` for it to that host's plugin, which keeps running while it has live sessions.
 
@@ -125,12 +127,14 @@ Every `orca` command in this section runs with `--json`, and the plugin reads Or
 | release | `worker-show --dispatch <ref.id> --json`. If `liveness` is `exited` and `terminalState` is `released`, return `{ok:true}`. If `state` is `succeeded`, `failed` or `stopped`: `worker-release --dispatch <ref.id>`. Otherwise: with `children: keep`, list the session's children (`worker-list --run <ref.data.run> --json --full`, rows whose `projection.parent.taskId` is this session's task id, `ref.data.task`); if any is `live`, use `worker-abandon` and return `refused` if Orca refuses it; else `worker-stop --dispatch <ref.id>` followed by `worker-release --dispatch <ref.id>`. With `children: stop`, `worker-stop` then `worker-release`. Orca's `dispatch_not_found` maps to `not_found` |
 | release, `worktree: remove` | `orca worktree rm --worktree path:<ref.worktree> --json` (no `--force`, no `--delete-branch`) |
 | list | `orca orchestration worker-list --json --full`, following `page.nextCursor` until it is null. Each row's `projection.liveness.verdict` `exited` → `exited`; `live` with `projection.stage.activity` `working` → `running`; any other `live` row → `idle`. `name`: the id |
-| whoami | `ORCA_AGENT_SESSION_ID` → ref `{id: <that>, data: {kind: "chat", handle}}`; else `ORCA_TERMINAL_HANDLE` → `{id: <that>, data: {kind: "terminal", handle: <that>}}`. `name`: the id |
+| whoami | First, when `ORCA_TERMINAL_HANDLE` is set, look it up in `orca orchestration worker-list --json --full` (following `page.nextCursor`) by each row's `agentTerminalHandle`; on a match, return ref `{id: <that row's dispatchId>}`, the id `spawn` returned, with `name`: the id. Otherwise `ORCA_AGENT_SESSION_ID` → ref `{id: <that>, data: {kind: "chat", handle}}`; else `ORCA_TERMINAL_HANDLE` → `{id: <that>, data: {kind: "terminal", handle: <that>}}`. `name`: the id |
 | takeover | `orca orchestration run-use --id <takeover_of.data.run> --from <new session's handle>`; the new ref keeps `data.run` |
 
 `ref` from spawn: `{host: "orca", id: <receipt dispatchId>, name, worktree?: <receipt workspace after the first "::">, data: {run: <receipt runId>, task: <receipt taskId>, from: <parent's Orca handle>, handle: <receipt terminal>}}`, with `worktree` only for `new_worktree`. A ref's `data.handle` is what the plugin passes as `--from` when that session is the `parent` of a new spawn. For a `whoami` ref, `handle` is `orca_session_id:<ORCA_AGENT_SESSION_ID>`.
 
 Folder files: for runtime `claude-code`, `.claude/settings.local.json` (runtime.md 6).
+
+Orca does not pass the `worker-start` call's environment to the worker, so a session spawned on Orca starts without `PLEXUS_TOKEN`. It runs `plexus session register` first, from its own shell: `whoami` returns the spawned session's `dispatchId`, and the core adopts the session it recorded (section 2.5) and returns its token. The token is never written to the worktree. The host-orca worker and coordinator fragments tell workers and job orchestrators to do this; a reviewer on Orca joins the same way.
 
 Worker fragment: after `session.done`, the worker sends `orca orchestration send --type worker_done --outcome <succeeded|failed> --subject <job id> --body <one line>` exactly as Orca's preamble shows. A worker that ends a turn without it makes Orca mail its coordinator an `escalation` ("Worker stopped without reporting"); the coordinator treats those as noise while the Plexus session is `live`.
 

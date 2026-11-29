@@ -6,7 +6,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 |---|---|---|---|---|---|
 | `outbox.catalog` | `plexus outbox catalog` | read: agent, reviewer, user | yes | `integration`?: string | {actions} |
 | `outbox.draft` | `plexus outbox draft` | local: agent, user | no | `job`?: JobId<br>`integration`: string<br>`action`: string<br>`target`: object<br>`content`: any<br>`summary`: string | Action |
-| `outbox.edit` | `plexus outbox edit <id>` | local: agent, user | yes | `id`: IdIn<br>`target`?: object<br>`content`?: any<br>`summary`?: string<br>`expect_rev`?: Rev | Action |
+| `outbox.edit` | `plexus outbox edit <id>` | local: agent, user | yes | `id`: IdIn<br>`target`?: object<br>`content`?: any<br>`summary`?: string<br>`expect_rev`?: Rev or null | Action |
 | `outbox.submit` | `plexus outbox submit <id>` | local: agent, user | no | `id`: IdIn | Action |
 | `outbox.discard` | `plexus outbox discard <id>` | local: agent, user | yes | `id`: IdIn<br>`reason`?: string | Action |
 | `outbox.list` | `plexus outbox list` | read: agent, reviewer, user | yes | `state`?: ActionState[]<br>`job`?: JobId<br>`integration`?: string<br>`limit`?: Limit<br>`cursor`?: Cursor | page of Action |

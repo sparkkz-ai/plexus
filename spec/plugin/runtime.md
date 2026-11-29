@@ -89,6 +89,8 @@ The runtime returns both forms:
 
 The core always passes `mcp_command` to `permissions`.
 
+`plugin_state` key `core.skills` (plugin = the runtime plugin id): the sha256 of the sorted resolved skills (name and text) and `mcp_command` last passed to `installSkills`. At start-up the server calls `installSkills` only when this hash differs.
+
 ### 4.3 When the core calls it, and drift
 
 The core calls `permissions` for every role at `plexus init`, at each server start, after any change to installed packages, enabled plugins or `plexus.yaml` `runtime:`, and for folder files at each spawn. Doctor (check `permissions`) calls it again and reports "permission files out of date" when a written file's content differs from the current result. `unmapped` entries are shown in doctor as rules the harness cannot enforce fully, each with its note.
