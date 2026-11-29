@@ -10,6 +10,6 @@ Behaviour: host.md 7. Capabilities `{spawn: "cli", wake: "live", completion_push
 | `list` | `claude agents --all --json` and the session records |
 | `whoami` | First ancestor pid with a session record |
 
-Contract tests that must pass: A1 to A5, P1 to P11, H1 to H10 (H11 skipped: no host-side routing), M1 to M12.
+Contract tests that must pass: A1 to A5, P1 to P11 (P6 and P7 may report skipped), H1 to H3 and H5 to H10 (H4 skipped: `folder_files` apply only with `runtime_launch: agent`; H11 skipped: no host-side routing), M1 to M12.
 
 Fixtures: `exec.json` with `claude --bg` output, `claude agents --json`, `claude stop`; a sessions folder fixture with two records, one whose pid is gone (H9 `exited`); a socket fixture that records written lines (H5 and the send path).
