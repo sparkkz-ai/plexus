@@ -433,13 +433,13 @@ export function createPlugin({ env, platform }) {
 
   /**
    * Creates a worktree with Orca for a `new_worktree` placement and returns
-   * its path, refusing a branch that exists or a path outside `root`
-   * (host.md 6).
+   * the folder Orca chose, refusing a branch that exists (host.md 6). Orca
+   * owns where its worktrees go, so `root` is advisory (SCR-076).
    * @param {Ctx} ctx @param {any} placement @param {string} name
    * @returns {Promise<{path: string} | Failure>}
    */
   async function newWorktree(ctx, placement, name) {
-    const { repo, branch, base, root } = placement;
+    const { repo, branch, base } = placement;
     /** @type {ExecResult} */
     let found;
     try {
@@ -485,24 +485,6 @@ export function createPlugin({ env, platform }) {
         "unavailable",
         `${bin} worktree create named no worktree path`,
       );
-    const rel = paths.relative(root, created);
-    if (rel === "" || rel.startsWith("..") || paths.isAbsolute(rel)) {
-      const removed = await orca(ctx, [
-        "worktree",
-        "rm",
-        "--worktree",
-        `path:${created}`,
-        "--json",
-      ]);
-      const note =
-        "result" in removed
-          ? "it was removed"
-          : `removing it failed (${removed.reason}); branch ${branch} was left`;
-      return invalid(
-        `Orca made the worktree at ${created}, not under ${root}; ${note}`,
-        "/placement/root",
-      );
-    }
     return { path: created };
   }
 
