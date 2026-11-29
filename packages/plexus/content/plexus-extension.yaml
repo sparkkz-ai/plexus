@@ -1,0 +1,20 @@
+id: core
+version: 0.1.0
+requires:
+  plexus: "*"
+skills:
+  - skills/jobs
+  - skills/runs
+  - skills/send
+  - skills/inbox
+  - skills/propose
+  - skills/extend
+  - skills/review-outward
+fragments:
+  - file: fragments/rules.md
+    roles: [orchestrator, job_orchestrator, worker, reviewer, poll]
+  - file: fragments/commands.md
+    roles: [orchestrator, job_orchestrator, worker, reviewer, poll]
+protected:
+  - { kind: fragment, name: core/rules, heading: Rules }
+  - { kind: skill, name: send, heading: Approval }
