@@ -188,8 +188,8 @@ A crash is any of: the process exits while not shutting down; a line on stdout i
 | Rule | Value |
 |---|---|
 | In-flight calls on crash | Fail with `{ok:false, code:"crashed"}` |
-| Restart delay | 1 s, 2 s, 4 s, 8 s, … doubling, at most 60 s |
-| Disable | The third crash within any 10-minute window moves the plugin to `disabled` |
+| Restart delay | 1 s, 2 s, 4 s, 8 s, … doubling, at most 60 s: the n-th crash since the count was last cleared (`plugin.enable`, `plugin.restart` or a server restart) waits 2^(n-1) s |
+| Disable | The third crash within any 10-minute window moves the plugin to `disabled` (a crash exactly 10 minutes old still counts) |
 | Re-enable | `plugin.restart` (user credential), or a server restart; both clear the crash count |
 | Reporting | Each crash is a `plugin.state` event with state `crashed`, shown in doctor with the last 20 stderr lines |
 
