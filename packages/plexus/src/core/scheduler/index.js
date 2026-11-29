@@ -9,6 +9,13 @@ import { nextCronMatch, parseCron } from "./cron.js";
 import { isInWorkingHours, nextPeriodStart, resolveTimeZone } from "./zone.js";
 
 export { CronError, nextCronMatch, parseCron } from "./cron.js";
+export {
+  archiveJob,
+  createScheduleCommands,
+  createScheduler,
+  SCHEDULE_COMMANDS,
+  staleSchedules,
+} from "./runner.js";
 export { isInWorkingHours, nextPeriodStart, resolveTimeZone } from "./zone.js";
 
 /** The scheduler ticks every 15 s (scheduler.md, timing rule 6). */
