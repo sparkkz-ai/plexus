@@ -408,34 +408,31 @@ test("plan:HO-1a-11 a new worktree on an existing branch is invalid and nothing 
   assert.equal(ctx.calls.length, 1);
 });
 
-test("plan:HO-1a-12 a worktree Orca made outside root is removed without --force and refused", async () => {
+test("plan:FU-10-1 a worktree Orca made outside root is accepted and returned as ref.worktree", async () => {
   const p = await plugin({ platform: "linux" });
+  const made = "/home/u/orca/workspaces/app/node22-4";
   const ctx = fakeCtx([
     { match: "git", exit: 1 },
     {
       match: "orca worktree create",
-      stdout: {
-        ok: true,
-        result: { worktree: { path: "/home/u/orca/workspaces/app/node22-4" } },
-      },
+      stdout: { ok: true, result: { worktree: { path: made } } },
     },
     {
-      match: "orca worktree rm",
-      stdout: { ok: true, result: { removed: true } },
+      match: "orca orchestration worker-start",
+      stdout: {
+        ok: true,
+        result: { ...RECEIPT.result, workspace: `941e7e62::${made}` },
+      },
     },
   ]);
   const r = await p.spawn(spawnParams({ placement: NEW_WT }), ctx);
-  assert.equal(r.code, "invalid");
-  assert.equal(r.field, "/placement/root");
-  assert.deepEqual(ctx.calls[2].argv, [
-    "orca",
-    "worktree",
-    "rm",
-    "--worktree",
-    "path:/home/u/orca/workspaces/app/node22-4",
-    "--json",
-  ]);
-  assert.equal(ctx.calls.length, 3);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.ref.worktree, made);
+  assert.equal(ctx.calls[2].argv[6], `path:${made}`);
+  assert.equal(
+    ctx.calls.some((c) => c.argv.includes("rm")),
+    false,
+  );
 });
 
 test("plan:HO-1a-13 a failed start after the worktree was made names the worktree and branch", async () => {

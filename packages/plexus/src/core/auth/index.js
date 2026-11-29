@@ -55,6 +55,8 @@ export const AUTH_COMMANDS = Object.freeze([
  *   7420 by default.
  * @property {(session: string) => string | null} [pollSource] The agent-run
  *   source a poll session's schedule entry runs (step 4); null by default.
+ * @property {() => Record<string, any>} [settings] Effective settings; their
+ *   `timezone` dates the `auth.whoami` Session, as the session commands do.
  */
 
 /**
@@ -239,7 +241,12 @@ export function createAuth(options) {
         session:
           ctx.caller.session === undefined
             ? null
-            : sessionView(db(), ctx.caller.session, { nowMs: clock.nowMs() }),
+            : sessionView(db(), ctx.caller.session, {
+                nowMs: clock.nowMs(),
+                timezone: options.settings
+                  ? (options.settings().timezone ?? "system")
+                  : undefined,
+              }),
         client: ctx.caller.client,
       };
     },

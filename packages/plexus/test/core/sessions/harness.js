@@ -29,6 +29,7 @@ export const BRIEF = "# Brief\n\n## Goal\n\nUpdate the lockfile.\n";
  *   The answer to every call, when set (a disabled plugin).
  * @property {Map<string, Record<string, unknown>>} known `whoami` refs by
  *   the JSON of the env that identifies them.
+ * @property {string} [agent] The fake runtime's `capabilities.agent`.
  */
 
 /**
@@ -103,6 +104,19 @@ export function fakePlugins(host) {
         }
       }
       if (id === "runtime-fake") {
+        if (method === "describe") {
+          return {
+            ok: true,
+            id,
+            interface: "runtime",
+            protocol: 1,
+            version: "0.1.0",
+            capabilities: {
+              interactive: true,
+              ...(host.agent ? { agent: host.agent } : {}),
+            },
+          };
+        }
         if (method === "model") {
           return { ok: true, id: `model-${params.tier}` };
         }
@@ -144,6 +158,7 @@ export async function openSessionsHarness(t, options = {}) {
     clock: w.clock,
     randomBytes: countingBytes(),
     pollSource: options.pollSource,
+    settings: () => settings,
   });
   await auth.ensureAgentToken();
   const file = /** @type {string} */ (await readAgentToken(w.dataDir));

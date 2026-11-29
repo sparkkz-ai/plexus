@@ -132,12 +132,12 @@ function selected(deps) {
 }
 
 /**
- * The host's capabilities, from `describe` (plugin README 3.3).
+ * A plugin's capabilities, from `describe` (plugin README 3.3).
  * @param {SessionsDeps} deps
- * @param {string} host
+ * @param {string} plugin
  */
-async function capabilities(deps, host) {
-  const res = await callOk(deps, host, "describe", {
+async function capabilities(deps, plugin) {
+  const res = await callOk(deps, plugin, "describe", {
     protocol: 1,
     plexus_version: deps.plexusVersion ?? "0.0.0",
   });
@@ -527,6 +527,8 @@ function sessionStart(deps) {
     );
     /** @type {Record<string, unknown>} */
     const runtimeParams = { name: runtimeName, model };
+    const agent = (await capabilities(deps, runtime)).agent;
+    if (typeof agent === "string") runtimeParams.agent = agent;
     if (caps.runtime_launch === "argv") {
       const launch = await callOk(deps, runtime, "launch", {
         role: args.role,
