@@ -13,19 +13,19 @@ It costs two short turns on the cheap model tier (`haiku` unless you configure o
 
 ## What it checks
 
-| Step | Checks |
-|---|---|
-| `preflight` | `claude --version` runs; `--repo` is a git repository with a commit; the branch `px-smoke-<stamp>` does not exist yet |
-| `start` | Both plugins answer `describe` and `init` |
-| `launch` | The runtime gives the cheap-tier model id and the `claude --bg …` argv |
-| `spawn` | `spawn` with a `new_worktree` placement returns a ref whose `worktree` exists |
-| `ready` | `list` reports the session `idle` after its first turn; `claude agents --json` does not show it `blocked` (not logged in) |
-| `send` | `send` returns `{ok:true}` and how long it took. This confirms that `writeSocket` resolves when Claude Code closes the socket (review:HC-1b#1 note 4) |
-| `woke` | The session's record goes busy and back to idle after the wake-up. Prints the last lines of `claude logs <id>` |
-| `list` | `list` reports the session `running` or `idle` |
-| `release` | `release` with `children: keep` and `worktree: remove` returns `{ok:true}`, and the worktree folder is gone |
-| `released` | `list` reports the session `exited`. Prints its `claude agents --all --json` entry |
-| `interactive` | Assumption A3 (review:HC-1a#1): every session you opened yourself and still have open appears in `list` as live. Skipped when none is open |
+| Step          | Checks                                                                                                                                                |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `preflight`   | `claude --version` runs; `--repo` is a git repository with a commit; the branch `px-smoke-<stamp>` does not exist yet                                 |
+| `start`       | Both plugins answer `describe` and `init`                                                                                                             |
+| `launch`      | The runtime gives the cheap-tier model id and the `claude --bg …` argv                                                                                |
+| `spawn`       | `spawn` with a `new_worktree` placement returns a ref whose `worktree` exists                                                                         |
+| `ready`       | `list` reports the session `idle` after its first turn; `claude agents --json` does not show it `blocked` (not logged in)                             |
+| `send`        | `send` returns `{ok:true}` and how long it took. This confirms that `writeSocket` resolves when Claude Code closes the socket (review:HC-1b#1 note 4) |
+| `woke`        | The session's record goes busy and back to idle after the wake-up. Prints the last lines of `claude logs <id>`                                        |
+| `list`        | `list` reports the session `running` or `idle`                                                                                                        |
+| `release`     | `release` with `children: keep` and `worktree: remove` returns `{ok:true}`, and the worktree folder is gone                                           |
+| `released`    | `list` reports the session `exited`. Prints its `claude agents --all --json` entry                                                                    |
+| `interactive` | Assumption A3 (review:HC-1a#1): every session you opened yourself and still have open appears in `list` as live. Skipped when none is open            |
 
 The output also gives what the HC-1 reviews asked HC-2 to record:
 
@@ -92,14 +92,14 @@ node packages\plexus\plugins\host-claude-code\smoke\smoke.js --repo $HOME\px-smo
 
 Options:
 
-| Option | Default | Meaning |
-|---|---|---|
-| `--repo <path>` | required | The throwaway repository |
-| `--claude <path>` | `claude` | The Claude Code executable |
-| `--model <id>` | the runtime's cheap tier | Model id passed to `launch` |
-| `--base <ref>` | the repository's `HEAD` | Commit or branch the worktree starts from |
-| `--timeout <s>` | `180` | Seconds to wait for the session in steps `ready` and `woke` |
-| `-h`, `--help` | | Prints the usage |
+| Option            | Default                  | Meaning                                                     |
+| ----------------- | ------------------------ | ----------------------------------------------------------- |
+| `--repo <path>`   | required                 | The throwaway repository                                    |
+| `--claude <path>` | `claude`                 | The Claude Code executable                                  |
+| `--model <id>`    | the runtime's cheap tier | Model id passed to `launch`                                 |
+| `--base <ref>`    | the repository's `HEAD`  | Commit or branch the worktree starts from                   |
+| `--timeout <s>`   | `180`                    | Seconds to wait for the session in steps `ready` and `woke` |
+| `-h`, `--help`    |                          | Prints the usage                                            |
 
 Exit status: `0` when every step passed and nothing was left behind, `1` on a failed step or an incomplete clean-up, `2` on a usage error.
 
