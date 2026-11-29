@@ -74,8 +74,8 @@ const errorText = (err) => (err instanceof Error ? err.message : String(err));
 
 /**
  * Starts the configured runtime plugin, calls `installSkills` with an empty
- * list, and forgets the last install's hash so a later `init` installs the
- * skills again.
+ * list, and forgets that plugin's last install hash so a later `init`
+ * installs the skills again.
  * @param {RemoveSkillsOptions} o
  */
 export async function removeSkills(o) {
@@ -120,7 +120,10 @@ export async function removeSkills(o) {
   if (await fs.stat(stateDb).catch(() => null)) {
     const db = new DatabaseSync(stateDb);
     try {
-      db.prepare("DELETE FROM plugin_state WHERE key = ?").run(SKILLS_KEY);
+      db.prepare("DELETE FROM plugin_state WHERE key = ? AND plugin = ?").run(
+        SKILLS_KEY,
+        runtime,
+      );
     } finally {
       db.close();
     }
