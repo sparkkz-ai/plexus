@@ -87,6 +87,8 @@ The runtime returns both forms:
 - `launch`: files (by bare name) and argv flags that reference them as `{file:<name>}`. The server writes the files to `.plexus/permissions/<runtime plugin id>/<role>/<name>`, substitutes the absolute paths, and passes the argv as `permission_argv`. Used with hosts whose `runtime_launch` is `argv`, and for poll runs.
 - `folder`: files relative to the session's folder, passed to the host as `folder_files`. Used with `runtime_launch: agent`. The server records the SHA-256 of each written content in `plugin_state` (key `core.permissions`) and passes the earlier hashes as `replace_if`.
 
+The core always passes `mcp_command` to `permissions`.
+
 ### 4.3 When the core calls it, and drift
 
 The core calls `permissions` for every role at `plexus init`, at each server start, after any change to installed packages, enabled plugins or `plexus.yaml` `runtime:`, and for folder files at each spawn. Doctor (check `permissions`) calls it again and reports "permission files out of date" when a written file's content differs from the current result. `unmapped` entries are shown in doctor as rules the harness cannot enforce fully, each with its note.
@@ -152,7 +154,7 @@ What the harness cannot enforce, which the runtime lists in `unmapped`:
 |---|---|
 | `{shell: [git, push]}` and every other `shell` rule | "prefix only": `git -C <dir> push` does not match `Bash(git push:*)` |
 | Every `write` and `read` rule | "file tools only": a shell command such as `cat` or a redirect is not matched |
-| `reviewer` tools other than reads and Plexus | "asked, not denied" in an interactive session |
+| `{mcp: "*", except: [plexus]}` for role `reviewer` | "asked, not denied" in an interactive session |
 
 These are the residual risks the design states (design section 5, Residual risk). They are accepted for v1: a session's shell can read `.plexus/agent.token` and write into the config folder or a server-owned file. The server treats such a write as a hand edit (data spec, `documents.md` section 7): it validates it and commits it separately, so it shows in history, but nothing prevents it. The server-side checks still hold: approval binds the content hash, and the credential and role checks refuse commands an agent may not call.
 
