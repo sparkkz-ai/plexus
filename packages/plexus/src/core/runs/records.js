@@ -129,16 +129,11 @@ export async function readRecord(store, place) {
 }
 
 /**
- * Checks a record against `run.schema.json`, with SCR-066's rule that
- * `placement` is null until the run has started.
+ * Checks a record against `run.schema.json`.
  * @param {Record<string, unknown>} record
  */
 function checkRecord(record) {
-  const value =
-    record.placement === null && record.started === null
-      ? { ...record, placement: { kind: "folder", path: "-" } }
-      : record;
-  const result = validate("run", value);
+  const result = validate("run", record);
   if (!result.ok) {
     const e = result.errors[0];
     throw new Error(`run.json ${e.pointer || "/"}: ${e.message}`);
