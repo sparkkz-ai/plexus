@@ -13,6 +13,26 @@ const BIN = path.join(KIT, "bin", "plexus-plugin-testkit.js");
 const REPO = path.resolve(KIT, "..", "..");
 
 /**
+ * On Windows, libuv's `uv_spawn` (make_program_env in src/win/process.c) adds
+ * these names to a child's environment from the parent's whenever the given
+ * env lacks them, so README 3.2's allow-list cannot be met exactly there. The
+ * coordinator has filed a spec change request against README 3.2 for this.
+ */
+const LIBUV_WINDOWS_REQUIRED_ENV = Object.freeze([
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "LOGONSERVER",
+  "PATH",
+  "SYSTEMDRIVE",
+  "SYSTEMROOT",
+  "TEMP",
+  "USERDOMAIN",
+  "USERNAME",
+  "USERPROFILE",
+  "WINDIR",
+]);
+
+/**
  * Runs the kit's command and collects its output.
  * @param {string[]} args
  * @returns {Promise<{code: number | null, stdout: string, stderr: string}>}
@@ -135,18 +155,30 @@ test("plan:PS-3a-6 the plugin starts as the supervisor would start it", async ()
     .split("\n")
     .find((/** @type {string} */ l) => l.startsWith("{"));
   const report = JSON.parse(line);
+  const allowed = [
+    "HOME",
+    "KEEP_ME",
+    "PATH",
+    "PLEXUS_PLUGIN_DIR",
+    "PLEXUS_PLUGIN_ID",
+    "PLEXUS_PROTOCOL",
+  ];
+  const expected =
+    process.platform === "win32"
+      ? [
+          ...new Set([
+            ...allowed,
+            ...LIBUV_WINDOWS_REQUIRED_ENV.filter(
+              (n) => process.env[n] !== undefined,
+            ),
+          ]),
+        ].sort()
+      : allowed;
   assert.deepEqual(
     report.env.filter(
       (/** @type {string} */ n) => n !== "__CF_USER_TEXT_ENCODING",
     ),
-    [
-      "HOME",
-      "KEEP_ME",
-      "PATH",
-      "PLEXUS_PLUGIN_DIR",
-      "PLEXUS_PLUGIN_ID",
-      "PLEXUS_PROTOCOL",
-    ],
+    expected,
   );
   assert.equal(report.pluginId, "integration-inspect");
   assert.equal(report.protocol, "1");

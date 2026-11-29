@@ -402,374 +402,381 @@ export async function runPlugin({ pkgDir, manifest, plugin, inputs, options }) {
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), "plexus-kit-")),
   );
-  const dataDir = path.join(root, "data");
-  const pluginDir = path.join(root, "plexus", "plugins", plugin.id);
-  fs.mkdirSync(path.join(dataDir, ".plexus"), { recursive: true });
-  fs.mkdirSync(pluginDir, { recursive: true });
-  fs.writeFileSync(path.join(dataDir, ".plexus", "agent.token"), AGENT_TOKEN);
-  fs.writeFileSync(
-    path.join(dataDir, "README.md"),
-    "Contract kit data folder\n",
-  );
-  setMode(dataDir, true);
-  const before = snapshot(dataDir);
-
-  const env = buildEnv(options.env ?? process.env, plugin, pluginDir);
-  const monitored = plugin.entry.node !== undefined;
-  const hookUrl = new URL(pathToFileURL(HOOK).href);
-  hookUrl.searchParams.append("data", dataDir);
-  hookUrl.searchParams.set("block", options.record ? "0" : "1");
-  /** @type {{command: string, args: string[]}} */
-  let launch;
-  if (monitored) {
-    launch = {
-      command: process.execPath,
-      args: [
-        "--import",
-        hookUrl.href,
-        path.join(pkgDir, plugin.entry.node),
-        ...(plugin.entry.args ?? []),
-      ],
-    };
-  } else {
-    const exe = path.join(pkgDir, plugin.entry.command);
-    launch =
-      process.platform === "win32" && /\.cmd$/i.test(exe)
-        ? {
-            command: process.env.ComSpec ?? "cmd.exe",
-            args: ["/d", "/s", "/c", exe, ...(plugin.entry.args ?? [])],
-          }
-        : { command: exe, args: plugin.entry.args ?? [] };
-  }
-  const start = () =>
-    new PluginProcess({ ...launch, cwd: pkgDir, env, monitored }).start();
-
-  const describeParams = { protocol: 1, plexus_version: plexusVersion };
-  const initParams = {
-    config,
-    secrets,
-    plugin_dir: pluginDir,
-    data_dir: dataDir,
-    plexus_version: plexusVersion,
-    log_level: "info",
-    test: options.record
-      ? { record_dir: fixturesDir }
-      : { replay_dir: fixturesDir },
-  };
-  /** @type {PluginProcess[]} */
-  const procs = [];
-  /** @type {Map<PluginProcess, number>} */
-  const initIndex = new Map();
-
   try {
-    const a = start();
-    procs.push(a);
-
-    // P1
-    a.phase = "P1";
-    const d = await a.request("describe", describeParams, t.describe);
-    const described = d.response?.result;
-    if (described?.ok !== true) {
-      results.P1 = fail(`describe: ${describeOutcome(d, t.describe)}`);
-    } else if (described.protocol !== 1) {
-      results.P1 = fail(`describe protocol is ${described.protocol}, not 1`);
-    } else if (described.id !== plugin.id) {
-      results.P1 = fail(
-        `describe id is ${described.id}, manifest has ${plugin.id}`,
-      );
-    } else if (described.interface !== iface) {
-      results.P1 = fail(
-        `describe interface is ${described.interface}, manifest has ${iface}`,
-      );
-    } else {
-      const err = firstError(
-        `${iface}.schema.json#/$defs/capabilities`,
-        described.capabilities,
-      );
-      results.P1 = err ? fail(`capabilities: ${err.message}`) : pass();
-    }
-
-    // P2
-    await sleep(t.settle);
-    if (!monitored) {
-      results.P2 = skip(
-        "entry.command plugins are not monitored for requests and commands",
-      );
-    } else {
-      const early = a.events.filter(
-        (e) => e.type === "http" || e.type === "exec",
-      );
-      results.P2 =
-        early.length === 0
-          ? pass()
-          : fail(`before init: ${early.map(eventText).join("; ")}`);
-    }
-
-    // P3
-    a.phase = "P3";
-    const initTimeout = t.init ?? described?.timeouts?.init ?? 30000;
-    initIndex.set(a, a.events.length);
-    const init = await a.request("init", initParams, initTimeout);
-    if (configError) {
-      results.P3 = fail(configError);
-    } else if (init.response?.result?.ok === true) {
-      results.P3 = pass();
-    } else {
-      results.P3 = fail(`init: ${describeOutcome(init, initTimeout)}`);
-    }
-
-    // P4
-    a.phase = "P4";
-    const unknown = await a.request(UNKNOWN_METHOD, {}, t.call);
-    if (!isUnsupported(unknown.response)) {
-      results.P4 = fail(
-        `${UNKNOWN_METHOD}: ${describeOutcome(unknown, t.call)}`,
-      );
-    } else if (!(await alive(a, t.ping))) {
-      results.P4 = fail(
-        "the process stopped answering after an unknown method",
-      );
-    } else {
-      results.P4 = pass();
-    }
-
-    // P6
-    a.phase = "P6";
-    const absent = absentMethods(iface, described?.capabilities);
-    if (!described) {
-      results.P6 = fail("no capabilities: describe failed");
-    } else if (absent.length === 0) {
-      results.P6 = skip("the plugin declares no capability group absent");
-    } else {
-      const bad = [];
-      for (const method of absent) {
-        const outcome = await a.request(method, {}, t.call);
-        if (!isUnsupported(outcome.response)) {
-          bad.push(`${method}: ${describeOutcome(outcome, t.call)}`);
-        }
-      }
-      results.P6 = bad.length ? fail(bad.join("; ")) : pass();
-    }
-
-    // P5
-    a.phase = "P5";
-    const calls = wrongTypeCalls(iface, 20);
-    const badCalls = [];
-    for (const [method, params] of calls) {
-      const outcome = await a.request(method, params, t.call);
-      const r = outcome.response;
-      const accepted =
-        r?.error?.code === -32602 ||
-        isUnsupported(r) ||
-        (r?.result?.ok === false && r.result.code === "invalid");
-      if (!accepted) {
-        badCalls.push(
-          `${method} ${JSON.stringify(params)}: ${describeOutcome(outcome, t.call)}`,
-        );
-      }
-      if (outcome.exited) break;
-    }
-    if (calls.length === 0) {
-      results.P5 = skip(`interface ${iface} has no methods with params`);
-    } else if (badCalls.length > 0) {
-      results.P5 = fail(
-        `${badCalls.length} of ${calls.length}: ${badCalls.slice(0, 3).join("; ")}`,
-      );
-    } else if (!(await alive(a, t.ping))) {
-      results.P5 = fail(
-        "the process stopped answering after calls with wrong params",
-      );
-    } else {
-      results.P5 = pass();
-    }
-
-    // P7
-    a.phase = "P7";
-    results.P7 = await checkPingWhileBusy(a, {
-      fixtures,
-      scenarios,
-      iface,
-      config,
-      t,
-    });
-
-    // P8
-    a.phase = "P8";
-    const maxConcurrency = described?.max_concurrency ?? 1;
-    const pingSignature = signature(
-      (await a.request("ping", {}, t.call)).response,
+    const dataDir = path.join(root, "data");
+    const pluginDir = path.join(root, "plexus", "plugins", plugin.id);
+    fs.mkdirSync(path.join(dataDir, ".plexus"), { recursive: true });
+    fs.mkdirSync(pluginDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, ".plexus", "agent.token"), AGENT_TOKEN);
+    fs.writeFileSync(
+      path.join(dataDir, "README.md"),
+      "Contract kit data folder\n",
     );
-    const unknownSignature = signature(unknown.response);
-    if (maxConcurrency <= 1) {
-      results.P8 = skip("max_concurrency is 1");
-    } else if (pingSignature === unknownSignature) {
-      results.P8 = skip(
-        `ping and ${UNKNOWN_METHOD} answer alike, so their responses cannot be told apart`,
-      );
+    setMode(dataDir, true);
+    const before = snapshot(dataDir);
+
+    const env = buildEnv(options.env ?? process.env, plugin, pluginDir);
+    const monitored = plugin.entry.node !== undefined;
+    const hookUrl = new URL(pathToFileURL(HOOK).href);
+    hookUrl.searchParams.append("data", dataDir);
+    hookUrl.searchParams.set("block", options.record ? "0" : "1");
+    /** @type {{command: string, args: string[]}} */
+    let launch;
+    if (monitored) {
+      launch = {
+        command: process.execPath,
+        args: [
+          "--import",
+          hookUrl.href,
+          path.join(pkgDir, plugin.entry.node),
+          ...(plugin.entry.args ?? []),
+        ],
+      };
     } else {
-      const [pingId, unknownId] = a.sendMany([
-        ["ping", {}],
-        [UNKNOWN_METHOD, {}],
-      ]);
-      const [pinged, unknowned] = await Promise.all([
-        a.wait(pingId, t.call),
-        a.wait(unknownId, t.call),
-      ]);
-      const count = (/** @type {number} */ id) =>
-        a.transcript.filter((e) => e.dir === "in" && e.msg?.id === id).length;
-      if (!pinged.response || !unknowned.response) {
-        results.P8 = fail(
-          `concurrent calls: ping ${describeOutcome(pinged, t.call)}, ${UNKNOWN_METHOD} ${describeOutcome(unknowned, t.call)}`,
+      const exe = path.join(pkgDir, plugin.entry.command);
+      launch =
+        process.platform === "win32" && /\.cmd$/i.test(exe)
+          ? {
+              command: process.env.ComSpec ?? "cmd.exe",
+              args: ["/d", "/s", "/c", exe, ...(plugin.entry.args ?? [])],
+            }
+          : { command: exe, args: plugin.entry.args ?? [] };
+    }
+    const start = () =>
+      new PluginProcess({ ...launch, cwd: pkgDir, env, monitored }).start();
+
+    const describeParams = { protocol: 1, plexus_version: plexusVersion };
+    const initParams = {
+      config,
+      secrets,
+      plugin_dir: pluginDir,
+      data_dir: dataDir,
+      plexus_version: plexusVersion,
+      log_level: "info",
+      test: options.record
+        ? { record_dir: fixturesDir }
+        : { replay_dir: fixturesDir },
+    };
+    /** @type {PluginProcess[]} */
+    const procs = [];
+    /** @type {Map<PluginProcess, number>} */
+    const initIndex = new Map();
+
+    try {
+      const a = start();
+      procs.push(a);
+
+      // P1
+      a.phase = "P1";
+      const d = await a.request("describe", describeParams, t.describe);
+      const described = d.response?.result;
+      if (described?.ok !== true) {
+        results.P1 = fail(`describe: ${describeOutcome(d, t.describe)}`);
+      } else if (described.protocol !== 1) {
+        results.P1 = fail(`describe protocol is ${described.protocol}, not 1`);
+      } else if (described.id !== plugin.id) {
+        results.P1 = fail(
+          `describe id is ${described.id}, manifest has ${plugin.id}`,
         );
-      } else if (count(pingId) !== 1 || count(unknownId) !== 1) {
-        results.P8 = fail(
-          "a request id received more or fewer than one response",
-        );
-      } else if (
-        signature(pinged.response) !== pingSignature ||
-        signature(unknowned.response) !== unknownSignature
-      ) {
-        results.P8 = fail(
-          `responses do not match their ids: id ${pingId} (ping) got ${JSON.stringify(pinged.response)}, id ${unknownId} (${UNKNOWN_METHOD}) got ${JSON.stringify(unknowned.response)}`,
+      } else if (described.interface !== iface) {
+        results.P1 = fail(
+          `describe interface is ${described.interface}, manifest has ${iface}`,
         );
       } else {
-        results.P8 = pass();
+        const err = firstError(
+          `${iface}.schema.json#/$defs/capabilities`,
+          described.capabilities,
+        );
+        results.P1 = err ? fail(`capabilities: ${err.message}`) : pass();
       }
+
+      // P2
+      await sleep(t.settle);
+      if (!monitored) {
+        results.P2 = skip(
+          "entry.command plugins are not monitored for requests and commands",
+        );
+      } else {
+        const early = a.events.filter(
+          (e) => e.type === "http" || e.type === "exec",
+        );
+        results.P2 =
+          early.length === 0
+            ? pass()
+            : fail(`before init: ${early.map(eventText).join("; ")}`);
+      }
+
+      // P3
+      a.phase = "P3";
+      const initTimeout = t.init ?? described?.timeouts?.init ?? 30000;
+      initIndex.set(a, a.events.length);
+      const init = await a.request("init", initParams, initTimeout);
+      if (configError) {
+        results.P3 = fail(configError);
+      } else if (init.response?.result?.ok === true) {
+        results.P3 = pass();
+      } else {
+        results.P3 = fail(`init: ${describeOutcome(init, initTimeout)}`);
+      }
+
+      // P4
+      a.phase = "P4";
+      const unknown = await a.request(UNKNOWN_METHOD, {}, t.call);
+      if (!isUnsupported(unknown.response)) {
+        results.P4 = fail(
+          `${UNKNOWN_METHOD}: ${describeOutcome(unknown, t.call)}`,
+        );
+      } else if (!(await alive(a, t.ping))) {
+        results.P4 = fail(
+          "the process stopped answering after an unknown method",
+        );
+      } else {
+        results.P4 = pass();
+      }
+
+      // P6
+      a.phase = "P6";
+      const absent = absentMethods(iface, described?.capabilities);
+      if (!described) {
+        results.P6 = fail("no capabilities: describe failed");
+      } else if (absent.length === 0) {
+        results.P6 = skip("the plugin declares no capability group absent");
+      } else {
+        const bad = [];
+        for (const method of absent) {
+          const outcome = await a.request(method, {}, t.call);
+          if (!isUnsupported(outcome.response)) {
+            bad.push(`${method}: ${describeOutcome(outcome, t.call)}`);
+          }
+        }
+        results.P6 = bad.length ? fail(bad.join("; ")) : pass();
+      }
+
+      // P5
+      a.phase = "P5";
+      const calls = wrongTypeCalls(iface, 20);
+      const badCalls = [];
+      for (const [method, params] of calls) {
+        const outcome = await a.request(method, params, t.call);
+        const r = outcome.response;
+        const accepted =
+          r?.error?.code === -32602 ||
+          isUnsupported(r) ||
+          (r?.result?.ok === false && r.result.code === "invalid");
+        if (!accepted) {
+          badCalls.push(
+            `${method} ${JSON.stringify(params)}: ${describeOutcome(outcome, t.call)}`,
+          );
+        }
+        if (outcome.exited) break;
+      }
+      if (calls.length === 0) {
+        results.P5 = skip(`interface ${iface} has no methods with params`);
+      } else if (badCalls.length > 0) {
+        results.P5 = fail(
+          `${badCalls.length} of ${calls.length}: ${badCalls.slice(0, 3).join("; ")}`,
+        );
+      } else if (!(await alive(a, t.ping))) {
+        results.P5 = fail(
+          "the process stopped answering after calls with wrong params",
+        );
+      } else {
+        results.P5 = pass();
+      }
+
+      // P7
+      a.phase = "P7";
+      results.P7 = await checkPingWhileBusy(a, {
+        fixtures,
+        scenarios,
+        iface,
+        config,
+        t,
+      });
+
+      // P8
+      a.phase = "P8";
+      const maxConcurrency = described?.max_concurrency ?? 1;
+      const pingSignature = signature(
+        (await a.request("ping", {}, t.call)).response,
+      );
+      const unknownSignature = signature(unknown.response);
+      if (maxConcurrency <= 1) {
+        results.P8 = skip("max_concurrency is 1");
+      } else if (pingSignature === unknownSignature) {
+        results.P8 = skip(
+          `ping and ${UNKNOWN_METHOD} answer alike, so their responses cannot be told apart`,
+        );
+      } else {
+        const [pingId, unknownId] = a.sendMany([
+          ["ping", {}],
+          [UNKNOWN_METHOD, {}],
+        ]);
+        const [pinged, unknowned] = await Promise.all([
+          a.wait(pingId, t.call),
+          a.wait(unknownId, t.call),
+        ]);
+        const count = (/** @type {number} */ id) =>
+          a.transcript.filter((e) => e.dir === "in" && e.msg?.id === id).length;
+        if (!pinged.response || !unknowned.response) {
+          results.P8 = fail(
+            `concurrent calls: ping ${describeOutcome(pinged, t.call)}, ${UNKNOWN_METHOD} ${describeOutcome(unknowned, t.call)}`,
+          );
+        } else if (count(pingId) !== 1 || count(unknownId) !== 1) {
+          results.P8 = fail(
+            "a request id received more or fewer than one response",
+          );
+        } else if (
+          signature(pinged.response) !== pingSignature ||
+          signature(unknowned.response) !== unknownSignature
+        ) {
+          results.P8 = fail(
+            `responses do not match their ids: id ${pingId} (ping) got ${JSON.stringify(pinged.response)}, id ${unknownId} (${UNKNOWN_METHOD}) got ${JSON.stringify(unknowned.response)}`,
+          );
+        } else {
+          results.P8 = pass();
+        }
+      }
+
+      // P9
+      a.phase = "P9";
+      const down = await a.request("shutdown", {}, t.shutdown);
+      a.closeStdin();
+      const exitedA = await a.waitExit(t.exit);
+      if (down.response?.result?.ok !== true) {
+        results.P9 = fail(`shutdown: ${describeOutcome(down, t.shutdown)}`);
+      } else if (!exitedA) {
+        results.P9 = fail(`still running ${t.exit} ms after stdin closed`);
+      } else {
+        results.P9 = pass();
+      }
+      await a.stop(t.kill);
+
+      // P10
+      const b = start();
+      procs.push(b);
+      b.phase = "P10";
+      await b.request("describe", describeParams, t.describe);
+      initIndex.set(b, b.events.length);
+      await b.request("init", initParams, initTimeout);
+      b.closeStdin();
+      results.P10 = (await b.waitExit(t.exit))
+        ? pass()
+        : fail(
+            `still running ${t.exit} ms after stdin closed without shutdown`,
+          );
+      await b.stop(t.kill);
+    } finally {
+      for (const proc of procs) await proc.stop(t.kill);
     }
 
-    // P9
-    a.phase = "P9";
-    const down = await a.request("shutdown", {}, t.shutdown);
-    a.closeStdin();
-    const exitedA = await a.waitExit(t.exit);
-    if (down.response?.result?.ok !== true) {
-      results.P9 = fail(`shutdown: ${describeOutcome(down, t.shutdown)}`);
-    } else if (!exitedA) {
-      results.P9 = fail(`still running ${t.exit} ms after stdin closed`);
-    } else {
-      results.P9 = pass();
-    }
-    await a.stop(t.kill);
-
-    // P10
-    const b = start();
-    procs.push(b);
-    b.phase = "P10";
-    await b.request("describe", describeParams, t.describe);
-    initIndex.set(b, b.events.length);
-    await b.request("init", initParams, initTimeout);
-    b.closeStdin();
-    results.P10 = (await b.waitExit(t.exit))
-      ? pass()
-      : fail(`still running ${t.exit} ms after stdin closed without shutdown`);
-    await b.stop(t.kill);
-  } finally {
-    for (const proc of procs) await proc.stop(t.kill);
-  }
-
-  // P11 and the assertions over everything recorded.
-  const incoming = procs.flatMap((p) =>
-    p.transcript.filter((e) => e.dir === "in"),
-  );
-  const serverOnly = incoming.filter(
-    (e) =>
-      e.msg?.result?.ok === false &&
-      SERVER_ONLY_CODES.includes(e.msg.result.code),
-  );
-  results.P11 = serverOnly.length
-    ? fail(
-        serverOnly
-          .slice(0, 3)
-          .map((e) => `${e.method ?? "?"} returned ${e.msg.result.code}`)
-          .join("; "),
-      )
-    : pass();
-
-  const a1 = [];
-  for (const entry of incoming) {
-    if (entry.msg === undefined) continue;
-    const env = firstError("protocol.schema.json#/$defs/response", entry.msg);
-    if (env) {
-      a1.push(`${entry.method ?? "?"}: ${env.message}`);
-      continue;
-    }
-    const ref = entry.method ? resultSchema(iface, entry.method) : undefined;
-    if (ref && entry.msg.result?.ok === true) {
-      const err = firstError(ref, entry.msg.result);
-      if (err) a1.push(`${entry.method} result: ${err.message}`);
-    }
-  }
-  results.A1 = a1.length ? fail(a1.slice(0, 5).join("; ")) : pass();
-
-  const notProtocol = incoming.filter((e) => e.msg === undefined);
-  results.A2 = notProtocol.length
-    ? fail(
-        `stdout: ${notProtocol
-          .slice(0, 3)
-          .map((e) => JSON.stringify(e.raw.slice(0, 80)))
-          .join(", ")}`,
-      )
-    : pass();
-
-  const stderr = procs.map((p) => p.stderr).join("");
-  const leaked = Object.entries(secrets)
-    .filter(([, value]) => value.length > 0 && stderr.includes(value))
-    .map(([name]) => name);
-  results.A3 = leaked.length
-    ? fail(`stderr holds the value of ${leaked.join(", ")}`)
-    : pass();
-
-  if (!monitored) {
-    results.A4 = skip(
-      "entry.command plugins are not monitored for requests and commands",
+    // P11 and the assertions over everything recorded.
+    const incoming = procs.flatMap((p) =>
+      p.transcript.filter((e) => e.dir === "in"),
     );
-  } else if (options.record) {
-    results.A4 = skip("not in replay mode (--record)");
-  } else {
-    const unmatched = procs.flatMap((p) =>
-      p.events
-        .slice(initIndex.get(p) ?? p.events.length)
-        .filter((e) => e.type === "http" || e.type === "exec"),
+    const serverOnly = incoming.filter(
+      (e) =>
+        e.msg?.result?.ok === false &&
+        SERVER_ONLY_CODES.includes(e.msg.result.code),
     );
-    results.A4 = unmatched.length
+    results.P11 = serverOnly.length
       ? fail(
-          `not in the fixtures: ${unmatched
+          serverOnly
             .slice(0, 3)
-            .map((e) => `${eventText(e)} (during ${e.phase})`)
-            .join("; ")}`,
+            .map((e) => `${e.method ?? "?"} returned ${e.msg.result.code}`)
+            .join("; "),
         )
       : pass();
+
+    const a1 = [];
+    for (const entry of incoming) {
+      if (entry.msg === undefined) continue;
+      const env = firstError("protocol.schema.json#/$defs/response", entry.msg);
+      if (env) {
+        a1.push(`${entry.method ?? "?"}: ${env.message}`);
+        continue;
+      }
+      const ref = entry.method ? resultSchema(iface, entry.method) : undefined;
+      if (ref && entry.msg.result?.ok === true) {
+        const err = firstError(ref, entry.msg.result);
+        if (err) a1.push(`${entry.method} result: ${err.message}`);
+      }
+    }
+    results.A1 = a1.length ? fail(a1.slice(0, 5).join("; ")) : pass();
+
+    const notProtocol = incoming.filter((e) => e.msg === undefined);
+    results.A2 = notProtocol.length
+      ? fail(
+          `stdout: ${notProtocol
+            .slice(0, 3)
+            .map((e) => JSON.stringify(e.raw.slice(0, 80)))
+            .join(", ")}`,
+        )
+      : pass();
+
+    const stderr = procs.map((p) => p.stderr).join("");
+    const leaked = Object.entries(secrets)
+      .filter(([, value]) => value.length > 0 && stderr.includes(value))
+      .map(([name]) => name);
+    results.A3 = leaked.length
+      ? fail(`stderr holds the value of ${leaked.join(", ")}`)
+      : pass();
+
+    if (!monitored) {
+      results.A4 = skip(
+        "entry.command plugins are not monitored for requests and commands",
+      );
+    } else if (options.record) {
+      results.A4 = skip("not in replay mode (--record)");
+    } else {
+      const unmatched = procs.flatMap((p) =>
+        p.events
+          .slice(initIndex.get(p) ?? p.events.length)
+          .filter((e) => e.type === "http" || e.type === "exec"),
+      );
+      results.A4 = unmatched.length
+        ? fail(
+            `not in the fixtures: ${unmatched
+              .slice(0, 3)
+              .map((e) => `${eventText(e)} (during ${e.phase})`)
+              .join("; ")}`,
+          )
+        : pass();
+    }
+
+    const a5 = procs
+      .flatMap((p) => p.events)
+      .filter((e) => e.type === "read_plexus" || e.type === "write_data")
+      .map(
+        (e) =>
+          `${e.type === "read_plexus" ? "read" : "wrote"} ${e.path} (during ${e.phase})`,
+      );
+    const after = snapshot(dataDir);
+    for (const key of new Set([
+      ...Object.keys(before),
+      ...Object.keys(after),
+    ])) {
+      if (before[key] !== after[key]) a5.push(`data folder changed: ${key}`);
+    }
+    results.A5 = a5.length ? fail(a5.slice(0, 3).join("; ")) : pass();
+
+    /** @type {Record<string, TestResult>} */
+    const ordered = {};
+    for (const id of TEST_IDS) ordered[id] = results[id] ?? fail("not run");
+    return {
+      id: plugin.id,
+      interface: iface,
+      results: ordered,
+      inputErrors,
+      stderr,
+      transcript: procs.flatMap((p) => p.transcript),
+      events: procs.flatMap((p) => p.events),
+      dataDir,
+      pluginDir,
+    };
+  } finally {
+    removeDir(root);
   }
-
-  const a5 = procs
-    .flatMap((p) => p.events)
-    .filter((e) => e.type === "read_plexus" || e.type === "write_data")
-    .map(
-      (e) =>
-        `${e.type === "read_plexus" ? "read" : "wrote"} ${e.path} (during ${e.phase})`,
-    );
-  const after = snapshot(dataDir);
-  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (before[key] !== after[key]) a5.push(`data folder changed: ${key}`);
-  }
-  results.A5 = a5.length ? fail(a5.slice(0, 3).join("; ")) : pass();
-
-  removeDir(root);
-
-  /** @type {Record<string, TestResult>} */
-  const ordered = {};
-  for (const id of TEST_IDS) ordered[id] = results[id] ?? fail("not run");
-  return {
-    id: plugin.id,
-    interface: iface,
-    results: ordered,
-    inputErrors,
-    stderr,
-    transcript: procs.flatMap((p) => p.transcript),
-    events: procs.flatMap((p) => p.events),
-    dataDir,
-    pluginDir,
-  };
 }
 
 /** @param {any} e */

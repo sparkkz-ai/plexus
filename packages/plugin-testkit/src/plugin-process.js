@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 
 /**
  * @typedef {{dir: "out" | "in", raw: string, msg?: any, method?: string}} TranscriptEntry
@@ -180,7 +180,8 @@ export class PluginProcess {
 
   /**
    * Ends the process however it can (README 3.9): stdin closed, then
-   * SIGTERM, then SIGKILL after `graceMs`.
+   * SIGTERM, then after `graceMs` SIGKILL (on Windows, `taskkill /t /f` on
+   * the process tree, since a `.cmd` launch leaves the plugin under cmd.exe).
    * @param {number} graceMs
    */
   async stop(graceMs) {
@@ -188,7 +189,17 @@ export class PluginProcess {
     this.closeStdin();
     this.child.kill("SIGTERM");
     if (await this.waitExit(graceMs)) return;
-    this.child.kill("SIGKILL");
+    if (process.platform === "win32" && this.child.pid !== undefined) {
+      await new Promise((resolve) => {
+        execFile(
+          "taskkill",
+          ["/pid", String(this.child.pid), "/t", "/f"],
+          { windowsHide: true },
+          () => resolve(undefined),
+        );
+      });
+    }
+    if (!this.exited) this.child.kill("SIGKILL");
     await this.waitExit(graceMs);
   }
 }
