@@ -198,16 +198,22 @@ test(
         { token: await fileToken(h.w.dataDir), client: "cli" },
         { credential: "agent", session: null, client: "cli" },
       ],
-      [
-        { token: session, client: "mcp" },
-        { credential: "agent", session: id, client: "mcp" },
-      ],
     ];
     for (const [cred, expected] of cases) {
       const res = await h.call("auth.whoami", {}, /** @type {any} */ (cred));
       assert.equal(res.ok, true, JSON.stringify(res));
       assert.deepEqual(res.result, expected);
     }
+    const res = await h.call(
+      "auth.whoami",
+      {},
+      { token: session, client: "mcp" },
+    );
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.equal(res.result.credential, "agent");
+    assert.equal(res.result.client, "mcp");
+    assert.equal(res.result.session.id, id);
+    assert.equal(res.result.session.role, "worker");
   },
 );
 
@@ -242,7 +248,7 @@ test(
     refused(await h.call("auth.whoami", {}, { token }), 403);
     h.setState(id, "live");
     assert.equal(
-      (await h.call("auth.whoami", {}, { token })).result.session,
+      (await h.call("auth.whoami", {}, { token })).result.session.id,
       id,
     );
     h.setState(id, "ended");
@@ -312,7 +318,7 @@ test(
     assert.equal(now.result.credential, "agent");
     assert.equal(now.result.session, null);
     assert.equal(
-      (await h.call("auth.whoami", {}, { token: worker })).result.session,
+      (await h.call("auth.whoami", {}, { token: worker })).result.session.id,
       id,
     );
 
@@ -479,13 +485,13 @@ test(
       session: null,
       client: "cli",
     });
-    assert.equal((await whoami(session)).result.session, id);
+    assert.equal((await whoami(session)).result.session.id, id);
 
     await server.close();
     server = await h.start(extra);
     assert.equal(await fileToken(h.dataDir), file);
     assert.equal((await whoami(file)).result.credential, "agent");
-    assert.equal((await whoami(session)).result.session, id);
+    assert.equal((await whoami(session)).result.session.id, id);
     const logs = JSON.stringify(
       h.logged.map((l) => [l.message, String(l.error)]),
     );

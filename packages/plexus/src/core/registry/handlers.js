@@ -12,6 +12,7 @@ import {
   SCHEDULE_COMMANDS,
 } from "../scheduler/runner.js";
 import { createSecretCommands, SECRET_COMMANDS } from "../secrets/index.js";
+import { createSessionCommands, SESSION_COMMANDS } from "../sessions/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { CommandError } from "./errors.js";
 import { NOT_IMPLEMENTED } from "./stubs.js";
@@ -65,6 +66,7 @@ export const IMPLEMENTED = Object.freeze([
   ...RUN_COMMANDS,
   ...OUTBOX_COMMANDS,
   ...POLICY_COMMANDS,
+  ...SESSION_COMMANDS,
 ]);
 
 /**
@@ -143,6 +145,8 @@ export function registryList(loaded, version) {
  * @param {import("../policy/index.js").PolicyDeps} [options.policy] The
  *   config folder, plugins and plexus.yaml the policy commands use. Without
  *   it they answer like stubs.
+ * @param {import("../sessions/commands.js").SessionsDeps} [options.sessions]
+ *   What the session commands use. Without it they answer like stubs.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -214,5 +218,10 @@ export function createHandlers(options) {
   if (options.policy)
     Object.assign(table, createPolicyHandlers(options.policy));
   else for (const name of POLICY_COMMANDS) table[name] = notImplemented(name);
+  if (options.sessions) {
+    Object.assign(table, createSessionCommands(options.sessions));
+  } else {
+    for (const name of SESSION_COMMANDS) table[name] = notImplemented(name);
+  }
   return table;
 }

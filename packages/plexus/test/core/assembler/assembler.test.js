@@ -160,25 +160,28 @@ function memoryUser(fragments, overlays = []) {
   };
 }
 
+/** Footer values per role (behaviour roles.md). */
 const FOOTER = {
-  orchestrator: ["Session: s1", "Lease: s1", "Unread mail: 0"],
-  job_orchestrator: [
-    "Session: s2",
-    "Job: node22",
-    "Charter: jobs/node22/charter.md",
-    "Unread mail: 1",
-  ],
-  worker: [
-    "Session: s3",
-    "Job: node22",
-    "Run: 3",
-    "Brief: jobs/node22/runs/3/brief.md",
-    "Report: jobs/node22/runs/3/report.md",
-    "Work: jobs/node22/runs/3/work/",
-  ],
-  reviewer: ["Session: s4", "Action: a1", "Skill: review-outward"],
-  poll: ["Session: s5", "Source: pack/poll", "Cursor: 7"],
+  orchestrator: { Session: "s1", Lease: "s1", "Unread mail": 0 },
+  job_orchestrator: {
+    Session: "s2",
+    Job: "node22",
+    Charter: "jobs/node22/charter.md",
+    "Unread mail": 1,
+  },
+  worker: {
+    Session: "s3",
+    Job: "node22",
+    Run: "3",
+    Brief: "jobs/node22/runs/3/brief.md",
+    Report: "jobs/node22/runs/3/report.md",
+    Work: "jobs/node22/runs/3/work/",
+  },
+  reviewer: { Session: "s4", Action: "a1", Skill: "review-outward" },
+  poll: { Session: "s5", Source: "pack/poll", Cursor: 7 },
 };
+
+const WORKER_FOOTER = FOOTER.worker;
 
 /**
  * Headings of the `## ` sections of a text, in order.
@@ -286,14 +289,14 @@ test("plan:LY-2-golden-worker assembled worker text for the example layers equal
     core,
     role: "worker",
     profile,
-    footer: [
-      "Session: 01JQ8M2Z7V5N7Q2M8W0B3D6F9H",
-      "Job: node22",
-      "Run: 3",
-      "Brief: jobs/node22/runs/3/brief.md",
-      "Report: jobs/node22/runs/3/report.md",
-      "Work: jobs/node22/runs/3/work/",
-    ],
+    footer: {
+      Session: "01JQ8M2Z7V5N7Q2M8W0B3D6F9H",
+      Job: "node22",
+      Run: "3",
+      Brief: "jobs/node22/runs/3/brief.md",
+      Report: "jobs/node22/runs/3/report.md",
+      Work: "jobs/node22/runs/3/work/",
+    },
   });
   const golden = (
     await fs.readFile(path.join(FIXTURES, "worker.golden.txt"), "utf8")
@@ -470,7 +473,9 @@ test("plan:LY-2-1 assembly order of instructions README 2.2 for each role", () =
     );
     assert.ok(
       out.text.endsWith(
-        `${FOOTER[/** @type {keyof typeof FOOTER} */ (role)].join("\n")}\n`,
+        `${Object.entries(FOOTER[/** @type {keyof typeof FOOTER} */ (role)])
+          .map(([k, v]) => `${k}: ${v}`)
+          .join("\n")}\n`,
       ),
       role,
     );
@@ -570,7 +575,7 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
   );
   for (const role of ALL_ROLES) {
     refusesL5(() =>
-      assembleRole({ resolution: failed, core, role, footer: [] }),
+      assembleRole({ resolution: failed, core, role, footer: WORKER_FOOTER }),
     );
   }
 
@@ -580,7 +585,12 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
   assert.ok(r2);
   r2.text = r2.text.replace("Never send.", "Send when sure.");
   refusesL5(() =>
-    assembleRole({ resolution: tampered, core, role: "worker", footer: [] }),
+    assembleRole({
+      resolution: tampered,
+      core,
+      role: "worker",
+      footer: WORKER_FOOTER,
+    }),
   );
 
   // Text added after the Rules inside the rules fragment is refused too.
@@ -589,14 +599,24 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
   assert.ok(r3);
   r3.text += "\n## Extra\n\nMore.\n";
   refusesL5(() =>
-    assembleRole({ resolution: extended, core, role: "worker", footer: [] }),
+    assembleRole({
+      resolution: extended,
+      core,
+      role: "worker",
+      footer: WORKER_FOOTER,
+    }),
   );
 
   // A missing core/rules fragment means no Rules: refused.
   const missing = resolveLayers([core]);
   missing.fragments = missing.fragments.filter((f) => f.name !== "core/rules");
   refusesL5(() =>
-    assembleRole({ resolution: missing, core, role: "worker", footer: [] }),
+    assembleRole({
+      resolution: missing,
+      core,
+      role: "worker",
+      footer: WORKER_FOOTER,
+    }),
   );
 
   // A failing protected section in the send skill does not stop role text.
@@ -605,7 +625,12 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
   assert.ok(send);
   send.error = new LayerError("protected section Approval differs", "L5");
   assert.doesNotThrow(() =>
-    assembleRole({ resolution: skillFailed, core, role: "worker", footer: [] }),
+    assembleRole({
+      resolution: skillFailed,
+      core,
+      role: "worker",
+      footer: WORKER_FOOTER,
+    }),
   );
 
   // A role resource the resolver failed is refused.
@@ -614,7 +639,12 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
   assert.ok(worker);
   worker.error = new LayerError("worker failed", "L5");
   refusesL5(() =>
-    assembleRole({ resolution: roleFailed, core, role: "worker", footer: [] }),
+    assembleRole({
+      resolution: roleFailed,
+      core,
+      role: "worker",
+      footer: WORKER_FOOTER,
+    }),
   );
 });
 
@@ -692,7 +722,7 @@ test("plan:LY-2-3 fragments are joined safely: an open fence is closed at the en
     resolution: resolveLayers([core, fenced]),
     core,
     role: "worker",
-    footer: [],
+    footer: WORKER_FOOTER,
   });
   assert.ok(ok.text.includes("```md\n## Rules\n```\n"));
 });
@@ -1050,7 +1080,9 @@ test("plan:FU-7-3 the footer is one <Label>: <value> line per field in table ord
   for (const role of ALL_ROLES) {
     assert.deepEqual(
       footerLines(role, values[role]),
-      FOOTER[/** @type {keyof typeof FOOTER} */ (role)],
+      Object.entries(FOOTER[/** @type {keyof typeof FOOTER} */ (role)]).map(
+        ([k, v]) => `${k}: ${v}`,
+      ),
       role,
     );
   }
@@ -1091,7 +1123,9 @@ test("plan:FU-7-3 the footer is one <Label>: <value> line per field in table ord
         "",
         "## Session",
         "",
-        ...FOOTER.job_orchestrator,
+        ...Object.entries(FOOTER.job_orchestrator).map(
+          ([k, v]) => `${k}: ${v}`,
+        ),
         "",
       ].join("\n"),
     ),

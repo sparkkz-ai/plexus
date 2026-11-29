@@ -1,0 +1,965 @@
+// The session registry, first part: `session.start`, `session.confirm` and
+// `session.register` (api `commands/sessions.md`, behaviour
+// `runs-sessions.md` "Session states", `auth.md` "Session token lifecycle",
+// plugin `host.md` sections 1 to 3), and the start timeout.
+//
+// A session token is minted here and goes only to the host's `spawn` env
+// (inside `host_call` for `spawn: agent-tool`) or into the `session.register`
+// result. Only its SHA-256 is stored; it is never logged.
+
+import fs from "node:fs";
+import path from "node:path";
+import { mintToken, PREFIX, sha256Hex } from "../auth/tokens.js";
+import { appendEvents } from "../events/index.js";
+import { resolveShortId } from "../ids/index.js";
+import { findJob } from "../jobs/read.js";
+import { CommandError } from "../registry/errors.js";
+import {
+  now,
+  RUN_RECORD_KIND,
+  readRecord,
+  recordText,
+  runPlace,
+} from "../runs/records.js";
+import { parseDuration } from "../scheduler/index.js";
+import { leaseOf, sessionView } from "./view.js";
+
+/**
+ * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../registry/handlers.js").HandlerContext} HandlerContext
+ * @typedef {import("../runs/records.js").RunRecord} RunRecord
+ * @typedef {import("node:sqlite").DatabaseSync} Db
+ *
+ * @typedef {object} Permissions What `permissionsFor` returns (plugin
+ *   runtime.md 4.2): the launch argv and the folder files of one role.
+ * @property {string[]} permission_argv
+ * @property {{ path: string, content: string, replace_if?: string[] }[]} folder_files
+ *
+ * @typedef {Omit<import("../jobs/read.js").JobsDeps, "plugins"> & {
+ *   ids: () => string,
+ *   randomBytes: (size: number) => Buffer,
+ *   plugins: { call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>> },
+ *   plexus: () => { host: string, runtime: string },
+ *   permissionsFor?: (a: { runtime: string, role: string }) => Permissions | Promise<Permissions>,
+ *   prompts?: string,
+ *   plexusVersion?: string,
+ * }} SessionsDeps
+ *   `ids` mints session ids; `plexus` is the `host` and `runtime` of
+ *   `plexus.yaml`; `permissionsFor` gives the permission files of a role
+ *   (no session is spawned without them); `prompts` overrides the text of
+ *   the `prompts.md` template.
+ */
+
+const PROMPTS_FILE = new URL(
+  "../../../content/templates/prompts.md",
+  import.meta.url,
+);
+
+/** Plugin failure codes that keep their meaning in a command reply. */
+const PASSED_ON = new Set(["invalid", "conflict", "unsupported"]);
+
+/** @param {SessionsDeps} deps */
+const db = (deps) => deps.state.db;
+
+/** @param {Pick<SessionsDeps, "settings">} deps */
+const tz = (deps) => deps.settings?.().timezone ?? "system";
+
+/** @param {SessionsDeps} deps */
+const viewOptions = (deps) => ({
+  timezone: tz(deps),
+  nowMs: deps.clock.nowMs(),
+});
+
+/**
+ * @param {SessionsDeps} deps
+ * @param {string} id
+ */
+function view(deps, id) {
+  return sessionView(db(deps), id, viewOptions(deps));
+}
+
+/**
+ * A plugin's `{ok:false}` answer as a command error.
+ * @param {string} plugin
+ * @param {string} method
+ * @param {Record<string, any>} res
+ */
+function pluginError(plugin, method, res) {
+  const code = PASSED_ON.has(res.code)
+    ? res.code
+    : res.code === "refused"
+      ? "conflict"
+      : "unavailable";
+  return new CommandError(
+    code,
+    `${plugin} ${method} failed: ${res.code}: ${res.reason ?? ""}`.trim(),
+    code === "conflict" ? { reason: String(res.reason ?? res.code) } : {},
+  );
+}
+
+/**
+ * Calls a plugin method; throws the mapped error unless it answers ok.
+ * @param {SessionsDeps} deps
+ * @param {string} plugin
+ * @param {string} method
+ * @param {Record<string, unknown>} params
+ */
+async function callOk(deps, plugin, method, params) {
+  let res;
+  try {
+    res = await deps.plugins.call(plugin, method, params);
+  } catch (err) {
+    throw new CommandError(
+      "unavailable",
+      `${plugin} ${method} failed: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (res?.ok !== true) throw pluginError(plugin, method, res ?? {});
+  return res;
+}
+
+/**
+ * The selected host and runtime plugin ids.
+ * @param {SessionsDeps} deps
+ */
+function selected(deps) {
+  const { host, runtime } = deps.plexus();
+  return {
+    host: `host-${host}`,
+    runtime: `runtime-${runtime}`,
+    runtimeName: runtime,
+  };
+}
+
+/**
+ * The host's capabilities, from `describe` (plugin README 3.3).
+ * @param {SessionsDeps} deps
+ * @param {string} host
+ */
+async function capabilities(deps, host) {
+  const res = await callOk(deps, host, "describe", {
+    protocol: 1,
+    plexus_version: deps.plexusVersion ?? "0.0.0",
+  });
+  return /** @type {Record<string, any>} */ (res.capabilities ?? {});
+}
+
+/**
+ * The first user turn: the role's section of `prompts.md`, filled, then the
+ * caller's `prompt` after a blank line (instructions README 2.5).
+ * @param {SessionsDeps} deps
+ * @param {string} role
+ * @param {Record<string, string>} values
+ * @param {string | undefined} extra
+ */
+function startPrompt(deps, role, values, extra) {
+  const text = (deps.prompts ?? fs.readFileSync(PROMPTS_FILE, "utf8")).replace(
+    /\r\n?/g,
+    "\n",
+  );
+  const parts = text.split(/^## (\S+)[ \t]*\n/m);
+  let section = "";
+  for (let i = 1; i < parts.length; i += 2) {
+    if (parts[i] === role) section = parts[i + 1].trim();
+  }
+  if (section === "") throw new Error(`prompts.md has no section ${role}`);
+  const filled = section.replace(/\{\{(\w+)\}\}/g, (_m, key) => {
+    if (!(key in values)) throw new Error(`prompts.md value ${key} is unset`);
+    return values[key];
+  });
+  return extra ? `${filled}\n\n${extra}` : filled;
+}
+
+/**
+ * The placement's folder and its `run.json` form; throws `invalid`.
+ * @param {Record<string, string> | undefined} p
+ * @param {string} name
+ */
+function resolvePlacement(p, name) {
+  const bad = (/** @type {string} */ why) =>
+    new CommandError("invalid", `The placement ${why}.`);
+  if (!p) throw bad("is missing");
+  if (p.kind === "new_worktree") {
+    if (!p.repo || !p.branch) throw bad("new_worktree needs repo and branch");
+    if (!path.isAbsolute(p.repo)) throw bad("repo is not absolute");
+    const repo = path.resolve(p.repo);
+    const root = path.join(
+      path.dirname(repo),
+      `${path.basename(repo)}.worktrees`,
+    );
+    return {
+      host: { ...p, repo, root },
+      cwd: path.join(root, name),
+      root,
+    };
+  }
+  if (!p.path) throw bad("path is missing");
+  if (!path.isAbsolute(p.path)) throw bad("path is not absolute");
+  return { host: { ...p }, cwd: path.resolve(p.path), root: null };
+}
+
+/**
+ * `name`, or with `-2`, `-3`, ... when a session that is not ended has it.
+ * @param {Db} d
+ * @param {string} host
+ * @param {string} name
+ */
+function uniqueName(d, host, name) {
+  const taken = d.prepare(
+    "SELECT 1 FROM sessions WHERE host = ? AND name = ? AND state <> 'ended'",
+  );
+  let candidate = name;
+  for (let n = 2; taken.get(host, candidate); n++) candidate = `${name}-${n}`;
+  return candidate;
+}
+
+/**
+ * The job's folder, or `not_found`.
+ * @param {SessionsDeps} deps
+ * @param {string} job
+ */
+async function jobPlace(deps, job) {
+  const place = await findJob(deps.dataDir, job);
+  if (!place) throw new CommandError("not_found", `Job ${job} does not exist.`);
+  return place;
+}
+
+/**
+ * The run's place and record, or `not_found`.
+ * @param {SessionsDeps} deps
+ * @param {string} job
+ * @param {string} run
+ */
+async function runOf(deps, job, run) {
+  const place = runPlace((await jobPlace(deps, job)).dir, run);
+  const record = await readRecord(deps.store, place);
+  if (!record) {
+    throw new CommandError(
+      "not_found",
+      `Run ${run} of job ${job} does not exist.`,
+    );
+  }
+  return { place, record };
+}
+
+/**
+ * The live session holding a lease, if any.
+ * @param {Db} d
+ * @param {string} lease
+ * @returns {string | null}
+ */
+function liveHolder(d, lease) {
+  const row = /** @type {any} */ (
+    d
+      .prepare(
+        `SELECT l.session FROM role_leases l JOIN sessions s ON s.id = l.session
+         WHERE l.role = ? AND s.state = 'live'`,
+      )
+      .get(lease)
+  );
+  return row ? row.session : null;
+}
+
+/**
+ * Refuses a second worker for a run, or a second job orchestrator.
+ * @param {Db} d
+ * @param {Record<string, any>} args
+ * @param {RunRecord | null} record
+ */
+function checkStart(d, args, record) {
+  if (args.role === "worker") {
+    const r = /** @type {RunRecord} */ (record);
+    const other = d
+      .prepare(
+        "SELECT 1 FROM sessions WHERE role = 'worker' AND job = ? AND run = ? AND state <> 'ended'",
+      )
+      .get(args.job, args.run);
+    if (r.status !== "planned" || other) {
+      throw new CommandError(
+        "conflict",
+        `Run ${args.run} of job ${args.job} is ${r.status}${other ? " and has a worker session" : ""}, not planned.`,
+      );
+    }
+  } else if (liveHolder(d, `job_orchestrator:${args.job}`)) {
+    throw new CommandError(
+      "conflict",
+      `A live session holds job_orchestrator:${args.job}.`,
+    );
+  }
+}
+
+/**
+ * Takes a lease for a session; returns the `lease.changed` event input.
+ * @param {Db} d
+ * @param {string} lease
+ * @param {string} session
+ * @param {number} at
+ * @param {string} actor
+ */
+function takeLease(d, lease, session, at, actor) {
+  const prev = /** @type {any} */ (
+    d.prepare("SELECT session FROM role_leases WHERE role = ?").get(lease)
+  );
+  if (prev?.session === session) return null;
+  d.prepare(
+    `INSERT INTO role_leases (role, session, acquired_at, previous) VALUES (?, ?, ?, ?)
+     ON CONFLICT (role) DO UPDATE SET session = excluded.session, acquired_at = excluded.acquired_at,
+       previous = excluded.previous, rev = rev + 1`,
+  ).run(lease, session, at, prev?.session ?? null);
+  return {
+    type: "lease.changed",
+    actor,
+    data: {
+      role: lease,
+      from_session: prev?.session ?? null,
+      to_session: session,
+    },
+  };
+}
+
+/**
+ * A `session.state` event.
+ * @param {Record<string, any>} row
+ * @param {string} from
+ * @param {string} to
+ * @param {string} actor
+ * @param {string} [reason]
+ */
+function stateEvent(row, from, to, actor, reason) {
+  return {
+    type: "session.state",
+    actor,
+    job: row.job ?? null,
+    run: row.run ?? null,
+    session: row.id,
+    data: reason ? { from, to, reason } : { from, to },
+  };
+}
+
+/**
+ * Moves a `starting` session to `live` in one write: its host ref, its
+ * worker run to `running`, a job orchestrator's lease.
+ * @param {SessionsDeps} deps
+ * @param {HandlerContext} ctx
+ * @param {string} id
+ * @param {Record<string, any>} ref
+ * @param {{ token?: string, actor?: string, placement?: Record<string, string> | null, cwd?: string | null, worktree?: Record<string, any> | null }} [more]
+ */
+async function goLive(deps, ctx, id, ref, more = {}) {
+  const d = db(deps);
+  const row = /** @type {any} */ (
+    d.prepare("SELECT * FROM sessions WHERE id = ?").get(id)
+  );
+  const actor = more.actor ?? /** @type {string} */ (ctx.actor);
+  const place =
+    row.role === "worker" ? (await runOf(deps, row.job, row.run)).place : null;
+  /** @type {RunRecord | null} */
+  let moved = null;
+  await ctx.write({
+    actor,
+    job: row.job ?? undefined,
+    async check() {
+      const current = /** @type {any} */ (
+        d.prepare("SELECT state FROM sessions WHERE id = ?").get(id)
+      );
+      if (current?.state !== "starting") {
+        throw new CommandError("conflict", `Session ${id} is not starting.`);
+      }
+      return place ? await readRecord(deps.store, place) : null;
+    },
+    async documents(docs, c) {
+      const record = /** @type {RunRecord | null} */ (c.plan);
+      if (!place || !record || record.status !== "planned") return;
+      const cwd = ref.worktree ?? more.cwd ?? row.cwd;
+      moved = {
+        ...record,
+        status: "running",
+        session: id,
+        placement: more.placement
+          ? more.placement.kind === "new_worktree"
+            ? {
+                kind: "new_worktree",
+                path: cwd,
+                repo: more.placement.repo,
+                branch: more.placement.branch,
+              }
+            : { kind: more.placement.kind, path: more.placement.path }
+          : { kind: "folder", path: cwd ?? deps.dataDir },
+        started: now(deps.clock, tz(deps)),
+      };
+      await docs.write(place.record, recordText(moved), RUN_RECORD_KIND);
+    },
+    rows(tx) {
+      const at = deps.clock.nowMs();
+      const cwd = ref.worktree ?? more.cwd ?? row.cwd;
+      tx.db
+        .prepare(
+          `UPDATE sessions SET state = 'live', host_ref = ?, cwd = ?, started_at = ?, last_seen_at = ?,
+             token_sha256 = COALESCE(?, token_sha256), rev = rev + 1 WHERE id = ?`,
+        )
+        .run(
+          JSON.stringify(ref),
+          cwd ?? null,
+          at,
+          at,
+          more.token ? sha256Hex(more.token) : null,
+          id,
+        );
+      /** @type {any[]} */
+      const events = [stateEvent(row, "starting", "live", actor)];
+      if (more.worktree && ref.worktree) {
+        tx.db
+          .prepare(
+            `INSERT OR REPLACE INTO worktrees (path, repo, branch, base, root, created_by_job, created_by_run, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            path.resolve(ref.worktree),
+            more.worktree.repo,
+            more.worktree.branch,
+            more.worktree.base ?? null,
+            more.worktree.root,
+            row.job,
+            row.run ?? null,
+            at,
+          );
+      }
+      if (moved) {
+        events.push({
+          type: "run.status",
+          actor,
+          job: moved.job,
+          run: moved.run,
+          data: { from: "planned", to: "running" },
+        });
+      }
+      if (row.role === "job_orchestrator") {
+        const e = takeLease(
+          tx.db,
+          `job_orchestrator:${row.job}`,
+          id,
+          at,
+          actor,
+        );
+        if (e) events.push(e);
+      }
+      return { events };
+    },
+  });
+  return view(deps, id);
+}
+
+/**
+ * Ends a session and revokes its token (its state is `ended`).
+ * @param {SessionsDeps} deps
+ * @param {import("../store/state/index.js").WriteTransaction} tx
+ * @param {Record<string, any>} row
+ * @param {string} reason
+ * @param {string} actor
+ */
+function endRows(deps, tx, row, reason, actor) {
+  const at = deps.clock.nowMs();
+  tx.db
+    .prepare(
+      "UPDATE sessions SET state = 'ended', ended_at = ?, end_reason = ?, rev = rev + 1 WHERE id = ?",
+    )
+    .run(at, reason, row.id);
+  tx.db.prepare("DELETE FROM role_leases WHERE session = ?").run(row.id);
+  return stateEvent(row, row.state, "ended", actor, reason);
+}
+
+/**
+ * @param {SessionsDeps} deps
+ * @returns {Handler}
+ */
+function sessionStart(deps) {
+  return async (args, ctx) => {
+    if (args.role === "worker" && args.run === undefined) {
+      throw new CommandError("usage", "A worker session needs a run.");
+    }
+    const job = await jobPlace(deps, args.job);
+    const run =
+      args.role === "worker" ? await runOf(deps, args.job, args.run) : null;
+    checkStart(db(deps), args, run?.record ?? null);
+    const base =
+      args.name ??
+      (args.role === "worker" ? `${args.job}-${args.run}` : args.job);
+    const name = uniqueName(db(deps), selected(deps).host, base);
+    const placement = resolvePlacement(args.placement, name);
+
+    const { host, runtime, runtimeName } = selected(deps);
+    const caps = await capabilities(deps, host);
+    if (caps.spawn === "none" || caps.spawn === undefined) {
+      throw new CommandError(
+        "unsupported",
+        `Host ${host} cannot spawn sessions.`,
+      );
+    }
+    const tier = args.tier ?? run?.record.tier ?? "default";
+    const model = /** @type {string} */ (
+      (await callOk(deps, runtime, "model", { tier })).id
+    );
+    if (!deps.permissionsFor) {
+      throw new CommandError(
+        "unavailable",
+        "No permission files for the runtime.",
+      );
+    }
+    /** @type {Permissions} */
+    let perms;
+    try {
+      perms = await deps.permissionsFor({ runtime, role: args.role });
+    } catch (err) {
+      throw new CommandError(
+        "unavailable",
+        `The permission files of role ${args.role} are not available: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+    const prompt = startPrompt(
+      deps,
+      args.role,
+      {
+        job: args.job,
+        brief_path: run ? run.place.brief : path.join(job.dir, "job.md"),
+      },
+      args.prompt,
+    );
+    /** @type {Record<string, unknown>} */
+    const runtimeParams = { name: runtimeName, model };
+    if (caps.runtime_launch === "argv") {
+      const launch = await callOk(deps, runtime, "launch", {
+        role: args.role,
+        prompt,
+        model,
+        cwd: placement.cwd,
+        name,
+        interactive: true,
+        permission_argv: perms.permission_argv,
+      });
+      runtimeParams.argv = launch.argv;
+      runtimeParams.env = launch.env;
+      if (typeof launch.stdin === "string") runtimeParams.stdin = launch.stdin;
+    }
+
+    // Step 4: the session, `starting`, with its token.
+    const d = db(deps);
+    const caller = ctx.caller;
+    const callerLease = caller.session ? leaseOf(d, caller.session) : null;
+    const reportTo = caller.session
+      ? callerLease
+        ? `role:${callerLease}`
+        : `session:${caller.session}`
+      : "user";
+    const parentRow = caller.session
+      ? /** @type {any} */ (
+          d
+            .prepare("SELECT host_ref FROM sessions WHERE id = ?")
+            .get(caller.session)
+        )
+      : null;
+    const parentRef = parentRow?.host_ref
+      ? JSON.parse(parentRow.host_ref)
+      : null;
+    const id = deps.ids();
+    const token = mintToken(PREFIX.agent, deps.randomBytes);
+    const actor = /** @type {string} */ (ctx.actor);
+    await ctx.write({
+      job: args.job,
+      check(c) {
+        checkStart(c.db, args, run?.record ?? null);
+      },
+      rows(tx) {
+        tx.db
+          .prepare(
+            `INSERT INTO sessions (id, role, job, run, name, host, runtime, cwd, tier, model, parent, report_to,
+               credential, token_sha256, keep_open, state, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'agent', ?, ?, 'starting', ?)`,
+          )
+          .run(
+            id,
+            args.role,
+            args.job,
+            args.run ?? null,
+            name,
+            host,
+            runtime,
+            placement.cwd,
+            tier,
+            model,
+            caller.session ?? null,
+            reportTo,
+            sha256Hex(token),
+            args.keep_open ? 1 : 0,
+            deps.clock.nowMs(),
+          );
+        return {
+          events: [
+            {
+              type: "session.started",
+              actor,
+              job: args.job,
+              run: args.run ?? null,
+              session: id,
+              data: { role: args.role, host, name },
+            },
+          ],
+        };
+      },
+    });
+
+    /** @type {Record<string, unknown>} */
+    const spawn = {
+      session: id,
+      role: args.role,
+      name,
+      prompt,
+      placement: placement.host,
+      runtime: runtimeParams,
+      env: { PLEXUS_TOKEN: token },
+      keep_open: args.keep_open === true,
+    };
+    if (caps.runtime_launch !== "argv") spawn.folder_files = perms.folder_files;
+    if (parentRef?.id) spawn.parent = parentRef;
+    /** @type {Record<string, any>} */
+    let res;
+    try {
+      res = await deps.plugins.call(host, "spawn", spawn);
+    } catch (err) {
+      res = {
+        ok: false,
+        code: "unavailable",
+        reason: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    if (res?.ok !== true) {
+      const row = /** @type {any} */ (
+        d.prepare("SELECT * FROM sessions WHERE id = ?").get(id)
+      );
+      await ctx.write({
+        job: args.job,
+        rows: (tx) => ({
+          events: [endRows(deps, tx, row, "spawn_failed", actor)],
+        }),
+      });
+      throw pluginError(host, "spawn", res ?? {});
+    }
+    if (res.ref) {
+      const session = await goLive(deps, ctx, id, res.ref, {
+        placement: args.placement,
+        cwd: placement.cwd,
+        worktree: placement.root ? placement.host : null,
+      });
+      return { session, host_call: null, instructions: null };
+    }
+    return {
+      session: view(deps, id),
+      host_call: res.tool_call ?? null,
+      instructions: typeof res.user_steps === "string" ? res.user_steps : null,
+    };
+  };
+}
+
+/**
+ * A session id from a full or short id, or `not_found`.
+ * @param {SessionsDeps} deps
+ * @param {string} input
+ */
+function sessionId(deps, input) {
+  const ids = /** @type {any[]} */ (
+    db(deps)
+      .prepare("SELECT id FROM sessions WHERE id = ? OR id LIKE ?")
+      .all(input, `%${input.toUpperCase()}`)
+  ).map((r) => r.id);
+  const id = resolveShortId(input, ids);
+  if (!id)
+    throw new CommandError("not_found", `Session ${input} does not exist.`);
+  return id;
+}
+
+/**
+ * @param {SessionsDeps} deps
+ * @returns {Handler}
+ */
+function sessionConfirm(deps) {
+  return async (args, ctx) => {
+    const id = sessionId(deps, args.session);
+    const row = /** @type {any} */ (
+      db(deps).prepare("SELECT * FROM sessions WHERE id = ?").get(id)
+    );
+    if (ctx.caller.credential !== "user" && ctx.caller.session !== row.parent) {
+      throw new CommandError(
+        "forbidden",
+        `Only the parent of session ${id} or the user may confirm it.`,
+      );
+    }
+    const ref = {
+      host:
+        JSON.parse(row.host_ref ?? "null")?.host ??
+        row.host.replace(/^host-/, ""),
+      name: row.name,
+      ...args.host_ref,
+    };
+    if (row.state !== "starting") {
+      // A repeat of the confirm already made changes nothing.
+      const stored = row.host_ref ? JSON.parse(row.host_ref) : null;
+      if (row.state === "live" && stored?.id === ref.id) return view(deps, id);
+      throw new CommandError(
+        "conflict",
+        `Session ${id} is ${row.state}, not starting.`,
+      );
+    }
+    return goLive(deps, ctx, id, ref);
+  };
+}
+
+/**
+ * @param {SessionsDeps} deps
+ * @returns {Handler}
+ */
+function sessionRegister(deps) {
+  return async (args, ctx) => {
+    if (ctx.caller.session !== undefined) {
+      throw new CommandError(
+        "forbidden",
+        "The caller presents a session token; it is already registered.",
+      );
+    }
+    if (args.role === "reviewer" || args.role === "poll") {
+      throw new CommandError(
+        "usage",
+        `Only the server starts ${args.role} sessions.`,
+      );
+    }
+    if (
+      (args.role === "worker" || args.role === "job_orchestrator") &&
+      !args.job
+    ) {
+      throw new CommandError("usage", `A ${args.role} session needs a job.`);
+    }
+    if (args.role === "worker" && !args.run) {
+      throw new CommandError("usage", "A worker session needs a run.");
+    }
+    if (args.job) await jobPlace(deps, args.job);
+    if (args.run) await runOf(deps, args.job, args.run);
+    const claimed = args.session ? sessionId(deps, args.session) : null;
+
+    const { host, runtime } = selected(deps);
+    /** @type {Record<string, unknown>} */
+    const params = { env: args.env };
+    if (args.pids) params.pids = args.pids;
+    let who;
+    try {
+      who = await deps.plugins.call(host, "whoami", params);
+    } catch (err) {
+      throw new CommandError(
+        "unavailable",
+        `${host} whoami failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    if (who?.ok !== true) {
+      if (who?.code === "not_found" || who?.code === "unsupported") {
+        throw new CommandError(
+          "unsupported",
+          `${host} cannot identify the caller from env.`,
+        );
+      }
+      throw pluginError(host, "whoami", who ?? {});
+    }
+    const ref = /** @type {Record<string, any>} */ (who.ref);
+    const pid = Number.isInteger(who.pid) ? who.pid : null;
+    const d = db(deps);
+    const token = mintToken(PREFIX.agent, deps.randomBytes);
+    const actor = /** @type {string} */ (ctx.actor);
+
+    const known = /** @type {any} */ (
+      d
+        .prepare(
+          `SELECT * FROM sessions WHERE host = ? AND state <> 'ended'
+             AND json_extract(host_ref, '$.id') = ? ORDER BY created_at DESC`,
+        )
+        .get(host, String(ref.id))
+    );
+    const target = known
+      ? known
+      : claimed
+        ? /** @type {any} */ (
+            d.prepare("SELECT * FROM sessions WHERE id = ?").get(claimed)
+          )
+        : null;
+    if (target === null && claimed) {
+      throw new CommandError(
+        "not_found",
+        `Session ${args.session} does not exist.`,
+      );
+    }
+    if (!known && target && target.state !== "starting") {
+      throw new CommandError(
+        "conflict",
+        `Session ${target.id} is ${target.state}, not starting.`,
+      );
+    }
+    const role = target ? target.role : args.role;
+    const job = target ? target.job : (args.job ?? null);
+    const lease =
+      role === "orchestrator"
+        ? "orchestrator"
+        : role === "job_orchestrator"
+          ? `job_orchestrator:${job}`
+          : null;
+    if (lease) {
+      const holder = liveHolder(d, lease);
+      if (holder && holder !== target?.id) {
+        throw new CommandError(
+          "conflict",
+          `A live session holds ${lease}; use session.takeover.`,
+        );
+      }
+    }
+
+    /** @type {string} */
+    let id;
+    if (target && target.state === "starting") {
+      id = target.id;
+      await goLive(deps, ctx, id, ref, { token, actor });
+    } else {
+      id = target ? target.id : deps.ids();
+      const name = target
+        ? target.name
+        : uniqueName(
+            d,
+            host,
+            role === "orchestrator"
+              ? "plexus"
+              : role === "worker"
+                ? `${job}-${args.run}`
+                : /** @type {string} */ (job),
+          );
+      await ctx.write({
+        actor,
+        job: job ?? undefined,
+        rows(tx) {
+          const at = deps.clock.nowMs();
+          if (target) {
+            tx.db
+              .prepare(
+                "UPDATE sessions SET token_sha256 = ?, last_seen_at = ?, rev = rev + 1 WHERE id = ?",
+              )
+              .run(sha256Hex(token), at, id);
+            return {};
+          }
+          tx.db
+            .prepare(
+              `INSERT INTO sessions (id, role, job, run, name, host, runtime, host_ref, report_to, credential,
+                 token_sha256, state, created_at, started_at, last_seen_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'user', 'agent', ?, 'live', ?, ?, ?)`,
+            )
+            .run(
+              id,
+              role,
+              job,
+              args.run ?? null,
+              name,
+              host,
+              runtime,
+              JSON.stringify(ref),
+              sha256Hex(token),
+              at,
+              at,
+              at,
+            );
+          return {
+            events: [
+              {
+                type: "session.started",
+                actor,
+                job,
+                run: args.run ?? null,
+                session: id,
+                data: { role, host, name },
+              },
+            ],
+          };
+        },
+      });
+    }
+    if (lease) {
+      await ctx.write({
+        actor,
+        job: job ?? undefined,
+        rows(tx) {
+          const e = takeLease(tx.db, lease, id, deps.clock.nowMs(), actor);
+          return { events: e ? [e] : [] };
+        },
+      });
+    }
+    const held = lease
+      ? /** @type {any} */ (
+          d
+            .prepare(
+              "SELECT role, session, acquired_at FROM role_leases WHERE role = ?",
+            )
+            .get(lease)
+        )
+      : null;
+    return {
+      session: view(deps, id),
+      lease: held
+        ? {
+            role: held.role,
+            session: held.session,
+            since: now({ nowMs: () => held.acquired_at }, tz(deps)),
+          }
+        : null,
+      token,
+      environment: [`PLEXUS_TOKEN=${token}`],
+      pid,
+    };
+  };
+}
+
+/**
+ * Ends every session still `starting` after `sessions.start_timeout`
+ * (`start_timeout`); its run stays `planned`. Resolves with the count.
+ * @param {Pick<SessionsDeps, "state" | "clock" | "settings">} deps
+ */
+export async function expireStarting(deps) {
+  const timeout = parseDuration(
+    deps.settings?.().sessions?.start_timeout ?? "10m",
+  );
+  const cutoff = deps.clock.nowMs() - timeout;
+  return deps.state.writeTransaction((tx) => {
+    const rows = /** @type {any[]} */ (
+      tx.db
+        .prepare(
+          "SELECT * FROM sessions WHERE state = 'starting' AND created_at <= ?",
+        )
+        .all(cutoff)
+    );
+    const events = rows.map((row) =>
+      endRows(/** @type {any} */ (deps), tx, row, "start_timeout", "server"),
+    );
+    if (events.length > 0) appendEvents(tx, events);
+    return rows.length;
+  });
+}
+
+/** The commands `createSessionCommands` answers. */
+export const SESSION_COMMANDS = Object.freeze([
+  "session.start",
+  "session.confirm",
+  "session.register",
+]);
+
+/**
+ * @param {SessionsDeps} deps
+ * @returns {Record<string, Handler>}
+ */
+export function createSessionCommands(deps) {
+  return {
+    "session.start": sessionStart(deps),
+    "session.confirm": sessionConfirm(deps),
+    "session.register": sessionRegister(deps),
+  };
+}

@@ -4,6 +4,7 @@
 
 import { knownSecrets } from "../secrets/redact.js";
 import { USER_TOKEN } from "../secrets/store.js";
+import { sessionView } from "../sessions/view.js";
 import {
   defaultExecFile,
   ensureAgentToken,
@@ -210,7 +211,10 @@ export function createAuth(options) {
     "auth.whoami"(_args, ctx) {
       return {
         credential: ctx.caller.credential,
-        session: ctx.caller.session ?? null,
+        session:
+          ctx.caller.session === undefined
+            ? null
+            : sessionView(db(), ctx.caller.session, { nowMs: clock.nowMs() }),
         client: ctx.caller.client,
       };
     },

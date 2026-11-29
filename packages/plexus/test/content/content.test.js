@@ -35,6 +35,39 @@ const SOURCE = path.join(SPEC, "instructions");
 const CONTENT = path.join(PACKAGE, "content");
 const PLUGINS = path.join(PACKAGE, "plugins");
 
+/** Footer values per role (behaviour roles.md). @type {Record<string, Record<string, string>>} */
+const FOOTER_VALUES = {
+  orchestrator: {
+    Session: "01JQ8M2Z7V5N7Q2M8W0B3D6F9H",
+    Lease: "orchestrator",
+    "Unread mail": "0",
+  },
+  job_orchestrator: {
+    Session: "01JQ8M2Z7V5N7Q2M8W0B3D6F9H",
+    Job: "node22",
+    Charter: "jobs/node22/charter.md",
+    "Unread mail": "0",
+  },
+  worker: {
+    Session: "01JQ8M2Z7V5N7Q2M8W0B3D6F9H",
+    Job: "node22",
+    Run: "3",
+    Brief: "jobs/node22/runs/3/brief.md",
+    Report: "jobs/node22/runs/3/report.md",
+    Work: "jobs/node22/runs/3/work/",
+  },
+  reviewer: {
+    Session: "01JQ8M2Z7V5N7Q2M8W0B3D6F9H",
+    Action: "01JQ8M2Z7V5N7Q2M8W0B3D6F9J",
+    Skill: "review-outward",
+  },
+  poll: {
+    Session: "01JQ8M2Z7V5N7Q2M8W0B3D6F9H",
+    Source: "pack/feed",
+    Cursor: "0",
+  },
+};
+
 const ROLES = [
   "orchestrator",
   "job_orchestrator",
@@ -466,7 +499,7 @@ test("plan:CT-1-assemble the assembler builds every role's text from content/ on
         core,
         role,
         profile: null,
-        footer: ["Session: 01JQ8M2Z7V5N7Q2M8W0B3D6F9H"],
+        footer: FOOTER_VALUES[role],
       });
       assert.equal(out.role, role);
       assert.ok(
