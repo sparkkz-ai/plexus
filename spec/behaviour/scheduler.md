@@ -32,7 +32,7 @@ Core entries (data `config.md` section 4): `core:archive`, `core:retention`, `co
 ## Timing rules
 
 1. **Interval.** Next due = previous run's start + interval. If that time has passed when computed, next due = now.
-2. **Cron.** Next due = the next cron match after the previous due time.
+2. **Cron.** Next due = the next cron match after the previous due time. A cron time skipped by a daylight-saving shift fires the same distance after the shift; a wall time repeated by a shift fires once, at its first occurrence.
 3. **Working hours.** A firing outside working hours is not run. One `skipped` exit with reason `outside_hours` is recorded per closed period. The entry runs at the first due time inside the next period; for an interval entry, that is the period's start.
 4. **No overlap.** At most one run per entry. A firing while running is recorded `skipped` with reason `overlap`.
 5. **Missed runs.** After start-up or a clock jump, an entry that missed one or more firings runs once: at once if inside working hours, else at the next period start.

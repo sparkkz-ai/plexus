@@ -66,7 +66,7 @@ An outlet with no `send_policy` entry has `{mode: ask, actions: {}, chat_approva
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `timezone` | IANA name or `system` | `system` | Zone for rendered dates, journal days and working hours. |
-| `working_hours` | `null` or `{days, start, end}` | `null` | `null` means always. `end` earlier than `start` spans midnight. |
+| `working_hours` | `null` or `{days, start, end}` | `null` | `null` means always. `end` earlier than `start` spans midnight; `end` equal to `start` is 24 hours from `start` on each listed day. |
 | `server.port` | integer 1024–65535 | 7420 | Loopback port. Usually set in local.yaml. |
 | `jobs.archive_after_days` | integer ≥ 0 | 14 | Days after `closed` before a done job moves to `archive/`. 0 archives at the next `core:archive` run. |
 | `jobs.default_type` | job type name | `task` | Type of a job created without one. |
@@ -99,7 +99,7 @@ Entry ids: `core:<name>` for the core, `poll:<plugin-id>` for an integration's p
 | `core:refs-refresh` | interval `30m` | yes | Refreshes `ref_cache` for refs of jobs not done. |
 | `poll:<plugin-id>` | interval `15m` unless the plugin declares one | yes | Calls the integration's `poll`. |
 
-Cron expressions have five fields (minute, hour, day of month, month, day of week) in `timezone`. The minimum interval is `1m`.
+Cron expressions have five fields (minute, hour, day of month, month, day of week) in `timezone`. Each field takes `*`, numbers, ranges `a-b`, steps `/n` and comma lists; months and days of week also take three-letter English names; day of week 0 and 7 are Sunday; when both day fields are restricted a day matching either fires. `@` macros are not accepted. The minimum interval is `1m`.
 
 ## 5. Environment variables
 
