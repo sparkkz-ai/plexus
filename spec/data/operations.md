@@ -78,6 +78,7 @@ The server commits in two repositories: the data folder and the config folder. E
 | End of a command that wrote tracked files | each it wrote | Exactly the paths the command wrote, moved or deleted | `plexus: <job-id>: <command> <detail>`, or `plexus: <command> <detail>` without a job |
 | End of a scheduler run that wrote tracked files | data | The paths it wrote | `plexus: schedule <entry-id>: <detail>` |
 | Before any of the above, and at server start-up | each with outside writes | Every tracked file changed without a server write (`git add -A` minus ignored): sessions' zone 3 files and the user's hand edits | `plexus: outside changes (<n> files)`; at start-up after a crash, `plexus: recover uncommitted changes` |
+| Start-up repairs (R3 `.gitignore` lines, R6 rendering and snapshot rewrites) | each it wrote | The paths the repair wrote | `plexus: startup <repair>`, with `<repair>` one of `gitignore`, `render`, `snapshots` |
 | Before and after migrations | both | Section 1.4 | Section 1.4 |
 | `plexus init` | both | Everything created | `plexus: init` |
 
