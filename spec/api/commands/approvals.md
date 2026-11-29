@@ -75,8 +75,10 @@ The approval records by user with via from the transport.
 Errors:
 
 - `not_found`: The action does not exist.
+- `forbidden`: The caller is not allowed to approve the action (actions.md, who may approve).
 - `conflict`: The action is not failed.
 - `conflict`: content_sha256 differs from the action's.
+- `unavailable`: The integration plugin is not enabled or not ready (V1); the action is unchanged.
 
 Example:
 

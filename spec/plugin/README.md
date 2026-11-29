@@ -193,7 +193,7 @@ A crash is any of: the process exits while not shutting down; a line on stdout i
 | Re-enable | `plugin.restart` (user credential), or a server restart; both clear the crash count |
 | Reporting | Each crash is a `plugin.state` event with state `crashed`, shown in doctor with the last 20 stderr lines |
 
-A send interrupted by a crash or a timeout has an unknown outcome. The server must not retry it automatically; the action moves to `failed` with reason `outcome unknown` (integration.md 4.5).
+A send interrupted by a crash or a timeout has an unknown outcome. The server must not retry it automatically; the action moves to `failed` with an unknown outcome stated in its reason (integration.md 4.4).
 
 ### 3.6 Timeouts
 
@@ -343,7 +343,7 @@ Choices this unit makes where the design is silent. Each is the simplest option 
 | SD11 | npm installs run with `--ignore-scripts` | No package code runs before the user has seen what it declares |
 | SD12 | Manifest field `overlays[]` lets packages overlay | The design says a higher layer may overlay but its manifest has no field for it |
 | SD13 | Manifest field `schedules[]` declares agent-run sources, role `poll` only in v1 | The design has packages supply agent-run sources but no manifest field; digests run as ordinary scheduled worker runs later |
-| SD14 | A send interrupted by a crash or timeout becomes `failed`, reason `outcome unknown`; never auto-retried | Retry is a user-credential call in the design; an automatic retry could send twice |
+| SD14 | A send interrupted by a crash or timeout becomes `failed` with a reason saying the result is unknown; never auto-retried | Retry is a user-credential call in the design; an automatic retry could send twice |
 | SD15 | Unknown manifest fields are invalid except `x-*` | Catches typos; leaves room for tooling |
 | SD16 | `list` every 60 s; a session missing from two consecutive lists becomes `lost` | One missed list (host restart) does not mark sessions lost |
 | SD17 | Host `release` takes `worktree: keep\|remove`; the core decides, the plugin removes with its host's tool | The design has the core check before "any host removes a worktree" but no operation to remove one |

@@ -1366,11 +1366,11 @@
        "properties": {
         "code": {
          "type": "string",
-         "description": "The plugin result code (plugin spec README 4.3), or `interrupted` when the server stopped while the action was sending."
+         "description": "The plugin result code (plugin spec README 4.3), `interrupted` when the server stopped while the action was sending, or `disabled` when the integration plugin was disabled between approval and send."
         },
         "reason": {
          "type": "string",
-         "description": "Text. `outcome unknown` when the plugin timed out or crashed during the send."
+         "description": "Text. After a timeout, the actions.md text naming the timeout; `outcome unknown` after a plugin crash during the send."
         }
        },
        "required": [
@@ -6752,12 +6752,20 @@
      "when": "The action does not exist"
     },
     {
+     "code": "forbidden",
+     "when": "The caller is not allowed to approve the action (actions.md, who may approve)"
+    },
+    {
      "code": "conflict",
      "when": "The action is not failed"
     },
     {
      "code": "conflict",
      "when": "content_sha256 differs from the action's"
+    },
+    {
+     "code": "unavailable",
+     "when": "The integration plugin is not enabled or not ready (V1); the action is unchanged"
     }
    ],
    "idempotent": "no",
