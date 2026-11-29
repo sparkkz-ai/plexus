@@ -173,7 +173,7 @@ Statuses `todo`, `active`, `waiting`, `parked`, `done`; outcome `completed` or `
 | from `waiting` | — | removes `waiting_on` |
 | to `done` | `outcome` | sets `outcome`, sets `closed` to now |
 | from `done` | — | removes `outcome` and `closed`; an archived job moves back to `jobs/<job-id>/` |
-| any | — | records `job.status`; `rank` changes only when the move gives a position |
+| any | — | records `job.status`; `rank` changes when the move gives a position, or when the job changes column (it then takes the last rank) |
 
 `core:archive` moves a `done` job whose `closed` is older than `jobs.archive_after_days` to `archive/<yyyy>/<job-id>/`, where `yyyy` is the year of `closed` in `timezone`. A job with a live session, an open action or a `proposed` config proposal is not archived until all have ended.
 

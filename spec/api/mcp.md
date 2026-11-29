@@ -29,7 +29,7 @@ Example tool, agent credential:
 {"name": "plexus_job_log",
  "description": "Append an entry to the job's Log. The server adds the time.\nEffect: local.\nThe entry is an event of type job.log; the Log section shows the last 10, and older ones move to history.md.",
  "inputSchema": {"type": "object", "additionalProperties": false, "required": ["id", "text"],
-   "properties": {"id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "Job slug."},
+   "properties": {"id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 64, "description": "Job slug."},
                   "text": {"type": "string", "minLength": 1, "maxLength": 500}}},
  "annotations": {"readOnlyHint": false, "idempotentHint": false, "destructiveHint": false, "openWorldHint": false}}
 ```
