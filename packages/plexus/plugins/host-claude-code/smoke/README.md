@@ -11,6 +11,8 @@ A person runs it before each release, on macOS and on one other platform, and pa
 
 It costs two short turns on the cheap model tier (`haiku` unless you configure otherwise).
 
+A corporate login may not offer the cheap tier (`haiku`): the session then sits at "Not logged in" and step `ready` fails. Pass `--model sonnet` instead.
+
 ## What it checks
 
 | Step          | Checks                                                                                                                                                |
@@ -38,7 +40,7 @@ Other sessions' names and folders are printed as `<redacted>`.
 ## Safety
 
 - The script never runs `claude rm` and never passes `--force`. It stops only the session it started, by its own id, and never stops, messages or changes any other session.
-- The worktree goes in a new temporary folder. The branch `px-smoke-<stamp>` is new. The script deletes the branch with `git branch -d` only, which refuses a branch with unmerged commits.
+- The worktree goes in `.px-smoke-worktrees` inside `--repo`, so it inherits the repository's trust; a worktree in the temporary folder would wait at the trust prompt. The script removes that folder when it is empty. The branch `px-smoke-<stamp>` is new. The script deletes the branch with `git branch -d` only, which refuses a branch with unmerged commits.
 - Whatever happens, the script then tries to release the session through the plugin. If the plugin cannot do it, the script runs `claude stop <id>` and `git worktree remove <path>` (without `--force`) itself. Ctrl-C also runs this clean-up; press Ctrl-C a second time to quit at once.
 
 ## Prerequisites

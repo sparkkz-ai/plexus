@@ -457,9 +457,9 @@ class Smoke {
     ]);
     if (branch.exit !== 1) fail(`branch ${this.names.branch} already exists`);
     this.ownsBranch = true;
-    this.root = fs.realpathSync(
-      fs.mkdtempSync(path.join(os.tmpdir(), "px-smoke-")),
-    );
+    // Inside the repository, so the worktree inherits Claude Code's trust.
+    this.root = path.join(this.repo, ".px-smoke-worktrees");
+    fs.mkdirSync(this.root, { recursive: true });
     this.scratch = fs.realpathSync(
       fs.mkdtempSync(path.join(os.tmpdir(), "px-smoke-plugins-")),
     );
@@ -824,14 +824,8 @@ class Smoke {
         maxRetries: 5,
         retryDelay: 100,
       });
-    if (this.root) {
-      try {
-        fs.rmdirSync(this.root);
-      } catch {
-        clean = false;
-        show("left:", `folder ${this.root} (not empty)`);
-      }
-    }
+    if (this.root && fs.readdirSync(this.root).length === 0)
+      fs.rmdirSync(this.root);
     if (clean) show("result:", "nothing left behind");
     return clean;
   }
