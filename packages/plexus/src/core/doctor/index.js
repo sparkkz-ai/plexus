@@ -149,13 +149,13 @@ export async function runDoctor(o) {
  * @param {string} [o.home]
  * @param {string} [o.nodeVersion]
  * @param {CheckContext["secrets"]} [o.secrets] Default: the OS secret store.
- * @returns {(folders: { data: string }) => Promise<Finding[]>}
+ * @returns {(folders: { data: string, only?: string[], strict?: boolean }) => Promise<Finding[]>}
  */
 export function createOfflineDoctor(o) {
   const platform = /** @type {NodeJS.Platform} */ (
     o.platform ?? process.platform
   );
-  return async ({ data }) => {
+  return async ({ data, only, strict }) => {
     const configDir = resolveConfigDir({
       env: o.env,
       platform,
@@ -168,6 +168,8 @@ export function createOfflineDoctor(o) {
       platform,
       nodeVersion: o.nodeVersion,
       secrets: o.secrets ?? createSecretStore({ platform, env: o.env }),
+      only,
+      strict,
       live: null,
     });
     return findings;

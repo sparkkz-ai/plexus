@@ -575,3 +575,25 @@ test("plan:OP-3a-11 doctor.run in the server: live findings, no git_uncommitted,
   );
   assert.deepEqual(only, { ok: true, findings: [] });
 });
+
+test("plan:OP-3a-12 the CLI's default offline doctor runs the checks asked for", async (t) => {
+  const f = await install(t);
+  await fs.writeFile(
+    path.join(f.configDir, "plexus.yaml"),
+    PLEXUS_YAML.replace("format_version: 1", "format_version: 2"),
+  );
+  let stdout = "";
+  const code = await runCli(["--json", "doctor", "--only", "format_version"], {
+    env: { PLEXUS_DATA: f.dataDir, PLEXUS_CONFIG_DIR: f.configDir },
+    homedir: f.rootDir,
+    cwd: f.rootDir,
+    stdout: { write: (s) => (stdout += s) },
+    stderr: { write: () => true },
+  });
+  assert.equal(code, 9);
+  const checks = JSON.parse(stdout).result.findings.map(
+    (/** @type {any} */ x) => x.check,
+  );
+  assert.ok(checks.includes("format_version"));
+  assert.deepEqual([...new Set(checks)].sort(), ["format_version", "server"]);
+});
