@@ -566,15 +566,3 @@ test("plan:HO-1a-16 whoami takes the chat session first, then the terminal", asy
   assert.equal(none.code, "not_found");
   assert.equal(ctx.calls.length, 0);
 });
-
-test("plan:HO-1a-17 send and release are unsupported until HO-1b", async () => {
-  const p = await plugin();
-  const ctx = fakeCtx([]);
-  const ref = { host: "orca", id: "ctx_1", name: "x" };
-  assert.equal((await p.send({ ref, text: "hi" }, ctx)).code, "unsupported");
-  assert.equal(
-    (await p.release({ ref, children: "keep", worktree: "keep" }, ctx)).code,
-    "unsupported",
-  );
-  assert.equal(ctx.calls.length, 0);
-});
