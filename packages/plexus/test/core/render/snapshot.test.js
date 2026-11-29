@@ -345,7 +345,7 @@ test("data:snapshot-rewritten-whole after every state change", async (t) => {
   assert.equal("awaiting" in fm, false);
 });
 
-test("data:snapshot-state-events without a journal line render through the runner", async (t) => {
+test("data:snapshot-state-events without a journal line are rendered when handed over", async (t) => {
   const h = await openCardHarness(t);
   await insertSentExample(h);
   await h.exec(

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import test from "node:test";
 import { EVENT_TYPES, usesCardLog } from "../../../src/core/events/index.js";
-import { logEntry } from "../../../src/core/render/index.js";
+import { journalEntry, logEntry } from "../../../src/core/render/index.js";
 import {
   ACTION,
   allEventRows,
@@ -577,4 +577,154 @@ test("data:render-invalid-card other errors still fail the run", async (t) => {
   });
   assert.equal(allEventRows(h.state)[0].rendered, 0);
   assert.equal(await h.read("journal/2027-03-03.md"), null);
+});
+
+test("data:render-invalid-charter-holds-only-its-sessions", async (t) => {
+  const h = await openCardHarness(t);
+  await h.put("jobs/alpha/job.md", card("alpha"));
+  // A hand edit left the charter without front matter (documents.md 7).
+  await h.put("jobs/alpha/charter.md", "garbage\n");
+  await insertSession(h, {
+    id: ORCH_SESSION,
+    role: "job_orchestrator",
+    job: "alpha",
+    name: "alpha",
+    state: "live",
+    created: "2027-03-03T10:02:00Z",
+  });
+  const events = [
+    await h.event({
+      type: "session.started",
+      job: "alpha",
+      session: ORCH_SESSION,
+      data: { role: "job_orchestrator", host: "orca", name: "alpha" },
+    }),
+  ];
+  for (let i = 1; i <= 25; i++) {
+    const text = `a${String(i).padStart(2, "0")}`;
+    events.push(
+      await h.event({ type: "job.log", job: "alpha", data: { text } }),
+    );
+  }
+  const expectedLog = events.map((e) => logEntry(e, "UTC"));
+  const expectedJournal = `# 2027-03-03\n\n${events
+    .map((e) => journalEntry(e, "UTC").line)
+    .join("\n")}\n`;
+  const sessionLines = [
+    '- job_orchestrator 3QZ1A9GF live, orca "alpha", since 2027-03-03 10:02',
+  ];
+  const log = async () => [
+    ...sectionLines(await h.read("jobs/alpha/history.md"), "Log"),
+    ...sectionLines(await h.read("jobs/alpha/job.md"), "Log"),
+  ];
+  const unrendered = () =>
+    allEventRows(h.state)
+      .filter((r) => r.rendered === 0)
+      .map((r) => r.seq);
+
+  await h.runner.run();
+  await h.runner.run();
+  await h.runner.run();
+  assert.deepEqual(await log(), expectedLog);
+  assert.deepEqual(
+    sectionLines(await h.read("jobs/alpha/job.md"), "Sessions"),
+    sessionLines,
+  );
+  assert.equal(await h.read("journal/2027-03-03.md"), expectedJournal);
+  assert.deepEqual(unrendered(), [events[0].seq]);
+  assert.equal(await h.read("jobs/alpha/charter.md"), "garbage\n");
+
+  // Fixing the charter renders its Sessions; the Log and journal are not
+  // touched again.
+  const history = await h.read("jobs/alpha/history.md");
+  const cardLog = sectionLines(await h.read("jobs/alpha/job.md"), "Log");
+  const charter = await example("jobs/node22/charter.md");
+  await h.put("jobs/alpha/charter.md", withSection(charter, "Sessions", ""));
+  await h.runner.run();
+  assert.deepEqual(
+    sectionLines(await h.read("jobs/alpha/charter.md"), "Sessions"),
+    sessionLines,
+  );
+  assert.equal(await h.read("jobs/alpha/history.md"), history);
+  assert.deepEqual(
+    sectionLines(await h.read("jobs/alpha/job.md"), "Log"),
+    cardLog,
+  );
+  assert.equal(await h.read("journal/2027-03-03.md"), expectedJournal);
+  assert.deepEqual(unrendered(), []);
+});
+
+test("data:render-invalid-card over a limit writes no history", async (t) => {
+  const h = await openCardHarness(t);
+  const older = Array.from(
+    { length: 10 },
+    (_, i) =>
+      `- 2027-03-02 09:${String(i + 10)} note: c${String(i + 1).padStart(2, "0")}`,
+  );
+  // A hand edit made the Card section longer than its 160-character limit
+  // (documents.md 1.5): the card parses, but no write of it can pass.
+  const long = card("alpha", older.join("\n")).replace(
+    "Working.",
+    "x".repeat(200),
+  );
+  await h.put("jobs/alpha/job.md", long);
+  /** @type {string[]} */
+  const added = [];
+  for (let i = 1; i <= 25; i++) {
+    const text = `a${String(i).padStart(2, "0")}`;
+    await h.event({ type: "job.log", job: "alpha", data: { text } });
+    added.push(`- 2027-03-03 10:02 note: ${text}`);
+  }
+  const unrendered = () =>
+    allEventRows(h.state).filter((r) => r.rendered === 0).length;
+
+  await h.runner.run();
+  await h.runner.run();
+  await h.runner.run();
+  assert.equal(await h.read("jobs/alpha/history.md"), null);
+  assert.equal(await h.read("jobs/alpha/job.md"), long);
+  assert.equal(unrendered(), 25);
+  const journal = await h.read("journal/2027-03-03.md");
+  assert.equal(String(journal).split("\n").length, 25 + 3);
+
+  await h.put("jobs/alpha/job.md", card("alpha", older.join("\n")));
+  await h.runner.run();
+  assert.deepEqual(
+    [
+      ...sectionLines(await h.read("jobs/alpha/history.md"), "Log"),
+      ...sectionLines(await h.read("jobs/alpha/job.md"), "Log"),
+    ],
+    [...older, ...added],
+  );
+  assert.equal(await h.read("journal/2027-03-03.md"), journal);
+  assert.equal(unrendered(), 0);
+});
+
+test("data:card-log session events without a job use the session row", async (t) => {
+  const h = await openCardHarness(t);
+  await h.put("jobs/node22/job.md", card());
+  await insertSession(h, {
+    id: WORKER_SESSION,
+    role: "worker",
+    job: "node22",
+    run: "3",
+    name: "node22 run 3",
+    state: "live",
+    created: "2027-03-03T10:02:00Z",
+  });
+  const ev = await h.event({
+    type: "session.started",
+    session: WORKER_SESSION,
+    data: { role: "worker", host: "orca", name: "node22 run 3" },
+  });
+  await h.runner.run();
+  assert.deepEqual(sectionLines(await h.read("jobs/node22/job.md"), "Log"), [
+    logEntry(ev, "UTC"),
+  ]);
+  assert.deepEqual(
+    sectionLines(await h.read("jobs/node22/job.md"), "Sessions"),
+    [
+      '- worker 2N4H6CDE live run 3, orca "node22 run 3", since 2027-03-03 10:02',
+    ],
+  );
 });
