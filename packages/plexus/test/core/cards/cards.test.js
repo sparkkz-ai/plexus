@@ -449,7 +449,7 @@ test("plan:DS-8-7 ranking: rank ascending by byte order, ties by job id", () => 
     ["e", "Z"],
     ["a", "a0V"],
     ["c", "a0VV"],
-    ["f", "9"],
+    ["f", "'9'"],
   ];
   const cards = ranks.map(([id, rank]) => buildJobCard(job(id, { rank })));
   const sorted = [...cards].sort(compareCards).map((c) => c.id);
