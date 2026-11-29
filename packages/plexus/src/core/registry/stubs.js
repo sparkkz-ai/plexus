@@ -4,12 +4,7 @@
 
 /** The commands answered by `notImplemented`. */
 export const NOT_IMPLEMENTED = Object.freeze([
-  "board.show",
-  "job.list",
-  "job.show",
-  "job.create",
   "job.setFields",
-  "job.move",
   "job.setSection",
   "job.log",
   "job.decide",

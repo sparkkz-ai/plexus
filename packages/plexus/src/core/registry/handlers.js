@@ -1,6 +1,7 @@
 // The handler table of `invoke`: one function per registry command other
 // than `client` commands, keyed by registry name.
 
+import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { CommandError } from "./errors.js";
 import { NOT_IMPLEMENTED } from "./stubs.js";
@@ -40,6 +41,7 @@ export const IMPLEMENTED = Object.freeze([
   "package.add",
   "package.remove",
   "registry.list",
+  ...JOB_COMMANDS,
 ]);
 
 /**
@@ -98,6 +100,9 @@ export function registryList(loaded, version) {
  *   command's transaction.
  * @param {(pluginId: string) => boolean} [options.isSelected]
  * @param {string} [options.version] Plexus version for `registry.list`.
+ * @param {import("../jobs/index.js").JobsDeps} [options.jobs] The store,
+ *   state and settings the job commands use. Without it they answer like
+ *   stubs, as no data folder is open.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -131,6 +136,8 @@ export function createHandlers(options) {
           }
         : (args) => fn(args);
   }
+  if (options.jobs) Object.assign(table, createJobHandlers(options.jobs));
+  else for (const name of JOB_COMMANDS) table[name] = notImplemented(name);
   table["registry.list"] = registryList(
     options.registry,
     options.version ?? options.registry.registry.version,
