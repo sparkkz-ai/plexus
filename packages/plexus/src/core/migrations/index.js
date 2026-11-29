@@ -192,7 +192,10 @@ function runGit(execGit, dir, args, opts = {}) {
   for (const [key, value] of Object.entries(process.env)) {
     if (!/^GIT_/i.test(key)) env[key] = value;
   }
-  Object.assign(env, opts.gitEnv, { GIT_TERMINAL_PROMPT: "0" });
+  Object.assign(env, opts.gitEnv, {
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_LITERAL_PATHSPECS: "1",
+  });
   if (opts.clock) {
     const date = `@${Math.floor(opts.clock.nowMs() / 1000)} +0000`;
     env.GIT_AUTHOR_DATE = date;
@@ -205,6 +208,10 @@ function runGit(execGit, dir, args, opts = {}) {
     ["core.hooksPath", os.devNull],
     ["core.autocrlf", "false"],
     ["core.quotePath", "false"],
+    ["core.safecrlf", "false"],
+    ["gc.auto", "0"],
+    ["maintenance.auto", "false"],
+    ["core.fsmonitor", "false"],
   ].flatMap(([k, v]) => ["-c", `${k}=${v}`]);
   return execGit([...config, ...args], { cwd: dir, env });
 }
@@ -466,8 +473,10 @@ export async function migrate(options) {
   await flush();
 
   const repos = [];
-  for (const dir of [dataDir, configDir]) {
-    if (await exists(path.join(dir, ".git"))) repos.push(dir);
+  if (yamlDoc.get("git_commits") !== false) {
+    for (const dir of [dataDir, configDir]) {
+      if (await exists(path.join(dir, ".git"))) repos.push(dir);
+    }
   }
   /**
    * Commits every change in `dir`; with `allowEmpty`, even when there is none.
