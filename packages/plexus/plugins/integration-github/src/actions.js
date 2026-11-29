@@ -517,14 +517,13 @@ export function createActions({ request, failure, fromOutcome, settings }) {
       const r = await git(
         ctx,
         t.worktree,
-        [
-          "-c",
-          `http.extraHeader=Authorization: Basic ${basic}`,
-          "push",
-          `${WEB}/${t.repo}.git`,
-          `${t.head}:refs/heads/${t.branch}`,
-        ],
-        { GIT_TERMINAL_PROMPT: "0" },
+        ["push", `${WEB}/${t.repo}.git`, `${t.head}:refs/heads/${t.branch}`],
+        {
+          GIT_TERMINAL_PROMPT: "0",
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: "http.extraheader",
+          GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
+        },
       );
       if (r.exit === 0) {
         return {
