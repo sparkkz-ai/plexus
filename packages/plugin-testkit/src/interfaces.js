@@ -50,6 +50,30 @@ const ROLES = Object.freeze([
 const TIERS = Object.freeze(["cheap", "default", "deep"]);
 
 /**
+ * Files the fake plugins keep at the root of their plugin folder to record
+ * calls, config and environment (contract-tests.md 6, SCR-024). They are not
+ * harness state, so R7 and R8 leave them out.
+ */
+export const FAKE_RECORDING_FILES = Object.freeze([
+  "calls.jsonl",
+  "config.json",
+  "env.json",
+]);
+
+/**
+ * The plugin folder snapshot R7 and R8 compare: the harness state.
+ * @param {Record<string, string>} snap
+ */
+export function harnessState(snap) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const [k, v] of Object.entries(snap)) {
+    if (!FAKE_RECORDING_FILES.includes(k)) out[k] = v;
+  }
+  return out;
+}
+
+/**
  * The params a scenario entry stands for: the entry without the kit's own
  * fields and the method's expected result fields.
  * @param {string} key scenario key (a method name)
@@ -817,15 +841,14 @@ async function runtimeTests(ctx, proc, call) {
     call(proc, "R7", "installSkills", { skills: list, mcp_command: mcp });
   const names = (/** @type {any} */ c) =>
     Array.isArray(c.result?.installed) ? [...c.result.installed].sort() : null;
+  const state = () => harnessState(ctx.snapshot(ctx.pluginDir));
   const remains = (/** @type {string[]} */ gone) =>
-    Object.keys(ctx.snapshot(ctx.pluginDir)).filter((p) =>
-      gone.some((g) => p.includes(g)),
-    );
+    Object.keys(state()).filter((p) => gone.some((g) => p.includes(g)));
   const r7 = [];
   const first = await install(skills);
-  const state1 = ctx.snapshot(ctx.pluginDir);
+  const state1 = state();
   const second = await install(skills);
-  const state2 = ctx.snapshot(ctx.pluginDir);
+  const state2 = state();
   if (first.result?.ok !== true) r7.push(`installSkills: ${shown(first)}`);
   else if (!isDeepStrictEqual(names(first), [...SKILLS]))
     r7.push(`installed ${short(first.result.installed)}, not ${short(SKILLS)}`);

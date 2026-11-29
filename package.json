@@ -17,7 +17,7 @@
     "check:tests-frozen": "node scripts/ci/tests-frozen.js",
     "sync:registry": "node scripts/sync-registry.js",
     "check:coverage": "node scripts/check-coverage.js",
-    "test:contract": "node -e \"process.exit(0)\"",
+    "test:contract": "node packages/plugin-testkit/fakes/contract.js",
     "test:e2e": "node -e \"process.exit(0)\""
   },
   "devDependencies": {
