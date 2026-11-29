@@ -597,3 +597,19 @@ test("plan:OP-3a-12 the CLI's default offline doctor runs the checks asked for",
   assert.ok(checks.includes("format_version"));
   assert.deepEqual([...new Set(checks)].sort(), ["format_version", "server"]);
 });
+
+test("plan:OP-3a-13 an invalid PLEXUS_CONFIG_DIR is a config finding, not a throw", async (t) => {
+  const f = await install(t);
+  const offline = createOfflineDoctor({
+    env: { PLEXUS_DATA: f.dataDir, PLEXUS_CONFIG_DIR: "relative/config" },
+    platform: process.platform,
+    home: f.rootDir,
+    nodeVersion: "22.13.0",
+    secrets: f.secrets,
+  });
+  const findings = await offline({ data: f.dataDir });
+  const config = findings.filter((x) => x.check === "config");
+  assert.equal(config.length, 1);
+  assert.equal(config[0].severity, "error");
+  assert.match(config[0].message, /PLEXUS_CONFIG_DIR/);
+});
