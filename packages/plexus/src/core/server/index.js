@@ -9,6 +9,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createHttpHandler } from "../../front/http/index.js";
+import { createEventStream, trackCommits } from "../../front/http/sse/index.js";
 import { loadSettings } from "../config/index.js";
 import { appendEvents } from "../events/index.js";
 import { createGitLayer } from "../git/index.js";
@@ -279,11 +280,14 @@ export async function startServer(options) {
   /** @type {HookContext | null} */
   let ctx = null;
   let port = 0;
+  /** @type {import("../../front/http/sse/index.js").EventStream | null} */
+  let stream = null;
 
   /** Stops what was started, then deletes `server.json` and the lock. */
   async function abandonStart() {
     const steps = [
       async () => {
+        stream?.close();
         const s = server;
         if (!s?.listening) return;
         await new Promise((resolve) => {
@@ -460,6 +464,8 @@ export async function startServer(options) {
       log,
     });
     const api = registry.registry.api;
+    stream = createEventStream({ state, api, timers, credentials });
+    trackCommits(state, stream.committed);
     const handle = createHttpHandler({
       invoke,
       registry,
@@ -469,6 +475,7 @@ export async function startServer(options) {
       health: { version, api, pid, started },
       stopping: () => phase !== "running",
       log,
+      events: stream,
     });
     const listener = http.createServer((req, res) => {
       enter();
@@ -577,6 +584,8 @@ export async function startServer(options) {
       live.server.close(() => resolve(undefined));
     });
     live.server.closeIdleConnections();
+    // Open event streams would otherwise count as in flight until step 7.
+    stream?.close();
     // 2. Start no more scheduler entries.
     await wait("stopping the scheduler", () => scheduler.stop?.());
     // 3. In-flight commands, including any send.
