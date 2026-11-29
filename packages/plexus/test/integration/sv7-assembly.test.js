@@ -309,6 +309,26 @@ test(
         )
         .run(since, since, "core:size-report"),
     );
+    // An action left in `sending` (R4).
+    const action = "01JQ0000000000000000000001";
+    await h.db((db) =>
+      db
+        .prepare(
+          `INSERT INTO actions (id, integration, action, target, content, summary, state,
+             content_sha256, drafted_by, created_at, updated_at, submitted_at, approval,
+             snapshot_path)
+           VALUES (?, 'good', 'comment', '{}', '{}', 'Hi', 'sending', ?, 'user', ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          action,
+          "a".repeat(64),
+          since,
+          since,
+          since,
+          JSON.stringify({ by: "user", via: "tray", at: since }),
+          `actions/2027-03/${action}.md`,
+        ),
+    );
 
     const second = await h.start({ secrets: memorySecrets() });
     await second.close();
@@ -317,17 +337,27 @@ test(
         /** @type {{ type: string }[]} */ (
           db
             .prepare(
-              "SELECT type FROM events WHERE type IN ('schedule.run', 'run.status') ORDER BY seq",
+              "SELECT type FROM events WHERE type IN ('action.state', 'schedule.run', 'run.status') ORDER BY seq",
             )
             .all()
         ),
     );
     assert.deepEqual(
       events.map((e) => e.type),
-      ["schedule.run", "run.status"],
+      ["action.state", "schedule.run", "run.status"],
     );
     const after = JSON.parse(/** @type {string} */ (await h.read(rel)));
     assert.equal(after.status, "abandoned");
+    const sent = await h.db(
+      (db) =>
+        /** @type {{ state: string, error: string }} */ (
+          db
+            .prepare("SELECT state, error FROM actions WHERE id = ?")
+            .get(action)
+        ),
+    );
+    assert.equal(sent.state, "failed");
+    assert.equal(JSON.parse(sent.error).code, "interrupted");
   },
 );
 
@@ -394,5 +424,42 @@ test(
     const lines = h.logged.map((l) => l.message).join("\n");
     assert.match(lines, /boom \[redacted\]/);
     assert.doesNotMatch(lines, /sv7-leaky-value/);
+  },
+);
+
+test(
+  "plan:SV-7-13 session.start writes the runtime's permission files",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(
+      h.configDir,
+      "plexus.yaml",
+      "git_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n",
+      "seed host and runtime",
+    );
+    /** @param {string} id @param {"host" | "runtime"} kind */
+    const agent = (id, kind) => ({
+      id,
+      interface: kind,
+      dir: FIXTURES,
+      entry: { node: "agent.js" },
+    });
+    const server = await h.start({
+      secrets: memorySecrets(),
+      plugins: [agent("host-fake", "host"), agent("runtime-fake", "runtime")],
+    });
+    const started = await ok(server.port, "session.start", {
+      role: "job_orchestrator",
+      job: "node22",
+      placement: { kind: "folder", path: path.join(h.rootDir, "work") },
+    });
+    assert.equal(started.session.state, "starting");
+    assert.equal(
+      await h.read(
+        ".plexus/permissions/runtime-fake/job_orchestrator/settings.json",
+      ),
+      '{"role":"x"}\n',
+    );
   },
 );
