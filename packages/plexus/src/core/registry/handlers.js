@@ -5,6 +5,7 @@ import { AUTH_COMMANDS } from "../auth/index.js";
 import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
 import { createOutboxHandlers, OUTBOX_COMMANDS } from "../outbox/index.js";
+import { createPolicyHandlers, POLICY_COMMANDS } from "../policy/index.js";
 import { createRunHandlers, RUN_COMMANDS } from "../runs/index.js";
 import {
   createScheduleCommands,
@@ -63,6 +64,7 @@ export const IMPLEMENTED = Object.freeze([
   ...SCHEDULE_COMMANDS,
   ...RUN_COMMANDS,
   ...OUTBOX_COMMANDS,
+  ...POLICY_COMMANDS,
 ]);
 
 /**
@@ -138,6 +140,9 @@ export function registryList(loaded, version) {
  * @param {import("../outbox/index.js").OutboxDeps} [options.outbox] The
  *   state, plugins and config the outbox commands use. Without it they
  *   answer like stubs.
+ * @param {import("../policy/index.js").PolicyDeps} [options.policy] The
+ *   config folder, plugins and plexus.yaml the policy commands use. Without
+ *   it they answer like stubs.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -206,5 +211,8 @@ export function createHandlers(options) {
   if (options.outbox)
     Object.assign(table, createOutboxHandlers(options.outbox));
   else for (const name of OUTBOX_COMMANDS) table[name] = notImplemented(name);
+  if (options.policy)
+    Object.assign(table, createPolicyHandlers(options.policy));
+  else for (const name of POLICY_COMMANDS) table[name] = notImplemented(name);
   return table;
 }

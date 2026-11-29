@@ -348,11 +348,15 @@ export const EVENT_CATALOGUE = Object.freeze({
       },
     },
   ),
+  // outlet is null for a change of reviewers alone (SCR-071).
   "policy.changed": spec(
-    { outlet: str(), before: ANY, after: ANY },
+    { outlet: nul(str()), before: ANY, after: ANY },
     {
       journal: yes,
-      text: (e) => `send policy ${line(e.data.outlet)} changed`,
+      text: (e) =>
+        e.data.outlet === null
+          ? "send policy changed"
+          : `send policy ${line(e.data.outlet)} changed`,
     },
   ),
   "state.changed": spec(

@@ -1,8 +1,8 @@
-// The outbox drafting commands (api `commands/outbox.md`, behaviour
-// `actions.md`): `outbox.catalog`, `outbox.draft`, `outbox.edit`,
-// `outbox.submit`, `outbox.discard`, `outbox.list` and `outbox.show`.
-// Approval and sending are OB-2's; until then every submitted action waits
-// for the user.
+// The outbox commands (api `commands/outbox.md` and `commands/approvals.md`,
+// behaviour `actions.md`): `outbox.catalog`, `outbox.draft`, `outbox.edit`,
+// `outbox.submit`, `outbox.discard`, `outbox.list`, `outbox.show`,
+// `outbox.approve` and `outbox.reject`. An approved action stops at
+// `sending`: the send itself is OB-2b's, and the review flow OB-3's.
 
 import { sendModeFor, sendPolicyFor } from "../config/index.js";
 import { resolveShortId } from "../ids/index.js";
@@ -12,14 +12,22 @@ import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
 import { snapshotPath } from "../render/snapshot.js";
 import {
+  approvalOf,
+  checkDecider,
+  effectiveMode,
+  noticeDrafter,
+} from "./approval.js";
+import {
   actionDefs,
   checkDraft,
   DEFAULT_CONTENT_SCHEMA,
   integrationIds,
   recheckDraft,
+  revalidate,
 } from "./plugins.js";
 import { actionView, storedPreview } from "./view.js";
 
+export { effectiveMode } from "./approval.js";
 export { wrapExternal } from "./view.js";
 
 /**
@@ -49,6 +57,8 @@ export const OUTBOX_COMMANDS = Object.freeze([
   "outbox.discard",
   "outbox.list",
   "outbox.show",
+  "outbox.approve",
+  "outbox.reject",
 ]);
 
 /** `outbox.list` states when none are given: the outbox. */
@@ -199,6 +209,21 @@ export function createOutboxHandlers(deps) {
         { current_rev: String(now.rev) },
       );
     }
+  }
+
+  /**
+   * Steps 1 and 2 of a decision: the action is submitted and the caller may
+   * decide it under the effective mode.
+   * @param {import("node:sqlite").DatabaseSync} db
+   * @param {string} id
+   * @param {HandlerContext} ctx
+   */
+  function decidable(db, id, ctx) {
+    const row = findAction(db, id);
+    if (row.state !== "submitted") throw stateConflict(row);
+    const now = sendModeFor(plexus(), row.integration, row.action);
+    checkDecider(row, ctx.caller, effectiveMode(row.policy, now));
+    return row;
   }
 
   /** @type {Record<string, Handler>} */
@@ -365,6 +390,7 @@ export function createOutboxHandlers(deps) {
               rejection: null,
               review_session: null,
               review_deadline_at: null,
+              submitted_at: null,
             },
             { preview },
           );
@@ -396,23 +422,41 @@ export function createOutboxHandlers(deps) {
           const config = plexus();
           const policy = sendModeFor(config, row.integration, row.action);
           const outlet = sendPolicyFor(config, row.integration);
-          // OB-1: every mode waits for the user; OB-2 starts the reviewer
-          // under review and sends under auto.
-          const event = transition(
-            tx,
-            row,
-            "submitted",
-            actor,
-            {
-              policy,
-              reviewer: policy === "review" ? (outlet.reviewer ?? null) : null,
-              chat_approval: outlet.chat_approval === true ? 1 : 0,
-              awaiting: "user",
-              submitted_at: tx.nowMs,
-            },
-            {},
-            { policy, awaiting: "user" },
-          );
+          const fixed = {
+            policy,
+            reviewer: policy === "review" ? (outlet.reviewer ?? null) : null,
+            chat_approval: outlet.chat_approval === true ? 1 : 0,
+            submitted_at: tx.nowMs,
+          };
+          let event;
+          if (policy === "auto") {
+            const approval = {
+              by: "policy",
+              via: "auto",
+              at: tx.nowMs,
+              content_sha256: row.content_sha256,
+            };
+            event = transition(
+              tx,
+              row,
+              "sending",
+              actor,
+              { ...fixed, approval: JSON.stringify(approval) },
+              { approval },
+              { policy },
+            );
+          } else {
+            // Review waits for the user until OB-3 starts the reviewer.
+            event = transition(
+              tx,
+              row,
+              "submitted",
+              actor,
+              { ...fixed, awaiting: "user" },
+              {},
+              { policy, awaiting: "user" },
+            );
+          }
           return {
             result: view(tx.db, reread(tx.db, row.id), ctx),
             events: [event],
@@ -453,6 +497,122 @@ export function createOutboxHandlers(deps) {
             result: view(tx.db, reread(tx.db, row.id), ctx),
             events: [event],
           };
+        },
+      });
+    },
+
+    async "outbox.approve"(args, ctx) {
+      const actor = actorOf(ctx);
+      return ctx.write({
+        actor,
+        check(c) {
+          const row = decidable(c.db, args.id, ctx);
+          if (args.content_sha256 !== row.content_sha256) {
+            throw new CommandError(
+              "conflict",
+              `The content of action ${row.id} has changed since it was shown.`,
+              { current: row.content_sha256 },
+            );
+          }
+          return row;
+        },
+        plugins: (/** @type {ActionRow} */ row) =>
+          revalidate(deps.plugins, row.integration, draftOf(row)),
+        rows(tx, c) {
+          /** @type {ActionRow} */
+          const seen = c.plan;
+          const row = reread(tx.db, seen.id);
+          unchanged(row, seen);
+          const ended = {
+            awaiting: null,
+            review_session: null,
+            review_deadline_at: null,
+          };
+          /** @type {string | null} */
+          const invalid = c.plugins;
+          const events = [];
+          if (invalid !== null) {
+            const error = { code: "invalid", reason: invalid };
+            events.push(
+              transition(
+                tx,
+                row,
+                "failed",
+                actor,
+                { ...ended, error: JSON.stringify(error) },
+                { error },
+                { error },
+              ),
+            );
+          } else {
+            const approval = approvalOf(row, ctx.caller, tx.nowMs, args.note);
+            events.push(
+              transition(
+                tx,
+                row,
+                "sending",
+                actor,
+                { ...ended, approval: JSON.stringify(approval) },
+                { approval },
+              ),
+            );
+            if (args.note !== undefined) {
+              events.push(
+                noticeDrafter(
+                  tx,
+                  row,
+                  ctx.caller,
+                  actor,
+                  { state: "sending", note: args.note },
+                  args.note,
+                ),
+              );
+            }
+          }
+          return { result: view(tx.db, reread(tx.db, row.id), ctx), events };
+        },
+      });
+    },
+
+    async "outbox.reject"(args, ctx) {
+      const actor = actorOf(ctx);
+      return ctx.write({
+        actor,
+        check: (c) => decidable(c.db, args.id, ctx),
+        rows(tx, c) {
+          /** @type {ActionRow} */
+          const seen = c.plan;
+          const row = reread(tx.db, seen.id);
+          unchanged(row, seen);
+          const rejection = {
+            by: ctx.caller.credential === "reviewer" ? "reviewer" : "user",
+            at: tx.nowMs,
+            note: args.note,
+          };
+          const events = [
+            transition(
+              tx,
+              row,
+              "rejected",
+              actor,
+              {
+                awaiting: null,
+                review_session: null,
+                review_deadline_at: null,
+                rejection: JSON.stringify(rejection),
+              },
+              { rejection },
+            ),
+            noticeDrafter(
+              tx,
+              row,
+              ctx.caller,
+              actor,
+              { state: "rejected", note: args.note },
+              args.note,
+            ),
+          ];
+          return { result: view(tx.db, reread(tx.db, row.id), ctx), events };
         },
       });
     },

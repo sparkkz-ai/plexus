@@ -63,6 +63,22 @@ function timed(record, timezone) {
 }
 
 /**
+ * A stored approval with the optional keys the API `Approval` requires set
+ * to null.
+ * @param {Record<string, any> | null} approval
+ */
+function approvalView(approval) {
+  if (!approval) return approval;
+  return {
+    reviewer: null,
+    session: null,
+    words: null,
+    note: null,
+    ...approval,
+  };
+}
+
+/**
  * The latest preview an action's log holds, or null.
  * @param {import("node:sqlite").DatabaseSync} db
  * @param {string} id
@@ -115,7 +131,7 @@ export function actionView(row, o) {
     chat_approval: Number(row.chat_approval) === 1,
     preview: o.wrap ? wrapPreview(row.id, o.preview) : o.preview,
     awaiting: row.awaiting ?? null,
-    approval: timed(json(row.approval), o.timezone),
+    approval: approvalView(timed(json(row.approval), o.timezone)),
     rejection: timed(json(row.rejection), o.timezone),
     result: json(row.result),
     error: json(row.error),
