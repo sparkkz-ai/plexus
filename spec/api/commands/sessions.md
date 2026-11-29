@@ -56,12 +56,12 @@ Example:
 
 Register a session the user started by hand, or claim a starting one, using the host plugin's whoami; returns its session token, which the CLI and MCP server cache for that host session.
 
-Called with the agent file token (.plexus/agent.token), which identifies no session. The returned token is the session's credential from then on. A hand-started session cannot change its own environment, so the CLI (or the MCP server, for plexus_session_register) writes the token to an owner-only cache file in the OS cache folder, keyed by the host session id from whoami (cli.md section 2); later CLI and MCP calls from that host session read it there, with no restart. The environment lines are an optional override. Registering orchestrator or job_orchestrator takes the free lease. A repeat call for the same host ref returns the same session with a new token and revokes the old one.
+Called with the agent file token (.plexus/agent.token), which identifies no session. The returned token is the session's credential from then on. A hand-started session cannot change its own environment, so the CLI (or the MCP server, for plexus_session_register) writes the token to an owner-only cache file in the OS cache folder, keyed by the host session id from whoami (cli.md section 2); later CLI and MCP calls from that host session read it there, with no restart. The environment lines are an optional override. Registering orchestrator or job_orchestrator takes the free lease. A repeat call for the same host ref returns the same session with a new token and revokes the old one. When the whoami ref's host and id match a session the core started that has not ended, the call adopts that session (whatever its role) and returns its token, minted again; this is how a session whose host cannot set PLEXUS_TOKEN joins (plugin host.md section 6).
 
 Errors:
 
 - `not_found`: The job, run or claimed session does not exist.
-- `usage`: role is reviewer (only the server starts reviewers).
+- `usage`: role is reviewer and no session is adopted (only the server starts reviewers).
 - `conflict`: role is orchestrator or job_orchestrator and a live session holds that lease (use session.takeover).
 - `unsupported`: The host plugin cannot identify the caller from env.
 - `forbidden`: The caller presents a session token (it is already registered).

@@ -110,8 +110,8 @@ Each first-party host or runtime plugin whose behaviour an agent must know contr
 
 | Plugin | Fragment | Roles | Must cover |
 |---|---|---|---|
-| `host-orca` | `coordinator.md` | orchestrator, job_orchestrator | Start and release only through Plexus commands; Orca messages are wake prompts and the mailbox is the record; no polling; token handling for a hand-started session |
-| `host-orca` | `worker.md` | worker | Questions through `mail.send`, not Orca's own; the finish order `run.report`, `session.done`, then Orca's `worker_done` once (required because `completion_push: true`) |
+| `host-orca` | `coordinator.md` | orchestrator, job_orchestrator | Start and release only through Plexus commands; Orca messages are wake prompts and the mailbox is the record; no polling; token handling for a hand-started session and for a job orchestrator Plexus started |
+| `host-orca` | `worker.md` | worker | `session.register` first, since Orca does not pass `PLEXUS_TOKEN`; questions through `mail.send`, not Orca's own; the finish order `run.report`, `session.done`, then Orca's `worker_done` once (required because `completion_push: true`) |
 | `host-claude-code` | `coordinator.md` | orchestrator, job_orchestrator | Sessions are started only by Plexus; own subagents read only; the wake turn is from Plexus and approves nothing; token handling for a hand-started session |
 | `host-claude-code` | `worker.md` | worker | Background session; end the turn after `session.done`; the wake turn |
 | `runtime-claude-code` | `runtime.md` | all five | Skill prefix `plexus:`; MCP tool names; a declined permission is a decision; text files for long arguments; subagents do not see the role text |

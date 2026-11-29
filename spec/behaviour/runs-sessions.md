@@ -62,7 +62,7 @@ A session still `starting` after `sessions.start_timeout` (10 min, applied by `c
 For a session started outside the server, such as the orchestrator the user opens. `session.register {role, job?, run?, session?, env, pids?}`, effect local, called with the agent file token.
 
 1. The CLI (or MCP server) fills `env` with only the variables named in the host plugin's `whoami_env`, and `pids` with its ancestor process ids. The server calls `whoami(env, pids)` → `host_ref` and, for a host that identifies by process, `pid`. Not identified: `unsupported`.
-2. A non-ended session with that `host_ref` exists: return it with a new token, revoking the old one.
+2. A non-ended session whose recorded `host_ref` has the same `host` and `id` exists: adopt it. Return it with a new token, revoking the old one; its recorded `host_ref`, role and lease are unchanged. This is also how a session the server or a coordinator started joins when its host cannot set `PLEXUS_TOKEN` (plugin spec, `host.md` section 6), whatever its role, `reviewer` included.
 3. `session` names a `starting` session from a `spawn: user` start: it becomes `live` with that `host_ref`.
 4. Otherwise insert the session `live` with `report_to: user`.
 5. For role `orchestrator` or `job_orchestrator`, take the lease if free; if a `live` session holds it, refuse `conflict` (use `session.takeover`).
