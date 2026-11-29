@@ -92,7 +92,7 @@ Takeover is a change of role lease in the core. The host plugin is involved only
 2. It passes the previous holder's ref as `takeover_of` in `spawn`, or in `whoami` when the user opened the new session.
 3. The plugin moves host-side routing from `takeover_of` to the new session, if its host has any, before returning. Failure to move it returns `{ok:true, ref}` plus a log warning: the mailbox still works.
 4. The new session reads its mailbox from the acknowledged cursor.
-5. The core releases the old session with `children: keep`. If the plugin returns `refused`, the core leaves the old session running, marks it `ended` in the registry, and shows the user "close the old session in the host".
+5. The old holder keeps running and is not released. It receives a notice, and its later lease-guarded calls are refused `forbidden`. The user or the new holder can release it with `session.release`.
 
 Changing host (`host.use`, user credential) affects new spawns only. Each recorded session keeps `ref.host`; the core routes `send`, `release` and `list` for it to that host's plugin, which keeps running while it has live sessions.
 
