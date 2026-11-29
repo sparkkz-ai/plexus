@@ -292,9 +292,9 @@ describe("MCP protocol", () => {
         additionalProperties: false,
         required: ["id", "text"],
         properties: {
+          // mcp.md's example shows an older JobId pattern; registry.json wins.
           id: {
-            type: "string",
-            pattern: "^[a-z0-9][a-z0-9-]{0,62}$",
+            .../** @type {any} */ (LOADED.registry.$defs.JobId),
             description: "Job slug.",
           },
           text: { type: "string", minLength: 1, maxLength: 500 },
