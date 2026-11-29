@@ -282,6 +282,13 @@ test(
     const first = await h.start({ secrets: memorySecrets() });
     await ok(first.port, "run.create", { job: "node22", brief: BRIEF });
     await first.close();
+    const firstSeq = await h.db((db) =>
+      Number(
+        /** @type {any} */ (
+          db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM events").get()
+        ).n,
+      ),
+    );
 
     const rel = "jobs/node22/runs/1/run.json";
     const record = JSON.parse(/** @type {string} */ (await h.read(rel)));
@@ -338,9 +345,9 @@ test(
         /** @type {{ type: string }[]} */ (
           db
             .prepare(
-              "SELECT type FROM events WHERE type IN ('action.state', 'run.status') OR (type = 'schedule.run' AND json_extract(data, '$.entry') = 'core:size-report') ORDER BY seq",
+              "SELECT type FROM events WHERE seq > ? AND (type IN ('action.state', 'run.status') OR (type = 'schedule.run' AND json_extract(data, '$.entry') = 'core:size-report')) ORDER BY seq",
             )
-            .all()
+            .all(firstSeq)
         ),
     );
     assert.deepEqual(
