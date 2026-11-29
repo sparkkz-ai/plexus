@@ -132,6 +132,7 @@ async function endSpec(deps, row, reason, actor, removed = null) {
       await docs.write(place.record, recordText(moved), RUN_RECORD_KIND);
     },
     rows(/** @type {WriteTransaction} */ tx) {
+      /** @type {any[]} */
       const events = [endRows(deps, tx, row, reason, actor)];
       if (moved) events.push(statusEvent(moved, "running", actor));
       if (removed) {
