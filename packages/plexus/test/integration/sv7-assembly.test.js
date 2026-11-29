@@ -7,13 +7,13 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { knownSecrets } from "../../src/core/secrets/index.js";
-import { commitFile } from "../helpers/index.js";
 import {
   openServerHarness,
   pluginDef,
   TEST_TIMEOUT_MS,
   USER_TOKEN,
 } from "../core/server/harness.js";
+import { commitFile } from "../helpers/index.js";
 
 const OPTS = { timeout: TEST_TIMEOUT_MS };
 const FIXTURES = fileURLToPath(new URL("./fixtures/", import.meta.url));
@@ -119,7 +119,7 @@ test("plan:SV-7-2 job types come from the layer resolver", OPTS, async (t) => {
   await commitFile(
     h.configDir,
     "custom/job-types/bug.yaml",
-    "name: bug\nsections:\n  - name: Repro\n    mode: replace\n",
+    "name: bug\ntitle: Bug\nsections:\n  - name: Repro\n    mode: replace\n",
     "seed job type",
   );
   const server = await h.start({ secrets: memorySecrets() });
@@ -144,6 +144,29 @@ test(
   OPTS,
   async (t) => {
     const h = await openServerHarness(t);
+    // An installed package that declares the agent-run source pack/digest.
+    await h.put(
+      ".plexus/packages/pack/plexus-extension.yaml",
+      [
+        "id: pack",
+        "version: 1.0.0",
+        "requires:",
+        '  plexus: "*"',
+        "schedules:",
+        "  - id: digest",
+        "    role: poll",
+        "    skill: inbox",
+        "    prompt: Digest.",
+        "    interval: 1h",
+        "",
+      ].join("\n"),
+    );
+    await commitFile(
+      h.configDir,
+      "plexus.yaml",
+      "git_commits: true\npackages:\n  - id: pack\n",
+      "seed packages",
+    );
     const server = await h.start({ secrets: memorySecrets() });
     const empty = await ok(server.port, "inbox.list");
     assert.deepEqual(empty.items, []);
@@ -277,13 +300,14 @@ test(
       )}\n`,
       "a run left running",
     );
+    // The first server's scheduler wrote the entry's row.
     const since = Date.parse("2027-03-03T09:58:00Z");
     await h.db((db) =>
       db
         .prepare(
-          "INSERT INTO schedules (id, owner, kind, interval_s, running_since, last_started_at) VALUES (?, ?, ?, ?, ?, ?)",
+          "UPDATE schedules SET running_since = ?, last_started_at = ? WHERE id = ?",
         )
-        .run("core:size-report", "core", "core", 21600, since, since),
+        .run(since, since, "core:size-report"),
     );
 
     const second = await h.start({ secrets: memorySecrets() });
@@ -293,7 +317,7 @@ test(
         /** @type {{ type: string }[]} */ (
           db
             .prepare(
-              "SELECT type FROM events WHERE actor = 'server' AND type IN ('schedule.run', 'run.status') ORDER BY seq",
+              "SELECT type FROM events WHERE type IN ('schedule.run', 'run.status') ORDER BY seq",
             )
             .all()
         ),

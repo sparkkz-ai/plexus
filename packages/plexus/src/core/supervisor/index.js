@@ -128,7 +128,10 @@ export const PROTOCOL = 1;
  *   onCrash?: (e: {plugin: string, detail: string, stderr: string[]}) => void,
  *   onLateResponse?: (e: {plugin: string, id: number, method: string}) => void,
  *   emit?: (e: PluginStateEvent) => void,
+ *   enabled?: (pluginId: string) => boolean,
  * }} SupervisorOptions
+ *   `enabled`: whether `startAll` starts the plugin; one it does not is held
+ *   `disabled` until `plugin.enable` (SCR-044: not in `plugins:`).
  */
 
 /**
@@ -616,9 +619,14 @@ export function createSupervisor(options) {
       }
       return out;
     },
-    /** Starts every plugin in parallel. */
+    /** Starts every enabled plugin in parallel; holds the others `disabled`. */
     async startAll() {
-      await Promise.all([...records.keys()].map((id) => start(id)));
+      const enabled = options.enabled ?? (() => true);
+      const ids = [...records.keys()];
+      for (const id of ids) {
+        if (!enabled(id)) setState(record(id), "disabled");
+      }
+      await Promise.all(ids.filter((id) => enabled(id)).map((id) => start(id)));
     },
     /**
      * Calls a method on a `ready` plugin. Not ready: `disabled` at once.

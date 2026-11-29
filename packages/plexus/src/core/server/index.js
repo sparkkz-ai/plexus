@@ -15,6 +15,7 @@ import { loadSettings } from "../config/index.js";
 import { appendEvents } from "../events/index.js";
 import { createGitLayer } from "../git/index.js";
 import { createUlidGenerator } from "../ids/index.js";
+import { createJobHandlers } from "../jobs/index.js";
 import { createPackageCommands } from "../packages/index.js";
 import {
   createEventRelay,
@@ -22,8 +23,20 @@ import {
   createInvoke,
   loadRegistry,
 } from "../registry/index.js";
-import { resolveTimeZone } from "../scheduler/index.js";
-import { createSecretStore } from "../secrets/index.js";
+import { abandonedRuns } from "../runs/index.js";
+import {
+  archiveJob,
+  createScheduler,
+  pollEntry,
+  resolveTimeZone,
+  sourceEntry,
+  staleSchedules,
+} from "../scheduler/index.js";
+import {
+  createSecretStore,
+  knownSecrets,
+  secretAccount,
+} from "../secrets/index.js";
 import { createDocumentStore } from "../store/documents/index.js";
 import {
   FORMAT_VERSION,
@@ -32,6 +45,14 @@ import {
 } from "../store/state/index.js";
 import { createWritePath } from "../store/write.js";
 import { createSupervisor, osCacheDir } from "../supervisor/index.js";
+import {
+  inboxJobs,
+  installedPackages,
+  loadResolver,
+  persistPluginState,
+  readPlexus,
+  sourceIds,
+} from "./assembly.js";
 import {
   acquireLock,
   isAlive as defaultIsAlive,
@@ -123,11 +144,16 @@ export const SHUTDOWN_LIMITS = Object.freeze({
  * @property {(port: number) => Promise<number | null>} [probeHealth]
  * @property {(ctx: { dataDir: string, configDir: string, clock: { nowMs(): number }, log: (message: string, error: unknown) => void }) => unknown} [migrate]
  *   The `migrating` step (migrations.md); OP-2 supplies it.
- * @property {RecoveryHooks} [recovery]
- * @property {SchedulerHooks} [scheduler]
- * @property {import("../supervisor/index.js").PluginDef[]} [plugins]
+ * @property {RecoveryHooks} [recovery] Replace the merged modules' hooks
+ *   (`staleSchedules`, `abandonedRuns`) one by one.
+ * @property {SchedulerHooks} [scheduler] Replaces the scheduler
+ *   (`createScheduler`) the server builds.
+ * @property {import("../supervisor/index.js").PluginDef[]} [plugins] Every
+ *   plugin that can run; when plexus.yaml has `plugins:`, one not listed
+ *   there starts `disabled` (SCR-044).
  * @property {string} [cacheDir]
  * @property {(name: string) => string | undefined | null | Promise<string | undefined | null>} [resolveSecret]
+ *   A plugin secret; read from the secret store by default.
  * @property {import("../registry/credentials.js").CredentialSource} [credentials]
  *   Replaces the real credential source (tests).
  * @property {import("../secrets/store.js").SecretStore} [secrets] The secret
@@ -208,13 +234,19 @@ export async function startServer(options) {
       setTimeout(fn, ms),
     clearTimeout: (/** @type {any} */ handle) => clearTimeout(handle),
   };
-  const recovery = options.recovery ?? {};
-  const scheduler = options.scheduler ?? {};
-  const log =
+  /** @type {RecoveryHooks} */
+  const recovery = { staleSchedules, abandonedRuns, ...options.recovery };
+  /** @type {SchedulerHooks & { list?: () => unknown, run?: (args: { id: string }) => unknown }} */
+  let scheduler = options.scheduler ?? {};
+  const writeLog =
     options.log ??
     ((message) => {
       process.stderr.write(`${message}\n`);
     });
+  /** @type {(message: string, error: unknown) => void} */
+  const log = (message, error) =>
+    writeLog(knownSecrets.redact(String(message)), error);
+  const secretStore = options.secrets ?? createSecretStore({ platform, env });
   const started = timestamp(clock.nowMs());
 
   /** @type {Step} */
@@ -365,13 +397,42 @@ export async function startServer(options) {
       settings,
       log,
     };
+    let plexus = await readPlexus(configDir);
+    const packages = await installedPackages(dataDir, plexus, log);
+    const layers = await loadResolver({ configDir, packages, log });
+    /** @type {import("../jobs/read.js").JobsDeps} */
+    const jobsDeps = {
+      store,
+      state,
+      dataDir,
+      clock,
+      settings: () => settings,
+      jobTypes: layers.jobTypes,
+      listJobTypes: layers.listJobTypes,
+      log,
+    };
+    const ownScheduler = createScheduler({
+      jobs: { "core:archive": archiveJob(jobsDeps) },
+      declared: () => [
+        ...(supervisor?.ids() ?? [])
+          .filter((id) => supervisor?.info(id).interface === "integration")
+          .map((id) => pollEntry(id)),
+        ...packages.flatMap((p) =>
+          (p.manifest.schedules ?? []).map((/** @type {any} */ s) =>
+            sourceEntry(p.id, s),
+          ),
+        ),
+      ],
+      timers,
+    });
+    if (!options.scheduler) scheduler = ownScheduler;
 
     step = "recovering";
     await inner.startup({ crashed });
     const auth = createAuth({
       dataDir,
       state,
-      secrets: options.secrets ?? createSecretStore({ platform, env }),
+      secrets: secretStore,
       clock,
       randomBytes: options.randomBytes ?? nodeRandomBytes,
       platform,
@@ -416,11 +477,16 @@ export async function startServer(options) {
         toISOString: () => new Date(clock.nowMs()).toISOString(),
       },
       timers,
-      resolveSecret: options.resolveSecret ?? (() => undefined),
+      resolveSecret:
+        options.resolveSecret ??
+        ((name) => secretStore.get(secretAccount(name))),
       configFor: (id) => settings.plugins?.[id],
       emit: relay.emit,
+      enabled: (id) =>
+        !Array.isArray(plexus.plugins) || plexus.plugins.includes(id),
     });
     ctx.supervisor = supervisor;
+    jobsDeps.plugins = supervisor;
     try {
       await supervisor.startAll();
     } catch (err) {
@@ -431,35 +497,83 @@ export async function startServer(options) {
     step = "listening";
     const registry = loadRegistry();
     const credentials = options.credentials ?? auth.credentials;
-    const handlers = {
-      ...createHandlers({
-        registry,
-        supervisor,
-        relay,
-        packages: createPackageCommands({
-          dataDir,
-          configDir,
-          plexusVersion: version,
-          clock,
-          newId: nextId,
-          env,
-          platform,
-          emit: relay.emit,
-        }),
-        version,
-        auth: auth.commands,
-        server: {
-          stop: close,
-          respawn: options.respawn,
-          state,
-          dataDir,
-          configDir,
-          platform,
-          log,
-        },
+    const plugins = supervisor;
+    const selected = new Set([
+      `host-${plexus.host}`,
+      `runtime-${plexus.runtime}`,
+    ]);
+    const table = createHandlers({
+      registry,
+      supervisor,
+      relay,
+      isSelected: (id) => selected.has(id),
+      packages: createPackageCommands({
+        dataDir,
+        configDir,
+        plexusVersion: version,
+        clock,
+        newId: nextId,
+        env,
+        platform,
+        emit: relay.emit,
       }),
-      ...options.handlers,
-    };
+      version,
+      auth: auth.commands,
+      server: {
+        stop: close,
+        respawn: options.respawn,
+        state,
+        dataDir,
+        configDir,
+        platform,
+        log,
+      },
+      jobs: jobsDeps,
+      state,
+      inbox: {
+        jobs: inboxJobs(createJobHandlers(jobsDeps), jobsDeps),
+        isSource: sourceIds(packages),
+        timezone: settings.timezone ?? "system",
+      },
+      secrets: { store: secretStore },
+      scheduler:
+        typeof scheduler.list === "function" &&
+        typeof scheduler.run === "function"
+          ? /** @type {any} */ (scheduler)
+          : undefined,
+      outbox: {
+        state,
+        dataDir,
+        plugins,
+        settings: () => settings,
+        plexus: () => plexus,
+      },
+      policy: {
+        configDir,
+        plugins,
+        plexus: () => plexus,
+        setPlexus: (next) => {
+          plexus = next;
+        },
+        skillExists: layers.skillExists,
+      },
+      sessions: {
+        ...jobsDeps,
+        ids: nextId,
+        randomBytes: options.randomBytes ?? nodeRandomBytes,
+        plugins,
+        plexus: () => ({ host: plexus.host, runtime: plexus.runtime }),
+        plexusVersion: version,
+      },
+    });
+    persistPluginState(table, {
+      configDir,
+      plexus: () => plexus,
+      setPlexus: (next) => {
+        plexus = next;
+      },
+    });
+    const handlers = { ...table, ...options.handlers };
     const invoke = createInvoke({
       registry,
       credentials,
