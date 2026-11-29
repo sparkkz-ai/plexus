@@ -5,6 +5,7 @@
  *
  * @typedef {import("./assemble.js").AssembleInput} AssembleInput
  * @typedef {import("./assemble.js").AssembledRole} AssembledRole
+ * @typedef {import("./assemble.js").FooterValues} FooterValues
  * @typedef {import("./select.js").PlexusSelection} PlexusSelection
  * @typedef {import("./plugin-config.js").PluginConfigSource} PluginConfigSource
  * @typedef {import("./plugin-config.js").PluginConfig} PluginConfig
@@ -13,7 +14,7 @@
  * @typedef {import("./plugin-config.js").SchemaProblem} SchemaProblem
  */
 
-export { assembleRole } from "./assemble.js";
+export { assembleRole, footerLines } from "./assemble.js";
 export {
   checkConfigSchema,
   pluginConfigSchema,

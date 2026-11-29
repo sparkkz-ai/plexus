@@ -23,6 +23,7 @@ export {
 } from "./overlay.js";
 export { resolveLayers } from "./resolve.js";
 export {
+  normaliseHeading,
   normaliseLineEndings,
   parseResource,
   renderResource,

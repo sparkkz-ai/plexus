@@ -222,12 +222,15 @@ function rank(layer) {
 /**
  * The layer a key's value came from: the key itself, else the nearest
  * ancestor within the subtree, else the highest layer among its
- * descendants, else among the subtree's.
+ * descendants, else among the subtree's, else `fallback`. For a required
+ * key no layer sets, that is the highest layer setting any key under the
+ * same `plugins.<id>`, else the package layer (config.md 1).
  * @param {Record<string, string>} sources
  * @param {string} key
  * @param {string} subtree
+ * @param {string} fallback
  */
-function layerOf(sources, key, subtree) {
+function layerOf(sources, key, subtree, fallback) {
   for (let k = key; ; k = k.slice(0, k.lastIndexOf("."))) {
     if (Object.hasOwn(sources, k)) return sources[k];
     if (k === subtree || !k.includes(".")) break;
@@ -240,7 +243,7 @@ function layerOf(sources, key, subtree) {
       return layers.reduce((a, b) => (rank(b) > rank(a) ? b : a));
     }
   }
-  return LAYER_CORE;
+  return fallback;
 }
 
 /** @param {string} pointer */
@@ -279,7 +282,12 @@ export function pluginSettings({ settings, sources, plugins }) {
     const err = result.errors[0];
     const pointer = `/plugins/${escapeJsonPointer(id)}${err.pointer}`;
     const key = pointerToKey(pointer);
-    const layer = layerOf(sources, key, `plugins.${id}`);
+    const layer = layerOf(
+      sources,
+      key,
+      `plugins.${id}`,
+      `package ${plugin.packageId}`,
+    );
     out.set(id, {
       ok: false,
       reason: "config_invalid",
@@ -299,7 +307,7 @@ export function pluginSettings({ settings, sources, plugins }) {
   for (const id of Object.keys(all).sort()) {
     if (installed.has(id)) continue;
     const key = `plugins.${id}`;
-    const layer = layerOf(sources, key, key);
+    const layer = layerOf(sources, key, key, LAYER_CORE);
     findings.push({
       check: "config",
       severity: "warn",

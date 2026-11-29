@@ -1,5 +1,9 @@
 import { sha256Hex } from "../jcs/index.js";
-import { LayerError, parseResource } from "../layers/index.js";
+import {
+  LayerError,
+  normaliseHeading,
+  parseResource,
+} from "../layers/index.js";
 import { normaliseLineEndings, splitFrontMatter } from "../layers/sections.js";
 
 /**
@@ -14,7 +18,11 @@ import { normaliseLineEndings, splitFrontMatter } from "../layers/sections.js";
  * @property {string | null} [profile] Text of `config/profile.md`; omitted when absent or blank.
  * @property {{ type: string, text: string } | null} [playbook] With a job: the job type's playbook.
  * @property {{ instructions: string, current_state: string } | null} [charter] With a job, for `job_orchestrator` only.
- * @property {string[]} footer Footer lines for the role (behaviour roles.md), rendered by the caller.
+ * @property {FooterValues | string[]} footer The role's footer field values,
+ *   rendered by footerLines; or lines the caller rendered.
+ *
+ * @typedef {Record<string, string | number>} FooterValues Footer values keyed
+ *   by label (behaviour roles.md).
  *
  * @typedef {object} AssembledRole
  * @property {string} role
@@ -26,6 +34,40 @@ const RULES = "core/rules";
 const RULES_STEM = "rules";
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+
+/** Footer labels per role, in table order (behaviour roles.md). */
+const FOOTER_LABELS = new Map([
+  ["orchestrator", ["Session", "Lease", "Unread mail"]],
+  ["job_orchestrator", ["Session", "Job", "Charter", "Unread mail"]],
+  ["worker", ["Session", "Job", "Run", "Brief", "Report", "Work"]],
+  ["reviewer", ["Session", "Action", "Skill"]],
+  ["poll", ["Session", "Source", "Cursor"]],
+]);
+
+/**
+ * The footer: one `<Label>: <value>` line per field, in table order
+ * (behaviour roles.md). Throws on a missing, unknown or multi-line value.
+ * @param {string} role
+ * @param {FooterValues} values
+ * @returns {string[]}
+ */
+export function footerLines(role, values) {
+  const labels = FOOTER_LABELS.get(role);
+  if (!labels) throw new TypeError(`role ${role} has no footer`);
+  const extra = Object.keys(values).find((k) => !labels.includes(k));
+  if (extra)
+    throw new TypeError(`footer of role ${role} has no field ${extra}`);
+  return labels.map((label) => {
+    const value = values[label];
+    if (value === undefined || value === null) {
+      throw new TypeError(`footer field ${label} of role ${role} is missing`);
+    }
+    if (/[\r\n]/.test(String(value))) {
+      throw new TypeError(`footer field ${label} must be one line`);
+    }
+    return `${label}: ${value}`;
+  });
+}
 
 /**
  * A part's text: LF endings, front matter removed, leading blank lines and
@@ -88,7 +130,7 @@ export function assembleRole({
   footer,
 }) {
   const protectedHeadings = new Set(
-    (core.protected ?? []).map((e) => e.heading),
+    (core.protected ?? []).map((e) => normaliseHeading(e.heading)),
   );
 
   const coreRules = core.fragments?.find((f) => f.stem === RULES_STEM);
@@ -123,7 +165,7 @@ export function assembleRole({
     const text = closeFence(body(r.text));
     // L4, checked again on the text as it is assembled.
     const bad = parseResource(text).sections.find((s) =>
-      protectedHeadings.has(s.heading),
+      protectedHeadings.has(normaliseHeading(s.heading)),
     );
     if (bad) {
       throw new LayerError(
@@ -153,7 +195,8 @@ export function assembleRole({
     );
   }
 
-  parts.push(headed("## Session", footer.join("\n").replace(/\s+$/, "")));
+  const lines = Array.isArray(footer) ? footer : footerLines(role, footer);
+  parts.push(headed("## Session", lines.join("\n").replace(/\s+$/, "")));
 
   const text = `${parts.join("\n\n")}\n`;
 
