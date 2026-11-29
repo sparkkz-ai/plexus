@@ -1,0 +1,46 @@
+name: Feature request
+description: Propose a new behaviour or a change to an existing one.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Plexus is built from the specification under spec/. A new behaviour usually needs a spec change request first; see GOVERNANCE.md.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are trying to do and what gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The behaviour you would like. Name any commands, config keys or events it would add or change.
+    validations:
+      required: true
+  - type: textarea
+    id: spec
+    attributes:
+      label: Affected specification
+      description: Spec files and sections this would change, if you know them.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI
+        - MCP server
+        - Dashboard
+        - Tray app
+        - Server and data
+        - Plugins and SDK
+        - Documentation
+        - Other
+    validations:
+      required: true

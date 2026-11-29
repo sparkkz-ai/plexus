@@ -1,0 +1,63 @@
+name: Plugin issue
+description: A problem with a plugin, the plugin SDK or the contract test kit.
+labels: ["plugin"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for host, agent runtime and integration plugins, plexus-plugin-sdk and plexus-plugin-testkit. Do not report security vulnerabilities here; follow SECURITY.md instead.
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin id
+      placeholder: e.g. host-orca, runtime-claude-code, integration-github
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Plugin interface
+      options:
+        - Host
+        - Agent runtime
+        - Integration
+        - Plugin SDK
+        - Contract test kit
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what the plugin did, and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: kit
+    attributes:
+      label: Contract kit output
+      description: Output of npx plexus-plugin-testkit <plugin folder>, if relevant.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Plexus and plugin versions
+      placeholder: e.g. plexus 1.0.0, plugin 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant log lines. Remove tokens, secrets and anything private.
+      render: text
