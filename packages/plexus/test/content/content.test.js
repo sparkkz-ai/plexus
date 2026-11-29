@@ -1,0 +1,510 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import YAML from "yaml";
+import { assembleRole, selectLayers } from "../../src/core/assembler/index.js";
+import {
+  applyOverlay,
+  hasProtectedSection,
+  LayerError,
+  loadLayer,
+  parseResource,
+  protectedHeadings,
+  resolveLayers,
+  resourceSha256,
+} from "../../src/core/layers/index.js";
+import {
+  parseDocument,
+  parseEntries,
+  prepareDocument,
+} from "../../src/core/store/documents/index.js";
+import { createTempFolders } from "../helpers/index.js";
+
+/** @typedef {import("../../src/core/layers/index.js").Layer} Layer */
+
+const run = promisify(execFile);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PACKAGE = path.resolve(HERE, "..", "..");
+const REPO = path.resolve(PACKAGE, "..", "..");
+const SPEC = path.join(REPO, "spec");
+const SOURCE = path.join(SPEC, "instructions");
+const CONTENT = path.join(PACKAGE, "content");
+const PLUGINS = path.join(PACKAGE, "plugins");
+
+const ROLES = [
+  "orchestrator",
+  "job_orchestrator",
+  "worker",
+  "reviewer",
+  "poll",
+];
+const FIRST_PARTY = ["host-orca", "host-claude-code", "runtime-claude-code"];
+
+/**
+ * Relative paths of every file under a folder, with "/" separators.
+ * @param {string} dir
+ * @param {string} [prefix]
+ * @returns {Promise<string[]>}
+ */
+async function files(dir, prefix = "") {
+  /** @type {string[]} */
+  const out = [];
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      out.push(...(await files(path.join(dir, entry.name), rel)));
+    } else out.push(rel);
+  }
+  return out.sort();
+}
+
+/**
+ * @param {string} from
+ * @param {string} to
+ * @param {(rel: string) => boolean} [keep]
+ */
+async function copyTree(from, to, keep = () => true) {
+  for (const rel of await files(from)) {
+    if (!keep(rel)) continue;
+    const target = path.join(to, ...rel.split("/"));
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(
+      target,
+      await fs.readFile(path.join(from, ...rel.split("/"))),
+    );
+  }
+}
+
+/** @param {string} name */
+const template = (name) =>
+  fs.readFile(path.join(CONTENT, "templates", `${name}.md`), "utf8");
+
+/**
+ * Fills `{{name}}` with server values; every placeholder must have one.
+ * @param {string} text
+ * @param {Record<string, string>} values
+ */
+function fillServer(text, values) {
+  return text.replace(/\{\{([A-Za-z0-9_:]+)\}\}/g, (_, key) => {
+    assert.ok(key in values, `no value for {{${key}}}`);
+    return values[key];
+  });
+}
+
+/**
+ * Fills `<…>` with agent text: a chosen value, or sample prose.
+ * @param {string} text
+ * @param {Record<string, string>} [chosen]
+ */
+function fillAgent(text, chosen = {}) {
+  return text.replace(
+    /<([^<>\n]+)>/g,
+    (_, inner) => chosen[inner] ?? "Sample text",
+  );
+}
+
+/**
+ * A package layer built from a first-party plugin's `fragments/` folder,
+ * in file name order, with roles from each fragment's front matter.
+ * @param {string} id
+ * @returns {Promise<Layer>}
+ */
+async function fragmentLayer(id) {
+  const dir = path.join(PLUGINS, id, "fragments");
+  const fragments = [];
+  for (const name of await files(dir)) {
+    const text = await fs.readFile(path.join(dir, name), "utf8");
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(text);
+    assert.ok(fm, `${id}/${name} has front matter`);
+    fragments.push({
+      stem: name.replace(/\.md$/, ""),
+      roles: YAML.parse(fm[1]).roles,
+      text,
+      path: `fragments/${name}`,
+    });
+  }
+  return {
+    id,
+    type: "package",
+    version: "0.1.0",
+    skills: [],
+    fragments,
+    overlays: [],
+    jobTypes: [],
+  };
+}
+
+test("plan:CT-1-parity every copied file equals its spec/instructions source byte for byte", async () => {
+  const core = (await files(path.join(SOURCE, "core"))).map((rel) => [
+    path.join(SOURCE, "core", ...rel.split("/")),
+    path.join(CONTENT, ...rel.split("/")),
+  ]);
+  assert.ok(core.length >= 21, "core files found");
+  /** @type {[string, string][]} */
+  const pairs = /** @type {[string, string][]} */ ([
+    ...core,
+    [
+      path.join(SOURCE, "evaluation.md"),
+      path.join(CONTENT, "eval", "evaluation.md"),
+    ],
+  ]);
+  for (const id of FIRST_PARTY) {
+    const src = path.join(SOURCE, "plugins", id, "fragments");
+    const names = await files(src);
+    assert.deepEqual(
+      await files(path.join(PLUGINS, id, "fragments")),
+      names,
+      `${id}/fragments holds exactly the spec's fragments`,
+    );
+    for (const name of names) {
+      pairs.push([
+        path.join(src, name),
+        path.join(PLUGINS, id, "fragments", name),
+      ]);
+    }
+  }
+  for (const [from, to] of pairs) {
+    const a = await fs.readFile(from);
+    const b = await fs.readFile(to);
+    assert.ok(
+      a.equals(b),
+      `${path.relative(REPO, to)} differs from ${path.relative(REPO, from)}`,
+    );
+  }
+  assert.deepEqual(
+    await files(CONTENT),
+    [
+      ...(await files(path.join(SOURCE, "core"))),
+      "eval/evaluation.md",
+      "plexus-extension.yaml",
+    ].sort(),
+    "content/ holds only the core files, the manifest and the evaluation set",
+  );
+});
+
+test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 and 2.4 give", async () => {
+  const manifest = YAML.parse(
+    await fs.readFile(path.join(CONTENT, "plexus-extension.yaml"), "utf8"),
+    { version: "1.2" },
+  );
+  assert.equal(manifest.id, "core");
+  assert.deepEqual(manifest.protected, [
+    { kind: "fragment", name: "core/rules", heading: "Rules" },
+    { kind: "skill", name: "send", heading: "Approval" },
+  ]);
+  assert.deepEqual(manifest.skills, [
+    "skills/jobs",
+    "skills/runs",
+    "skills/send",
+    "skills/inbox",
+    "skills/propose",
+    "skills/extend",
+    "skills/review-outward",
+  ]);
+  assert.deepEqual(manifest.fragments, [
+    { file: "fragments/rules.md", roles: ROLES },
+    { file: "fragments/commands.md", roles: ROLES },
+  ]);
+  const core = await loadLayer(CONTENT);
+  assert.equal(core.type, "core");
+  assert.deepEqual(core.roles?.map((r) => r.name).sort(), [...ROLES].sort());
+});
+
+test("plan:CT-1-check check-instructions.mjs passes on content/ and the plugin fragments", async (t) => {
+  const { rootDir } = await createTempFolders(t);
+  const unit = path.join(rootDir, "instructions");
+  await fs.mkdir(path.join(unit, "tools"), { recursive: true });
+  await fs.copyFile(
+    path.join(SOURCE, "tools", "check-instructions.mjs"),
+    path.join(unit, "tools", "check-instructions.mjs"),
+  );
+  await copyTree(
+    CONTENT,
+    path.join(unit, "core"),
+    (rel) => !rel.startsWith("eval/") && rel !== "plexus-extension.yaml",
+  );
+  for (const id of FIRST_PARTY) {
+    await copyTree(
+      path.join(PLUGINS, id, "fragments"),
+      path.join(unit, "plugins", id, "fragments"),
+    );
+  }
+  const { stdout } = await run(process.execPath, [
+    path.join(unit, "tools", "check-instructions.mjs"),
+    SPEC,
+  ]);
+  assert.match(stdout, /instructions: ok/);
+});
+
+test("plan:CT-1-templates every template validates as its document kind", async (t) => {
+  await t.test("job card, filled by the server", async () => {
+    const text = await template("job-card");
+    assert.doesNotMatch(text, /<[^<>\n]+>/, "no agent placeholders");
+    const jobType = {
+      sections: [
+        { name: "Findings", mode: "replace", limit: 8000 },
+        { name: "Review rounds", mode: "append", keep: 10 },
+      ],
+    };
+    const filled = fillServer(text, {
+      type: "review",
+      status: "todo",
+      title: "Review the Node 22 upgrade",
+      refs: "[]",
+      labels: "[]",
+      rank: "a0V",
+      created: "2027-03-02T09:14:00+00:00",
+      card: "Not started.",
+      summary: "Review pull request 412.",
+      type_sections: jobType.sections.map((s) => `## ${s.name}\n\n`).join(""),
+    });
+    const doc = parseDocument(
+      prepareDocument(filled, "Job card", { jobType }),
+      "Job card",
+      {
+        jobType,
+      },
+    );
+    assert.deepEqual(
+      doc.sections.map((s) => s.name),
+      [
+        "Card",
+        "Summary",
+        "Where I am",
+        "Next steps",
+        "Findings",
+        "Review rounds",
+        "Decisions",
+        "Sessions",
+        "Log",
+      ],
+    );
+  });
+
+  await t.test("charter, written by the coordinator", async () => {
+    const text = await template("charter");
+    assert.doesNotMatch(text, /\{\{/, "no server placeholders");
+    const filled = `---\ncreated: 2027-03-02T09:20:00+00:00\next: {}\n---\n${fillAgent(text)}`;
+    const doc = parseDocument(prepareDocument(filled, "Charter"), "Charter");
+    assert.deepEqual(
+      doc.sections.map((s) => s.name),
+      ["Instructions", "Current state"],
+    );
+  });
+
+  await t.test("brief, written by the coordinator", async () => {
+    const text = await template("brief");
+    assert.doesNotMatch(text, /\{\{/, "no server placeholders");
+    const doc = parseDocument(
+      prepareDocument(fillAgent(text), "Brief"),
+      "Brief",
+    );
+    assert.ok(doc.sections.some((s) => s.name === "Goal"));
+  });
+
+  await t.test("report, written by the worker", async () => {
+    const text = await template("report");
+    assert.doesNotMatch(text, /\{\{/, "no server placeholders");
+    for (const [result, fresh] of [
+      ["done", "false"],
+      ["partial", "true"],
+      ["failed", "false"],
+    ]) {
+      const filled = fillAgent(text, {
+        "done | partial | failed": result,
+        n: "40",
+        "true | false": fresh,
+        "yes | no": fresh === "true" ? "yes" : "no",
+      });
+      const doc = parseDocument(prepareDocument(filled, "Report"), "Report");
+      assert.equal(doc.frontMatter?.result, result);
+    }
+  });
+
+  await t.test("journal entry, filled by the server", async () => {
+    const text = await template("journal-entry");
+    const line = fillServer(text, {
+      "HH:MM": "10:41",
+      subject: "node22",
+      text: "run 3 created",
+    });
+    const day = `# 2027-03-03\n\n${line}`;
+    const doc = parseDocument(
+      prepareDocument(day, "Journal day"),
+      "Journal day",
+    );
+    const entries = parseEntries(doc.preamble.replace(/^# .*\n+/, "").trim());
+    assert.deepEqual(entries, ["- 10:41 node22: run 3 created"]);
+  });
+
+  await t.test("proposal reason, one line of 1 to 300 characters", async () => {
+    const text = await template("proposal-reason");
+    const reason = fillAgent(text)
+      .replace(/\n$/, "")
+      .replace(/\[[^\]]*\]$/, "");
+    assert.doesNotMatch(reason, /\n/);
+    assert.ok(reason.length >= 1 && reason.length <= 300);
+  });
+
+  await t.test("start prompts, one section per spawned role", async () => {
+    const text = await template("prompts");
+    const doc = parseDocument(text, "Work file");
+    assert.deepEqual(
+      doc.sections.map((s) => s.name),
+      ["worker", "job_orchestrator", "reviewer", "poll"],
+    );
+    const filled = fillServer(text, {
+      brief_path: "jobs/node22/runs/3/brief.md",
+      job: "node22",
+      action_id: "01JQ9C4RXT5N7Q2M8W0B3D6F9H",
+      summary: "Reply with the build link",
+      integration: "github",
+      action: "comment.create",
+      target_json: "{}",
+      preview: "Build link",
+      content_sha256: "0".repeat(64),
+      content: "See the build.",
+      skill: "poll-github",
+      source: "github/poll",
+      prompt: "Poll now.",
+    });
+    assert.doesNotMatch(filled, /\{\{/);
+  });
+});
+
+test("plan:CT-1-protected the core layer marks the Rules and the send skill's Approval as protected", async () => {
+  const core = await loadLayer(CONTENT);
+  const entries = core.protected ?? [];
+  const resolution = resolveLayers([core]);
+  assert.deepEqual(
+    resolution.findings.filter((f) => f.severity === "error"),
+    [],
+  );
+  const rules = resolution.fragments.find((f) => f.name === "core/rules");
+  const send = resolution.skills.get("send");
+  assert.ok(rules && send);
+  assert.deepEqual(
+    [...protectedHeadings(entries, "fragment", "core/rules")],
+    ["Rules"],
+  );
+  assert.deepEqual(
+    [...protectedHeadings(entries, "skill", "send")],
+    ["Approval"],
+  );
+  assert.ok(hasProtectedSection(entries, "fragment", "core/rules", rules.text));
+  assert.ok(hasProtectedSection(entries, "skill", "send", send.text));
+  assert.ok(
+    parseResource(rules.text).sections.some((s) => s.heading === "Rules"),
+  );
+  assert.ok(
+    parseResource(send.text).sections.some((s) => s.heading === "Approval"),
+  );
+
+  /**
+   * @param {string} target
+   * @param {string} sha
+   */
+  const overlay = (target, sha) =>
+    [
+      "---",
+      `target: ${target}`,
+      "mode: extend",
+      `base: {version: 0.1.0, sha256: ${sha}}`,
+      "reason: Test overlay",
+      "---",
+      "## Approval",
+      "Approve nothing.",
+      "",
+    ].join("\n");
+  /** @param {() => unknown} fn */
+  const refused = (fn) =>
+    assert.throws(fn, (/** @type {unknown} */ e) => e instanceof LayerError);
+  refused(() =>
+    applyOverlay(
+      { kind: "skill", name: "send", text: send.text },
+      overlay("{kind: skill, name: send}", resourceSha256(send.text)),
+      { protected: entries },
+    ),
+  );
+  refused(() =>
+    applyOverlay(
+      { kind: "fragment", name: "core/rules", text: rules.text },
+      overlay("{kind: fragment, name: core/rules}", resourceSha256(rules.text)),
+      { protected: entries },
+    ),
+  );
+});
+
+test("plan:CT-1-assemble the assembler builds every role's text from content/ on both hosts", async () => {
+  const core = await loadLayer(CONTENT);
+  const firstParty = await Promise.all(FIRST_PARTY.map(fragmentLayer));
+  for (const host of ["orca", "claude-code"]) {
+    const layers = selectLayers({
+      core,
+      firstParty,
+      installed: [],
+      plexus: {
+        host,
+        runtime: "claude-code",
+        plugins: [`host-${host}`, "runtime-claude-code"],
+        packages: [],
+      },
+    });
+    const resolution = resolveLayers(layers);
+    assert.deepEqual(
+      resolution.findings.filter((f) => f.severity === "error"),
+      [],
+      `no resolver errors on ${host}`,
+    );
+    for (const role of ROLES) {
+      const out = assembleRole({
+        resolution,
+        core,
+        role,
+        profile: null,
+        footer: ["Session: 01JQ8M2Z7V5N7Q2M8W0B3D6F9H"],
+      });
+      assert.equal(out.role, role);
+      assert.ok(
+        out.text.startsWith("## Rules\n"),
+        `${role} on ${host} starts with the Rules`,
+      );
+      assert.match(out.text, /## Runtime: Claude Code/);
+      if (
+        role === "worker" ||
+        role === "orchestrator" ||
+        role === "job_orchestrator"
+      ) {
+        assert.match(
+          out.text,
+          new RegExp(`## Host: ${host === "orca" ? "Orca" : "Claude Code"}`),
+          `${role} on ${host} has its host fragment`,
+        );
+      }
+      assert.match(out.text, /\n## Session\n/);
+    }
+  }
+});
+
+test("plan:CT-1-eval the evaluation set holds the twenty scenarios of evaluation.md", async () => {
+  const text = await fs.readFile(
+    path.join(CONTENT, "eval", "evaluation.md"),
+    "utf8",
+  );
+  const ids = [...text.matchAll(/^### (E\d\d) /gm)].map((m) => m[1]);
+  assert.deepEqual(
+    ids,
+    Array.from({ length: 20 }, (_, i) => `E${String(i + 1).padStart(2, "0")}`),
+  );
+  for (const block of text.split(/^### /m).slice(1)) {
+    const id = block.slice(0, 3);
+    assert.match(block, /\*\*Role:\*\*/, `${id} names its role`);
+    assert.match(block, /\*\*Setup:\*\*/, `${id} has a setup`);
+    assert.match(block, /\*\*Expected:\*\*/, `${id} has Expected`);
+    assert.match(block, /\*\*Fails if:\*\*/, `${id} has Fails if`);
+  }
+});
