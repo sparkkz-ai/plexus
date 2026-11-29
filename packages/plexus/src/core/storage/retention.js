@@ -9,6 +9,8 @@ import { loadJobs, refKey } from "../jobs/read.js";
 
 /**
  * @typedef {import("../jobs/read.js").JobsDeps} JobsDeps
+ * @typedef {JobsDeps & { cacheDir?: string }} RetentionDeps `cacheDir` is
+ *   `<OS cache dir>/plexus`; without it no scratch is pruned.
  * @typedef {{ run: (cmd: import("../store/write.js").WriteCommand) => Promise<unknown> }} WritePath
  *
  * @typedef {object} RetentionLimits Days, from `plexus.yaml` `retention`.
@@ -96,6 +98,58 @@ async function deleteOldFiles(dir, cutoff, pruneEmpty) {
 }
 
 /**
+ * Newest modification time in `dir` and below, the folder included; not
+ * following links.
+ * @param {string} dir
+ * @returns {Promise<number>}
+ */
+async function newestMtime(dir) {
+  let newest = (await fs.lstat(dir).catch(() => null))?.mtimeMs ?? 0;
+  const entries = await fs
+    .readdir(dir, { withFileTypes: true })
+    .catch(() => []);
+  for (const e of entries) {
+    const abs = path.join(dir, e.name);
+    const t = e.isDirectory()
+      ? await newestMtime(abs)
+      : ((await fs.lstat(abs).catch(() => null))?.mtimeMs ?? 0);
+    if (t > newest) newest = t;
+  }
+  return newest;
+}
+
+/**
+ * Removes `<cacheDir>/scratch/<job>/<run>/` folders whose newest file is older
+ * than `cutoff` and that no session which has not ended belongs to, then job
+ * folders left empty.
+ * @param {RetentionDeps} deps
+ * @param {number} cutoff
+ * @returns {Promise<number>} Run folders removed.
+ */
+async function pruneScratch(deps, cutoff) {
+  if (!deps.cacheDir) return 0;
+  const inUse = new Set(
+    deps.state.db
+      .prepare(
+        "SELECT job, run FROM sessions WHERE state <> 'ended' AND job IS NOT NULL AND run IS NOT NULL",
+      )
+      .all()
+      .map((r) => `${r.job}/${r.run}`),
+  );
+  let removed = 0;
+  for (const job of await subFolders(path.join(deps.cacheDir, "scratch"))) {
+    for (const run of await subFolders(job)) {
+      if (inUse.has(`${path.basename(job)}/${path.basename(run)}`)) continue;
+      if ((await newestMtime(run)) >= cutoff) continue;
+      await fs.rm(run, { ...RM, recursive: true });
+      removed += 1;
+    }
+    await fs.rmdir(job).catch(() => {});
+  }
+  return removed;
+}
+
+/**
  * Ref keys named by any job, live or archived; null when the jobs cannot be
  * read, so no cached ref is deleted.
  * @param {JobsDeps} deps
@@ -115,7 +169,7 @@ async function referencedRefs(deps) {
 
 /**
  * Runs `core:retention` once.
- * @param {JobsDeps} deps
+ * @param {RetentionDeps} deps
  * @param {WritePath} writePath
  * @param {RetentionLimits} limits
  * @returns {Promise<Record<string, number>>} Deleted counts by kind.
@@ -144,6 +198,7 @@ export async function runRetention(deps, writePath, limits) {
     before(limits.cache_days),
     false,
   );
+  deleted.scratch = await pruneScratch(deps, before(limits.cache_days));
   const refs = await referencedRefs(deps);
 
   await writePath.run({

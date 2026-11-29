@@ -432,7 +432,7 @@ export async function startServer(options) {
     let plexus = await readPlexus(configDir);
     let packages = await installedPackages(dataDir, plexus, log);
     const layers = await loadResolver({ configDir, packages, log });
-    /** @type {import("../jobs/read.js").JobsDeps} */
+    /** @type {import("../storage/retention.js").RetentionDeps} */
     const jobsDeps = {
       store,
       state,
@@ -525,6 +525,7 @@ export async function startServer(options) {
     step = "starting_plugins";
     const cacheDir =
       options.cacheDir ?? osCacheDir({ env, platform, home: os.homedir() });
+    jobsDeps.cacheDir = path.join(cacheDir, "plexus");
     const defs = options.plugins ?? (await pluginDefs(packages, log));
     const liveHosts = new Set(
       /** @type {{ host: string }[]} */ (
