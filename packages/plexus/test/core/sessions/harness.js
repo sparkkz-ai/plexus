@@ -157,6 +157,7 @@ export async function openSessionsHarness(t, options = {}) {
     ...options.host,
   };
   const plugins = fakePlugins(host);
+  const bytes = countingBytes();
   /** @type {{ runtime: string, role: string }[]} */
   const permissionCalls = [];
   const permissionsFor =
@@ -187,7 +188,13 @@ export async function openSessionsHarness(t, options = {}) {
   const sessions = {
     ...jobs,
     ids: () => idGen.next(),
-    randomBytes: countingBytes(),
+    // Distinct from the auth module's bytes, so no session token equals the
+    // file token.
+    randomBytes: (/** @type {number} */ n) => {
+      const buf = bytes(n);
+      buf[0] ^= 0xff;
+      return buf;
+    },
     plugins,
     plexus: () => ({ host: "fake", runtime: "fake" }),
     permissionsFor,
@@ -262,9 +269,14 @@ export async function openSessionsHarness(t, options = {}) {
         )
         .map((e) => ({ ...e, data: JSON.parse(e.data) })),
     /** @param {string} id @returns {any} */
-    row: (id) => w.all("SELECT * FROM sessions WHERE id = ?", id)[0],
+    row: (id) => ({ ...w.all("SELECT * FROM sessions WHERE id = ?", id)[0] }),
     /** @returns {any[]} */
-    rows: () => w.all("SELECT * FROM sessions ORDER BY created_at, id"),
+    rows: () =>
+      w
+        .all("SELECT * FROM sessions ORDER BY created_at, id")
+        .map((r) => ({ ...r })),
+    /** @param {string} sql @param {...any} args @returns {any[]} */
+    all: (sql, ...args) => w.all(sql, ...args).map((r) => ({ ...r })),
     /** @param {string} run @param {string} [job] */
     async runJson(run, job = "node22") {
       return JSON.parse(

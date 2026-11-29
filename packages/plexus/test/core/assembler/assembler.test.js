@@ -585,7 +585,12 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
   assert.ok(r2);
   r2.text = r2.text.replace("Never send.", "Send when sure.");
   refusesL5(() =>
-    assembleRole({ resolution: tampered, core, role: "worker", footer: WORKER_FOOTER }),
+    assembleRole({
+      resolution: tampered,
+      core,
+      role: "worker",
+      footer: WORKER_FOOTER,
+    }),
   );
 
   // Text added after the Rules inside the rules fragment is refused too.
@@ -594,14 +599,24 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
   assert.ok(r3);
   r3.text += "\n## Extra\n\nMore.\n";
   refusesL5(() =>
-    assembleRole({ resolution: extended, core, role: "worker", footer: WORKER_FOOTER }),
+    assembleRole({
+      resolution: extended,
+      core,
+      role: "worker",
+      footer: WORKER_FOOTER,
+    }),
   );
 
   // A missing core/rules fragment means no Rules: refused.
   const missing = resolveLayers([core]);
   missing.fragments = missing.fragments.filter((f) => f.name !== "core/rules");
   refusesL5(() =>
-    assembleRole({ resolution: missing, core, role: "worker", footer: WORKER_FOOTER }),
+    assembleRole({
+      resolution: missing,
+      core,
+      role: "worker",
+      footer: WORKER_FOOTER,
+    }),
   );
 
   // A failing protected section in the send skill does not stop role text.
@@ -610,7 +625,12 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
   assert.ok(send);
   send.error = new LayerError("protected section Approval differs", "L5");
   assert.doesNotThrow(() =>
-    assembleRole({ resolution: skillFailed, core, role: "worker", footer: WORKER_FOOTER }),
+    assembleRole({
+      resolution: skillFailed,
+      core,
+      role: "worker",
+      footer: WORKER_FOOTER,
+    }),
   );
 
   // A role resource the resolver failed is refused.
@@ -619,7 +639,12 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
   assert.ok(worker);
   worker.error = new LayerError("worker failed", "L5");
   refusesL5(() =>
-    assembleRole({ resolution: roleFailed, core, role: "worker", footer: WORKER_FOOTER }),
+    assembleRole({
+      resolution: roleFailed,
+      core,
+      role: "worker",
+      footer: WORKER_FOOTER,
+    }),
   );
 });
 
@@ -1055,7 +1080,9 @@ test("plan:FU-7-3 the footer is one <Label>: <value> line per field in table ord
   for (const role of ALL_ROLES) {
     assert.deepEqual(
       footerLines(role, values[role]),
-      FOOTER[/** @type {keyof typeof FOOTER} */ (role)],
+      Object.entries(FOOTER[/** @type {keyof typeof FOOTER} */ (role)]).map(
+        ([k, v]) => `${k}: ${v}`,
+      ),
       role,
     );
   }
@@ -1096,7 +1123,9 @@ test("plan:FU-7-3 the footer is one <Label>: <value> line per field in table ord
         "",
         "## Session",
         "",
-        ...FOOTER.job_orchestrator,
+        ...Object.entries(FOOTER.job_orchestrator).map(
+          ([k, v]) => `${k}: ${v}`,
+        ),
         "",
       ].join("\n"),
     ),

@@ -204,7 +204,11 @@ test(
       assert.equal(res.ok, true, JSON.stringify(res));
       assert.deepEqual(res.result, expected);
     }
-    const res = await h.call("auth.whoami", {}, { token: session, client: "mcp" });
+    const res = await h.call(
+      "auth.whoami",
+      {},
+      { token: session, client: "mcp" },
+    );
     assert.equal(res.ok, true, JSON.stringify(res));
     assert.equal(res.result.credential, "agent");
     assert.equal(res.result.client, "mcp");
