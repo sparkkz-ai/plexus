@@ -1,0 +1,497 @@
+// The outbox drafting commands (api `commands/outbox.md`, behaviour
+// `actions.md`): `outbox.catalog`, `outbox.draft`, `outbox.edit`,
+// `outbox.submit`, `outbox.discard`, `outbox.list` and `outbox.show`.
+// Approval and sending are OB-2's; until then every submitted action waits
+// for the user.
+
+import { sendModeFor, sendPolicyFor } from "../config/index.js";
+import { resolveShortId } from "../ids/index.js";
+import { contentSha256 } from "../jcs/index.js";
+import { findJob } from "../jobs/read.js";
+import { CommandError } from "../registry/errors.js";
+import { paginate } from "../registry/paging.js";
+import { snapshotPath } from "../render/snapshot.js";
+import {
+  actionDefs,
+  checkDraft,
+  DEFAULT_CONTENT_SCHEMA,
+  integrationIds,
+  recheckDraft,
+} from "./plugins.js";
+import { actionView, storedPreview } from "./view.js";
+
+export { wrapExternal } from "./view.js";
+
+/**
+ * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../registry/handlers.js").HandlerContext} HandlerContext
+ * @typedef {import("../store/state/index.js").WriteTransaction} WriteTransaction
+ * @typedef {import("./view.js").ActionRow} ActionRow
+ * @typedef {import("./plugins.js").Draft} Draft
+ *
+ * @typedef {object} OutboxDeps
+ * @property {import("../store/state/index.js").StateDb} state
+ * @property {string} dataDir For the job of a draft.
+ * @property {import("./plugins.js").PluginCaller} [plugins] The plugin
+ *   supervisor; without it every integration is unknown.
+ * @property {() => Record<string, any>} [settings] Effective settings, for
+ *   the time zone.
+ * @property {() => Record<string, any>} [plexus] The current `plexus.yaml`,
+ *   for `send_policy`.
+ */
+
+/** The commands `createOutboxHandlers` answers. */
+export const OUTBOX_COMMANDS = Object.freeze([
+  "outbox.catalog",
+  "outbox.draft",
+  "outbox.edit",
+  "outbox.submit",
+  "outbox.discard",
+  "outbox.list",
+  "outbox.show",
+]);
+
+/** `outbox.list` states when none are given: the outbox. */
+const OPEN = ["draft", "submitted", "sending", "failed"];
+const EDITABLE = new Set(["draft", "submitted", "rejected"]);
+const DISCARDABLE = new Set(["draft", "submitted", "rejected", "failed"]);
+
+/**
+ * Finds an action by full or short id; `not_found` when none matches.
+ * @param {import("node:sqlite").DatabaseSync} db
+ * @param {string} input
+ * @returns {ActionRow}
+ */
+function findAction(db, input) {
+  const ids = db
+    .prepare("SELECT id FROM actions WHERE upper(id) LIKE ?")
+    .all(`%${input.slice(-8).toUpperCase()}`)
+    .map((r) => String(r.id));
+  const id = resolveShortId(input, ids);
+  if (!id)
+    throw new CommandError("not_found", `Action ${input} does not exist.`);
+  return /** @type {ActionRow} */ (
+    /** @type {unknown} */ (
+      db.prepare("SELECT * FROM actions WHERE id = ?").get(id)
+    )
+  );
+}
+
+/** @param {ActionRow} row */
+function stateConflict(row) {
+  return new CommandError("conflict", `Action ${row.id} is ${row.state}.`, {
+    state: row.state,
+  });
+}
+
+/** @param {ActionRow} row */
+function draftOf(row) {
+  /** @type {Draft} */
+  const draft = {
+    id: row.id,
+    action: row.action,
+    target: JSON.parse(row.target),
+    content: JSON.parse(row.content),
+  };
+  if (row.job !== null) draft.job = row.job;
+  return draft;
+}
+
+/**
+ * Applies one state change to an action: the row, one `actions_log` row and
+ * the `action.state` event to append.
+ * @param {WriteTransaction} tx
+ * @param {ActionRow} row
+ * @param {string} to
+ * @param {string} actor
+ * @param {Record<string, string | number | null>} sets Further columns.
+ * @param {Record<string, unknown>} data The log row's data.
+ * @param {Record<string, unknown>} [eventData] Further event data.
+ */
+function transition(tx, row, to, actor, sets, data, eventData = {}) {
+  const cols = { ...sets, state: to, updated_at: tx.nowMs };
+  tx.db
+    .prepare(
+      `UPDATE actions SET ${Object.keys(cols)
+        .map((k) => `${k} = ?`)
+        .join(", ")}, rev = rev + 1 WHERE id = ?`,
+    )
+    .run(...Object.values(cols), row.id);
+  tx.db
+    .prepare(
+      "INSERT INTO actions_log (action_id, at, from_state, to_state, actor, data) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .run(row.id, tx.nowMs, row.state, to, actor, JSON.stringify(data));
+  return stateEvent(row, row.state, to, actor, eventData);
+}
+
+/**
+ * @param {{ id: string, job: string | null, integration: string, action: string }} row
+ * @param {string | null} from
+ * @param {string} to
+ * @param {string} actor
+ * @param {Record<string, unknown>} [extra]
+ */
+function stateEvent(row, from, to, actor, extra = {}) {
+  return {
+    type: "action.state",
+    actor,
+    job: row.job,
+    data: {
+      action_id: row.id,
+      integration: row.integration,
+      action: row.action,
+      from,
+      to,
+      ...extra,
+    },
+  };
+}
+
+/**
+ * The handlers of the outbox drafting commands.
+ * @param {OutboxDeps} deps
+ * @returns {Record<string, Handler>}
+ */
+export function createOutboxHandlers(deps) {
+  const timezone = () => deps.settings?.().timezone ?? "system";
+  const plexus = () => deps.plexus?.() ?? {};
+
+  /**
+   * @param {import("node:sqlite").DatabaseSync} db
+   * @param {ActionRow} row
+   * @param {HandlerContext} ctx
+   * @param {Record<string, any> | null} [preview] Known preview; read from
+   *   the log otherwise.
+   */
+  function view(db, row, ctx, preview) {
+    return actionView(row, {
+      preview: preview === undefined ? storedPreview(db, row.id) : preview,
+      timezone: timezone(),
+      wrap: ctx.caller.credential === "reviewer",
+    });
+  }
+
+  /** @param {HandlerContext} ctx */
+  const actorOf = (ctx) => ctx.actor ?? "agent";
+
+  /**
+   * @param {import("node:sqlite").DatabaseSync} db
+   * @param {string} id
+   */
+  const reread = (db, id) =>
+    /** @type {ActionRow} */ (
+      /** @type {unknown} */ (
+        db.prepare("SELECT * FROM actions WHERE id = ?").get(id)
+      )
+    );
+
+  /**
+   * In step 4, refuses a change when the action moved on since step 1.
+   * @param {ActionRow} now
+   * @param {ActionRow} seen
+   */
+  function unchanged(now, seen) {
+    if (now.rev !== seen.rev) {
+      throw new CommandError(
+        "conflict",
+        `Action ${seen.id} changed while the command ran.`,
+        { current_rev: String(now.rev) },
+      );
+    }
+  }
+
+  /** @type {Record<string, Handler>} */
+  return {
+    async "outbox.catalog"(args) {
+      const ids = integrationIds(deps.plugins);
+      if (
+        args.integration !== undefined &&
+        !ids.includes(`integration-${args.integration}`)
+      ) {
+        throw new CommandError(
+          "not_found",
+          `Integration ${args.integration} does not exist.`,
+        );
+      }
+      const config = plexus();
+      const actions = [];
+      for (const id of ids) {
+        const integration = id.slice("integration-".length);
+        if (args.integration !== undefined && args.integration !== integration)
+          continue;
+        const plugins = /** @type {import("./plugins.js").PluginCaller} */ (
+          deps.plugins
+        );
+        if (
+          args.integration === undefined &&
+          plugins.info(id).state !== "ready"
+        )
+          continue;
+        const policy = sendPolicyFor(config, integration);
+        for (const def of await actionDefs(plugins, integration)) {
+          actions.push({
+            integration,
+            action: def.name,
+            target_schema: def.target_schema,
+            content_schema: def.content_schema ?? { ...DEFAULT_CONTENT_SCHEMA },
+            mode: sendModeFor(config, integration, def.name),
+            chat_approval: policy.chat_approval === true,
+          });
+        }
+      }
+      return { actions };
+    },
+
+    async "outbox.draft"(args, ctx) {
+      if (args.job !== undefined && !(await findJob(deps.dataDir, args.job))) {
+        throw new CommandError("not_found", `Job ${args.job} does not exist.`);
+      }
+      /** @type {Draft} */
+      const draft = {
+        action: args.action,
+        target: args.target,
+        content: args.content,
+      };
+      if (args.job !== undefined) draft.job = args.job;
+      const { target, preview } = await checkDraft(
+        deps.plugins,
+        args.integration,
+        draft,
+      );
+      const sha = contentSha256({
+        integration: args.integration,
+        action: args.action,
+        target,
+        content: args.content,
+      });
+      const actor = actorOf(ctx);
+      return ctx.write({
+        actor,
+        job: args.job,
+        detail: args.summary,
+        rows(tx) {
+          const id = tx.nextId();
+          tx.db
+            .prepare(
+              `INSERT INTO actions (id, job, integration, action, target, content, summary, state,
+                 content_sha256, drafted_by, created_at, updated_at, snapshot_path)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?)`,
+            )
+            .run(
+              id,
+              args.job ?? null,
+              args.integration,
+              args.action,
+              JSON.stringify(target),
+              JSON.stringify(args.content),
+              args.summary,
+              sha,
+              actor,
+              tx.nowMs,
+              tx.nowMs,
+              snapshotPath(id, tx.nowMs),
+            );
+          tx.db
+            .prepare(
+              "INSERT INTO actions_log (action_id, at, from_state, to_state, actor, data) VALUES (?, ?, NULL, 'draft', ?, ?)",
+            )
+            .run(id, tx.nowMs, actor, JSON.stringify({ preview }));
+          const row = reread(tx.db, id);
+          return {
+            result: view(tx.db, row, ctx, preview),
+            events: [stateEvent(row, null, "draft", actor)],
+          };
+        },
+      });
+    },
+
+    async "outbox.edit"(args, ctx) {
+      const actor = actorOf(ctx);
+      return ctx.write({
+        actor,
+        check(c) {
+          const row = findAction(c.db, args.id);
+          if (
+            args.expect_rev !== undefined &&
+            args.expect_rev !== String(row.rev)
+          ) {
+            throw new CommandError(
+              "conflict",
+              `Action ${row.id} changed since it was loaded.`,
+              { current_rev: String(row.rev) },
+            );
+          }
+          if (!EDITABLE.has(row.state)) throw stateConflict(row);
+          return row;
+        },
+        async plugins(/** @type {ActionRow} */ row) {
+          const draft = draftOf(row);
+          if (args.target !== undefined) draft.target = args.target;
+          if (args.content !== undefined) draft.content = args.content;
+          const { target, preview } = await checkDraft(
+            deps.plugins,
+            row.integration,
+            draft,
+          );
+          return { target, content: draft.content, preview };
+        },
+        rows(tx, c) {
+          /** @type {ActionRow} */
+          const seen = c.plan;
+          const row = reread(tx.db, seen.id);
+          unchanged(row, seen);
+          const { target, content, preview } = c.plugins;
+          const event = transition(
+            tx,
+            row,
+            "draft",
+            actor,
+            {
+              target: JSON.stringify(target),
+              content: JSON.stringify(content),
+              summary: args.summary ?? row.summary,
+              content_sha256: contentSha256({
+                integration: row.integration,
+                action: row.action,
+                target,
+                content,
+              }),
+              policy: null,
+              reviewer: null,
+              chat_approval: 0,
+              awaiting: null,
+              approval: null,
+              rejection: null,
+              review_session: null,
+              review_deadline_at: null,
+            },
+            { preview },
+          );
+          return {
+            result: view(tx.db, reread(tx.db, row.id), ctx, preview),
+            events: [event],
+          };
+        },
+      });
+    },
+
+    async "outbox.submit"(args, ctx) {
+      const actor = actorOf(ctx);
+      return ctx.write({
+        actor,
+        check(c) {
+          const row = findAction(c.db, args.id);
+          if (row.state !== "draft") throw stateConflict(row);
+          return row;
+        },
+        async plugins(/** @type {ActionRow} */ row) {
+          await recheckDraft(deps.plugins, row.integration, draftOf(row));
+        },
+        rows(tx, c) {
+          /** @type {ActionRow} */
+          const seen = c.plan;
+          const row = reread(tx.db, seen.id);
+          unchanged(row, seen);
+          const config = plexus();
+          const policy = sendModeFor(config, row.integration, row.action);
+          const outlet = sendPolicyFor(config, row.integration);
+          // OB-1: every mode waits for the user; OB-2 starts the reviewer
+          // under review and sends under auto.
+          const event = transition(
+            tx,
+            row,
+            "submitted",
+            actor,
+            {
+              policy,
+              reviewer: policy === "review" ? (outlet.reviewer ?? null) : null,
+              chat_approval: outlet.chat_approval === true ? 1 : 0,
+              awaiting: "user",
+              submitted_at: tx.nowMs,
+            },
+            {},
+            { policy, awaiting: "user" },
+          );
+          return {
+            result: view(tx.db, reread(tx.db, row.id), ctx),
+            events: [event],
+          };
+        },
+      });
+    },
+
+    async "outbox.discard"(args, ctx) {
+      const actor = actorOf(ctx);
+      return ctx.write({
+        actor,
+        check(c) {
+          const row = findAction(c.db, args.id);
+          if (!DISCARDABLE.has(row.state)) throw stateConflict(row);
+          if (row.state === "failed" && ctx.caller.credential !== "user") {
+            throw new CommandError(
+              "forbidden",
+              "Only the user may discard a failed action.",
+            );
+          }
+          return row;
+        },
+        rows(tx, c) {
+          /** @type {ActionRow} */
+          const seen = c.plan;
+          const row = reread(tx.db, seen.id);
+          unchanged(row, seen);
+          const event = transition(
+            tx,
+            row,
+            "discarded",
+            actor,
+            { awaiting: null, review_session: null, review_deadline_at: null },
+            args.reason === undefined ? {} : { note: args.reason },
+          );
+          return {
+            result: view(tx.db, reread(tx.db, row.id), ctx),
+            events: [event],
+          };
+        },
+      });
+    },
+
+    "outbox.list"(args, ctx) {
+      const db = deps.state.db;
+      const states = args.state ?? OPEN;
+      const params = [...states];
+      let sql = `SELECT rowid AS rid, * FROM actions WHERE state IN (${states
+        .map(() => "?")
+        .join(", ")})`;
+      if (args.job !== undefined) {
+        sql += " AND job = ?";
+        params.push(args.job);
+      }
+      if (args.integration !== undefined) {
+        sql += " AND integration = ?";
+        params.push(args.integration);
+      }
+      const rows = /** @type {(ActionRow & { rid: number })[]} */ (
+        /** @type {unknown} */ (
+          db.prepare(`${sql} ORDER BY rowid DESC`).all(...params)
+        )
+      );
+      const page = paginate(
+        "outbox.list",
+        /** @type {import("../registry/paging.js").Page} */ (ctx.page),
+        rows,
+        (r) => [-Number(r.rid)],
+      );
+      return {
+        items: page.items.map(({ rid: _rid, ...row }) => view(db, row, ctx)),
+        next_cursor: page.next_cursor,
+      };
+    },
+
+    "outbox.show"(args, ctx) {
+      const db = deps.state.db;
+      return view(db, findAction(db, args.id), ctx);
+    },
+  };
+}
