@@ -35,6 +35,8 @@ import { readStatic, staticFile } from "./static.js";
  *   The fields `/health` adds for a valid credential.
  * @property {() => boolean} [stopping] True during shutdown (HL4).
  * @property {(message: string, error: unknown) => void} [log]
+ * @property {import("./sse/index.js").EventStream} [events] Serves
+ *   `GET /api/events` (section 4).
  */
 
 /** `X-Plexus-Client` values (section 2, H3). */
@@ -227,6 +229,41 @@ export function createHttpHandler(options) {
   }
 
   /**
+   * `GET /api/events`: H5, then the stream (section 4).
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   * @param {string} requestId
+   * @param {import("./sse/index.js").EventStream} stream
+   */
+  async function events(req, res, requestId, stream) {
+    const token = bearerToken(req.headers.authorization);
+    const presented =
+      token !== undefined
+        ? { token }
+        : { cookie: sessionCookie(req.headers.cookie) };
+    const identity =
+      presented.token !== undefined || presented.cookie !== undefined
+        ? await credentials.authenticate(presented)
+        : null;
+    if (!identity) {
+      fail(
+        res,
+        requestId,
+        "",
+        "forbidden",
+        "No valid credential was presented.",
+        401,
+      );
+      return;
+    }
+    if (stream.full()) {
+      fail(res, requestId, "", "unavailable", "Too many open event streams.");
+      return;
+    }
+    stream.open(req, res, presented, requestId);
+  }
+
+  /**
    * @param {IncomingMessage} req
    * @param {ServerResponse} res
    * @param {string} requestId
@@ -344,6 +381,10 @@ export function createHttpHandler(options) {
         name,
         query,
       );
+      return;
+    }
+    if (req.method === "GET" && pathname === "/api/events" && options.events) {
+      await events(req, res, requestId, options.events);
       return;
     }
     if (api) {

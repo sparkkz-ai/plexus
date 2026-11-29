@@ -396,11 +396,16 @@ test("plan:SV-5-4 the server streams command changes and ends streams on shutdow
     handlers: {
       "job.log": (/** @type {any} */ args, /** @type {any} */ ctx) =>
         ctx.write({
-          job: args.job,
+          job: args.id,
           rows: () => ({
             result: {},
             events: [
-              { type: "job.log", job: args.job, data: { text: args.text } },
+              {
+                type: "job.log",
+                actor: ctx.actor,
+                job: args.id,
+                data: { text: args.text },
+              },
             ],
           }),
         }),
@@ -420,7 +425,7 @@ test("plan:SV-5-4 the server streams command changes and ends streams on shutdow
       "x-plexus-client": "cli",
       "content-type": "application/json",
     },
-    body: JSON.stringify({ job: "node22", text: "hello there" }),
+    body: JSON.stringify({ id: "node22", text: "hello there" }),
   });
   const body = await res.json();
   assert.equal(res.status, 200, JSON.stringify(body));
