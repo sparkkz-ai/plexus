@@ -709,17 +709,21 @@ function registerUsage(args) {
 
 /**
  * Adopts a non-ended session whose recorded host ref matches the caller's:
- * stores the hash of a new token, which revokes the old one, and keeps its
+ * stores the hash of a new token of the session's credential kind, which
+ * revokes the old one, and keeps its
  * host ref, role and lease (behaviour `runs-sessions.md` session.register
  * step 2).
  * @param {SessionsDeps} deps
  * @param {HandlerContext} ctx
  * @param {Record<string, any>} row
- * @param {string} token
  * @param {number | null} pid
  */
-async function adopt(deps, ctx, row, token, pid) {
+async function adopt(deps, ctx, row, pid) {
   const d = db(deps);
+  const token = mintToken(
+    row.credential === "reviewer" ? PREFIX.reviewer : PREFIX.agent,
+    deps.randomBytes,
+  );
   await ctx.write({
     actor: /** @type {string} */ (ctx.actor),
     job: row.job ?? undefined,
@@ -798,7 +802,6 @@ function sessionRegister(deps) {
     const ref = /** @type {Record<string, any>} */ (who.ref);
     const pid = Number.isInteger(who.pid) ? who.pid : null;
     const d = db(deps);
-    const token = mintToken(PREFIX.agent, deps.randomBytes);
     const actor = /** @type {string} */ (ctx.actor);
 
     const known = /** @type {any} */ (
@@ -811,9 +814,10 @@ function sessionRegister(deps) {
         .get(String(ref.host), String(ref.id))
     );
     if (known && known.state !== "starting") {
-      return adopt(deps, ctx, known, token, pid);
+      return adopt(deps, ctx, known, pid);
     }
     if (!known) registerUsage(args);
+    const token = mintToken(PREFIX.agent, deps.randomBytes);
     const target = known
       ? known
       : claimed
