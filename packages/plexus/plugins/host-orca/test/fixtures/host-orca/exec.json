@@ -1,0 +1,89 @@
+{
+  "calls": [
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-start",
+        "--spec-file",
+        "-",
+        "--worktree",
+        "path:/w/app-node22",
+        "--agent",
+        "claude",
+        "--model",
+        "sonnet",
+        "--task-title",
+        "node22-3",
+        "--display-name",
+        "node22-3",
+        "--from",
+        "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11",
+        "--json"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatchId\": \"ctx_9f13a2b4c5d6\",\n    \"taskId\": \"task_3c1a7e8f9a0b\",\n    \"runId\": \"run_77\",\n    \"state\": \"ready\",\n    \"agent\": \"claude\",\n    \"model\": \"sonnet\",\n    \"effort\": \"medium\",\n    \"mode\": \"structured\",\n    \"terminal\": \"structworker_b81d0c2e-3f4a-4b5c-8d6e-7f8091a2b3c4\",\n    \"workspace\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/app-node22\",\n    \"next\": \"Orca wakes you when workers report; end your turn when you're done.\"\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-start",
+        "--spec-file",
+        "-",
+        "--worktree",
+        "path:/w/review-7f3a",
+        "--agent",
+        "claude",
+        "--model",
+        "haiku",
+        "--task-title",
+        "Review the reply to example-org/app#412",
+        "--display-name",
+        "review-7f3a",
+        "--keep-open",
+        "--from",
+        "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11",
+        "--json"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatchId\": \"ctx_7a21b3c4d5e6\",\n    \"taskId\": \"task_8d2e4f6a8b0c\",\n    \"runId\": \"run_77\",\n    \"state\": \"ready\",\n    \"agent\": \"claude\",\n    \"model\": \"haiku\",\n    \"effort\": \"medium\",\n    \"mode\": \"structured\",\n    \"terminal\": \"structworker_c92e1d3f-4a5b-4c6d-9e7f-8091a2b3c4d5\",\n    \"workspace\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/review-7f3a\",\n    \"keptOpen\": true,\n    \"next\": \"Orca wakes you when workers report; end your turn when you're done.\"\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/w/app",
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/heads/plexus/node22-4"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n"
+    },
+    {
+      "argv": ["orca", "orchestration", "worker-list", "--json", "--full"],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"workers\": [\n      {\n        \"dispatchId\": \"ctx_7a21b3c4d5e6\",\n        \"taskId\": \"task_8d2e4f6a8b0c\",\n        \"runId\": \"run_77\",\n        \"workerState\": \"ready\",\n        \"dispatchStatus\": \"dispatched\",\n        \"agentTerminalHandle\": \"structworker_c92e1d3f-4a5b-4c6d-9e7f-8091a2b3c4d5\",\n        \"terminalState\": \"active\",\n        \"coordinatedFrom\": null,\n        \"projection\": {\n          \"id\": \"ctx_7a21b3c4d5e6\",\n          \"dispatchId\": \"ctx_7a21b3c4d5e6\",\n          \"taskId\": \"task_8d2e4f6a8b0c\",\n          \"runId\": \"run_77\",\n          \"role\": \"worker\",\n          \"parent\": null,\n          \"provider\": {\n            \"id\": \"claude\",\n            \"model\": \"sonnet\"\n          },\n          \"host\": {\n            \"kind\": \"local\",\n            \"id\": \"local\"\n          },\n          \"workspace\": {\n            \"id\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/review-7f3a\",\n            \"kind\": \"folder_or_worktree\"\n          },\n          \"stage\": {\n            \"worker\": \"ready\",\n            \"dispatch\": \"dispatched\",\n            \"detail\": \"input_accepted\",\n            \"activity\": \"done\"\n          },\n          \"outcome\": \"in_progress\",\n          \"liveness\": {\n            \"verdict\": \"live\",\n            \"observedAt\": 1795930339978,\n            \"source\": \"execution_host\"\n          }\n        }\n      },\n      {\n        \"dispatchId\": \"ctx_9f13a2b4c5d6\",\n        \"taskId\": \"task_3c1a7e8f9a0b\",\n        \"runId\": \"run_77\",\n        \"workerState\": \"ready\",\n        \"dispatchStatus\": \"dispatched\",\n        \"agentTerminalHandle\": \"structworker_b81d0c2e-3f4a-4b5c-8d6e-7f8091a2b3c4\",\n        \"terminalState\": \"active\",\n        \"coordinatedFrom\": null,\n        \"projection\": {\n          \"id\": \"ctx_9f13a2b4c5d6\",\n          \"dispatchId\": \"ctx_9f13a2b4c5d6\",\n          \"taskId\": \"task_3c1a7e8f9a0b\",\n          \"runId\": \"run_77\",\n          \"role\": \"worker\",\n          \"parent\": null,\n          \"provider\": {\n            \"id\": \"claude\",\n            \"model\": \"sonnet\"\n          },\n          \"host\": {\n            \"kind\": \"local\",\n            \"id\": \"local\"\n          },\n          \"workspace\": {\n            \"id\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/app-node22\",\n            \"kind\": \"folder_or_worktree\"\n          },\n          \"stage\": {\n            \"worker\": \"ready\",\n            \"dispatch\": \"dispatched\",\n            \"detail\": \"input_accepted\",\n            \"activity\": \"working\"\n          },\n          \"outcome\": \"in_progress\",\n          \"liveness\": {\n            \"verdict\": \"live\",\n            \"observedAt\": 1795930339978,\n            \"source\": \"execution_host\"\n          }\n        }\n      }\n    ],\n    \"counts\": {\n      \"active\": 2,\n      \"retained\": 0,\n      \"released\": 1\n    },\n    \"page\": {\n      \"limit\": 2,\n      \"total\": 3,\n      \"hasMore\": true,\n      \"nextCursor\": \"eyJ2ZXJzaW9uIjoyfQ\"\n    },\n    \"scope\": {\n      \"source\": \"all\"\n    }\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-list",
+        "--json",
+        "--full",
+        "--cursor",
+        "eyJ2ZXJzaW9uIjoyfQ"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"workers\": [\n      {\n        \"dispatchId\": \"ctx_4536ae76e61b\",\n        \"taskId\": \"task_170f2ea63e86\",\n        \"runId\": \"run_77\",\n        \"workerState\": \"succeeded\",\n        \"dispatchStatus\": \"completed\",\n        \"agentTerminalHandle\": \"structworker_db3fbdf5-1a2b-4c3d-8e4f-5a6b7c8d9e0f\",\n        \"terminalState\": \"released\",\n        \"coordinatedFrom\": null,\n        \"projection\": {\n          \"id\": \"ctx_4536ae76e61b\",\n          \"dispatchId\": \"ctx_4536ae76e61b\",\n          \"taskId\": \"task_170f2ea63e86\",\n          \"runId\": \"run_77\",\n          \"role\": \"worker\",\n          \"parent\": null,\n          \"provider\": {\n            \"id\": \"claude\",\n            \"model\": \"sonnet\"\n          },\n          \"host\": {\n            \"kind\": \"local\",\n            \"id\": \"local\"\n          },\n          \"workspace\": {\n            \"id\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/app-node21\",\n            \"kind\": \"folder_or_worktree\"\n          },\n          \"stage\": {\n            \"worker\": \"succeeded\",\n            \"dispatch\": \"completed\",\n            \"detail\": \"settled\",\n            \"activity\": \"unknown\"\n          },\n          \"outcome\": \"succeeded\",\n          \"liveness\": {\n            \"verdict\": \"exited\",\n            \"observedAt\": 1795930339978,\n            \"source\": \"resource_release\"\n          }\n        }\n      }\n    ],\n    \"counts\": {\n      \"active\": 2,\n      \"retained\": 0,\n      \"released\": 1\n    },\n    \"page\": {\n      \"limit\": 2,\n      \"total\": 3,\n      \"hasMore\": false,\n      \"nextCursor\": null\n    },\n    \"scope\": {\n      \"source\": \"all\"\n    }\n  }\n}\n"
+    }
+  ]
+}
