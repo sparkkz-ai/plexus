@@ -7,7 +7,7 @@ import {
   buildRpcErrorResponse,
   createLineReader,
   encodeMessage,
-  PLUGIN_FAIL_CODES,
+  PLUGIN_RETURNED_CODES,
   RPC_ERRORS,
 } from "./protocol/index.js";
 import { redactString } from "./replay.js";
@@ -156,7 +156,7 @@ export function serve(impl, options = {}) {
           initialized = true;
           sendLine(buildOkResponse(id, res));
         } else {
-          const code = PLUGIN_FAIL_CODES.includes(res.code)
+          const code = PLUGIN_RETURNED_CODES.includes(res.code)
             ? res.code
             : "internal";
           const reason =
@@ -166,7 +166,9 @@ export function serve(impl, options = {}) {
           sendLine(buildFailResponse(id, buildFailResult(code, reason)));
         }
       } catch (err) {
-        const secrets = params?.secrets ?? {};
+        const secrets = /** @type {Record<string, unknown> | undefined} */ (
+          params?.secrets
+        );
         const rawMsg = err instanceof Error ? err.message : String(err);
         const redacted = redactString(rawMsg, secrets).slice(0, 2000);
         sendLine(
@@ -251,7 +253,7 @@ export function serve(impl, options = {}) {
       if (result.ok === true) {
         sendLine(buildOkResponse(id, result));
       } else {
-        const code = PLUGIN_FAIL_CODES.includes(result.code)
+        const code = PLUGIN_RETURNED_CODES.includes(result.code)
           ? result.code
           : "internal";
         const reason =

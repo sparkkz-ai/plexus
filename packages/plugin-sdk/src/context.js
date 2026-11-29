@@ -50,7 +50,6 @@ export function createContext(initParams = {}, options = {}) {
     info: (msg, fields = {}) => writeLog("info", msg, fields),
     warn: (msg, fields = {}) => writeLog("warn", msg, fields),
     error: (msg, fields = {}) => writeLog("error", msg, fields),
-    debug: (msg, fields = {}) => writeLog("debug", msg, fields),
   };
 
   /**
@@ -210,10 +209,12 @@ export function createContext(initParams = {}, options = {}) {
       windowsHide: true,
     });
 
+    // EPIPE when the command is missing or exits before reading stdin.
+    child.stdin.on("error", () => {});
     if (execOptions.stdin !== undefined && execOptions.stdin !== null) {
       child.stdin.write(execOptions.stdin);
-      child.stdin.end();
     }
+    child.stdin.end();
 
     let stdout = "";
     let stderrOut = "";
@@ -227,7 +228,7 @@ export function createContext(initParams = {}, options = {}) {
 
     const exitCode = await new Promise((resolve) => {
       child.on("close", (code) => {
-        resolve(code ?? 0);
+        resolve(code ?? 1);
       });
       child.on("error", (err) => {
         stderrOut += `\n${err.message}`;
