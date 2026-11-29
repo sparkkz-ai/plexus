@@ -11,7 +11,7 @@ import {
   readAgentToken,
   writeAgentToken,
 } from "./agent-file.js";
-import { BROWSER_TTL_MS, createPairing } from "./pairing.js";
+import { BROWSER_TTL_MS, createPairing } from "./pairing/index.js";
 import { hashesEqual, mintToken, PREFIX, sha256Hex } from "./tokens.js";
 
 export {
@@ -20,7 +20,7 @@ export {
   readAgentToken,
   writeAgentToken,
 } from "./agent-file.js";
-export { BROWSER_TTL_MS, CODE_TTL_MS } from "./pairing.js";
+export { BROWSER_TTL_MS, CODE_TTL_MS } from "./pairing/index.js";
 export { hashesEqual, mintToken, PREFIX, sha256Hex } from "./tokens.js";
 
 /** The commands this module handles. */

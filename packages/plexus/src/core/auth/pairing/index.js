@@ -3,7 +3,7 @@
 // Codes and cookie values never reach a result other than their own, an
 // event or a log line; only their SHA-256 is kept.
 
-import { hashesEqual, sha256Hex } from "./tokens.js";
+import { hashesEqual, sha256Hex } from "../tokens.js";
 
 /** A pairing code's lifetime. */
 export const CODE_TTL_MS = 60000;
@@ -13,7 +13,7 @@ export const BROWSER_TTL_MS = 30 * 86400000;
 
 /**
  * @typedef {object} PairingOptions
- * @property {{ writeTransaction: import("../store/state/index.js").StateDb["writeTransaction"] }} state
+ * @property {{ writeTransaction: import("../../store/state/index.js").StateDb["writeTransaction"] }} state
  * @property {{ nowMs(): number }} clock
  * @property {(size: number) => Buffer} randomBytes
  * @property {() => number} port The port the pairing link names.
