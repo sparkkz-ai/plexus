@@ -486,3 +486,40 @@ test(
     assert.ok(!logs.includes(u.searchParams.get("code") ?? "\u0000"));
   },
 );
+
+test(
+  "plan:SV-4-6 a request the cookie authenticates sends the cookie again with a fresh Max-Age",
+  OPTS,
+  async (t) => {
+    const h = await openPairing(t);
+    const cookie = await h.pair();
+    const ok = await h.whoami(cookie);
+    signedIn(ok);
+    const cookies = ok.headers["set-cookie"] ?? [];
+    assert.equal(cookies.length, 1);
+    const m = COOKIE_SET.exec(cookies[0]);
+    assert.ok(m, cookies[0]);
+    assert.equal(m[1], cookie);
+    const bearer = await request(h.port, "/api/q/auth.whoami", {
+      headers: { authorization: `Bearer ${USER}`, "x-plexus-client": "tray" },
+    });
+    assert.equal(bearer.status, 200, bearer.text);
+    assert.equal(bearer.headers["set-cookie"], undefined);
+    const unknown = await h.whoami("A".repeat(43));
+    refused401(unknown);
+    assert.equal(unknown.headers["set-cookie"], undefined);
+    const out = await request(h.port, "/api/cmd/auth.signOut", {
+      method: "POST",
+      headers: {
+        cookie: `plexus_session=${cookie}`,
+        origin: `http://127.0.0.1:${h.port}`,
+        "x-plexus-client": "dashboard",
+      },
+      body: "{}",
+    });
+    assert.equal(out.status, 200, out.text);
+    assert.deepEqual(out.headers["set-cookie"], [
+      "plexus_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
+    ]);
+  },
+);
