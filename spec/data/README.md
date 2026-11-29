@@ -78,6 +78,7 @@ The runtime permission files deny agents writes to the whole config folder and t
     ├── agent.token                        owner-only
     ├── server.json                        pid, port, version, api, format_version, started
     ├── server.lock                        pid, host, started
+    ├── start-login.mjs                    Windows login item launcher (API cli.md section 6.2)
     ├── logs/                              JSON-lines logs; logs/plugins/<plugin-id>.log
     ├── permissions/                       runtime permission files (plugin spec)
     ├── cache/                             server caches

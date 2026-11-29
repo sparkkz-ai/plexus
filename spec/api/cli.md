@@ -158,7 +158,7 @@ The login item runs the server when the user logs in. It is optional; `init` ins
 | Platform | Login item | Runs |
 |---|---|---|
 | macOS | launchd agent `~/Library/LaunchAgents/plexus.server.plist`, loaded with `launchctl bootstrap gui/<uid>`; `RunAtLoad` true, `KeepAlive` false | `plexus start --foreground` |
-| Windows | Shortcut `Plexus.lnk` in the user's Startup folder (`shell:startup`) | `plexus start` (minimised; it exits once the server answers) |
+| Windows | Shortcut `Plexus.lnk` in the user's Startup folder (`shell:startup`). A shortcut has no environment block, so it runs `node.exe` on the launcher script `<data>/.plexus/start-login.mjs`, which sets `PLEXUS_DATA` and `PLEXUS_CONFIG_DIR` and then runs `plexus start --foreground`. The launcher is ignored by git, and is written and removed together with the shortcut | `plexus start --foreground`, through the launcher |
 | Linux | systemd user unit `~/.config/systemd/user/plexus.service`, enabled with `systemctl --user enable` | `plexus start --foreground` |
 
 Each item passes `PLEXUS_DATA` and, when set at `init`, `PLEXUS_CONFIG_DIR`.
@@ -169,7 +169,7 @@ Each target must be absent or empty, and no server may hold `<data target>/.plex
 
 ### 6.4 `plexus uninstall`
 
-Asks `Uninstall Plexus? The data and config folders are kept. [y/N]` unless `--yes`. Then, in order: reads the user token and calls `server.stop` if the server runs; removes the login item; calls the runtime plugin's `installSkills` with an empty list; deletes `.plexus/permissions/`; deletes `location.json`, `.plexus/agent.token`, the session token cache folder (section 2) and the user token from the OS secret store. It prints that the data and config folders were kept, with their paths.
+Asks `Uninstall Plexus? The data and config folders are kept. [y/N]` unless `--yes`. Then, in order: reads the user token and calls `server.stop` if the server runs; removes the login item (on Windows, with `.plexus/start-login.mjs`); calls the runtime plugin's `installSkills` with an empty list; deletes `.plexus/permissions/`; deletes `location.json`, `.plexus/agent.token`, the session token cache folder (section 2) and the user token from the OS secret store. It prints that the data and config folders were kept, with their paths.
 
 ## 7. Help
 
