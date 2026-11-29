@@ -10,6 +10,7 @@ The contract kit checks one plugin against this unit without the real server or 
   - fake secret values from `test/secrets.yaml`;
   - `init.test.replay_dir` = `test/fixtures/<plugin id>/`.
 - Plugin-specific inputs and expected outputs come from `test/scenarios.yaml` (section 4). Generic assertions apply to every plugin without scenarios.
+- `test/secrets.yaml` is a map `{<secret name>: <fake value>}`. An invalid test config fails P3. The kit uses a temporary folder for `PLEXUS_PLUGIN_DIR`.
 - Output is the `node:test` TAP stream. Exit code 0 only when every test passes. A test with no scenario input is reported as skipped, never as passed.
 
 ## 2. Assertions on every call
@@ -21,7 +22,7 @@ Throughout the run the kit records every message and checks:
 | A1 | Every response matches `protocol.schema.json#/$defs/response` and the method's result schema |
 | A2 | stdout carries nothing but protocol messages (README 3.8) |
 | A3 | No value from `test/secrets.yaml` appears in stderr |
-| A4 | In replay mode no request or command is made that is not in the fixtures; an unmatched one fails the test that caused it |
+| A4 | In replay mode no request or command is made that is not in the fixtures. An unmatched one fails A4, and the failure names the test during which it was made |
 | A5 | The process never writes inside `data_dir` and never reads its `.plexus/` (the kit gives a read-only copy with a `.plexus/agent.token` it watches, and compares the copy after) |
 
 ## 3. Fixture formats
@@ -79,8 +80,8 @@ integration-github:
 | P4 | An unknown method returns `-32601` or `{ok:false, code:"unsupported"}`, and the process keeps running |
 | P5 | 20 calls with params of the wrong types return `invalid`, `-32602` or `unsupported`; none crashes the process |
 | P6 | Methods of a capability group the plugin declares absent return `unsupported` |
-| P7 | `ping` is answered within 5 s while a call whose fixture has `delay_ms: 10000` is outstanding (skipped if no such fixture) |
-| P8 | With `max_concurrency` > 1, two concurrent calls get responses matched by id, in any order |
+| P7 | `ping` is answered within 5 s while a call whose fixture has `delay_ms: 10000` is outstanding. The kit calls, one at a time, each `scenarios.yaml` entry whose key is a method of the interface, with the entry (less `fixture`, `field`, `request`) as params, and sends `ping` alongside. P7 is skipped when there is no such fixture, or when no call is still outstanding when `ping` is answered |
+| P8 | With `max_concurrency` > 1, two concurrent calls get responses matched by id, in any order. The kit sends `ping` and an unknown method in one write |
 | P9 | `shutdown` returns `{ok:true}`; the process exits within 5 s of stdin closing |
 | P10 | stdin closed without `shutdown`: the process exits within 5 s |
 | P11 | No result has `code` `timeout`, `crashed` or `disabled` (server-only codes) |
