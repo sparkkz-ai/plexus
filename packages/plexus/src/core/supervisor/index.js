@@ -73,6 +73,7 @@ export const PROTOCOL = 1;
  *   entry: {node?: string, command?: string, args?: string[]},
  *   secrets?: SecretDecl[],
  *   env_passthrough?: string[],
+ *   whoami_env?: string[],
  *   package?: string,
  *   version?: string,
  * }} PluginDef
