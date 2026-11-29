@@ -1,0 +1,358 @@
+// The page shell (ux/README.md sections 2, 3, 5 to 10): header, hash routes,
+// needs-you, banners, toasts, error mapping, offline state, live updates and
+// stale-revision conflicts. A view registers itself for a route with
+// `registerView`; the module boots once the document has loaded.
+
+import * as api from "./api.js";
+import { saveEdit as saveWithConflicts } from "./conflict.js";
+import { h } from "./dom.js";
+import { errorText } from "./errors.js";
+import { createHeader } from "./header.js";
+import { createLive } from "./live.js";
+import { parseRoute } from "./routes.js";
+import { createScreen } from "./screen.js";
+import { throttle } from "./timing.js";
+import { mountToasts, showToast } from "./toasts.js";
+import { actionView, boardView, cardView, placeholderView } from "./views.js";
+
+/**
+ * @typedef {import("./views.js").View} View
+ * @typedef {import("./views.js").Mounted} Mounted
+ * @typedef {import("./api.js").Reply} Reply
+ */
+
+export { api, showToast };
+
+const OFFLINE_TIP = "Plexus server is not reachable";
+const BOARD_EVERY_MS = 1000;
+
+/** @type {Map<string, View>} */
+const views = new Map([
+  ["board", boardView],
+  ["card", cardView],
+  ["action", actionView],
+]);
+const TITLES = /** @type {Record<string, string>} */ ({
+  inbox: "Inbox",
+  outbox: "Outbox",
+  sessions: "Sessions",
+  settings: "Settings",
+  proposal: "Config proposal",
+  cmd: "Command",
+  setup: "Setup",
+});
+
+/** @type {ReturnType<typeof createHeader> | null} */
+let header = null;
+/** @type {HTMLElement | null} */
+let main = null;
+/** @type {{ key: string, mounted: Mounted } | null} */
+let current = null;
+/** @type {{ el: HTMLElement, mounted: Mounted } | null} */
+let overlay = null;
+let mainHash = "#/board";
+let offline = false;
+/** @type {number | null} */
+let pageApi = null;
+
+/**
+ * Registers the view for a route name (`board`, `inbox`, `card`, ...).
+ * A later registration replaces the shell's own view.
+ * @param {string} name
+ * @param {View} view
+ */
+export function registerView(name, view) {
+  views.set(name, view);
+  if (current) {
+    current = null;
+    render();
+  }
+}
+
+/**
+ * Shows a failure as section 8 says.
+ * @param {unknown} err
+ * @param {{ thing?: string }} [options]
+ */
+function report(err, options = {}) {
+  if (err instanceof api.NetworkError) return;
+  if (!(err instanceof api.ApiError)) {
+    showToast(String(err), { error: true });
+    return;
+  }
+  if (err.status === 401) return;
+  showToast(
+    errorText(
+      { ...err, message: err.message },
+      { thing: options.thing, retryAfter: err.retryAfter },
+    ),
+    { error: true },
+  );
+  if (err.code === "not_found" || err.code === "conflict") refetchOpen();
+}
+
+/**
+ * Runs a command (a write unless `read`), and shows a failure as a toast.
+ * Resolves with the result, or undefined after a failure.
+ * @param {string} name
+ * @param {Record<string, unknown>} [args]
+ * @param {{ thing?: string, read?: boolean }} [options]
+ */
+export async function run(name, args = {}, options = {}) {
+  try {
+    const reply = await (options.read ? api.read : api.write)(name, args);
+    return reply.result;
+  } catch (err) {
+    report(err, options);
+    return undefined;
+  }
+}
+
+/**
+ * Sends an edit that carries `expect_rev`; a conflict opens the dialog.
+ * @param {import("./conflict.js").EditOptions} options
+ */
+export function saveEdit(options) {
+  return saveWithConflicts(options, (err) => report(err));
+}
+
+/** @type {Set<(reply: Reply) => void>} */
+const boardListeners = new Set();
+/** @type {Promise<Reply> | null} */
+let boardInFlight = null;
+
+/** `board.show`, shared by the header and the open screen. */
+function fetchBoard() {
+  if (!boardInFlight) {
+    boardInFlight = api
+      .read("board.show")
+      .then((reply) => {
+        for (const listener of boardListeners) listener(reply);
+        return reply;
+      })
+      .finally(() => {
+        boardInFlight = null;
+      });
+  }
+  return boardInFlight;
+}
+
+const refreshBoard = throttle(() => {
+  fetchBoard().catch(() => {});
+}, BOARD_EVERY_MS);
+
+async function refreshCounts() {
+  if (!header) return;
+  const h1 = header;
+  await Promise.all([
+    api
+      .read("inbox.list", { status: ["new"], limit: 500 })
+      .then((r) => h1.count("inbox", r.result.items.length))
+      .catch(() => {}),
+    api
+      .read("outbox.list", { limit: 500 })
+      .then((r) => h1.count("outbox", r.result.items.length))
+      .catch(() => {}),
+  ]);
+}
+
+/** @type {import("./views.js").ViewContext} */
+const context = {
+  api,
+  screen: createScreen,
+  board: fetchBoard,
+  onBoard(listener) {
+    boardListeners.add(listener);
+    return () => boardListeners.delete(listener);
+  },
+  run,
+};
+
+function refetchOpen() {
+  current?.mounted.refetch();
+  overlay?.mounted.refetch();
+}
+
+function refetchAll() {
+  refreshBoard();
+  void refreshCounts();
+  refetchOpen();
+}
+
+/** @param {string} name */
+function viewFor(name) {
+  return views.get(name) ?? placeholderView(TITLES[name] ?? name);
+}
+
+/**
+ * @param {import("./routes.js").Route} route
+ * @param {string} hash
+ */
+function mountMain(route, hash) {
+  if (!main) return;
+  current?.mounted.unmount?.();
+  const view = viewFor(route.name);
+  main.replaceChildren();
+  main.dataset.view = route.name;
+  mainHash = hash;
+  current = {
+    key: `${route.name}/${route.param}?${JSON.stringify(route.query)}`,
+    mounted: view.mount(main, route, context),
+  };
+  document.title = `${view.title} · Plexus`;
+}
+
+function closeOverlay() {
+  if (!overlay) return;
+  overlay.mounted.unmount?.();
+  overlay.el.remove();
+  overlay = null;
+}
+
+/**
+ * @param {View} view
+ * @param {import("./routes.js").Route} route
+ */
+function openOverlay(view, route) {
+  closeOverlay();
+  const content = h("div", { class: "px-popup-body" });
+  const dialog = h(
+    "div",
+    {
+      class: "px-dialog px-popup",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "px-popup-title",
+      "data-testid": "popup",
+    },
+    h(
+      "button",
+      {
+        type: "button",
+        class: "px-close",
+        "aria-label": "Close",
+        onclick: () => {
+          location.hash = mainHash;
+        },
+      },
+      "×",
+    ),
+    content,
+  );
+  const el = h("div", { class: "px-overlay" }, dialog);
+  document.body.append(el);
+  overlay = { el, mounted: view.mount(content, route, context) };
+}
+
+function render() {
+  const route = parseRoute(location.hash);
+  if (route.unknown) showToast("Page not found");
+  const view = viewFor(route.name);
+  if (view.overlay) {
+    if (!current) mountMain(parseRoute("#/board"), "#/board");
+    openOverlay(view, route);
+    return;
+  }
+  closeOverlay();
+  const key = `${route.name}/${route.param}?${JSON.stringify(route.query)}`;
+  if (current?.key !== key) {
+    mountMain(route, route.unknown ? "#/board" : location.hash || "#/board");
+  }
+}
+
+/** Disables or restores every write control (section 5, Offline). */
+function applyOffline() {
+  for (const el of document.querySelectorAll("[data-px-write]")) {
+    const control = /** @type {HTMLButtonElement} */ (el);
+    if (offline) {
+      if (control.hasAttribute("data-px-offline-title")) continue;
+      control.setAttribute("data-px-offline-title", control.title);
+      control.disabled = true;
+      control.title = OFFLINE_TIP;
+    } else if (control.hasAttribute("data-px-offline-title")) {
+      const title = control.getAttribute("data-px-offline-title");
+      control.removeAttribute("data-px-offline-title");
+      control.disabled = false;
+      if (title) control.title = title;
+      else control.removeAttribute("title");
+    }
+  }
+}
+
+/** @param {boolean} on */
+function setOffline(on) {
+  offline = on;
+  document.documentElement.toggleAttribute("data-px-offline", on);
+  applyOffline();
+}
+
+/** @param {unknown} value */
+function seenApi(value) {
+  if (typeof value !== "number") return;
+  if (pageApi === null) pageApi = value;
+  else if (value !== pageApi) header?.versionBanner();
+}
+
+function boot() {
+  const top = h("div", { class: "px-top" });
+  main = h("main", { class: "px-screen", "data-testid": "screen" });
+  document.body.replaceChildren(top, main);
+  mountToasts(document.body);
+  const hdr = createHeader(top, { run: (command) => run(command) });
+  header = hdr;
+  boardListeners.add((reply) => hdr.board(reply.result));
+
+  new MutationObserver(() => {
+    if (offline) applyOffline();
+  }).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("hashchange", render);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refetchOpen();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    hdr.closeDrawer();
+    if (overlay) location.hash = mainHash;
+  });
+
+  render();
+  refreshBoard();
+  void refreshCounts();
+
+  const live = createLive({
+    hello: (data) => seenApi(data?.api),
+    change(data) {
+      refreshBoard();
+      /** @type {{ type: string, job: string | null, id: string }[]} */
+      const events = Array.isArray(data?.events) ? data.events : [];
+      if (
+        events.some(
+          (e) => e.type.startsWith("inbox.") || e.type === "action.state",
+        )
+      ) {
+        void refreshCounts();
+      }
+      current?.mounted.events?.(events);
+      overlay?.mounted.events?.(events);
+    },
+    reset: refetchAll,
+    back: refetchAll,
+    state(state) {
+      hdr.connection(state);
+      setOffline(state === "offline");
+    },
+  });
+  fetch("/health", { cache: "no-store" })
+    .then((res) => res.json())
+    .then((body) => seenApi(body?.api))
+    .catch(() => {})
+    .finally(() => live.start());
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+}

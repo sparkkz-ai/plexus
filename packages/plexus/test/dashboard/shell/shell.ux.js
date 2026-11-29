@@ -38,7 +38,8 @@ function sse(...frames) {
 
 /**
  * Routes `/api/events`: each request takes the next responder; with none
- * left the request is held open, as an idle stream is.
+ * left the request is held open, as an idle stream is. Use it on a page
+ * from `freshPage`, before its first load.
  * @param {import("@playwright/test").Page} page
  */
 async function controlEvents(page) {
@@ -81,6 +82,17 @@ async function controlEvents(page) {
       });
     },
   };
+}
+
+/**
+ * A new page in the paired context, the harness's page closed: no request
+ * of an earlier page can reach the routes set on it.
+ * @param {import("../harness/index.js").PairedPage} ux
+ */
+async function freshPage(ux) {
+  const page = await ux.context.newPage();
+  await ux.page.close();
+  return page;
 }
 
 /** A promise and its resolver. */
@@ -356,6 +368,47 @@ test("ux:UX-README-07 each error code shows its toast; a 401 goes to /signin", {
   });
   if (!ux) return;
   const { page, context } = ux;
+  // A command answers only the codes it lists (invoke step 6), so each
+  // listed failure is answered here in the server's envelope (http.md 3);
+  // an `internal` failure comes from the real server.
+  /** @type {Record<string, number>} */
+  const STATUS = {
+    usage: 400,
+    invalid: 422,
+    not_found: 404,
+    conflict: 409,
+    forbidden: 403,
+    unsupported: 501,
+    unavailable: 503,
+  };
+  await page.route("**/api/cmd/job.setSection", async (route) => {
+    try {
+      fail();
+    } catch (err) {
+      if (err instanceof CommandError) {
+        /** @type {Record<string, string>} */
+        const headers = { "Content-Type": "application/json; charset=utf-8" };
+        if (err.details.plugin_code === "timeout")
+          headers["Retry-After"] = "30";
+        await route.fulfill({
+          status: STATUS[err.code],
+          headers,
+          body: JSON.stringify({
+            ok: false,
+            error: {
+              code: err.code,
+              message: err.message,
+              details: err.details,
+              command: "job.setSection",
+              request_id: "01JQ9D2B7C8E0F1G2H3J4K5M6N",
+            },
+          }),
+        });
+        return;
+      }
+    }
+    await route.continue();
+  });
 
   /** @param {() => never} thrower @returns {Promise<string>} */
   const toastFor = async (thrower) => {
@@ -468,7 +521,8 @@ test("ux:UX-README-08 an action.state change refetches board.show and the open a
     },
   });
   if (!ux) return;
-  const { page, baseUrl } = ux;
+  const { baseUrl } = ux;
+  const page = await freshPage(ux);
   const events = await controlEvents(page);
   const frames = gate();
   const change = (/** @type {number} */ rev) => [
@@ -497,7 +551,6 @@ test("ux:UX-README-08 an action.state change refetches board.show and the open a
     ),
   );
   await page.goto(`${baseUrl}/#/action/${ACTION_ID}`);
-  await page.reload();
   await expectText(page, '[data-testid="screen"]', "Post a comment");
   await waitFor(() => board.count >= 1, "the first board.show");
   await pauseClock(page);
@@ -525,7 +578,7 @@ test("ux:UX-README-09 a dropped stream shows Reconnecting, then Offline after 30
     server: { handlers: { "board.show": boardShow(() => [], board) } },
   });
   if (!ux) return;
-  const { page } = ux;
+  const page = await freshPage(ux);
   let healthDown = true;
   await page.route("**/health", (route) =>
     healthDown ? route.abort("connectionrefused") : route.continue(),
@@ -538,7 +591,7 @@ test("ux:UX-README-09 a dropped stream shows Reconnecting, then Offline after 30
   );
   for (let i = 0; i < 10; i++) events.fail();
 
-  await page.reload();
+  await page.goto(`${ux.baseUrl}/`);
   await waitFor(() => events.lastIds.length >= 1, "the first connect");
   await pauseClock(page);
   first.open();
@@ -695,10 +748,10 @@ test("ux:UX-README-15 a hello frame with another api version shows the update ba
 }, async (t) => {
   const ux = await openPairedPage(t);
   if (!ux) return;
-  const { page } = ux;
+  const page = await freshPage(ux);
   const events = await controlEvents(page);
   events.send(sse(["hello", { rev: 1, api: 99 }]));
-  await page.reload();
+  await page.goto(`${ux.baseUrl}/`);
   const banner = page.getByTestId("version-banner");
   await banner.waitFor();
   assert.match(String(await banner.textContent()), /Plexus was updated\./);
