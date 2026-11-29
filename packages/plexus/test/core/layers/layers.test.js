@@ -1140,6 +1140,43 @@ test("plan:LY-1-5 a replace-mode overlay cannot add a protected heading (L4)", a
   });
 
   await t.test(
+    "an operation that unfences a protected heading is refused",
+    () => {
+      // The fragment passes the load check: its Rules heading is in a fence.
+      const fenced =
+        "---\nroles: [worker]\n---\n## Mine\nMy text.\n## Other\n```\n## Rules\nfake\n```\n";
+      // Replacing Mine with an unclosed fence moves the fence boundary, so
+      // the hidden Rules heading becomes a real section.
+      const overlay = overlayText(
+        { target: "{kind: fragment, name: user/mine}", base: sha(fenced) },
+        ["## Mine", "```"],
+      );
+      const result = resolveLayers([
+        coreLayer(),
+        userLayer({
+          fragments: [
+            {
+              stem: "mine",
+              roles: ["worker"],
+              text: fenced,
+              path: "custom/fragments/mine.md",
+            },
+          ],
+          overlays: [
+            { path: "custom/overlays/fragments/user--mine.md", text: overlay },
+          ],
+        }),
+      ]);
+      const mine = result.fragments.find((f) => f.name === "user/mine");
+      assert.equal(mine?.text, fenced, "fragment unchanged");
+      assert.equal(result.overlays[0].applied, false);
+      const l4 = findingsFor(result, "L4");
+      assert.equal(l4.length, 1);
+      assert.equal(l4[0].path, "custom/overlays/fragments/user--mine.md");
+    },
+  );
+
+  await t.test(
     "a replace overlay without protected headings still applies",
     () => {
       const overlay = replaceOverlay(
