@@ -948,3 +948,34 @@ test("plan:SE-1a-6 assembleRole takes footer values only, not pre-rendered lines
 });
 
 void BRIEF;
+
+test(
+  "plan:FU-10-2 session.start passes the runtime's describe capabilities.agent to the host spawn as runtime.agent",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, { host: { agent: "fakey" } });
+    const { res } = await startWorker(h);
+    assert.equal(res.ok, true, JSON.stringify(res));
+    const [spawn] = h.plugins.params("spawn");
+    assert.deepEqual(spawn.runtime, {
+      name: "fake",
+      agent: "fakey",
+      model: "model-default",
+    });
+  },
+);
+
+test(
+  "plan:FU-10-3 auth.whoami shows the session's times in settings.timezone, as the session commands do",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    h.settings.timezone = "Pacific/Auckland";
+    const { res } = await startWorker(h);
+    assert.equal(res.ok, true, JSON.stringify(res));
+    const token = h.plugins.params("spawn")[0].env.PLEXUS_TOKEN;
+    const who = await h.ok("auth.whoami", {}, token);
+    assert.match(res.result.session.started, /\+1[23]:00$/);
+    assert.equal(who.session.started, res.result.session.started);
+  },
+);
