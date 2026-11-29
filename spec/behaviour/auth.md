@@ -8,7 +8,7 @@ There are three credential kinds. The server builds the caller from the credenti
 
 | Credential | Token | Identifies | Reaches the server from |
 |---|---|---|---|
-| Agent | File token, `.plexus/agent.token` | No session | Sessions the user starts by hand, until they register; the user's own shell |
+| Agent | File token, `.plexus/agent.token` | No session; events it causes have actor `agent` | Sessions the user starts by hand, until they register; the user's own shell |
 | Agent | Session token (`pxa_`), `PLEXUS_TOKEN` or, for a registered hand-started session, the session token cache | One session and its role | Every session the server or a coordinator starts, and every registered session |
 | Reviewer | Reviewer token (`pxr_`), `PLEXUS_TOKEN` | One reviewer session and one action | The reviewer session |
 | User | User token in the OS secret store; browser cookie `plexus_session` | The user | The tray app (token); the dashboard (cookie). Never the CLI or MCP server. |
