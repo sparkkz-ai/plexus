@@ -8,7 +8,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
-import { MANIFEST_FILE } from "../packages/index.js";
+import { pluginDefs as defsOf, MANIFEST_FILE } from "../packages/index.js";
 import { MCP_COMMAND, ROLES } from "../permissions/index.js";
 
 /**
@@ -32,64 +32,33 @@ const sha256 = (text) =>
   crypto.createHash("sha256").update(text, "utf8").digest("hex");
 
 /**
- * The plugin definitions of one package manifest.
- * @param {string} dir
- * @param {Record<string, any>} manifest
- * @returns {PluginDef[]}
- */
-function defsOf(dir, manifest) {
-  /** @type {any[]} */
-  const declared = manifest.secrets ?? [];
-  /** @param {any} s */
-  const nameOf = (s) => (typeof s === "string" ? s : s?.name);
-  return (manifest.plugins ?? []).map((/** @type {any} */ p) => ({
-    id: p.id,
-    interface: p.interface,
-    dir,
-    entry: p.entry ?? {},
-    secrets: Array.isArray(p.secrets)
-      ? declared.filter((s) => p.secrets.includes(nameOf(s)))
-      : declared,
-    env_passthrough: p.env_passthrough ?? [],
-    whoami_env: p.whoami_env ?? [],
-    package: manifest.id,
-    version: manifest.version,
-  }));
-}
-
-/**
  * Every plugin that can run: the first-party plugins, then those of the
  * installed packages. A first-party package that cannot be read is logged
  * and left out.
  * @param {InstalledPackage[]} packages
  * @param {(message: string, error: unknown) => void} log
- * @param {string} [firstPartyDir]
  * @returns {Promise<PluginDef[]>}
  */
-export async function pluginDefs(
-  packages,
-  log,
-  firstPartyDir = FIRST_PARTY_DIR,
-) {
+export async function pluginDefs(packages, log) {
   /** @type {PluginDef[]} */
   const out = [];
-  const names = (await fs.readdir(firstPartyDir, { withFileTypes: true }))
+  const names = (await fs.readdir(FIRST_PARTY_DIR, { withFileTypes: true }))
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
     .sort();
   for (const name of names) {
-    const dir = path.join(firstPartyDir, name);
+    const dir = path.join(FIRST_PARTY_DIR, name);
     try {
       const manifest = YAML.parse(
         await fs.readFile(path.join(dir, MANIFEST_FILE), "utf8"),
         { version: "1.2" },
       );
-      out.push(...defsOf(dir, manifest ?? {}));
+      out.push(...defsOf(manifest ?? {}, dir));
     } catch (err) {
       log(`reading plugin package ${name}: ${errorText(err)}`, err);
     }
   }
-  for (const p of packages) out.push(...defsOf(p.dir, p.manifest));
+  for (const p of packages) out.push(...defsOf(p.manifest, p.dir));
   return out;
 }
 

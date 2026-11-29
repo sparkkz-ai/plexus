@@ -96,18 +96,19 @@ export function buildPlan(m) {
 }
 
 /**
- * Supervisor definitions for a package's plugins.
- * @param {any} m @param {string} dir
+ * Supervisor definitions for a package's plugins (plugin README 2.3).
+ * @param {Record<string, any>} m The package manifest.
+ * @param {string} dir The package folder.
  * @returns {PluginDef[]}
  */
-function pluginDefs(m, dir) {
+export function pluginDefs(m, dir) {
   const decls = m.secrets ?? [];
   return (m.plugins ?? []).map((/** @type {any} */ p) => ({
     id: p.id,
     interface: p.interface,
     dir,
-    entry: p.entry,
-    secrets: p.secrets
+    entry: p.entry ?? {},
+    secrets: Array.isArray(p.secrets)
       ? decls.filter((/** @type {any} */ d) =>
           p.secrets.includes(secretName(d)),
         )
