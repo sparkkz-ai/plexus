@@ -217,7 +217,7 @@ Two kinds of revision exist.
 | Name | Scope | Value | Changes when |
 |---|---|---|---|
 | `rev` on an entity | One job (its `job.md`), one charter, `STATE.md`, one action | Opaque string. For a document, the first 16 hex characters of the SHA-256 of the file; for an action, a decimal integer. | Any change to that entity, including a hand edit of the file. |
-| Global `rev` | The whole store | Integer | Every committed write transaction. Returned in every success envelope, the `X-Plexus-Rev` header and the SSE feed. |
+| Global `rev` | The whole store | Integer: the sequence number of the last event (`events.seq`) | Every committed write transaction; a command that appends n events grows it by n. Returned in every success envelope, the `X-Plexus-Rev` header and the SSE feed. |
 
 Clients compare an entity `rev` for equality only. Commands that change a job, charter, `STATE.md` or action accept an optional `expect_rev`. When it is given and differs from the entity's current `rev`, the command fails with `conflict` and `details.current_rev`, and writes nothing. When it is omitted, the change applies to the current state. Section commands replace or append one section, so concurrent writers to different sections do not lose each other's text even without `expect_rev`. The dashboard must always send `expect_rev`. When the document does not exist yet, its `rev` is `null`; an `expect_rev` other than `null` then fails with `conflict` and `details.current_rev: null`.
 
