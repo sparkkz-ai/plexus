@@ -27,6 +27,8 @@ The server commits every write it makes in the config folder, and commits the us
 
 Merge rules: mappings merge by key, recursively. A scalar, a list or `null` in a higher layer replaces the lower value whole. The merged result must validate against the settings schema; otherwise the server refuses to start, naming the key and its layer. Each `plugins.<id>` value must validate against that plugin's config schema; otherwise only that plugin fails to start (state `failed`, reason `config_invalid`; plugin spec README, section 3.4) and the server starts without it. `doctor` prints each effective value with the layer it came from.
 
+Layer labels, as `doctor` and start-up errors print them: `core`, `package <package-id>`, `config/settings.yaml`, `config/local.yaml`, `environment`; `plexus.yaml` values use `plexus.yaml`.
+
 **plexus.yaml is not layered.** Its keys come only from the file plus the defaults in section 2. Neither `config/local.yaml` nor environment variables can change them.
 
 **Unknown keys** in any of the three YAML files are invalid.
