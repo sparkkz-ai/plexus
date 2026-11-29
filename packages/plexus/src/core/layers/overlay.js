@@ -2,6 +2,7 @@ import YAML from "yaml";
 import { validate } from "../schemas/index.js";
 import {
   isBlank,
+  normaliseHeading,
   normaliseLineEndings,
   parseResource,
   renderResource,
@@ -243,7 +244,8 @@ export function applyOverlay(target, overlay, options = {}) {
   }
   const entries = options.protected ?? [];
   const own = protectedHeadings(entries, target.kind, target.name);
-  const all = new Set(entries.map((e) => e.heading));
+  // L4 compares normalised headings.
+  const all = new Set(entries.map((e) => normaliseHeading(e.heading)));
   const input = normaliseLineEndings(target.text);
   const parsed = parseResource(input);
   const inputSha = resourceSha256(input);
@@ -260,7 +262,7 @@ export function applyOverlay(target, overlay, options = {}) {
     }
     // Every section of a replace-mode body is new text, so a protected
     // heading in it is an add under that heading (L4).
-    const added = ov.sections.find((s) => all.has(s.heading));
+    const added = ov.sections.find((s) => all.has(normaliseHeading(s.heading)));
     if (added) {
       throw new LayerError(
         `add of a section under protected heading ${added.heading}`,
@@ -294,7 +296,7 @@ export function applyOverlay(target, overlay, options = {}) {
       }
     }
     for (const op of ops) {
-      if (op.operation === "add" && all.has(op.heading)) {
+      if (op.operation === "add" && all.has(normaliseHeading(op.heading))) {
         throw new LayerError(
           `add of a section under protected heading ${op.heading}`,
           "L4",

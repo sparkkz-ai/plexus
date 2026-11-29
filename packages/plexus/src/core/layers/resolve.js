@@ -7,7 +7,7 @@ import {
   LayerError,
   parseOverlay,
 } from "./overlay.js";
-import { parseResource, resourceSha256 } from "./sections.js";
+import { normaliseHeading, parseResource, resourceSha256 } from "./sections.js";
 
 /**
  * @typedef {import("./overlay.js").ProtectedEntry} ProtectedEntry
@@ -91,7 +91,7 @@ import { parseResource, resourceSha256 } from "./sections.js";
  * Defence in depth for L4: the first protected heading that has more
  * sections in `after` than in `before`, or null. A non-core fragment has
  * none before (it is refused at load), so this is also the L4 fragment check.
- * @param {Set<string>} headings
+ * @param {Set<string>} headings Normalised protected headings.
  * @param {string} before
  * @param {string} after
  * @returns {string | null}
@@ -102,14 +102,19 @@ function addedProtectedHeading(headings, before, after) {
     /** @type {Map<string, number>} */
     const n = new Map();
     for (const s of parseResource(text).sections) {
-      if (headings.has(s.heading))
-        n.set(s.heading, (n.get(s.heading) ?? 0) + 1);
+      const h = normaliseHeading(s.heading);
+      if (headings.has(h)) n.set(h, (n.get(h) ?? 0) + 1);
     }
     return n;
   };
   const was = count(before);
   for (const [heading, n] of count(after)) {
-    if (n > (was.get(heading) ?? 0)) return heading;
+    if (n > (was.get(heading) ?? 0)) {
+      const added = parseResource(after).sections.filter(
+        (s) => normaliseHeading(s.heading) === heading,
+      );
+      return added[added.length - 1].heading;
+    }
   }
   return null;
 }
@@ -122,7 +127,8 @@ function addedProtectedHeading(headings, before, after) {
  */
 export function resolveLayers(layers) {
   const entries = layers.find((l) => l.type === "core")?.protected ?? [];
-  const allProtected = new Set(entries.map((e) => e.heading));
+  // L4 compares normalised headings (layers.md 3).
+  const allProtected = new Set(entries.map((e) => normaliseHeading(e.heading)));
   /** @type {Finding[]} */
   const findings = [];
   /**
@@ -249,7 +255,7 @@ export function resolveLayers(layers) {
       });
       if (layer.type !== "core") {
         const bad = parseResource(r.text).sections.find((s) =>
-          allProtected.has(s.heading),
+          allProtected.has(normaliseHeading(s.heading)),
         );
         if (bad) {
           report(

@@ -5,8 +5,10 @@ import { sha256Hex } from "../jcs/index.js";
  * documents.md 1.3, so the store's scanner is not reused.
  *
  * @typedef {object} ResourceSection
- * @property {string} heading Text captured by `^## (.+?)\s*$`.
- * @property {string} line The heading line as written, with its newline.
+ * @property {string} heading Text captured by `^## (.+?)\s*$` without a
+ *   closing `#` sequence, or a setext heading's trimmed text.
+ * @property {string} line The heading line as written, with its newline; for
+ *   a setext heading, the text line and its underline.
  * @property {string} content Text after the heading line up to the next section.
  *
  * @typedef {object} ParsedResource
@@ -16,6 +18,21 @@ import { sha256Hex } from "../jcs/index.js";
  */
 
 const HEADING = /^## (.+?)\s*$/;
+const CLOSING = /[ \t]+#+$/;
+const SETEXT_2 = /^ {0,3}-+[ \t]*$/;
+// Lines that cannot be the text of a setext heading: blank, indented code,
+// ATX headings, list items, block quotes and thematic breaks.
+const NOT_SETEXT_TEXT =
+  /^(?:[ \t]*$| {4}|\t| {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+][ \t]|\d{1,9}[.)][ \t]|>|(?:[-*_][ \t]*){3,}$))/;
+
+/**
+ * Case-folds a heading and collapses its white space, for the L4
+ * comparison (layers.md 3).
+ * @param {string} heading
+ */
+export function normaliseHeading(heading) {
+  return heading.trim().replace(/\s+/g, " ").toLowerCase();
+}
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 const BLANK = /^[ \t]*$/;
@@ -72,23 +89,42 @@ export function parseResource(text) {
   let preamble = "";
   /** @type {ResourceSection | null} */
   let current = null;
+  // The previous line when it is paragraph text that a setext underline
+  // would make a heading.
+  /** @type {{ line: string, raw: string } | null} */
+  let para = null;
   let pos = 0;
   while (pos < rest.length) {
     const nl = rest.indexOf("\n", pos);
     const next = nl === -1 ? rest.length : nl + 1;
     const line = rest.slice(pos, nl === -1 ? rest.length : nl);
     const raw = rest.slice(pos, next);
+    const previous = para;
+    para = null;
+    /** @type {{ heading: string, line: string } | null} */
     let heading = null;
     if (fence) {
       const m = FENCE_CLOSE.exec(line);
       if (m && m[1][0] === fence.char && m[1].length >= fence.len) fence = null;
     } else {
       const f = FENCE_OPEN.exec(line);
-      if (f) fence = { char: f[1][0], len: f[1].length };
-      else heading = HEADING.exec(line);
+      const atx = f ? null : HEADING.exec(line);
+      if (f) {
+        fence = { char: f[1][0], len: f[1].length };
+      } else if (atx) {
+        heading = { heading: atx[1].replace(CLOSING, ""), line: raw };
+      } else if (previous && SETEXT_2.test(line)) {
+        // The text line was already added; it moves into the heading.
+        if (current)
+          current.content = current.content.slice(0, -previous.raw.length);
+        else preamble = preamble.slice(0, -previous.raw.length);
+        heading = { heading: previous.line.trim(), line: previous.raw + raw };
+      } else if (!NOT_SETEXT_TEXT.test(line)) {
+        para = { line, raw };
+      }
     }
     if (heading) {
-      current = { heading: heading[1], line: raw, content: "" };
+      current = { ...heading, content: "" };
       sections.push(current);
     } else if (current) {
       current.content += raw;

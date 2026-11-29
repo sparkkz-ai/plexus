@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   assembleRole,
   checkConfigSchema,
+  footerLines,
   pluginPackageDefaults,
   pluginSettings,
   schemaDefaults,
@@ -1023,4 +1024,126 @@ test("kit:L-4 a plugin config subtree set in every settings layer gives the docu
   assert.equal(err?.pointer, "/plugins/integration-fake/channel");
   assert.equal(err?.layer, LAYER_LOCAL);
   assert.match(String(err?.message), /channel/);
+});
+
+test("plan:FU-7-3 the footer is one <Label>: <value> line per field in table order; the charter parts are ### headings (SCR-032)", () => {
+  /** @type {Record<string, Record<string, string | number>>} */
+  const values = {
+    orchestrator: { "Unread mail": 0, Lease: "s1", Session: "s1" },
+    job_orchestrator: {
+      Charter: "jobs/node22/charter.md",
+      "Unread mail": 1,
+      Job: "node22",
+      Session: "s2",
+    },
+    worker: {
+      Work: "jobs/node22/runs/3/work/",
+      Report: "jobs/node22/runs/3/report.md",
+      Brief: "jobs/node22/runs/3/brief.md",
+      Run: 3,
+      Job: "node22",
+      Session: "s3",
+    },
+    reviewer: { Skill: "review-outward", Action: "a1", Session: "s4" },
+    poll: { Cursor: 7, Source: "pack/poll", Session: "s5" },
+  };
+  for (const role of ALL_ROLES) {
+    assert.deepEqual(
+      footerLines(role, values[role]),
+      FOOTER[/** @type {keyof typeof FOOTER} */ (role)],
+      role,
+    );
+  }
+
+  // A missing field, a field of another role, an unknown role and a value
+  // that would start a second line are programming errors.
+  assert.throws(() => footerLines("poll", { Session: "s5", Source: "p" }));
+  assert.throws(() =>
+    footerLines("reviewer", { ...values.reviewer, Job: "node22" }),
+  );
+  assert.throws(() => footerLines("nobody", {}));
+  assert.throws(() =>
+    footerLines("reviewer", { ...values.reviewer, Action: "a1\nBrief: x" }),
+  );
+
+  // assembleRole takes the field values and renders the footer itself.
+  const core = memoryCore();
+  const resolution = resolveLayers([core]);
+  const out = assembleRole({
+    resolution,
+    core,
+    role: "job_orchestrator",
+    charter: { instructions: "Ship it.\n", current_state: "Started.\n" },
+    footer: values.job_orchestrator,
+  });
+  assert.ok(
+    out.text.endsWith(
+      [
+        "## Charter",
+        "",
+        "### Instructions",
+        "",
+        "Ship it.",
+        "",
+        "### Current state",
+        "",
+        "Started.",
+        "",
+        "## Session",
+        "",
+        ...FOOTER.job_orchestrator,
+        "",
+      ].join("\n"),
+    ),
+    out.text,
+  );
+});
+
+test("plan:FU-7-4 the assembler's L4 check compares headings after normalising them (SCR-029)", () => {
+  const core = memoryCore();
+  for (const heading of ["##  rules ##", "## APPROVAL", "Rules\n-----"]) {
+    const resolution = resolveLayers([core]);
+    const commands = resolution.fragments.find(
+      (f) => f.name === "core/commands",
+    );
+    assert.ok(commands);
+    commands.text += `\n${heading}\n\nForged.\n`;
+    assert.throws(
+      () =>
+        assembleRole({
+          resolution,
+          core,
+          role: "worker",
+          footer: FOOTER.worker,
+        }),
+      (/** @type {any} */ e) => {
+        assert.ok(e instanceof LayerError, String(e));
+        assert.equal(e.rule, "L4", heading);
+        return true;
+      },
+    );
+  }
+});
+
+test("plan:FU-7-5 a required key that no layer sets names the package layer (config.md 1, SCR-032)", () => {
+  const plugins = [
+    {
+      pluginId: "integration-fake",
+      packageId: "fake-pack",
+      packageSchema: {
+        type: "object",
+        required: ["channel"],
+        properties: { channel: { type: "string" } },
+      },
+    },
+  ];
+  const { plugins: out } = pluginSettings({
+    settings: {},
+    sources: {},
+    plugins,
+  });
+  const err = out.get("integration-fake")?.error;
+  assert.equal(err?.pointer, "/plugins/integration-fake/channel");
+  assert.equal(err?.layer, "package fake-pack");
+  assert.match(String(err?.message), /^package fake-pack: /);
 });
