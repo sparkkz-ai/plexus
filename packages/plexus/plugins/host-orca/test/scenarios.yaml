@@ -1,0 +1,106 @@
+# Commands in test/fixtures/host-orca/exec.json, in the shapes SP-2 recorded
+# on Orca 1.4.278 (spikes/SP-2/FINDINGS.md 4.2, 4.4, 4.8).
+host-orca:
+  spawn:
+    # H1, H2: a worker in a folder, started from its coordinator.
+    - session: 01KCC00000000000000000000S1
+      role: worker
+      name: node22-3
+      prompt: Run `plexus role worker`, then do the brief at /d/jobs/node22/runs/3/brief.md
+      placement: { kind: folder, path: /w/app-node22 }
+      runtime: { name: claude-code, agent: claude, model: sonnet }
+      env: { PLEXUS_TOKEN: pxa_kit_token_1 }
+      keep_open: false
+      parent:
+        host: orca
+        id: ctx_51a0c3d4e5f6
+        name: node22
+        data:
+          run: run_77
+          task: task_51a0c3d4e5f6
+          handle: orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11
+    # H1, H2: a reviewer with a title, kept open.
+    - session: 01KCC00000000000000000000S2
+      role: reviewer
+      name: review-7f3a
+      title: Review the reply to example-org/app#412
+      prompt: Run `plexus role reviewer`, then review action 7f3a.
+      placement: { kind: folder, path: /w/review-7f3a }
+      runtime: { name: claude-code, agent: claude, model: haiku }
+      env: { PLEXUS_TOKEN: pxr_kit_token_2 }
+      keep_open: true
+      parent:
+        host: orca
+        id: ctx_51a0c3d4e5f6
+        name: node22
+        data:
+          run: run_77
+          task: task_51a0c3d4e5f6
+          handle: orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11
+    # H3: the branch already exists.
+    - session: 01KCC00000000000000000000S3
+      role: worker
+      name: node22-4
+      prompt: Run `plexus role worker`, then do the brief.
+      placement:
+        kind: new_worktree
+        repo: /w/app
+        branch: plexus/node22-4
+        base: main
+        root: /w/orca-workspaces/app
+      runtime: { name: claude-code, agent: claude, model: sonnet }
+      env: { PLEXUS_TOKEN: pxa_kit_token_3 }
+      keep_open: false
+      parent:
+        host: orca
+        id: ctx_51a0c3d4e5f6
+        name: node22
+        data:
+          run: run_77
+          task: task_51a0c3d4e5f6
+          handle: orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11
+      field: /placement/branch
+    # H4: the kit replaces the folder with one it creates.
+    - session: 01KCC00000000000000000000S4
+      role: worker
+      name: node22-5
+      prompt: Run `plexus role worker`, then do the brief.
+      placement: { kind: folder, path: /w/app-node22-5 }
+      runtime: { name: claude-code, agent: claude, model: sonnet }
+      folder_files:
+        - path: .claude/settings.local.json
+          content: "{\"permissions\":{\"allow\":[\"Bash(plexus:*)\"],\"deny\":[],\"ask\":[]}}\n"
+          replace_if: []
+      env: { PLEXUS_TOKEN: pxa_kit_token_4 }
+      keep_open: false
+      parent:
+        host: orca
+        id: ctx_51a0c3d4e5f6
+        name: node22
+        data:
+          run: run_77
+          task: task_51a0c3d4e5f6
+          handle: orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11
+  whoami:
+    # H10: an Orca chat session (the orchestrator the user opened).
+    - env:
+        ORCA_AGENT_SESSION_ID: 4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11
+        ORCA_TERMINAL_HANDLE: structworker_4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11
+      pids: [48210, 48177, 1022]
+      ref:
+        host: orca
+        id: 4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11
+        name: 4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11
+        data:
+          kind: chat
+          handle: orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11
+    # H10: a plain Orca terminal.
+    - env:
+        ORCA_TERMINAL_HANDLE: term_f7fe7d14-6b7e-40b1-a6b7-002d147a202d
+      ref:
+        host: orca
+        id: term_f7fe7d14-6b7e-40b1-a6b7-002d147a202d
+        name: term_f7fe7d14-6b7e-40b1-a6b7-002d147a202d
+        data:
+          kind: terminal
+          handle: term_f7fe7d14-6b7e-40b1-a6b7-002d147a202d

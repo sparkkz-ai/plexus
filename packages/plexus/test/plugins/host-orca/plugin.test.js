@@ -1,0 +1,580 @@
+// HO-1a: host-orca spawn, the list mapping and whoami (plugin/host.md 2.1,
+// 2.4, 2.5, 6), with an injected exec and environment.
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { createPlugin } from "../../../plugins/host-orca/src/plugin.js";
+import { createTempFolders } from "../../helpers/index.js";
+
+const PROMPT = "Run `plexus role worker`, then do the brief.";
+const HANDLE = "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
+const PARENT = Object.freeze({
+  host: "orca",
+  id: "ctx_51a0c3d4e5f6",
+  name: "node22",
+  data: { run: "run_77", task: "task_51a0c3d4e5f6", handle: HANDLE },
+});
+const SETTINGS = ".claude/settings.local.json";
+const RECEIPT = {
+  ok: true,
+  result: {
+    dispatchId: "ctx_9f13a2b4c5d6",
+    taskId: "task_3c1a7e8f9a0b",
+    runId: "run_77",
+    state: "ready",
+    terminal: "structworker_b81d0c2e",
+    workspace: "941e7e62::/w/app-node22",
+  },
+};
+
+/** @param {any} [over] */
+function spawnParams(over = {}) {
+  return {
+    session: "01KCC00000000000000000000S1",
+    role: "worker",
+    name: "node22-3",
+    prompt: PROMPT,
+    placement: { kind: "folder", path: "/w/app-node22" },
+    runtime: { name: "claude-code", agent: "claude", model: "sonnet" },
+    env: { PLEXUS_TOKEN: "pxa_token_1" },
+    keep_open: false,
+    parent: PARENT,
+    ...over,
+  };
+}
+
+/** @param {string} dir */
+const startArgv = (dir, extra = /** @type {string[]} */ ([])) => [
+  "orca",
+  "orchestration",
+  "worker-start",
+  "--spec-file",
+  "-",
+  "--worktree",
+  `path:${dir}`,
+  "--agent",
+  "claude",
+  "--model",
+  "sonnet",
+  "--task-title",
+  "node22-3",
+  "--display-name",
+  "node22-3",
+  ...extra,
+  "--from",
+  HANDLE,
+  "--json",
+];
+
+/**
+ * A ctx whose exec answers each call with the first unused answer whose
+ * `match` (a joined argv prefix) the call starts with, and records calls.
+ * @param {{match: string, exit?: number, stdout?: any, stderr?: string}[]} answers
+ */
+function fakeCtx(answers) {
+  /** @type {{argv: string[], options: any}[]} */
+  const calls = [];
+  /** @type {string[]} */
+  const warnings = [];
+  const left = [...answers];
+  return {
+    calls,
+    warnings,
+    log: {
+      info() {},
+      warn(/** @type {string} */ m) {
+        warnings.push(m);
+      },
+      error() {},
+    },
+    /** @param {string[]} argv @param {any} [options] */
+    async exec(argv, options) {
+      calls.push({ argv, options });
+      const line = argv.join(" ");
+      const i = left.findIndex((a) => line.startsWith(a.match));
+      if (i < 0) throw new Error(`unexpected command ${line}`);
+      const [a] = left.splice(i, 1);
+      return {
+        exit: a.exit ?? 0,
+        stdout:
+          typeof a.stdout === "string"
+            ? a.stdout
+            : JSON.stringify(a.stdout ?? {}),
+        stderr: a.stderr ?? "",
+      };
+    },
+  };
+}
+
+/** @param {any} [over] */
+async function plugin(over = {}) {
+  const p = createPlugin({ env: {}, ...over });
+  await p.init({ config: over.config ?? {} });
+  return p;
+}
+
+/** @param {string} text */
+const sha = (text) => crypto.createHash("sha256").update(text).digest("hex");
+
+test("plan:HO-1a-3 spawn in a folder starts the worker from its coordinator with the prompt on stdin", async () => {
+  const p = await plugin({
+    env: {
+      PATH: "/bin",
+      ORCA_TERMINAL_HANDLE: "term_server",
+      ORCA_AGENT_SESSION_ID: "abc",
+      CLAUDECODE: "1",
+      PLEXUS_PLUGIN_DIR: "/cache/host-orca",
+    },
+  });
+  const ctx = fakeCtx([
+    { match: "orca orchestration worker-start", stdout: RECEIPT },
+  ]);
+  const r = await p.spawn(spawnParams(), ctx);
+  assert.deepEqual(r, {
+    ok: true,
+    ref: {
+      host: "orca",
+      id: "ctx_9f13a2b4c5d6",
+      name: "node22-3",
+      data: {
+        run: "run_77",
+        task: "task_3c1a7e8f9a0b",
+        from: HANDLE,
+        handle: "structworker_b81d0c2e",
+      },
+    },
+  });
+  assert.equal(ctx.calls.length, 1);
+  const { argv, options } = ctx.calls[0];
+  assert.deepEqual(argv, startArgv("/w/app-node22"));
+  assert.equal(options.stdin, PROMPT);
+  assert.equal(options.env.PLEXUS_TOKEN, "pxa_token_1");
+  for (const k of [
+    "ORCA_TERMINAL_HANDLE",
+    "ORCA_AGENT_SESSION_ID",
+    "CLAUDECODE",
+    "PLEXUS_PLUGIN_DIR",
+  ]) {
+    assert.ok(k in options.env && options.env[k] === undefined, `${k} unset`);
+  }
+});
+
+test("plan:HO-1a-4 spawn uses the title, --keep-open and the config's agent", async () => {
+  const p = await plugin({ config: { orca_bin: "/opt/orca" } });
+  const ctx = fakeCtx([
+    { match: "/opt/orca orchestration worker-start", stdout: RECEIPT },
+  ]);
+  const r = await p.spawn(
+    spawnParams({
+      title: "Upgrade to Node 22",
+      keep_open: true,
+      runtime: { name: "claude-code", model: "sonnet" },
+    }),
+    ctx,
+  );
+  assert.equal(r.ok, true);
+  const argv = ctx.calls[0].argv;
+  assert.equal(argv[0], "/opt/orca");
+  assert.equal(argv[argv.indexOf("--agent") + 1], "claude");
+  assert.equal(argv[argv.indexOf("--task-title") + 1], "Upgrade to Node 22");
+  assert.ok(argv.includes("--keep-open"));
+});
+
+test("plan:HO-1a-5 spawn without a coordinator is refused and runs nothing (SD25)", async () => {
+  const p = await plugin();
+  const ctx = fakeCtx([]);
+  const { parent: _omit, ...params } = spawnParams();
+  const r = await p.spawn(params, ctx);
+  assert.equal(r.ok, false);
+  assert.equal(r.code, "refused");
+  assert.equal(r.reason, "Orca needs a coordinator session");
+  assert.equal(ctx.calls.length, 0);
+});
+
+test("plan:HO-1a-6 an Orca error or an unreadable receipt is unavailable", async () => {
+  const p = await plugin();
+  const refusal = {
+    ok: false,
+    error: {
+      code: "invalid_argument",
+      message: "Agent copilot does not support launch-time model selection.",
+    },
+  };
+  let r = await p.spawn(
+    spawnParams(),
+    fakeCtx([{ match: "orca", exit: 1, stdout: refusal }]),
+  );
+  assert.equal(r.code, "unavailable");
+  assert.match(r.reason, /invalid_argument/);
+  r = await p.spawn(
+    spawnParams(),
+    fakeCtx([{ match: "orca", stdout: "not json" }]),
+  );
+  assert.equal(r.code, "unavailable");
+});
+
+test("plan:HO-1a-7 folder files go into a worktree before the start and are excluded from git", async (t) => {
+  const { rootDir } = await createTempFolders(t);
+  const wt = path.join(rootDir, "wt");
+  const exclude = path.join(rootDir, "repo-git", "info", "exclude");
+  await fs.mkdir(path.dirname(exclude), { recursive: true });
+  await fs.writeFile(
+    exclude,
+    "# git ls-files --others --exclude-from=.git/info/exclude\n",
+  );
+  await fs.mkdir(wt);
+  const content = '{"permissions":{"allow":[],"deny":[],"ask":[]}}\n';
+  const p = await plugin({ platform: process.platform });
+  const ctx = fakeCtx([
+    { match: "git -C", stdout: `${exclude}\n` },
+    { match: "orca orchestration worker-start", stdout: RECEIPT },
+  ]);
+  const r = await p.spawn(
+    spawnParams({
+      placement: { kind: "worktree", path: wt },
+      folder_files: [{ path: SETTINGS, content, replace_if: [] }],
+    }),
+    ctx,
+  );
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(
+    await fs.readFile(path.join(wt, ...SETTINGS.split("/")), "utf8"),
+    content,
+  );
+  assert.deepEqual(ctx.calls[0].argv, [
+    "git",
+    "-C",
+    wt,
+    "rev-parse",
+    "--git-path",
+    "info/exclude",
+  ]);
+  assert.deepEqual(ctx.calls[1].argv, startArgv(wt));
+  const lines = (await fs.readFile(exclude, "utf8")).split("\n");
+  assert.ok(lines.includes(`/${SETTINGS}`), lines.join("|"));
+
+  // A second spawn whose replace_if holds the file's hash replaces it and
+  // does not add the exclude line again.
+  const next =
+    '{"permissions":{"allow":["Bash(plexus:*)"],"deny":[],"ask":[]}}\n';
+  const again = fakeCtx([
+    { match: "git -C", stdout: ".git-common/info/exclude\n" },
+    { match: "orca orchestration worker-start", stdout: RECEIPT },
+  ]);
+  const relExclude = path.join(wt, ".git-common", "info", "exclude");
+  await fs.mkdir(path.dirname(relExclude), { recursive: true });
+  await fs.writeFile(relExclude, `/${SETTINGS}\n`);
+  const r2 = await p.spawn(
+    spawnParams({
+      placement: { kind: "worktree", path: wt },
+      folder_files: [
+        { path: SETTINGS, content: next, replace_if: [sha(content)] },
+      ],
+    }),
+    again,
+  );
+  assert.equal(r2.ok, true, JSON.stringify(r2));
+  assert.equal(
+    await fs.readFile(path.join(wt, ...SETTINGS.split("/")), "utf8"),
+    next,
+  );
+  assert.equal(await fs.readFile(relExclude, "utf8"), `/${SETTINGS}\n`);
+});
+
+test("plan:HO-1a-8 a folder file whose hash is not in replace_if is a conflict and nothing starts", async (t) => {
+  const { rootDir } = await createTempFolders(t);
+  const target = path.join(rootDir, ...SETTINGS.split("/"));
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(target, "user's own\n");
+  const p = await plugin({ platform: process.platform });
+  const ctx = fakeCtx([]);
+  const r = await p.spawn(
+    spawnParams({
+      placement: { kind: "folder", path: rootDir },
+      folder_files: [
+        { path: "a.txt", content: "a" },
+        { path: SETTINGS, content: "{}", replace_if: [sha("other")] },
+      ],
+    }),
+    ctx,
+  );
+  assert.equal(r.code, "conflict");
+  assert.match(r.reason, /settings\.local\.json/);
+  assert.equal(ctx.calls.length, 0);
+  assert.equal(await fs.readFile(target, "utf8"), "user's own\n");
+  await assert.rejects(fs.stat(path.join(rootDir, "a.txt")));
+});
+
+test("plan:HO-1a-9 a folder file path outside the folder is invalid", async (t) => {
+  const { rootDir } = await createTempFolders(t);
+  const p = await plugin({ platform: process.platform });
+  for (const bad of [
+    "../escape.txt",
+    "a/../../escape.txt",
+    path.join(rootDir, "abs.txt"),
+  ]) {
+    const ctx = fakeCtx([]);
+    const r = await p.spawn(
+      spawnParams({
+        placement: { kind: "folder", path: rootDir },
+        folder_files: [{ path: bad, content: "x" }],
+      }),
+      ctx,
+    );
+    assert.equal(r.code, "invalid", bad);
+    assert.equal(ctx.calls.length, 0);
+  }
+});
+
+const NEW_WT = Object.freeze({
+  kind: "new_worktree",
+  repo: "/w/app",
+  branch: "plexus/node22-4",
+  base: "main",
+  root: "/w/orca/app",
+});
+
+test("plan:HO-1a-10 spawn in a new worktree creates it with Orca and starts there", async () => {
+  const p = await plugin({ platform: "linux" });
+  const ctx = fakeCtx([
+    { match: "git -C /w/app rev-parse --verify", exit: 1 },
+    {
+      match: "orca worktree create",
+      stdout: {
+        ok: true,
+        result: {
+          worktree: {
+            path: "/w/orca/app/node22-4",
+            branch: "refs/heads/plexus/node22-4",
+          },
+        },
+      },
+    },
+    {
+      match: "orca orchestration worker-start",
+      stdout: {
+        ok: true,
+        result: {
+          ...RECEIPT.result,
+          workspace: "941e7e62::/w/orca/app/node22-4",
+        },
+      },
+    },
+  ]);
+  const r = await p.spawn(
+    spawnParams({ name: "node22-4", placement: NEW_WT }),
+    ctx,
+  );
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.ref.worktree, "/w/orca/app/node22-4");
+  assert.equal(r.ref.name, "node22-4");
+  assert.deepEqual(ctx.calls[0].argv, [
+    "git",
+    "-C",
+    "/w/app",
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    "refs/heads/plexus/node22-4",
+  ]);
+  assert.deepEqual(ctx.calls[1].argv, [
+    "orca",
+    "worktree",
+    "create",
+    "--name",
+    "node22-4",
+    "--repo",
+    "path:/w/app",
+    "--base-branch",
+    "main",
+    "--branch",
+    "plexus/node22-4",
+    "--no-parent",
+    "--setup",
+    "skip",
+    "--json",
+  ]);
+  assert.equal(ctx.calls[2].argv[6], "path:/w/orca/app/node22-4");
+});
+
+test("plan:HO-1a-11 a new worktree on an existing branch is invalid and nothing is created", async () => {
+  const p = await plugin({ platform: "linux" });
+  const ctx = fakeCtx([{ match: "git", stdout: "4b825dc6\n" }]);
+  const r = await p.spawn(spawnParams({ placement: NEW_WT }), ctx);
+  assert.equal(r.code, "invalid");
+  assert.equal(r.field, "/placement/branch");
+  assert.equal(ctx.calls.length, 1);
+});
+
+test("plan:HO-1a-12 a worktree Orca made outside root is removed without --force and refused", async () => {
+  const p = await plugin({ platform: "linux" });
+  const ctx = fakeCtx([
+    { match: "git", exit: 1 },
+    {
+      match: "orca worktree create",
+      stdout: {
+        ok: true,
+        result: { worktree: { path: "/home/u/orca/workspaces/app/node22-4" } },
+      },
+    },
+    {
+      match: "orca worktree rm",
+      stdout: { ok: true, result: { removed: true } },
+    },
+  ]);
+  const r = await p.spawn(spawnParams({ placement: NEW_WT }), ctx);
+  assert.equal(r.code, "invalid");
+  assert.equal(r.field, "/placement/root");
+  assert.deepEqual(ctx.calls[2].argv, [
+    "orca",
+    "worktree",
+    "rm",
+    "--worktree",
+    "path:/home/u/orca/workspaces/app/node22-4",
+    "--json",
+  ]);
+  assert.equal(ctx.calls.length, 3);
+});
+
+test("plan:HO-1a-13 a failed start after the worktree was made names the worktree and branch", async () => {
+  const p = await plugin({ platform: "linux" });
+  const ctx = fakeCtx([
+    { match: "git", exit: 1 },
+    {
+      match: "orca worktree create",
+      stdout: {
+        ok: true,
+        result: { worktree: { path: "/w/orca/app/node22-4" } },
+      },
+    },
+    {
+      match: "orca orchestration worker-start",
+      exit: 1,
+      stdout: { ok: false, error: { code: "boom", message: "no" } },
+    },
+  ]);
+  const r = await p.spawn(spawnParams({ placement: NEW_WT }), ctx);
+  assert.equal(r.code, "unavailable");
+  assert.match(r.reason, /\/w\/orca\/app\/node22-4/);
+  assert.match(r.reason, /plexus\/node22-4/);
+});
+
+/** @param {string} id @param {string} verdict @param {string} activity */
+const row = (id, verdict, activity) => ({
+  dispatchId: id,
+  taskId: `task_${id}`,
+  runId: "run_77",
+  agentTerminalHandle: `structworker_${id}`,
+  projection: {
+    dispatchId: id,
+    workspace: { id: `r::/w/${id}` },
+    stage: { activity },
+    liveness: { verdict },
+  },
+});
+
+test("plan:HO-1a-14 list follows every page and maps Orca's liveness", async () => {
+  const p = await plugin({
+    env: { ORCA_TERMINAL_HANDLE: "term_server", PATH: "/bin" },
+  });
+  const ctx = fakeCtx([
+    {
+      match: "orca orchestration worker-list --json --full --cursor c2",
+      stdout: {
+        ok: true,
+        result: {
+          workers: [row("c", "exited", "unknown")],
+          page: { nextCursor: null },
+        },
+      },
+    },
+    {
+      match: "orca orchestration worker-list --json --full",
+      stdout: {
+        ok: true,
+        result: {
+          workers: [row("a", "live", "working"), row("b", "live", "done")],
+          page: { nextCursor: "c2" },
+        },
+      },
+    },
+  ]);
+  const r = await p.list({}, ctx);
+  assert.deepEqual(
+    r.sessions.map((/** @type {any} */ s) => [s.ref.id, s.liveness]),
+    [
+      ["a", "running"],
+      ["b", "idle"],
+      ["c", "exited"],
+    ],
+  );
+  assert.deepEqual(r.sessions[0].ref, {
+    host: "orca",
+    id: "a",
+    name: "a",
+    data: { run: "run_77", task: "task_a", handle: "structworker_a" },
+  });
+  assert.equal(ctx.calls.length, 2);
+  for (const c of ctx.calls) {
+    assert.ok("ORCA_TERMINAL_HANDLE" in c.options.env);
+    assert.equal(c.options.env.ORCA_TERMINAL_HANDLE, undefined);
+  }
+});
+
+test("plan:HO-1a-15 list fails as unavailable when Orca does", async () => {
+  const p = await plugin();
+  const r = await p.list(
+    {},
+    fakeCtx([{ match: "orca", exit: 1, stderr: "Orca is not running" }]),
+  );
+  assert.equal(r.code, "unavailable");
+});
+
+test("plan:HO-1a-16 whoami takes the chat session first, then the terminal", async () => {
+  const p = await plugin();
+  const ctx = fakeCtx([]);
+  assert.deepEqual(
+    await p.whoami(
+      { env: { ORCA_AGENT_SESSION_ID: "4e2c", ORCA_TERMINAL_HANDLE: "t-1" } },
+      ctx,
+    ),
+    {
+      ok: true,
+      ref: {
+        host: "orca",
+        id: "4e2c",
+        name: "4e2c",
+        data: { kind: "chat", handle: "orca_session_id:4e2c" },
+      },
+    },
+  );
+  assert.deepEqual(
+    await p.whoami({ env: { ORCA_TERMINAL_HANDLE: "t-1" } }, ctx),
+    {
+      ok: true,
+      ref: {
+        host: "orca",
+        id: "t-1",
+        name: "t-1",
+        data: { kind: "terminal", handle: "t-1" },
+      },
+    },
+  );
+  const none = await p.whoami({ env: {}, pids: [1] }, ctx);
+  assert.equal(none.code, "not_found");
+  assert.equal(ctx.calls.length, 0);
+});
+
+test("plan:HO-1a-17 send and release are unsupported until HO-1b", async () => {
+  const p = await plugin();
+  const ctx = fakeCtx([]);
+  const ref = { host: "orca", id: "ctx_1", name: "x" };
+  assert.equal((await p.send({ ref, text: "hi" }, ctx)).code, "unsupported");
+  assert.equal(
+    (await p.release({ ref, children: "keep", worktree: "keep" }, ctx)).code,
+    "unsupported",
+  );
+  assert.equal(ctx.calls.length, 0);
+});
