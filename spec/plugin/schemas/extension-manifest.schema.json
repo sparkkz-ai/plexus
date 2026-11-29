@@ -76,9 +76,9 @@
     },
     "secret": {
       "oneOf": [
-        {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$"},
+        {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
         {"type": "object", "required": ["name"], "additionalProperties": false,
-         "properties": {"name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$"}, "description": {"type": "string", "maxLength": 300}, "required": {"type": "boolean", "default": true}}}
+         "properties": {"name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"}, "description": {"type": "string", "maxLength": 300}, "required": {"type": "boolean", "default": true}}}
       ]
     },
     "schedule": {
