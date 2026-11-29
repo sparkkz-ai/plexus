@@ -785,3 +785,301 @@ describe("IG-1b refs.get lookups", () => {
     assert.equal(r.retry_after_s, 7);
   });
 });
+
+describe("IG-1b poll, complete set membership", () => {
+  const MAX_ITEMS = 500;
+  const DATE3 = "Sun, 29 Nov 2026 09:20:00 GMT";
+
+  /** @param {string} route @param {number} page */
+  const pageOf = (route, page) => `${route}&page=${page}`;
+  /** @param {string} route */
+  const urlOf = (route) => route.slice("GET ".length);
+
+  /**
+   * `count` members of `repo`, numbered from 1.
+   * @param {string} repo @param {number} count @param {any} [over]
+   */
+  const members = (repo, count, over = {}) =>
+    Array.from({ length: count }, (_, i) => item(repo, i + 1, over));
+
+  /**
+   * One search split into pages of 100 linked with rel="next". Page 1 may be
+   * a queue of replies (for example to vary the date between polls).
+   * @param {string} route @param {any[]} all
+   * @param {{date?: string | string[], total?: number, incomplete?: boolean}} [o]
+   * @returns {Record<string, Reply | Reply[]>}
+   */
+  function paged(route, all, o = {}) {
+    const total = o.total ?? all.length;
+    const pages = Math.max(1, Math.ceil(all.length / 100));
+    /** @type {Record<string, Reply | Reply[]>} */
+    const out = {};
+    for (let p = 1; p <= pages; p++) {
+      /** @type {Record<string, string>} */
+      const headers = {};
+      if (p < pages) {
+        const next = urlOf(pageOf(route, p + 1));
+        const last = urlOf(pageOf(route, pages));
+        headers.link = `<${next}>; rel="next", <${last}>; rel="last"`;
+      }
+      const reply = (/** @type {string | undefined} */ date) => ({
+        status: 200,
+        body: {
+          total_count: total,
+          incomplete_results: o.incomplete ?? false,
+          items: all.slice((p - 1) * 100, p * 100),
+        },
+        headers: date ? { ...headers, date } : headers,
+      });
+      const dates = Array.isArray(o.date) ? o.date : [o.date ?? DATE];
+      out[p === 1 ? route : pageOf(route, p)] =
+        p === 1 && dates.length > 1 ? dates.map(reply) : reply(dates[0]);
+    }
+    return out;
+  }
+
+  /** @param {string[]} keys */
+  const unique = (keys) => new Set(keys).size === keys.length;
+
+  test("IG-1b poll follows rel=next so a set of 150 over two pages has all 150 keys", async () => {
+    const { plugin, ctx, requests } = await started({
+      ...paged(REVIEW, members("example-org/app", 150)),
+      [ASSIGNED]: found([], DATE),
+    });
+    const r = await plugin.poll(
+      { config: CONFIG, cursor: null, jobs: [] },
+      ctx,
+    );
+    assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300));
+    assert.equal(r.sets.review_requested.length, 150);
+    assert.ok(unique(r.sets.review_requested));
+    for (let n = 1; n <= 150; n++) {
+      assert.ok(r.sets.review_requested.includes(`example-org/app#${n}`));
+    }
+    assert.deepEqual(r.sets.assigned, []);
+    assert.equal(r.items.length, 150);
+    assert.notEqual(r.more, true);
+    assert.deepEqual(requests, [REVIEW, pageOf(REVIEW, 2), ASSIGNED]);
+  });
+
+  test("IG-1b poll leaves out a set whose search reports incomplete_results", async () => {
+    const { plugin, ctx } = await started({
+      [REVIEW]: found([item("example-org/app", 412)], DATE),
+      ...paged(ASSIGNED, members("example-org/tools", 3, { pr: false }), {
+        incomplete: true,
+      }),
+    });
+    const r = await plugin.poll(
+      { config: CONFIG, cursor: null, jobs: [] },
+      ctx,
+    );
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.sets, { review_requested: ["example-org/app#412"] });
+  });
+
+  test("IG-1b poll leaves out a set when total_count is larger than the keys read", async () => {
+    const { plugin, ctx } = await started({
+      ...paged(REVIEW, members("example-org/app", 100), { total: 150 }),
+      [ASSIGNED]: found([item("example-org/app", 8, { pr: false })], DATE),
+    });
+    const r = await plugin.poll(
+      { config: CONFIG, cursor: null, jobs: [] },
+      ctx,
+    );
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.sets, { assigned: ["example-org/app#8"] });
+  });
+
+  test("IG-1b poll leaves out a set when a later page of its search fails", async () => {
+    const { plugin, ctx } = await started({
+      ...paged(REVIEW, members("example-org/app", 150)),
+      [pageOf(REVIEW, 2)]: { status: 502, body: {} },
+      [ASSIGNED]: found([item("example-org/app", 8, { pr: false })], DATE),
+    });
+    const r = await plugin.poll(
+      { config: CONFIG, cursor: null, jobs: [] },
+      ctx,
+    );
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.sets, { assigned: ["example-org/app#8"] });
+  });
+
+  test("IG-1b poll gives rate_limited when a later page of a set search is limited", async () => {
+    const { plugin, ctx } = await started({
+      ...paged(REVIEW, members("example-org/app", 150)),
+      [pageOf(REVIEW, 2)]: {
+        status: 429,
+        body: {},
+        headers: { "retry-after": "20" },
+      },
+      [ASSIGNED]: found([], DATE),
+    });
+    const r = await plugin.poll(
+      { config: CONFIG, cursor: null, jobs: [] },
+      ctx,
+    );
+    assert.equal(r.code, "rate_limited");
+    assert.equal(r.retry_after_s, 20);
+  });
+
+  test("IG-1b poll first poll over maxItems returns more and the next polls continue without since", async () => {
+    const review = members("example-org/app", 600);
+    const assigned = members("example-org/tools", 600, { pr: false });
+    const { plugin, ctx, requests } = await started({
+      ...paged(REVIEW, review, { date: [DATE, DATE3] }),
+      ...paged(ASSIGNED, assigned, { date: DATE3 }),
+    });
+    /** @type {string[]} */
+    const keys = [];
+    /** @type {string | null} */
+    let cursor = null;
+    /** @type {any} */
+    let r;
+    let calls = 0;
+    do {
+      requests.length = 0;
+      r = await plugin.poll({ config: CONFIG, cursor, jobs: [] }, ctx);
+      calls++;
+      assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300));
+      assert.ok(r.items.length <= MAX_ITEMS);
+      assert.ok(r.cursor.length <= 65536);
+      assert.equal(r.sets.review_requested.length, 600);
+      assert.equal(r.sets.assigned.length, 600);
+      assert.equal(
+        r.items.some((/** @type {any} */ i) => i.event),
+        false,
+      );
+      assert.equal(
+        requests.every((q) => q.startsWith(`GET ${API}/search/issues?`)),
+        true,
+      );
+      keys.push(...r.items.map((/** @type {any} */ i) => i.key));
+      if (r.more) {
+        assert.equal(r.items.length, MAX_ITEMS);
+        assert.equal(JSON.parse(r.cursor).since, undefined);
+      }
+      cursor = r.cursor;
+    } while (r.more && calls < 10);
+    assert.equal(calls, 3);
+    assert.equal(keys.length, 1200);
+    assert.ok(unique(keys));
+    assert.equal(r.cursor, CURSOR);
+  });
+
+  test("IG-1b poll later polls stay within maxItems and put changed things first", async () => {
+    const tracked = {
+      system: "github",
+      kind: "pr",
+      id: "example-org/tools#9000",
+      role: "tracked",
+    };
+    const { plugin, ctx } = await started({
+      ...paged(REVIEW, members("example-org/app", 600), { date: DATE2 }),
+      [ASSIGNED]: found([], DATE2),
+      [AUTHOR(CUTOFF)]: found([], DATE2),
+      [issueUrl("example-org/tools", 9000)]: {
+        status: 200,
+        body: item("example-org/tools", 9000, {
+          updated: "2026-11-29T09:05:00Z",
+        }),
+      },
+      [timeline("example-org/tools", 9000)]: events([
+        {
+          event: "commented",
+          created_at: "2026-11-29T09:05:00Z",
+          user: { login: "ann" },
+        },
+      ]),
+    });
+    const r = await plugin.poll(
+      {
+        config: CONFIG,
+        cursor: CURSOR,
+        jobs: [{ id: "job-1", status: "active", refs: [tracked] }],
+      },
+      ctx,
+    );
+    assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300));
+    assert.ok(r.items.length <= MAX_ITEMS);
+    assert.equal(r.sets.review_requested.length, 600);
+    const changed = r.items.find(
+      (/** @type {any} */ i) => i.key === "example-org/tools#9000",
+    );
+    assert.deepEqual(changed?.event, {
+      type: "commented",
+      text: "ann commented",
+      by: "ann",
+    });
+    assert.deepEqual(changed?.refs, [
+      { system: "github", kind: "pr", id: "example-org/tools#9000" },
+    ]);
+    assert.notEqual(r.more, true);
+    assert.equal(r.cursor, JSON.stringify({ since: "2026-11-29T09:15:00Z" }));
+  });
+
+  test("IG-1b poll later poll with more changes than maxItems returns more and continues from the same since", async () => {
+    const changed = members("example-org/app", 600, {
+      pr: false,
+      updated: "2026-11-29T09:05:00Z",
+    });
+    /** @type {Record<string, Reply>} */
+    const timelines = {};
+    for (let n = 1; n <= 600; n++) {
+      timelines[timeline("example-org/app", n)] = events([]);
+    }
+    const { plugin, ctx, requests } = await started({
+      [REVIEW]: [found([], DATE2), found([], DATE3)],
+      ...paged(ASSIGNED, changed, { date: DATE2 }),
+      [AUTHOR(CUTOFF)]: found([], DATE2),
+      ...timelines,
+    });
+    const first = await plugin.poll(
+      { config: CONFIG, cursor: CURSOR, jobs: [] },
+      ctx,
+    );
+    assert.equal(first.ok, true, JSON.stringify(first).slice(0, 300));
+    assert.equal(first.more, true);
+    assert.equal(first.items.length, MAX_ITEMS);
+    assert.equal(JSON.parse(first.cursor).since, SINCE);
+    assert.equal(
+      requests.filter((q) => q.includes("/timeline?")).length,
+      MAX_ITEMS,
+    );
+    requests.length = 0;
+    const second = await plugin.poll(
+      { config: CONFIG, cursor: first.cursor, jobs: [] },
+      ctx,
+    );
+    assert.equal(second.ok, true);
+    assert.notEqual(second.more, true);
+    assert.equal(second.items.length, 100);
+    assert.ok(requests.includes(AUTHOR(CUTOFF)));
+    const keys = [...first.items, ...second.items].map(
+      (/** @type {any} */ i) => i.key,
+    );
+    assert.equal(keys.length, 600);
+    assert.ok(unique(keys));
+    assert.equal(
+      second.cursor,
+      JSON.stringify({ since: "2026-11-29T09:15:00Z" }),
+    );
+  });
+
+  test("IG-1b poll gives invalid naming the search when GitHub rejects it with 422", async () => {
+    const { plugin, ctx } = await started({
+      [REVIEW]: found([], DATE),
+      [ASSIGNED]: {
+        status: 422,
+        body: { message: "Validation Failed" },
+      },
+    });
+    const r = await plugin.poll(
+      { config: CONFIG, cursor: null, jobs: [] },
+      ctx,
+    );
+    assert.equal(r.ok, false);
+    assert.equal(r.code, "invalid");
+    assert.equal(r.field, "/config");
+    assert.match(r.reason, /assigned/);
+  });
+});
