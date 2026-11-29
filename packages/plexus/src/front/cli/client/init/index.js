@@ -17,6 +17,7 @@ import {
   ensureAgentToken,
   mintToken,
   PREFIX,
+  readAgentToken,
 } from "../../../../core/auth/index.js";
 import { createGitLayer } from "../../../../core/git/index.js";
 import {
@@ -345,13 +346,14 @@ export async function runInit(input, d) {
     const platform = /** @type {NodeJS.Platform} */ (d.platform);
     const randomBytes = d.randomBytes ?? nodeRandomBytes;
     const agentFile = agentTokenPath(data);
-    if (!(await exists(agentFile))) {
-      await fs.mkdir(path.dirname(agentFile), { recursive: true });
-      await ensureAgentToken(data, {
-        platform,
-        execFile: d.execFile,
-        randomBytes,
-      });
+    const hadToken = (await readAgentToken(data)) !== null;
+    await fs.mkdir(path.dirname(agentFile), { recursive: true });
+    await ensureAgentToken(data, {
+      platform,
+      execFile: d.execFile,
+      randomBytes,
+    });
+    if (!hadToken) {
       await log(4, "agent file written, owner-only");
     } else if (
       platform !== "win32" &&
@@ -418,8 +420,14 @@ export async function runInit(input, d) {
       await log(8, "no desktop session; run plexus open to sign in");
     } else {
       const code = await d.clientCommands.open({}, sub);
-      if (code !== 0) throw new StepError(`plexus open exited ${code}`);
-      await log(8, "dashboard opened");
+      if (code === 0) {
+        await log(8, "dashboard opened");
+      } else {
+        const port = (await findServer(data))?.port;
+        const msg = `could not open the dashboard; open http://127.0.0.1:${port}/ or run plexus open`;
+        d.stderr.write(`plexus: init: step 8: ${msg}\n`);
+        await log(8, msg, "warn");
+      }
     }
     return 0;
   } catch (err) {
