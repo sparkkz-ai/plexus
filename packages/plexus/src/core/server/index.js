@@ -16,6 +16,7 @@ import { appendEvents } from "../events/index.js";
 import { createGitLayer } from "../git/index.js";
 import { createUlidGenerator } from "../ids/index.js";
 import { createJobHandlers } from "../jobs/index.js";
+import { createDelivery } from "../mail/delivery.js";
 import { migrate as runMigrations } from "../migrations/index.js";
 import { interruptedSends } from "../outbox/index.js";
 import { createReview } from "../outbox/review/index.js";
@@ -466,6 +467,9 @@ export async function startServer(options) {
         "core:sessions-reconcile": reconciler.job,
         ...storageJobs(jobsDeps),
         "core:timers": (run) => review?.job(run),
+        // Read at run time: `jobsDeps.plugins` is the supervisor by then.
+        "core:delivery": (run) =>
+          createDelivery(/** @type {any} */ (jobsDeps)).job(run),
       },
       declared: () => [
         ...(supervisor?.ids() ?? [])
