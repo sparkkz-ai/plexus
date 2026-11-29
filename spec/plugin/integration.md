@@ -61,7 +61,7 @@ Params `{config, cursor, jobs}`. Result `{ok, items, cursor, sets?, more?}`.
 | 1 | `outbox.draft` | none | The server validates `target` and `content` against the cached schemas. Failure: command error `invalid` |
 | 2 | `outbox.draft` | `actions.validate(draft)` | Checks that need the external system (the channel exists, the branch is ahead). May return a normalised `target`, which replaces the draft's |
 | 3 | `outbox.draft` | `actions.preview(draft)` | Returns `{title, target_label, url?, lines?, warnings?}` for the approver. No side effects |
-| 4 | `outbox.submit`, and again before any send | `actions.validate` | A draft that no longer validates, or whose normalised target now differs from the stored one, is not sent; it returns to `draft` with the reason |
+| 4 | `outbox.submit`, and again before any send | `actions.validate` | A draft that no longer validates, or whose normalised target now differs from the stored one, is not sent. At `outbox.submit` the command fails `invalid` and the action stays `draft`. At approval or retry the action moves to `failed` with `error {code: "invalid", reason}` (behaviour `actions.md`, approval step 4) |
 | 5 | Approval and send, one server step | `actions.send(action)` | Section 4.3 |
 
 `validate` and `preview` must be deterministic for the same draft and external state, must not change external state, and must not change `content`.
@@ -77,7 +77,7 @@ Params `{id, action, target, content, job?}`. Result `{ok, url?, external_id?, a
 
 ### 4.4 Errors and timeouts on send
 
-A `timeout` or `crashed` result means the outcome is unknown. The action becomes `failed` with reason `outcome unknown`, and the dashboard shows the target's URL (from `preview.url`) so the user can check before pressing Retry.
+A `timeout` or `crashed` result means the outcome is unknown. The action becomes `failed`. After a `timeout` the reason is the text in behaviour `actions.md` (approval step); after `crashed` it is `outcome unknown`. The dashboard shows the target's URL (from `preview.url`) so the user can check before pressing Retry.
 
 ## 5. Worked example: GitHub (`integration-github`, v1)
 
