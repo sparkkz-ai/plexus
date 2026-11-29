@@ -1,0 +1,18 @@
+integration-github:
+  refs.parse:
+    - text: "See example-org/app#412 and https://github.com/example-org/app/pull/412"
+      refs: [{ system: github, kind: pr, id: "example-org/app#412" }]
+    - text: "Fixes https://github.com/Example-Org/App/issues/7; see example-org/tools#3, example-org/app#412 and again example-org/app#7"
+      refs:
+        - { system: github, kind: issue, id: "example-org/app#7" }
+        - { system: github, kind: pr, id: "example-org/tools#3" }
+        - { system: github, kind: pr, id: "example-org/app#412" }
+  refs.get:
+    - refs:
+        - { system: github, kind: pr, id: "example-org/app#412" }
+        - { system: github, kind: issue, id: "example-org/app#7" }
+        - { system: github, kind: pr, id: "example-org/app#8" }
+        - { system: github, kind: pr, id: "example-org/app#999" }
+    - refs:
+        - { system: github, kind: pr, id: "example-org/app#500", role: tracked }
+        - { system: github, kind: pr, id: "example-org/tools#3" }

@@ -1,0 +1,14 @@
+id: integration-github
+version: 0.1.0
+description: GitHub pull requests and issues - refs
+requires: { plexus: ">=0.1.0 <2" }
+plugins:
+  - id: integration-github
+    interface: integration
+    entry: { node: src/index.js }
+config_schema: config.schema.json
+secrets:
+  - {
+      name: github_token,
+      description: "Fine-grained token: contents read/write, pull requests read/write, issues read/write",
+    }
