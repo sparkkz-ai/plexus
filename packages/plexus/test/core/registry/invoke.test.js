@@ -314,7 +314,12 @@ test("plan:RG-1a-6 effect classes decide who may call", OPTS, async (t) => {
       ["user", "user"],
     ])) {
       h.calls.length = 0;
-      const res = await h.call(entry.name, input, who);
+      // A session reads only its own role's text (roles.md).
+      const own =
+        entry.name === "role.show" && kind !== "user"
+          ? { ...input, role: kind === "agent" ? "orchestrator" : "reviewer" }
+          : input;
+      const res = await h.call(entry.name, own, who);
       if (LOADED.callers(entry).includes(kind)) {
         assert.equal(
           res.ok,
