@@ -202,7 +202,7 @@ A wave starts when the items it needs have merged. Items in a wave run in parall
 
 ### 4.3 Pull requests and CI gates
 
-After a report is verified, the coordinator pushes the branch and opens the pull request: title `<id> <title>`, body the report's proposed text plus the review verdict. Branch protection on `main` requires:
+After a report is verified, the coordinator pushes the branch and opens the pull request: title `<id> <title>`, body the report's proposed text plus the review verdict. No approving review is required to merge: the pull request is a record, and the coordinator merges it when the required checks pass. Branch protection on `main` requires only the checks below, with no required reviews:
 
 | Check | Fails when |
 |---|---|
