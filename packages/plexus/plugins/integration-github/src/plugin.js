@@ -324,8 +324,8 @@ export function createPlugin({ now }) {
     },
 
     refs: {
-      /** @param {any} params */
-      async parse(params) {
+      /** Offline: parsing makes no request. @param {any} params @param {Ctx} [_ctx] */
+      async parse(params, _ctx) {
         const text = params?.text;
         if (typeof text !== "string") {
           return invalid("text must be a string", "/text");
