@@ -443,6 +443,10 @@ describe("HC-2 smoke script against a fake claude", () => {
       "utf8",
     );
     assert.ok(received.includes(JSON.stringify(WAKE_TEXT).slice(1, -1)));
+    // The worktree root sits inside the repository, which Claude Code trusts.
+    const wtRoot = path.join(repo, ".px-smoke-worktrees");
+    assert.ok(r.stdout.includes(wtRoot), "worktree root not in the repository");
+    assert.ok(!fs.existsSync(wtRoot), "worktree root was not removed");
     assert.deepEqual(await leftovers(repo), { worktrees: 1, branches: "" });
   });
 
@@ -455,6 +459,7 @@ describe("HC-2 smoke script against a fake claude", () => {
     assert.equal(r.code, 1, `${r.stdout}\n${r.stderr}`);
     assert.deepEqual(stepsRun(r.stdout), STEPS.slice(0, 4));
     assert.match(r.stdout, /^FAIL at spawn: .*not trusted/m);
+    assert.ok(!fs.existsSync(path.join(repo, ".px-smoke-worktrees")));
     assert.deepEqual(await leftovers(repo), { worktrees: 1, branches: "" });
   });
 
