@@ -59,7 +59,7 @@ const WAL_AUTOCHECKPOINT_PAGES = 1000;
  */
 export class StateDbError extends Error {
   /**
-   * @param {"conflict" | "not_found" | "unavailable" | "internal"} code
+   * @param {"conflict" | "not_found" | "invalid" | "unavailable" | "internal"} code
    * @param {string} message
    * @param {Record<string, unknown>} [details]
    */
@@ -553,10 +553,16 @@ function initialiseSchema(db, clock) {
     return;
   }
   if (userVersion !== FORMAT_VERSION) {
+    // Migration has already brought the config folder to this server's
+    // format, so F = C here (operations.md section 1.2).
     throw new StateDbError(
-      "internal",
+      "invalid",
       `The state database is at format ${userVersion}; this server uses format ${FORMAT_VERSION}.`,
-      { user_version: userVersion, format_version: FORMAT_VERSION },
+      {
+        format_version: FORMAT_VERSION,
+        server_format_version: FORMAT_VERSION,
+        user_version: userVersion,
+      },
     );
   }
 }
