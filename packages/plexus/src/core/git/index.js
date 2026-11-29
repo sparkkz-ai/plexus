@@ -32,6 +32,9 @@ export const RECOVER_SUBJECT = "plexus: recover uncommitted changes";
  * @property {string[]} [lines]
  * @property {string} actor
  * @property {{ first: number, last: number }} [events]
+ * @property {boolean} [exact] Commit only `paths` (and outside writes first).
+ *   Other recorded server writes stay pending and uncommitted, and are not
+ *   treated as outside writes.
  *
  * @typedef {Object} CommitResult
  * @property {boolean} ok False when git failed; the failure is already logged.
@@ -193,6 +196,13 @@ export function createGitLayer(options) {
     `core.hooksPath=${os.devNull}`,
     "-c",
     "core.safecrlf=false",
+    // No background gc, maintenance or fsmonitor that could hold .git locks.
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "core.fsmonitor=false",
   ];
 
   function childEnv() {
@@ -324,8 +334,10 @@ export function createGitLayer(options) {
    * Splits the changed paths into the server's and outside writes.
    * @param {Repo} repo
    * @param {Set<string>} own Paths the current command names.
+   * @param {boolean} [exact] Only `own` is the server's; other matching
+   *   recorded writes are left out of both lists.
    */
-  async function classify(repo, own) {
+  async function classify(repo, own, exact = false) {
     const changed = await changedPaths(repo);
     /** @type {Map<string, string | null>} */
     const revs = new Map();
@@ -335,6 +347,11 @@ export function createGitLayer(options) {
       const rev = await currentRev(repo, p);
       revs.set(p, rev);
       const map = pending[repo];
+      if (exact) {
+        if (own.has(p)) server.push(p);
+        else if (!(map.has(p) && map.get(p) === rev)) outside.push(p);
+        continue;
+      }
       const mine = map.has(p) ? map.get(p) === rev : own.has(p);
       (mine ? server : outside).push(p);
     }
@@ -436,7 +453,8 @@ export function createGitLayer(options) {
       if (!enabled) return Promise.resolve({ ok: true, committed: false });
       return serial(repo, async () => {
         const own = new Set(request.paths.map((p) => rel(repo, p)));
-        const { server, outside, revs } = await classify(repo, own);
+        const exact = request.exact === true;
+        const { server, outside, revs } = await classify(repo, own, exact);
         if (server.length === 0) return false;
         const trailer = request.schedule
           ? { schedule: request.schedule }
@@ -452,6 +470,8 @@ export function createGitLayer(options) {
               actor: "server",
             }),
           );
+          // A recorded write overwritten from outside is no longer pending.
+          if (exact) for (const p of outside) pending[repo].delete(p);
         }
         const subject = request.schedule
           ? scheduleSubject({ entry: request.schedule, detail: request.detail })

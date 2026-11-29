@@ -226,8 +226,9 @@ test("plan:DS-7-inject-sqlite-event", async (t) => {
 
 test("plan:DS-7-inject-render", async (t) => {
   const h = await openWriteHarness(t);
-  // A file where the journal folder belongs: the journal renderer fails.
-  await h.put("journal", "not a folder\n");
+  // A folder where the journal day file belongs: the journal renderer fails.
+  // An empty folder is not an outside write git could commit.
+  await fs.mkdir(h.abs(JOURNAL), { recursive: true });
   const reply = await h.wp.run(logCommand(h, "hello"));
   assert.equal(reply.ok, true);
   await h.fire();
@@ -236,7 +237,7 @@ test("plan:DS-7-inject-render", async (t) => {
   // The command's own commit is still made.
   assert.equal((await h.subjects())[0], "plexus: node22: job.log hello");
 
-  await fs.rm(h.abs("journal"));
+  await fs.rm(h.abs(JOURNAL), { recursive: true });
   await h.wp.run(logCommand(h, "again"));
   await h.fire();
   assert.equal(h.all("SELECT * FROM events WHERE rendered = 0").length, 0);
@@ -355,7 +356,8 @@ test("plan:DS-7-batch-serialised", async (t) => {
       },
     }),
   );
-  await ticks();
+  // Wait until A is inside step 3, holding the lock.
+  for (let i = 0; i < 10000 && !order.includes("A3"); i++) await ticks(1);
   const b = h.wp.run(
     briefCommand(h, BRIEF8, {
       check: () => order.push("B1"),
