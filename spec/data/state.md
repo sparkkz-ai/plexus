@@ -72,7 +72,7 @@ Every command that changes data runs these steps in order, inside the server's s
 1. Validate the input and every document it will write.
 2. Write authoritative documents (cards, charters, briefs, reports, run.json, STATE.md, and in the config folder config and custom files), each atomically.
 3. One SQLite transaction: all row changes, plus one `events` row per change. Events that need no rendering are inserted with `rendered = 1`.
-4. After commit, run renderers: card Log and Sessions, charter Sessions, journal, action snapshots. Then set `rendered = 1` on the rendered events.
+4. After commit, run renderers: card Log and Sessions, charter Sessions, journal, action snapshots. Then set `rendered = 1` on the rendered events. A renderer that cannot write a target because the file fails its schema or grammar (documents.md section 7) leaves that target's events unrendered; the other events render.
 5. Commit to git: first any outside writes, then the command's own paths, in each repository it wrote (operations.md, section 2).
 
 Crash recovery at start-up:
