@@ -1,7 +1,7 @@
 // A scripted plugin for supervisor tests that the fakes cannot cover: it
 // ignores `shutdown`, stdin closing and SIGTERM; it answers `refs.get` with an
 // id the server never sent; and it logs to stderr when it receives and answers
-// `poll`, which it answers after a short delay.
+// `poll`, which it answers after a short delay. It logs its pid at start.
 
 const id = process.env.PLEXUS_PLUGIN_ID;
 /** @param {string} text */
@@ -10,6 +10,7 @@ const log = (text) => process.stderr.write(`${text}\n`);
 const send = (msg) =>
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);
 
+log(`pid ${process.pid}`);
 process.on("SIGTERM", () => log("sigterm"));
 setInterval(() => {}, 60000);
 

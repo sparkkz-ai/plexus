@@ -1,18 +1,24 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import test from "node:test";
+import nodeTest from "node:test";
 import {
   buildPluginEnv,
   createPluginLog,
   DEFAULT_TIMEOUTS,
+  EXIT_WAIT_MS,
+  KILL_GRACE_MS,
   LIBUV_WINDOWS_ENV,
   PLUGIN_ENV_ALLOW,
+  PluginInstance,
+  redactSecrets,
   timeoutFor,
 } from "../../../src/core/supervisor/index.js";
 import { createClock, createTempFolders } from "../../helpers/index.js";
+import { onlyOn } from "../../helpers/platform.js";
 import {
   baseEnv,
+  createFakeTimers,
   FIXTURES,
   fakeDef,
   PLEXUS_VERSION,
@@ -23,7 +29,13 @@ import {
   waitFor,
 } from "./harness.js";
 
+// A fault in a plugin process fails its test instead of hanging the run.
+const TEST_TIMEOUT_MS = 60000;
+/** @param {string} name @param {(t: any) => any} fn */
+const test = (name, fn) => nodeTest(name, { timeout: TEST_TIMEOUT_MS }, fn);
+
 const TOKEN = "fake-token-5c1d";
+const CERT = "cert-line-one-7e2a\ncert-line-two-7e2a";
 const INTEGRATION = "integration-fake";
 
 /** @param {any[]} calls */
@@ -170,19 +182,38 @@ test("kit:S7 a secret value on stderr is written as [secret:<name>] in the log",
         interface: "integration",
         dir: FIXTURES,
         entry: { node: "stderr-secret.js" },
-        secrets: ["token"],
+        secrets: ["token", { name: "cert", required: false }],
       },
     ],
-    secrets: { token: TOKEN },
+    secrets: { token: TOKEN, cert: CERT },
   });
-  await h.supervisor.start(INTEGRATION);
+  await h.drive(h.supervisor.start(INTEGRATION));
+  assert.equal(h.supervisor.state(INTEGRATION).state, "ready");
   const file = h.logFile(INTEGRATION);
   await waitFor(
-    () => readText(file).includes("using [secret:token]"),
+    () =>
+      readText(file).includes("using [secret:token]") &&
+      readText(file).includes("split [secret:token] end") &&
+      readText(file).includes("cert end"),
     "the redacted log lines",
   );
   const text = readText(file);
   assert.ok(!text.includes(TOKEN), "secret value in the log");
+  for (const piece of CERT.split("\n")) {
+    assert.ok(!text.includes(piece), "multi-line secret in the log");
+  }
+
+  // The stderr tail kept for doctor and crash events is redacted the same way.
+  const tail = h.supervisor.stderrTail(INTEGRATION);
+  const joined = tail.join("\n");
+  assert.ok(!joined.includes(TOKEN), "secret value in the stderr tail");
+  for (const piece of CERT.split("\n")) {
+    assert.ok(!joined.includes(piece), "multi-line secret in the stderr tail");
+  }
+  assert.ok(tail.includes("token is [secret:token]"), joined);
+  assert.ok(tail.includes("split [secret:token] end"), joined);
+  assert.ok(tail.includes("cert [secret:cert]"), joined);
+  assert.ok(tail.includes("[secret:cert] cert end"), joined);
   const lines = text.split("\n").filter(Boolean);
   assert.ok(
     lines.includes("2026-01-01T00:00:00.000Z token is [secret:token]"),
@@ -596,3 +627,155 @@ test("plan:PS-5a-18 the plugin log redacts secrets, stamps the time and rotates 
       .endsWith("2026-01-01T00:00:00.000Z line 39 [secret:token]"),
   );
 });
+
+test("plan:PS-5a-19 a secret change restarts a plugin that failed init:<code>", async (t) => {
+  /** @type {Record<string, any>} */
+  const configs = { [INTEGRATION]: { fail: { init: "unauthorized" } } };
+  const h = await setup(t, {
+    plugins: [fakeDef("integration")],
+    secrets: { token: TOKEN },
+    configs,
+  });
+  await h.drive(h.supervisor.start(INTEGRATION));
+  assert.deepEqual(h.supervisor.state(INTEGRATION), {
+    state: "failed",
+    reason: "init:unauthorized",
+  });
+
+  // A secret the plugin does not declare changes nothing.
+  const before = h.calls(INTEGRATION).length;
+  await h.drive(h.supervisor.secretChanged("other"));
+  assert.equal(h.calls(INTEGRATION).length, before);
+  assert.equal(h.supervisor.state(INTEGRATION).state, "failed");
+
+  configs[INTEGRATION] = {};
+  h.store.set("token", "fake-token-fixed");
+  await h.drive(h.supervisor.secretChanged("token"));
+  assert.equal(h.supervisor.state(INTEGRATION).state, "ready");
+  const seen = methods(h.calls(INTEGRATION));
+  assert.deepEqual(seen.slice(before), ["describe", "init"]);
+});
+
+test("plan:PS-5a-20 a crash detail is redacted like the log", async (t) => {
+  const h = await setup(t, {
+    plugins: [
+      {
+        id: INTEGRATION,
+        interface: "integration",
+        dir: FIXTURES,
+        entry: { node: "stderr-secret.js" },
+        secrets: ["token"],
+      },
+    ],
+    secrets: { token: TOKEN },
+  });
+  await h.drive(h.supervisor.start(INTEGRATION));
+  assert.equal(h.supervisor.state(INTEGRATION).state, "ready");
+  const result = await h.drive(
+    h.supervisor.call(INTEGRATION, "refs.parse", { text: "LEAK" }),
+  );
+  assert.equal(result.code, "crashed");
+  assert.equal(h.crashes.length, 1);
+  const crash = h.crashes[0];
+  assert.ok(!crash.detail.includes(TOKEN), crash.detail);
+  assert.ok(crash.detail.includes("[secret:token]"), crash.detail);
+  assert.ok(!crash.stderr.join("\n").includes(TOKEN), "stderr in the crash");
+});
+
+test("plan:PS-5a-21 redactSecrets replaces each line of a multi-line secret", () => {
+  assert.equal(
+    redactSecrets(`a ${CERT} b`, { cert: CERT }),
+    "a [secret:cert] b",
+  );
+  assert.equal(
+    redactSecrets("x cert-line-two-7e2a y", { cert: CERT }),
+    "x [secret:cert] y",
+  );
+  assert.equal(redactSecrets("one\r\ntwo", { s: "one\r\ntwo" }), "[secret:s]");
+});
+
+test("plan:PS-5a-22 shutdown on Windows kills the tree without SIGTERM, and the final wait is bounded", async (t) => {
+  const clock = createClock("2026-01-01T00:00:00.000Z");
+  const timers = createFakeTimers(clock);
+  /** @type {string[]} */
+  const stderr = [];
+  /** @type {any[]} */
+  const killed = [];
+  const inst = new PluginInstance({
+    pluginId: "integration-scripted",
+    command: process.execPath,
+    args: [path.join(FIXTURES, "scripted-plugin.js")],
+    cwd: FIXTURES,
+    env: { ...baseEnv(), PLEXUS_PLUGIN_ID: "integration-scripted" },
+    platform: "win32",
+    timers,
+    onStderr: (line) => stderr.push(line),
+    onCrash: () => {},
+    onLateResponse: () => {},
+    // The kill never takes effect, so only the bound can end the wait.
+    killTree: (child, platform) => killed.push({ pid: child.pid, platform }),
+  }).spawn();
+  t.after(() => {
+    inst.child?.kill("SIGKILL");
+  });
+  const described = inst.request(
+    "describe",
+    { protocol: 1, plexus_version: PLEXUS_VERSION },
+    { timeoutMs: DEFAULT_TIMEOUTS.describe, priority: true },
+  );
+  assert.equal((await described).ok, true);
+
+  let stopped = false;
+  const stopping = inst.stop().finally(() => {
+    stopped = true;
+  });
+  await waitFor(() => stderr.includes("recv shutdown"), "shutdown request");
+  let advanced = 0;
+  const step = 250;
+  while (!stopped && advanced < 60000) {
+    await sleep(5);
+    if (stopped) break;
+    timers.advance(step);
+    advanced += step;
+    if (advanced === DEFAULT_TIMEOUTS.shutdown + step) {
+      await waitFor(() => stderr.includes("stdin closed"), "stdin to close");
+    }
+  }
+  await stopping;
+  assert.ok(stopped, "stop did not resolve");
+  const bound = DEFAULT_TIMEOUTS.shutdown + EXIT_WAIT_MS + KILL_GRACE_MS;
+  assert.ok(advanced <= bound + step, `waited ${advanced} ms`);
+  assert.deepEqual(killed, [{ pid: inst.child?.pid, platform: "win32" }]);
+  assert.ok(!stderr.includes("sigterm"), "SIGTERM sent on Windows");
+  assert.equal(inst.child?.exitCode, null, "the process is still running");
+});
+
+onlyOn(
+  "win32",
+  "plan:PS-5a-23 shutdown of a .cmd plugin kills the whole tree",
+  { timeout: TEST_TIMEOUT_MS },
+  async (/** @type {any} */ t) => {
+    const h = await setup(t, {
+      plugins: [scriptedDef({ entry: { command: "scripted-plugin.cmd" } })],
+    });
+    const id = "integration-scripted";
+    await h.drive(h.supervisor.start(id));
+    assert.equal(h.supervisor.state(id).state, "ready");
+    const log = () => readText(h.logFile(id));
+    const match = await waitFor(
+      () => /pid (\d+)/.exec(log()),
+      "the plugin's pid",
+    );
+    const pid = Number(match[1]);
+    await h.drive(h.supervisor.stop(id));
+    assert.equal(h.supervisor.state(id).state, "stopped");
+    await waitFor(() => {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    }, "the node process under cmd.exe to exit");
+  },
+);
