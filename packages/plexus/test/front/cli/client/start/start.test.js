@@ -275,3 +275,50 @@ test(
     assert.equal(server.state(), "running");
   },
 );
+
+test(
+  "plan:FU-12-3 plexus start reports only failures logged since the spawn",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    const s = startDeps(h);
+    const log = logPath(h.dataDir, s.deps.clock.nowMs());
+    await fs.mkdir(path.dirname(log), { recursive: true });
+    await fs.writeFile(
+      log,
+      `${JSON.stringify({
+        ts: "2027-03-03T08:00:00+00:00",
+        level: "error",
+        msg: "start-up failed at locking: an old failure",
+      })}\n`,
+    );
+    const spawn = () => {
+      const child = fakeChild();
+      setImmediate(() => child.emit("exit", 8));
+      return child;
+    };
+    let r = await run(h, ["start"], { ...s.deps, spawn });
+    assert.equal(r.code, 8);
+    assert.doesNotMatch(r.stderr, /unavailable: start-up failed/);
+    assert.match(r.stderr, /unavailable: The server did not answer/);
+
+    const spawnFailing = () => {
+      const child = fakeChild();
+      setImmediate(async () => {
+        await fs.appendFile(
+          log,
+          `${JSON.stringify({
+            ts: "2027-03-03T10:02:00+00:00",
+            level: "error",
+            msg: "start-up failed at migrating: a new failure",
+          })}\n`,
+        );
+        child.emit("exit", 8);
+      });
+      return child;
+    };
+    r = await run(h, ["start"], { ...s.deps, spawn: spawnFailing });
+    assert.equal(r.code, 8);
+    assert.match(r.stderr, /unavailable: start-up failed at migrating/);
+  },
+);

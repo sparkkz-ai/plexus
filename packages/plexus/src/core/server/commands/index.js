@@ -161,25 +161,36 @@ export function createServerCommands(deps) {
         throw invalid("is not a path relative to the folder");
       }
       const abs = path.resolve(root, ...args.path.split(/[\\/]/));
-      const rel = path.relative(root, abs);
-      const parts = rel.split(path.sep);
-      if (rel === "" || parts[0] === ".." || path.isAbsolute(rel)) {
-        throw invalid("leaves the folder");
-      }
-      if (parts[0] === ".plexus" || parts[0] === ".git") {
-        throw invalid(`is under ${parts[0]}/`);
-      }
-      if (
-        parts.some((p, i) => p === "runs" && parts[i + 2] === "attachments")
-      ) {
-        throw invalid("is under a run's attachments/");
-      }
+      const fold = platform === "darwin" || platform === "win32";
+      /** @param {string} base @param {string} target */
+      const contain = (base, target) => {
+        const rel = path.relative(base, target);
+        const parts = rel
+          .split(path.sep)
+          .map((p) => (fold ? p.toLowerCase() : p));
+        if (rel === "" || parts[0] === ".." || path.isAbsolute(rel)) {
+          throw invalid("leaves the folder");
+        }
+        if (parts[0] === ".plexus" || parts[0] === ".git") {
+          throw invalid(`is under ${parts[0]}/`);
+        }
+        if (
+          parts.some((p, i) => p === "runs" && parts[i + 2] === "attachments")
+        ) {
+          throw invalid("is under a run's attachments/");
+        }
+      };
+      contain(root, abs);
+      let real;
       let stat;
       try {
-        stat = await fs.stat(abs);
+        real = await fs.realpath(abs);
+        stat = await fs.stat(real);
       } catch {
         throw new CommandError("not_found", `${args.path} does not exist.`);
       }
+      // A symlink must not lead outside the folder or into a refused part.
+      contain(await fs.realpath(root), real);
       if (!stat.isFile()) throw invalid("is not a regular file");
       const [file, argv] = openerFor(platform, abs);
       await execFile(file, argv);
