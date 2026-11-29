@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { buildPluginEnv, pluginDirFor } from "./env.js";
-import { createPluginLog } from "./log.js";
+import { createPluginLog, redactSecrets } from "./log.js";
 import { PluginInstance, serverFail } from "./plugin.js";
 import { DEFAULT_TIMEOUTS, timeoutFor } from "./timeouts.js";
 
@@ -29,6 +29,7 @@ export {
 export { killTree, PluginInstance } from "./plugin.js";
 export {
   DEFAULT_TIMEOUTS,
+  EXIT_DRAIN_MS,
   EXIT_WAIT_MS,
   KILL_GRACE_MS,
   timeoutFor,
@@ -202,6 +203,9 @@ export function createSupervisor(options) {
     });
     const { command, args } = launchCommand(def, platform, options.env);
     rec.log.setSecrets({});
+    /** Secrets passed in `init`; redacted wherever plugin output is kept. */
+    /** @type {Record<string, string>} */
+    let passed = {};
     /** @type {PluginInstance} */
     const inst = new PluginInstance({
       pluginId: def.id,
@@ -212,6 +216,7 @@ export function createSupervisor(options) {
       platform,
       timers: options.timers,
       onStderr: (line) => rec.log.write(line),
+      redact: (text) => redactSecrets(text, passed),
       onCrash: (detail) => {
         if (rec.instance !== inst) return;
         // A crash needs no reason name (README 3.5); a describe failure at
@@ -278,6 +283,7 @@ export function createSupervisor(options) {
       }
     }
     if (inst.crashed) return;
+    passed = secrets;
     rec.log.setSecrets(secrets);
 
     const initialised = await inst.request(
@@ -382,7 +388,7 @@ export function createSupervisor(options) {
     /**
      * A secret value changed (README 3.7): each plugin that receives it is
      * shut down and run through the start sequence; one that failed with
-     * `missing_secret:<name>` is started.
+     * `missing_secret:<name>` or `init:<code>` is started (README 3.4).
      * @param {string} name
      */
     async secretChanged(name) {
@@ -391,7 +397,8 @@ export function createSupervisor(options) {
           secretDecls(rec.def.secrets).some((d) => d.name === name) &&
           (rec.state === "ready" ||
             rec.state === "starting" ||
-            rec.reason === `missing_secret:${name}`),
+            rec.reason === `missing_secret:${name}` ||
+            (rec.state === "failed" && rec.reason?.startsWith("init:"))),
       );
       await Promise.all(
         affected.map(async (rec) => {

@@ -5,6 +5,16 @@
 
 import { StringDecoder } from "node:string_decoder";
 
+// The fake attaches its stdin reader first: a listener attached before the
+// import would put stdin into flowing mode, and on some Node versions the
+// `describe` chunk would be emitted before the fake was listening.
+await import(
+  new URL(
+    "../../../../../plugin-testkit/fakes/integration-fake/plugin.js",
+    import.meta.url,
+  ).href
+);
+
 let token = "";
 // No setEncoding: the fake reads stdin as Buffers.
 const decoder = new StringDecoder("utf8");
@@ -42,10 +52,3 @@ function onInit(secrets) {
   process.stderr.write(`split ${token.slice(0, 6)}`);
   setTimeout(() => process.stderr.write(`${token.slice(6)} end\n`), 50);
 }
-
-await import(
-  new URL(
-    "../../../../../plugin-testkit/fakes/integration-fake/plugin.js",
-    import.meta.url,
-  ).href
-);

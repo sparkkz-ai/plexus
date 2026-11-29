@@ -12,12 +12,23 @@ const RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 
 /**
  * Replaces each secret value in `text` with `[secret:<name>]`, longest first.
+ * Output is redacted a line at a time, so each line of a multi-line value is
+ * replaced on its own as well.
  * @param {string} text @param {Record<string, string>} secrets
  */
 export function redactSecrets(text, secrets) {
-  const pairs = Object.entries(secrets)
-    .filter(([, v]) => typeof v === "string" && v.length > 0)
-    .sort((a, b) => b[1].length - a[1].length);
+  /** @type {[string, string][]} */
+  const pairs = [];
+  for (const [name, value] of Object.entries(secrets)) {
+    if (typeof value !== "string" || value.length === 0) continue;
+    pairs.push([name, value]);
+    if (/[\r\n]/.test(value)) {
+      for (const piece of value.split(/\r\n|\r|\n/)) {
+        if (piece.length > 0) pairs.push([name, piece]);
+      }
+    }
+  }
+  pairs.sort((a, b) => b[1].length - a[1].length);
   let out = text;
   for (const [name, value] of pairs)
     out = out.replaceAll(value, `[secret:${name}]`);

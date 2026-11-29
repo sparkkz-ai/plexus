@@ -187,7 +187,9 @@ test("kit:S7 a secret value on stderr is written as [secret:<name>] in the log",
     ],
     secrets: { token: TOKEN, cert: CERT },
   });
-  await h.drive(h.supervisor.start(INTEGRATION));
+  // Not driven: the log lines are stamped with the unadvanced clock. The
+  // per-test timeout bounds a start that never settles.
+  await h.supervisor.start(INTEGRATION);
   assert.equal(h.supervisor.state(INTEGRATION).state, "ready");
   const file = h.logFile(INTEGRATION);
   await waitFor(

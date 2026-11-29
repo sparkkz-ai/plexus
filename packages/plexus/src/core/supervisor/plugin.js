@@ -6,10 +6,16 @@ import { execFile, spawn } from "node:child_process";
 import {
   createLineReader,
   encodeMessage,
+  MAX_MESSAGE_BYTES,
   normalizeResponse,
   validateResponse,
 } from "plexus-plugin-sdk/protocol";
-import { DEFAULT_TIMEOUTS, EXIT_WAIT_MS, KILL_GRACE_MS } from "./timeouts.js";
+import {
+  DEFAULT_TIMEOUTS,
+  EXIT_DRAIN_MS,
+  EXIT_WAIT_MS,
+  KILL_GRACE_MS,
+} from "./timeouts.js";
 
 const STDERR_TAIL = 20;
 
@@ -40,7 +46,8 @@ export function serverFail(code, reason) {
 
 /**
  * Ends a process tree at once: `taskkill /t /f` on Windows (a `.cmd` launch
- * leaves the plugin under cmd.exe), SIGKILL elsewhere.
+ * leaves the plugin under cmd.exe), SIGKILL elsewhere. Windows needs the
+ * parent alive for `/t` to find the tree.
  * @param {import("node:child_process").ChildProcess} child
  * @param {NodeJS.Platform} platform
  */
@@ -73,10 +80,15 @@ export class PluginInstance {
    *   onStderr: (line: string) => void,
    *   onCrash: (detail: string) => void,
    *   onLateResponse: (id: number, method: string) => void,
+   *   redact?: (text: string) => string,
+   *   killTree?: typeof killTree,
    * }} options
    */
   constructor(options) {
     this.options = options;
+    /** Applied to the stderr tail and crash details (README 3.7). */
+    this.redact = options.redact ?? ((/** @type {string} */ text) => text);
+    this.killTree = options.killTree ?? killTree;
     this.nextId = 1;
     /** Requests beyond this many in flight wait in the queue (README 4.2). */
     this.maxConcurrency = 1;
@@ -100,6 +112,39 @@ export class PluginInstance {
     });
     /** @type {import("node:child_process").ChildProcessWithoutNullStreams | null} */
     this.child = null;
+    /** @type {any} */
+    this.exitTimer = null;
+  }
+
+  /**
+   * The process has ended: in-flight and queued calls fail `crashed`.
+   * @param {string} detail
+   */
+  finish(detail) {
+    if (this.exited) return;
+    this.exited = true;
+    if (this.exitTimer !== null)
+      this.options.timers.clearTimeout(this.exitTimer);
+    this.exitTimer = null;
+    if (!this.stopping) this.crash(detail);
+    this.failAll("crashed", `plugin ${this.options.pluginId} exited`);
+    for (const id of this.timedOut.keys()) this.timedOut.delete(id);
+    this.markExited();
+  }
+
+  /**
+   * Ends tracking of a process whose pipes stay open (a surviving child holds
+   * them, or the kill did not take): the pipes are closed on this side.
+   * @param {string} detail
+   */
+  abandon(detail) {
+    const child = this.child;
+    if (child) {
+      for (const stream of [child.stdin, child.stdout, child.stderr]) {
+        stream?.destroy();
+      }
+    }
+    this.finish(detail);
   }
 
   spawn() {
@@ -111,17 +156,19 @@ export class PluginInstance {
       windowsHide: true,
     });
     this.child = child;
-    const finish = (/** @type {string} */ detail) => {
-      if (this.exited) return;
-      this.exited = true;
-      if (!this.stopping) this.crash(detail);
-      this.failAll("crashed", `plugin ${this.options.pluginId} exited`);
-      this.markExited();
-    };
     child.on("close", (code, signal) =>
-      finish(`process exited (code ${code}, signal ${signal})`),
+      this.finish(`process exited (code ${code}, signal ${signal})`),
     );
-    child.on("error", (err) => finish(`process error: ${err.message}`));
+    // `close` waits for the pipes, which a surviving child may hold open; the
+    // exit itself is final once the remaining output has had time to drain.
+    child.on("exit", (code, signal) => {
+      if (this.exited || this.exitTimer !== null) return;
+      this.exitTimer = this.options.timers.setTimeout(() => {
+        this.exitTimer = null;
+        this.abandon(`process exited (code ${code}, signal ${signal})`);
+      }, EXIT_DRAIN_MS);
+    });
+    child.on("error", (err) => this.finish(`process error: ${err.message}`));
     child.stdin.on("error", () => {});
 
     const reader = createLineReader({
@@ -143,6 +190,10 @@ export class PluginInstance {
         partial = partial.slice(at + 1);
         at = partial.indexOf("\n");
       }
+      if (partial.length > MAX_MESSAGE_BYTES) {
+        this.stderrLine(partial);
+        partial = "";
+      }
     });
     child.stderr.on("end", () => {
       if (partial) this.stderrLine(partial);
@@ -153,7 +204,7 @@ export class PluginInstance {
 
   /** @param {string} line */
   stderrLine(line) {
-    this.stderrTail.push(line);
+    this.stderrTail.push(this.redact(line));
     if (this.stderrTail.length > STDERR_TAIL) this.stderrTail.shift();
     this.options.onStderr(line);
   }
@@ -287,8 +338,10 @@ export class PluginInstance {
     if (this.crashed || this.stopping) return;
     this.crashed = true;
     this.failAll("crashed", `plugin ${this.options.pluginId} crashed`);
-    if (!this.exited && this.child) killTree(this.child, this.options.platform);
-    this.options.onCrash(detail);
+    if (!this.exited && this.child) {
+      this.killTree(this.child, this.options.platform);
+    }
+    this.options.onCrash(this.redact(detail));
   }
 
   /**
@@ -308,7 +361,10 @@ export class PluginInstance {
 
   /**
    * README 3.9: `shutdown` (5 s), close stdin, wait 5 s for exit, SIGTERM,
-   * wait 2 s, then kill the process tree.
+   * wait 2 s, then kill the process tree. Windows has no SIGTERM a process can
+   * handle, and terminating the direct child first would orphan the tree
+   * under a `.cmd` launch, so there the tree is killed at once. The wait after
+   * the kill is bounded too.
    */
   async stop() {
     if (this.exited) return;
@@ -328,9 +384,12 @@ export class PluginInstance {
     if (!child) return;
     if (!child.stdin.destroyed) child.stdin.end();
     if (await this.waitExit(EXIT_WAIT_MS)) return;
-    child.kill("SIGTERM");
+    if (this.options.platform !== "win32") {
+      child.kill("SIGTERM");
+      if (await this.waitExit(KILL_GRACE_MS)) return;
+    }
+    this.killTree(child, this.options.platform);
     if (await this.waitExit(KILL_GRACE_MS)) return;
-    killTree(child, this.options.platform);
-    await this.exitPromise;
+    this.abandon(`plugin ${this.options.pluginId} did not exit after kill`);
   }
 }

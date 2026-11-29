@@ -12,6 +12,8 @@ export const DEFAULT_TIMEOUTS = Object.freeze({
 export const EXIT_WAIT_MS = 5000;
 /** After SIGTERM, the wait before the process tree is killed (README 3.9). */
 export const KILL_GRACE_MS = 2000;
+/** After `exit`, the wait for the pipes to close before the process is treated as gone. */
+export const EXIT_DRAIN_MS = 2000;
 
 const DECLARED_MIN_MS = 1000;
 const DECLARED_MAX_MS = 600000;
