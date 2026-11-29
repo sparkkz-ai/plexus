@@ -33,7 +33,7 @@ All commands run unchanged in PowerShell, `cmd.exe`, bash and zsh.
 | Lint and format check | `npm run lint` |
 | Type check | `npm run typecheck` |
 | All unit and acceptance tests | `npm test` |
-| One test by name | `node --test --test-name-pattern="behaviour:JOB-04" packages/plexus/test` |
+| One test by name | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.js"` |
 | Spec checks | `npm run check:spec` |
 | Plugin contract kit | `npx plexus-plugin-testkit <plugin folder>` |
 | End-to-end tests | `npm run test:e2e` |
