@@ -264,7 +264,7 @@ Example:
 
 Open a tracked file of the data or config folder with the operating system's default program.
 
-Used by the dashboard popup's file link. The server runs the OS opener (open, start or xdg-open) with the absolute path as one argument, never through a shell. Files under .plexus/ (for example plugin logs) and the ignored attachments/ folders are not opened; the dashboard shows their path to copy.
+Used by the dashboard popup's file link. The server runs the OS opener (open on macOS, rundll32 url.dll,FileProtocolHandler on Windows, xdg-open elsewhere) with the absolute path as one argument, never through a shell. Files under .plexus/ (for example plugin logs) and the ignored attachments/ folders are not opened; the dashboard shows their path to copy.
 
 Errors:
 
