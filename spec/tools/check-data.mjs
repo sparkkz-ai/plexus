@@ -129,12 +129,12 @@ ok('short ids in rendered lines are 8 characters', shortHits.length >= 6, String
 // Proposal folder example: allowed paths, valid content, differs from nothing yet
 const propRoot = join(ex, 'jobs/node22/runs/3/work/proposals/ci-triage');
 const allowed = /^(plexus\.yaml|config\/settings\.yaml|config\/profile\.md|custom\/(skills|fragments|overlays|job-types|ui)\/.+)$/;
-const pfiles = walk(propRoot).map(p => relative(propRoot, p));
+const pfiles = walk(propRoot).map(p => relative(propRoot, p).replaceAll('\\', '/'));
 ok('proposal files at allowed paths', pfiles.length > 0 && pfiles.every(p => allowed.test(p)), pfiles.join(','));
 ok('proposal tier is custom (no plexus.yaml, no custom/ui)', pfiles.every(p => p !== 'plexus.yaml' && !p.startsWith('custom/ui/')));
 for (const p of pfiles.filter(p => p.startsWith('custom/fragments/'))) check('fragment.schema.json', `proposed ${p}`, fmAt(join(propRoot, p))[0]);
 ok('applied proposal content equals config folder file', pfiles.every(p => read(join(propRoot, p)) === read(join(cf, p))));
-ok('workspace files are text <= 256 KiB', walk(join(ex, 'jobs/node22')).filter(p => /\/(notes|work)\//.test(p)).every(p => { const b = readFileSync(p); return b.length <= 262144 && !b.includes(0); }));
+ok('workspace files are text <= 256 KiB', walk(join(ex, 'jobs/node22')).filter(p => /[\\/](notes|work)[\\/]/.test(p)).every(p => { const b = readFileSync(p); return b.length <= 262144 && !b.includes(0); }));
 
 // gitignore files
 const gi = read(join(ex, 'gitignore.txt')), cgi = read(join(ex, 'config-gitignore.txt'));
