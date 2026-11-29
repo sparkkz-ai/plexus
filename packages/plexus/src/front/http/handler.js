@@ -9,7 +9,7 @@ import { readStatic, staticFile } from "./static.js";
 /**
  * @typedef {import("node:http").IncomingMessage} IncomingMessage
  * @typedef {import("node:http").ServerResponse} ServerResponse
- * @typedef {import("../../core/registry/index.js").ErrorCode} ErrorCode
+ * @typedef {import("../../core/registry/errors.js").ErrorCode} ErrorCode
  * @typedef {import("../../core/registry/credentials.js").Client} Client
  * @typedef {import("../../core/registry/credentials.js").CredentialSource} CredentialSource
  * @typedef {import("../../core/registry/load.js").LoadedRegistry} LoadedRegistry
