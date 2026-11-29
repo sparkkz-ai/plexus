@@ -170,6 +170,9 @@ export function registryList(loaded, version) {
  * @param {import("../config/commands/index.js").ConfigCommandsDeps} [options.config]
  *   The config folder, plexus.yaml, plugins and layers the config commands
  *   use. Without it they answer like stubs.
+ * @param {{ wrap(table: Record<string, Handler>): Record<string, Handler> }} [options.review]
+ *   Review mode (`createReview`): wraps the outbox and policy handlers.
+ *   Without it a review outlet's action waits for the user.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -260,5 +263,6 @@ export function createHandlers(options) {
   }
   if (options.jobs) Object.assign(table, createStorageHandlers(options.jobs));
   else for (const name of STORAGE_COMMANDS) table[name] = notImplemented(name);
+  if (options.review) Object.assign(table, options.review.wrap(table));
   return table;
 }

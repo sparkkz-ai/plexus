@@ -252,11 +252,7 @@ test("behaviour:AC-16", OPTS, async (t) => {
 test("behaviour:AC-19", OPTS, async (t) => {
   const h = await openReviewHarness(t);
   const { action, token } = await reviewing(h);
-  await h.ok("policy.set", {
-    outlet: "github",
-    mode: "auto",
-    actions: { comment: null },
-  });
+  await h.ok("policy.set", { outlet: "github", actions: { comment: "auto" } });
   assert.equal(h.action(action.id).awaiting, "reviewer");
   assert.equal(h.integrations.count("actions.send"), 0);
   const a = await h.ok(

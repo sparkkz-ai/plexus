@@ -18,6 +18,7 @@ import { createUlidGenerator } from "../ids/index.js";
 import { createJobHandlers } from "../jobs/index.js";
 import { migrate as runMigrations } from "../migrations/index.js";
 import { interruptedSends } from "../outbox/index.js";
+import { createReview } from "../outbox/review/index.js";
 import { createPackageCommands } from "../packages/index.js";
 import { createPermissions } from "../permissions/index.js";
 import {
@@ -448,11 +449,14 @@ export async function startServer(options) {
       }),
     );
     recovery.reconcile ??= reconciler.hook;
+    /** @type {ReturnType<typeof createReview> | null} */
+    let review = null;
     const ownScheduler = createScheduler({
       jobs: {
         "core:archive": archiveJob(jobsDeps),
         "core:sessions-reconcile": reconciler.job,
         ...storageJobs(jobsDeps),
+        "core:timers": (run) => review?.job(run),
       },
       declared: () => [
         ...(supervisor?.ids() ?? [])
@@ -587,7 +591,22 @@ export async function startServer(options) {
       `host-${plexus.host}`,
       `runtime-${plexus.runtime}`,
     ]);
+    // Review mode (OB-3): reviewer sessions and the decision timeout.
+    review = createReview({
+      state,
+      plugins,
+      plexus: () => plexus,
+      settings: () => settings,
+      clock,
+      ids: nextId,
+      randomBytes: options.randomBytes ?? nodeRandomBytes,
+      permissionsFor,
+      cacheDir: path.join(cacheDir, "plexus"),
+      plexusVersion: version,
+      log,
+    });
     const table = createHandlers({
+      review,
       registry,
       supervisor,
       relay,
