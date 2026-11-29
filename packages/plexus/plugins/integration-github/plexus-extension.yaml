@@ -12,3 +12,17 @@ secrets:
       name: github_token,
       description: "Fine-grained token: contents read/write, pull requests read/write, issues read/write",
     }
+agent_policy:
+  - { action: { shell: [gh, pr, create] }, effect: deny }
+  - { action: { shell: [gh, pr, merge] }, effect: deny }
+  - { action: { shell: [gh, pr, comment] }, effect: deny }
+  - { action: { shell: [gh, pr, review] }, effect: deny }
+  - { action: { shell: [gh, pr, edit] }, effect: deny }
+  - { action: { shell: [gh, pr, close] }, effect: deny }
+  - { action: { shell: [gh, issue, create] }, effect: deny }
+  - { action: { shell: [gh, issue, comment] }, effect: deny }
+  - { action: { shell: [gh, issue, edit] }, effect: deny }
+  - { action: { shell: [gh, issue, close] }, effect: deny }
+  - { action: { shell: [gh, release, create] }, effect: deny }
+  - { action: { shell: [gh, repo, create] }, effect: deny }
+  - { action: { shell: [gh, api] }, effect: ask }
