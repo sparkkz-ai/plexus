@@ -374,12 +374,13 @@ export function createHttpHandler(options) {
       const cookie = sessionCookie(req.headers.cookie);
       if (cookie !== undefined) request.cookie = cookie;
     }
-    sendOutcome(
-      res,
-      requestId,
-      await invoke(name, input, request),
-      name === "auth.signOut" ? { "Set-Cookie": CLEAR_COOKIE } : {},
-    );
+    // SCR-070 (4): a successful request by cookie slides the browser's expiry.
+    /** @type {Record<string, string>} */
+    let okHeaders = {};
+    if (name === "auth.signOut") okHeaders = { "Set-Cookie": CLEAR_COOKIE };
+    else if (request.cookie !== undefined)
+      okHeaders = { "Set-Cookie": setCookie(request.cookie) };
+    sendOutcome(res, requestId, await invoke(name, input, request), okHeaders);
   }
 
   /**
