@@ -113,6 +113,7 @@ function pluginDefs(m, dir) {
         )
       : decls,
     env_passthrough: p.env_passthrough ?? [],
+    whoami_env: p.whoami_env ?? [],
     package: m.id,
     version: m.version,
   }));

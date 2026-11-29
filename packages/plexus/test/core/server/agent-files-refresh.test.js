@@ -1,0 +1,290 @@
+// FU-17: the runtime's agent files (permission files and skills) are
+// regenerated in a running server after `host.use`, `package.add`,
+// `package.remove` and `plugin.enable` (runtime.md 4.3 and 5), and
+// `host.status` reports the host plugin's manifest `whoami_env`.
+
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import YAML from "yaml";
+import { ROLES } from "../../../src/core/permissions/index.js";
+import { FIRST_PARTY_DIR } from "../../../src/core/server/plugins.js";
+import { commitFile, createMemorySecretStore } from "../../helpers/index.js";
+import {
+  FIXTURES,
+  openServerHarness,
+  TEST_TIMEOUT_MS,
+  USER_TOKEN,
+} from "./harness.js";
+
+const OPTS = { timeout: TEST_TIMEOUT_MS };
+
+/** @param {string} id @param {"host" | "runtime"} kind */
+const agent = (id, kind) => ({
+  id,
+  interface: kind,
+  dir: FIXTURES,
+  entry: { node: "agent.js" },
+});
+
+/**
+ * @param {string} host @param {string} runtime @param {string[]} plugins
+ */
+const plexusYaml = (host, runtime, plugins) =>
+  `format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nhost: ${host}\nruntime: ${runtime}\nplugins:\n${plugins
+    .map((p) => `  - ${p}\n`)
+    .join("")}`;
+
+/**
+ * The calls a fixture plugin recorded, by method.
+ * @param {import("./harness.js").ServerHarness} h
+ * @param {string} plugin @param {string} method
+ * @returns {Promise<any[]>}
+ */
+async function calls(h, plugin, method) {
+  const file = path.join(
+    h.rootDir,
+    "cache",
+    "plexus",
+    "plugins",
+    plugin,
+    "calls.jsonl",
+  );
+  let text = "";
+  try {
+    text = await fs.readFile(file, "utf8");
+  } catch (err) {
+    if (/** @type {any} */ (err)?.code !== "ENOENT") throw err;
+  }
+  return text
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l))
+    .filter((c) => c.method === method)
+    .map((c) => c.params);
+}
+
+/**
+ * Calls a command over HTTP as the user.
+ * @param {number} port @param {string} name @param {Record<string, unknown>} args
+ */
+async function call(port, name, args) {
+  const res = await fetch(`http://127.0.0.1:${port}/api/cmd/${name}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${USER_TOKEN}`,
+      "X-Plexus-Client": "other",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(args),
+  });
+  return /** @type {any} */ (await res.json());
+}
+
+/**
+ * Writes a package with one deny rule and one skill, and adds it through
+ * `package.inspect` and `package.add`.
+ * @param {import("./harness.js").ServerHarness} h @param {number} port
+ */
+async function addPackage(h, port) {
+  const dir = path.join(h.rootDir, "team-rules");
+  await fs.mkdir(path.join(dir, "skills", "notes"), { recursive: true });
+  await fs.writeFile(
+    path.join(dir, "plexus-extension.yaml"),
+    [
+      "id: team-rules",
+      "version: 1.0.0",
+      "requires:",
+      '  plexus: ">=0.0.0"',
+      "skills: [skills/notes]",
+      "agent_policy:",
+      "  - action: { shell: [gh, pr, merge] }",
+      "    effect: deny",
+      "",
+    ].join("\n"),
+  );
+  await fs.writeFile(
+    path.join(dir, "skills", "notes", "SKILL.md"),
+    "---\nname: notes\ndescription: Write notes.\n---\n\n# Notes\n",
+  );
+  const plan = await call(port, "package.inspect", { source: dir });
+  assert.equal(plan.ok, true, JSON.stringify(plan));
+  const added = await call(port, "package.add", {
+    source: dir,
+    confirm: plan.result.plan_sha256,
+  });
+  assert.equal(added.ok, true, JSON.stringify(added));
+}
+
+/** @param {import("./harness.js").ServerHarness} h */
+const workerFile = (h) =>
+  fs.readFile(
+    h.abs(".plexus/permissions/runtime-policy/worker/settings.json"),
+    "utf8",
+  );
+
+const POLICY_PLEXUS = plexusYaml("fake", "policy", [
+  "host-fake",
+  "runtime-policy",
+]);
+const POLICY_PLUGINS = [
+  agent("host-fake", "host"),
+  agent("runtime-policy", "runtime"),
+];
+
+test(
+  "plan:FU-17-1 host.use regenerates the agent files once and the new host counts as selected",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(
+      h.configDir,
+      "plexus.yaml",
+      plexusYaml("fake", "fake", ["host-fake", "host-other", "runtime-fake"]),
+      "seed",
+    );
+    const server = await h.start({
+      secrets: createMemorySecretStore(),
+      plugins: [
+        agent("host-fake", "host"),
+        agent("host-other", "host"),
+        agent("runtime-fake", "runtime"),
+      ],
+    });
+    const before = await calls(h, "runtime-fake", "permissions");
+    assert.equal(before.length, ROLES.length);
+
+    const res = await call(server.port, "host.use", { name: "other" });
+    assert.equal(res.ok, true, JSON.stringify(res));
+    const after = await calls(h, "runtime-fake", "permissions");
+    assert.equal(after.length, 2 * ROLES.length);
+    assert.deepEqual(
+      after
+        .slice(ROLES.length)
+        .map((p) => p.role)
+        .sort(),
+      [...ROLES].sort(),
+    );
+
+    const disable = await call(server.port, "plugin.disable", {
+      id: "host-other",
+    });
+    assert.equal(disable.ok, false, JSON.stringify(disable));
+    assert.equal(disable.error.code, "conflict");
+  },
+);
+
+test(
+  "plan:FU-17-2 package.add regenerates the agent files once and the permission files take the package's policy",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(h.configDir, "plexus.yaml", POLICY_PLEXUS, "seed");
+    const server = await h.start({
+      secrets: createMemorySecretStore(),
+      plugins: POLICY_PLUGINS,
+    });
+    const first = await workerFile(h);
+    assert.doesNotMatch(first, /"merge"/);
+
+    await addPackage(h, server.port);
+    const perms = await calls(h, "runtime-policy", "permissions");
+    assert.equal(perms.length, 2 * ROLES.length);
+    assert.match(await workerFile(h), /"gh","pr","merge"/);
+    const installs = await calls(h, "runtime-policy", "installSkills");
+    assert.equal(installs.length, 2);
+    assert.ok(
+      installs[1].skills.some((/** @type {any} */ s) => s.name === "notes"),
+    );
+  },
+);
+
+test(
+  "plan:FU-17-3 package.remove regenerates the agent files once and the package's policy leaves the permission files",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(h.configDir, "plexus.yaml", POLICY_PLEXUS, "seed");
+    const server = await h.start({
+      secrets: createMemorySecretStore(),
+      plugins: POLICY_PLUGINS,
+    });
+    await addPackage(h, server.port);
+    assert.match(await workerFile(h), /"merge"/);
+
+    const res = await call(server.port, "package.remove", {
+      id: "team-rules",
+    });
+    assert.equal(res.ok, true, JSON.stringify(res));
+    const perms = await calls(h, "runtime-policy", "permissions");
+    assert.equal(perms.length, 3 * ROLES.length);
+    assert.doesNotMatch(await workerFile(h), /"merge"/);
+    const installs = await calls(h, "runtime-policy", "installSkills");
+    assert.equal(installs.length, 3);
+    assert.ok(
+      !installs[2].skills.some((/** @type {any} */ s) => s.name === "notes"),
+    );
+  },
+);
+
+test(
+  "plan:FU-17-4 plugin.enable regenerates the agent files once",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(
+      h.configDir,
+      "plexus.yaml",
+      plexusYaml("fake", "fake", ["host-fake"]),
+      "seed",
+    );
+    const server = await h.start({
+      secrets: createMemorySecretStore(),
+      plugins: [agent("host-fake", "host"), agent("runtime-fake", "runtime")],
+    });
+    assert.equal((await calls(h, "runtime-fake", "permissions")).length, 0);
+
+    const res = await call(server.port, "plugin.enable", {
+      id: "runtime-fake",
+    });
+    assert.equal(res.ok, true, JSON.stringify(res));
+    const perms = await calls(h, "runtime-fake", "permissions");
+    assert.equal(perms.length, ROLES.length);
+    for (const role of ROLES) {
+      assert.equal(
+        await fs.readFile(
+          h.abs(`.plexus/permissions/runtime-fake/${role}/settings.json`),
+          "utf8",
+        ),
+        `${JSON.stringify({ role })}\n`,
+      );
+    }
+  },
+);
+
+test(
+  "plan:FU-17-5 host.status reports the host plugin's manifest whoami_env",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(
+      h.configDir,
+      "plexus.yaml",
+      plexusYaml("orca", "claude-code", ["host-orca"]),
+      "seed",
+    );
+    const manifest = YAML.parse(
+      await fs.readFile(
+        path.join(FIRST_PARTY_DIR, "host-orca", "plexus-extension.yaml"),
+        "utf8",
+      ),
+    );
+    const expected = manifest.plugins[0].whoami_env;
+    assert.ok(expected.length > 0);
+    const server = await h.start({ secrets: createMemorySecretStore() });
+    const res = await call(server.port, "host.status", {});
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.deepEqual(res.result.capabilities.whoami_env, expected);
+  },
+);

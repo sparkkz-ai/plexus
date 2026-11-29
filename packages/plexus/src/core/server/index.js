@@ -69,7 +69,12 @@ import {
   serverJsonPath,
   writeServerJson,
 } from "./lock.js";
-import { enabledRule, pluginDefs, syncAgentFiles } from "./plugins.js";
+import {
+  enabledRule,
+  pluginDefs,
+  runAfter,
+  syncAgentFiles,
+} from "./plugins.js";
 
 export {
   acquireLock,
@@ -311,7 +316,11 @@ export async function startServer(options) {
   let writePath = null;
   /** @type {HookContext | null} */
   let ctx = null;
-  /** Re-runs the start-up regeneration of the runtime's agent files. */
+  /**
+   * Re-runs the start-up regeneration of the runtime's agent files; with
+   * `reload`, after reading the installed packages and skills again.
+   * @type {(reload?: boolean) => Promise<void>}
+   */
   let regenerateAgentFiles = async () => {};
   let port = 0;
   /** @type {import("../../front/http/sse/index.js").EventStream | null} */
@@ -420,7 +429,7 @@ export async function startServer(options) {
       log,
     };
     let plexus = await readPlexus(configDir);
-    const packages = await installedPackages(dataDir, plexus, log);
+    let packages = await installedPackages(dataDir, plexus, log);
     const layers = await loadResolver({ configDir, packages, log });
     /** @type {import("../jobs/read.js").JobsDeps} */
     const jobsDeps = {
@@ -567,10 +576,19 @@ export async function startServer(options) {
           agent_policy: p.manifest.agent_policy ?? [],
         })),
     });
-    regenerateAgentFiles = async () => {
+    regenerateAgentFiles = async (reload = true) => {
       const runtime = `runtime-${plexus.runtime}`;
       if (!plugins.has(runtime) || plugins.state(runtime).state !== "ready") {
         return;
+      }
+      let skills = layers.skills();
+      try {
+        if (reload) {
+          packages = await installedPackages(dataDir, plexus, log);
+          skills = (await loadResolver({ configDir, packages, log })).skills();
+        }
+      } catch (err) {
+        log(`reloading packages and skills: ${errorText(err)}`, err);
       }
       await syncAgentFiles({
         dataDir,
@@ -578,11 +596,11 @@ export async function startServer(options) {
         state: db,
         plugins,
         permissionsFor,
-        skills: layers.skills(),
+        skills,
         log,
       });
     };
-    await regenerateAgentFiles();
+    await regenerateAgentFiles(false);
 
     step = "listening";
     const registry = loadRegistry();
@@ -687,12 +705,12 @@ export async function startServer(options) {
         },
         plugins: supervisor,
         plexusVersion: version,
-        whoamiEnv: (id) =>
-          /** @type {any} */ (options.plugins ?? []).find(
-            (/** @type {any} */ p) => p.id === id,
-          )?.whoami_env ?? [],
+        whoamiEnv: (id) => defs.find((d) => d.id === id)?.whoami_env ?? [],
         layers: () => loadLayers({ configDir, packages, log }),
-        // SV-8 wires hostChanged
+        hostChanged: async (id) => {
+          selected.add(id);
+          await regenerateAgentFiles();
+        },
       },
     });
     persistPluginState(table, {
@@ -702,6 +720,22 @@ export async function startServer(options) {
         plexus = next;
       },
     });
+    runAfter(
+      table,
+      ["package.add", "package.remove", "plugin.enable"],
+      async (name) => {
+        if (name.startsWith("package.")) {
+          // The package commands write `packages:` and `plugins:` themselves.
+          try {
+            const { packages: p, plugins: ids } = await readPlexus(configDir);
+            plexus = { ...plexus, packages: p, plugins: ids };
+          } catch (err) {
+            log(`reading plexus.yaml after ${name}: ${errorText(err)}`, err);
+          }
+        }
+        await regenerateAgentFiles();
+      },
+    );
     const handlers = { ...table, ...options.handlers };
     const invoke = createInvoke({
       registry,

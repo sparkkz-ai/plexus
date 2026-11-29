@@ -51,6 +51,7 @@ function defsOf(dir, manifest) {
       ? declared.filter((s) => p.secrets.includes(nameOf(s)))
       : declared,
     env_passthrough: p.env_passthrough ?? [],
+    whoami_env: p.whoami_env ?? [],
     package: manifest.id,
     version: manifest.version,
   }));
@@ -114,6 +115,27 @@ export function enabledRule({ plexus, defs, liveHosts, given }) {
     if (kind === "runtime") return id === `runtime-${p.runtime}`;
     return true;
   };
+}
+
+/**
+ * Runs `after` once each named handler in `table` succeeds: the commands
+ * after which the runtime's agent files are regenerated (runtime.md 4.3 and
+ * 5).
+ * @param {Record<string, import("../registry/handlers.js").Handler>} table
+ *   Changed in place.
+ * @param {string[]} names
+ * @param {(name: string) => Promise<void>} after
+ */
+export function runAfter(table, names, after) {
+  for (const name of names) {
+    const base = table[name];
+    if (!base) continue;
+    table[name] = async (args, ctx) => {
+      const result = await base(args, ctx);
+      await after(name);
+      return result;
+    };
+  }
 }
 
 /**
