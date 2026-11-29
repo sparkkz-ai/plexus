@@ -1,0 +1,593 @@
+// SE-1b: the session registry, second part: session.done, session.release,
+// session.list, lost-session reconciliation and token revocation (api
+// `commands/sessions.md`, behaviour `runs-sessions.md` and `auth.md`, plugin
+// `host.md` sections 2 and 3).
+
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { createSessionReconciler } from "../../../src/core/sessions/index.js";
+import { commitFile, initGitRepo, runGit } from "../../helpers/git.js";
+import { OPTS, openSessionsHarness } from "./harness.js";
+
+const HOUR = 3600000;
+
+/** @param {any} res @param {string} code @param {number} [status] */
+function refused(res, code, status) {
+  assert.equal(res.ok, false, JSON.stringify(res));
+  assert.equal(res.error.code, code, JSON.stringify(res));
+  if (status !== undefined) assert.equal(res.status, status);
+}
+
+/** @param {any} h */
+const workPath = (h) => path.resolve(h.w.dataDir, "..", "work");
+
+/** @param {string} result */
+function reportInput(result, run = "1") {
+  return {
+    job: "node22",
+    run,
+    result,
+    context: { used: "40%", fresh_recommended: false },
+    body: [
+      "## Result",
+      "",
+      `${result}: the lockfile is updated.`,
+      "",
+      "## What was done",
+      "",
+      "- Regenerated package-lock.json.",
+      "",
+      "## Evidence",
+      "",
+      "npm test passes.",
+      "",
+      "## Open questions",
+      "",
+      "None.",
+      "",
+      "## Proposed outward actions",
+      "",
+      "None.",
+      "",
+      "## Context",
+      "",
+      "40% used.",
+      "",
+    ].join("\n"),
+  };
+}
+
+/**
+ * Registers the orchestrator and starts a worker for a new planned run.
+ * Resolves with the orchestrator result, the run id, the worker session and
+ * the worker's token.
+ * @param {any} h
+ * @param {Record<string, unknown>} [placement]
+ */
+async function worker(h, placement) {
+  const orch = await h.orchestrator();
+  const run = await h.plannedRun();
+  const result = await h.ok(
+    "session.start",
+    {
+      role: "worker",
+      job: "node22",
+      run,
+      placement: placement ?? { kind: "folder", path: workPath(h) },
+    },
+    orch.token,
+  );
+  const [spawn] = h.plugins.params("spawn").slice(-1);
+  return {
+    orch,
+    run,
+    session: result.session,
+    token: /** @type {string} */ (spawn.env.PLEXUS_TOKEN),
+  };
+}
+
+/** @param {any} h @param {string} box */
+const box = (h, box) =>
+  h
+    .all("SELECT * FROM messages WHERE mailbox = ? ORDER BY seq", box)
+    .map((/** @type {any} */ m) => ({ ...m, data: JSON.parse(m.data) }));
+
+/** @param {any} h */
+function reconciler(h) {
+  const r = createSessionReconciler(h.sessions);
+  return () => r.reconcile(h.w.wp);
+}
+
+/** @param {any} h @param {string} run */
+async function reportAndDone(h, run, result = "partial") {
+  await h.ok("run.report", reportInput(result, run));
+}
+
+test(
+  "behaviour:RS-06 a worker whose run has no report is refused conflict by session.done",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session, token } = await worker(h);
+    refused(await h.call("session.done", {}, token), "conflict");
+    assert.equal(h.row(session.id).done_at, null);
+  },
+);
+
+test(
+  "behaviour:RS-07 a worker with a partial report calls session.done: run partial, worker_done in report_to, done_at set, still live",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session, token, run } = await worker(h);
+    await reportAndDone(h, run, "partial");
+    const s = await h.ok("session.done", {}, token);
+    assert.equal(s.state, "live");
+    assert.notEqual(s.done_at, null);
+    assert.equal((await h.runJson(run)).status, "partial");
+    const msgs = box(h, "role:orchestrator");
+    assert.equal(msgs.length, 1);
+    assert.equal(msgs[0].kind, "worker_done");
+    assert.equal(msgs[0].session, session.id);
+    assert.deepEqual(msgs[0].data, { job: "node22", run, result: "partial" });
+    assert.ok(h.events().some((e) => e.type === "session.done"));
+  },
+);
+
+test(
+  "behaviour:RS-08 with completion_push true, session.done writes worker_done and send is not called",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, { host: { completion_push: true } });
+    const { token, run } = await worker(h);
+    await reportAndDone(h, run, "done");
+    await h.ok("session.done", {}, token);
+    assert.equal(box(h, "role:orchestrator").length, 1);
+    assert.equal(h.plugins.params("send").length, 0);
+  },
+);
+
+test(
+  "behaviour:RS-09 releasing a live worker with a running run abandons the run and ends the session",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session, run } = await worker(h);
+    const s = await h.ok(
+      "session.release",
+      { session: session.id },
+      orch.token,
+    );
+    assert.equal(s.state, "ended");
+    assert.equal(h.row(session.id).end_reason, "released");
+    assert.equal((await h.runJson(run)).status, "abandoned");
+    const [rel] = h.plugins.params("release");
+    assert.equal(rel.ref.id, `h-${session.id}`);
+    assert.equal(rel.children, "keep");
+    assert.equal(rel.worktree, "keep");
+  },
+);
+
+test(
+  "behaviour:RS-10 a host that refuses release makes session.release conflict and the session stays live",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, {
+      host: {
+        releaseFails: { ok: false, code: "refused", reason: "has children" },
+      },
+    });
+    const { orch, session, run } = await worker(h);
+    const res = await h.call(
+      "session.release",
+      { session: session.id },
+      orch.token,
+    );
+    refused(res, "conflict");
+    assert.equal(res.error.details.reason, "has children");
+    assert.equal(h.row(session.id).state, "live");
+    assert.equal((await h.runJson(run)).status, "running");
+  },
+);
+
+test(
+  "behaviour:RS-11 absent from two host lists makes a live session lost with a notice; one absence keeps it live; reappearing makes it live",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session } = await worker(h);
+    const reconcile = reconciler(h);
+    h.host.listed = [{ id: "o-1", liveness: "idle" }];
+    await reconcile();
+    assert.equal(h.row(session.id).state, "live");
+    await reconcile();
+    assert.equal(h.row(session.id).state, "lost");
+    const notices = box(h, "role:orchestrator").filter(
+      (m) => m.kind === "notice",
+    );
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0].session, session.id);
+    h.host.listed.push({ id: `h-${session.id}`, liveness: "running" });
+    await reconcile();
+    assert.equal(h.row(session.id).state, "live");
+    // A miss after reappearing starts a new count.
+    h.host.listed.pop();
+    await reconcile();
+    assert.equal(h.row(session.id).state, "live");
+  },
+);
+
+test(
+  "behaviour:RS-12 a session lost for 25 hours is ended (lost) and its leases are freed",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const orch = await h.orchestrator();
+    const reconcile = reconciler(h);
+    h.host.listed = [];
+    await reconcile();
+    await reconcile();
+    assert.equal(h.row(orch.session.id).state, "lost");
+    h.w.clock.advance(23 * HOUR);
+    await reconcile();
+    assert.equal(h.row(orch.session.id).state, "lost");
+    h.w.clock.advance(2 * HOUR);
+    await reconcile();
+    const row = h.row(orch.session.id);
+    assert.equal(row.state, "ended");
+    assert.equal(row.end_reason, "lost");
+    assert.equal(h.all("SELECT * FROM role_leases").length, 0);
+  },
+);
+
+test(
+  "behaviour:RS-13 a disabled host plugin changes no session state on reconciliation",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session, orch } = await worker(h);
+    const reconcile = reconciler(h);
+    h.host.down = { ok: false, code: "unavailable", reason: "disabled" };
+    await reconcile();
+    await reconcile();
+    await reconcile();
+    assert.equal(h.row(session.id).state, "live");
+    assert.equal(h.row(orch.session.id).state, "live");
+    // `list` unsupported changes nothing either.
+    h.host.down = null;
+    h.host.listed = null;
+    await reconcile();
+    await reconcile();
+    assert.equal(h.row(session.id).state, "live");
+  },
+);
+
+test(
+  "behaviour:RS-19 releasing a session whose worktree Plexus did not create tells the host worktree keep",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session } = await worker(h);
+    await h.ok("session.release", { session: session.id }, orch.token);
+    assert.equal(h.plugins.params("release")[0].worktree, "keep");
+    assert.ok(h.logged.some((l) => /W1/.test(l.message)));
+  },
+);
+
+/**
+ * A repository with a merged branch and a Plexus-created worktree of it.
+ * @param {any} h
+ */
+async function plexusWorktree(h) {
+  const repo = path.resolve(h.w.dataDir, "..", "repo");
+  await fs.mkdir(repo, { recursive: true });
+  await initGitRepo(repo);
+  await commitFile(repo, "README.md", "hello\n", "init");
+  await runGit(repo, ["branch", "feature/node22"]);
+  h.host.worktreeRefs = true;
+  const w = await worker(h, {
+    kind: "new_worktree",
+    repo,
+    branch: "feature/node22",
+    base: "main",
+  });
+  const wt = /** @type {string} */ (w.session.host_ref.worktree);
+  await fs.mkdir(path.dirname(wt), { recursive: true });
+  await runGit(repo, ["worktree", "add", wt, "feature/node22"]);
+  return { ...w, repo, wt };
+}
+
+test(
+  "behaviour:RS-20 releasing a clean, merged, Plexus-created worktree tells the host remove and sets removed_at",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session, wt } = await plexusWorktree(h);
+    await h.ok("session.release", { session: session.id }, orch.token);
+    assert.equal(h.plugins.params("release")[0].worktree, "remove");
+    const [row] = h.all("SELECT * FROM worktrees");
+    assert.equal(row.path, path.resolve(wt));
+    assert.notEqual(row.removed_at, null);
+  },
+);
+
+test(
+  "auth:AUTH-02 a released worker's token is refused 401",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session, token } = await worker(h);
+    await h.ok("auth.whoami", {}, token);
+    await h.ok("session.release", { session: session.id }, orch.token);
+    refused(await h.call("auth.whoami", {}, token), "forbidden", 401);
+  },
+);
+
+test(
+  "auth:AUTH-03 a lost session's token is refused forbidden; once reconciled live, the same token works",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session, token } = await worker(h);
+    const reconcile = reconciler(h);
+    h.host.listed = [{ id: "o-1", liveness: "idle" }];
+    await reconcile();
+    await reconcile();
+    assert.equal(h.row(session.id).state, "lost");
+    refused(await h.call("auth.whoami", {}, token), "forbidden", 403);
+    h.host.listed.push({ id: `h-${session.id}`, liveness: "idle" });
+    await reconcile();
+    const who = await h.ok("auth.whoami", {}, token);
+    assert.equal(who.session.id, session.id);
+  },
+);
+
+test(
+  "api:C14 session S is released, then calls job.log with its old token: 401",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session, token } = await worker(h);
+    await h.ok("session.release", { session: session.id }, orch.token);
+    refused(
+      await h.call("job.log", { id: "node22", text: "hello" }, token),
+      "forbidden",
+      401,
+    );
+  },
+);
+
+test(
+  "api:SM3 session.done by a worker without a report is conflict; after run.report it succeeds and the parent box has one worker_done",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { token, run } = await worker(h);
+    refused(await h.call("session.done", {}, token), "conflict");
+    await h.ok("run.report", reportInput("done", run), token);
+    await h.ok("session.done", {}, token);
+    const done = box(h, "role:orchestrator").filter(
+      (m) => m.kind === "worker_done",
+    );
+    assert.equal(done.length, 1);
+  },
+);
+
+test(
+  "plan:SE-1b-1 session.list filters by state, role, job, id and lease, newest first, with pages",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session } = await worker(h);
+    h.w.clock.advance(1000);
+    const run2 = await h.plannedRun();
+    const second = (
+      await h.ok(
+        "session.start",
+        {
+          role: "worker",
+          job: "node22",
+          run: run2,
+          placement: { kind: "folder", path: workPath(h) },
+        },
+        orch.token,
+      )
+    ).session;
+    await h.ok("session.release", { session: session.id }, orch.token);
+
+    const all = await h.ok("session.list", {});
+    assert.deepEqual(
+      all.items.map((/** @type {any} */ s) => s.id),
+      [second.id, session.id, orch.session.id],
+    );
+    const live = await h.ok("session.list", { state: ["live"] });
+    assert.deepEqual(
+      live.items.map((/** @type {any} */ s) => s.id),
+      [second.id, orch.session.id],
+    );
+    const workers = await h.ok("session.list", { role: "worker" });
+    assert.equal(workers.items.length, 2);
+    const leased = await h.ok("session.list", { lease: true });
+    assert.deepEqual(
+      leased.items.map((/** @type {any} */ s) => s.id),
+      [orch.session.id],
+    );
+    assert.equal(leased.items[0].lease, "orchestrator");
+    const byShort = await h.ok("session.list", { id: [second.id.slice(-8)] });
+    assert.deepEqual(
+      byShort.items.map((/** @type {any} */ s) => s.id),
+      [second.id],
+    );
+    const byJob = await h.ok("session.list", { job: "node22" });
+    assert.equal(byJob.items.length, 2);
+
+    const p1 = await h.ok("session.list", { limit: 2 });
+    assert.equal(p1.items.length, 2);
+    assert.notEqual(p1.next_cursor, null);
+    const p2 = await h.ok("session.list", { limit: 2, cursor: p1.next_cursor });
+    assert.deepEqual(
+      p2.items.map((/** @type {any} */ s) => s.id),
+      [orch.session.id],
+    );
+    assert.equal(p2.next_cursor, null);
+    // An agent may list too.
+    assert.equal((await h.ok("session.list", {}, orch.token)).items.length, 3);
+  },
+);
+
+test(
+  "plan:SE-1b-2 a repeated session.done returns the session and writes one message",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { token, run } = await worker(h);
+    await reportAndDone(h, run, "done");
+    const first = await h.ok("session.done", {}, token);
+    h.w.clock.advance(1000);
+    const again = await h.ok("session.done", {}, token);
+    assert.equal(again.done_at, first.done_at);
+    assert.equal(box(h, "role:orchestrator").length, 1);
+  },
+);
+
+test(
+  "plan:SE-1b-3 session.done naming another session is forbidden for an agent; ended or lost is conflict",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session, token, run } = await worker(h);
+    refused(
+      await h.call("session.done", { session: orch.session.id }, token),
+      "forbidden",
+    );
+    refused(await h.call("session.done", { session: "ZZZZZZZZ" }), "not_found");
+    await reportAndDone(h, run, "done");
+    await h.ok("session.release", { session: session.id }, orch.token);
+    refused(await h.call("session.done", { session: session.id }), "conflict");
+  },
+);
+
+test(
+  "plan:SE-1b-4 a done session absent from a host list is ended (exited) with no lost notice",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session, token, run } = await worker(h);
+    await reportAndDone(h, run, "done");
+    await h.ok("session.done", {}, token);
+    h.host.listed = [{ id: "o-1", liveness: "idle" }];
+    await reconciler(h)();
+    const row = h.row(session.id);
+    assert.equal(row.state, "ended");
+    assert.equal(row.end_reason, "exited");
+    assert.equal(
+      box(h, "role:orchestrator").filter((m) => m.kind === "notice").length,
+      0,
+    );
+    assert.equal((await h.runJson(run)).status, "done");
+  },
+);
+
+test(
+  "plan:SE-1b-5 a session exited in one host list is lost",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session } = await worker(h);
+    h.host.listed = [
+      { id: "o-1", liveness: "idle" },
+      { id: `h-${session.id}`, liveness: "exited" },
+    ];
+    await reconciler(h)();
+    assert.equal(h.row(session.id).state, "lost");
+  },
+);
+
+test(
+  "plan:SE-1b-6 session.release is forbidden for an unrelated agent and allowed for the session itself; an ended session is returned unchanged",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session, token } = await worker(h);
+    const run2 = await h.plannedRun();
+    await h.ok(
+      "session.start",
+      {
+        role: "worker",
+        job: "node22",
+        run: run2,
+        placement: { kind: "folder", path: workPath(h) },
+      },
+      orch.token,
+    );
+    const [spawn2] = h.plugins.params("spawn").slice(-1);
+    refused(
+      await h.call(
+        "session.release",
+        { session: session.id },
+        spawn2.env.PLEXUS_TOKEN,
+      ),
+      "forbidden",
+    );
+    const ended = await h.ok("session.release", { session: session.id }, token);
+    assert.equal(ended.state, "ended");
+    const again = await h.ok("session.release", { session: session.id });
+    assert.deepEqual(again, ended);
+    assert.equal(h.plugins.params("release").length, 1);
+  },
+);
+
+test(
+  "plan:SE-1b-7 a job orchestrator's session.done writes a notice with session and job set to report_to",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const orch = await h.orchestrator();
+    const jo = await h.ok(
+      "session.start",
+      {
+        role: "job_orchestrator",
+        job: "node22",
+        placement: { kind: "folder", path: workPath(h) },
+      },
+      orch.token,
+    );
+    const [spawn] = h.plugins.params("spawn").slice(-1);
+    await h.ok("session.done", {}, spawn.env.PLEXUS_TOKEN);
+    const msgs = box(h, "role:orchestrator");
+    assert.equal(msgs.length, 1);
+    assert.equal(msgs[0].kind, "notice");
+    assert.equal(msgs[0].session, jo.session.id);
+    assert.equal(msgs[0].job, "node22");
+  },
+);
+
+test(
+  "plan:SE-1b-8 a dirty Plexus-created worktree is kept on release (W3)",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session, wt } = await plexusWorktree(h);
+    await fs.writeFile(path.join(wt, "untracked.txt"), "x\n");
+    await h.ok("session.release", { session: session.id }, orch.token);
+    assert.equal(h.plugins.params("release")[0].worktree, "keep");
+    assert.equal(h.all("SELECT * FROM worktrees")[0].removed_at, null);
+    assert.ok(h.logged.some((l) => /W3/.test(l.message)));
+  },
+);
+
+test(
+  "plan:SE-1b-9 the recovery hook and the scheduler job reconcile sessions",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session } = await worker(h);
+    const r = createSessionReconciler(h.sessions);
+    h.host.listed = [{ id: "o-1", liveness: "idle" }];
+    await r.hook(/** @type {any} */ ({ writePath: h.w.wp }));
+    await r.job(/** @type {any} */ ({ writePath: h.w.wp }));
+    assert.equal(h.row(session.id).state, "lost");
+  },
+);

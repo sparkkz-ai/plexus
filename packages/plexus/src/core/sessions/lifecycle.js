@@ -1,0 +1,595 @@
+// The session registry, second part: `session.done`, `session.release`,
+// `session.list` (api `commands/sessions.md`, behaviour `runs-sessions.md`
+// "session.done", "session.release", "Reconciliation", "Worktree removal"),
+// and the reconciliation of sessions with each host's `list` (plugin
+// `host.md` 2.3, 2.4, 3.2), run by `core:sessions-reconcile` and start-up R8.
+//
+// A session token is revoked by the session becoming `ended`: the credential
+// source refuses the token of an ended session (auth.md).
+
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { resolveShortId } from "../ids/index.js";
+import { CommandError } from "../registry/errors.js";
+import { paginate } from "../registry/paging.js";
+import { abandoned, statusEvent } from "../runs/commands.js";
+import {
+  now,
+  RUN_RECORD_KIND,
+  readRecord,
+  recordText,
+} from "../runs/records.js";
+import { parseDuration } from "../scheduler/index.js";
+import {
+  db,
+  endRows,
+  pluginError,
+  runOf,
+  sessionId,
+  stateEvent,
+  tz,
+  view,
+} from "./commands.js";
+import { leaseOf, toSession } from "./view.js";
+
+/**
+ * @typedef {import("./commands.js").SessionsDeps & { log?: (message: string, error: unknown) => void }} Deps
+ * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../store/state/index.js").WriteTransaction} WriteTransaction
+ * @typedef {import("../store/write.js").WriteCommand} WriteCommand
+ * @typedef {{ run: (cmd: WriteCommand) => Promise<unknown> }} WritePath
+ */
+
+const ENTRY = "core:sessions-reconcile";
+
+/** Run statuses that have a report. */
+const REPORTED = new Set(["done", "partial", "failed"]);
+
+/**
+ * @param {Deps} deps
+ * @param {string} id
+ * @returns {Record<string, any>}
+ */
+const rowOf = (deps, id) =>
+  /** @type {any} */ (
+    db(deps).prepare("SELECT * FROM sessions WHERE id = ?").get(id)
+  );
+
+/** @param {Record<string, any>} row */
+const refOf = (row) => (row.host_ref ? JSON.parse(row.host_ref) : null);
+
+/**
+ * Inserts a message; returns its `message.created` event input.
+ * @param {WriteTransaction} tx
+ * @param {{ mailbox: string, kind: string, from: string, actor: string, row: Record<string, any>, body: string, data?: Record<string, unknown> }} m
+ */
+function message(tx, m) {
+  const id = tx.nextId();
+  tx.db
+    .prepare(
+      `INSERT INTO messages (id, mailbox, kind, from_actor, job, run, session, body, data, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      id,
+      m.mailbox,
+      m.kind,
+      m.from,
+      m.row.job ?? null,
+      m.row.run ?? null,
+      m.row.id,
+      m.body,
+      JSON.stringify(m.data ?? {}),
+      tx.nowMs,
+    );
+  return {
+    type: "message.created",
+    actor: m.actor,
+    job: m.row.job ?? null,
+    data: { message_id: id, mailbox: m.mailbox, kind: m.kind },
+  };
+}
+
+/**
+ * The write that ends a session: `ended` with `reason`, leases freed (the
+ * token is refused from then on), a worker run still `running` abandoned, and
+ * a removed worktree's `removed_at`.
+ * @param {Deps} deps
+ * @param {Record<string, any>} row
+ * @param {string} reason
+ * @param {string} actor
+ * @param {string | null} [removed] The worktree path removed, if any.
+ */
+async function endSpec(deps, row, reason, actor, removed = null) {
+  const place =
+    row.role === "worker" && row.job && row.run
+      ? (await runOf(deps, row.job, row.run)).place
+      : null;
+  /** @type {import("../runs/records.js").RunRecord | null} */
+  let moved = null;
+  return {
+    actor,
+    job: row.job ?? undefined,
+    async check(/** @type {any} */ c) {
+      const current = /** @type {any} */ (
+        c.db.prepare("SELECT state FROM sessions WHERE id = ?").get(row.id)
+      );
+      if (current?.state !== row.state) {
+        throw new CommandError(
+          "conflict",
+          `Session ${row.id} is ${current?.state}, not ${row.state}.`,
+        );
+      }
+      return place ? await readRecord(deps.store, place) : null;
+    },
+    async documents(/** @type {any} */ docs, /** @type {any} */ c) {
+      const record = c.plan;
+      if (!place || record?.status !== "running" || record.session !== row.id) {
+        return;
+      }
+      moved = abandoned(record, now(deps.clock, tz(deps)));
+      await docs.write(place.record, recordText(moved), RUN_RECORD_KIND);
+    },
+    rows(/** @type {WriteTransaction} */ tx) {
+      /** @type {any[]} */
+      const events = [endRows(deps, tx, row, reason, actor)];
+      if (moved) events.push(statusEvent(moved, "running", actor));
+      if (removed) {
+        tx.db
+          .prepare("UPDATE worktrees SET removed_at = ? WHERE path = ?")
+          .run(deps.clock.nowMs(), removed);
+      }
+      return { events };
+    },
+  };
+}
+
+/**
+ * Runs git; resolves with stdout, or null when git fails.
+ * @param {string} cwd
+ * @param {string[]} args
+ * @returns {Promise<string | null>}
+ */
+function git(cwd, args) {
+  return new Promise((resolve) => {
+    execFile("git", args, { cwd, windowsHide: true }, (err, stdout) =>
+      resolve(err ? null : String(stdout)),
+    );
+  });
+}
+
+/** @param {string} p */
+function realPath(p) {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `remove` only when checks W1 to W4 pass; else `keep` with the failures.
+ * @param {Deps} deps
+ * @param {Record<string, any>} row
+ */
+async function worktreeChoice(deps, row) {
+  const target = refOf(row)?.worktree ?? row.cwd;
+  const wt = target
+    ? /** @type {any} */ (
+        db(deps)
+          .prepare(
+            "SELECT * FROM worktrees WHERE path = ? AND removed_at IS NULL",
+          )
+          .get(path.resolve(target))
+      )
+    : undefined;
+  if (!wt) return { worktree: "keep", failed: ["W1"], path: null };
+  const failed = [];
+  const real = realPath(target);
+  if (real === null || real !== realPath(wt.path)) failed.push("W2");
+  const status = await git(wt.path, ["status", "--porcelain"]);
+  if (status === null || status.trim() !== "") failed.push("W3");
+  const merged =
+    wt.base &&
+    (await git(wt.repo, [
+      "merge-base",
+      "--is-ancestor",
+      wt.branch,
+      wt.base,
+    ])) !== null;
+  if (!merged) failed.push("W4");
+  return failed.length === 0
+    ? { worktree: "remove", failed, path: /** @type {string} */ (wt.path) }
+    : { worktree: "keep", failed, path: null };
+}
+
+/**
+ * @param {Deps} deps
+ * @returns {Handler}
+ */
+function sessionDone(deps) {
+  return async (args, ctx) => {
+    const caller = ctx.caller;
+    const input = args.session ?? caller.session;
+    if (!input) {
+      throw new CommandError("not_found", "No session is named.");
+    }
+    const id = sessionId(deps, input);
+    if (caller.credential !== "user" && caller.session !== id) {
+      throw new CommandError(
+        "forbidden",
+        `An agent may report only its own session done, not ${id}.`,
+      );
+    }
+    const row = rowOf(deps, id);
+    if (row.state === "ended" || row.state === "lost") {
+      throw new CommandError("conflict", `Session ${id} is ${row.state}.`);
+    }
+    if (row.done_at !== null) return view(deps, id);
+    let result = null;
+    if (row.role === "worker") {
+      const { record } = await runOf(deps, row.job, row.run);
+      if (!REPORTED.has(record.status)) {
+        throw new CommandError(
+          "conflict",
+          `Run ${row.run} of job ${row.job} has no report yet.`,
+        );
+      }
+      result = record.status;
+    }
+    const actor = /** @type {string} */ (ctx.actor);
+    const from = caller.credential === "user" ? "user" : `session:${id}`;
+    await ctx.write({
+      job: row.job ?? undefined,
+      check(c) {
+        const current = /** @type {any} */ (
+          c.db.prepare("SELECT done_at FROM sessions WHERE id = ?").get(id)
+        );
+        if (current.done_at !== null) {
+          throw new CommandError("conflict", `Session ${id} is already done.`);
+        }
+      },
+      rows(tx) {
+        tx.db
+          .prepare(
+            "UPDATE sessions SET done_at = ?, rev = rev + 1 WHERE id = ?",
+          )
+          .run(tx.nowMs, id);
+        const msg =
+          row.role === "worker"
+            ? message(tx, {
+                mailbox: row.report_to,
+                kind: "worker_done",
+                from,
+                actor,
+                row,
+                body: `Run ${row.run} of job ${row.job} is ${result}.`,
+                data: { job: row.job, run: row.run, result },
+              })
+            : message(tx, {
+                mailbox: row.report_to,
+                kind: "notice",
+                from,
+                actor,
+                row,
+                body: `Session ${row.name} (${row.role}) is done.`,
+              });
+        return {
+          events: [
+            {
+              type: "session.done",
+              actor,
+              job: row.job ?? null,
+              run: row.run ?? null,
+              session: id,
+              data: row.run ? { run: row.run } : {},
+            },
+            msg,
+          ],
+        };
+      },
+    });
+    return view(deps, id);
+  };
+}
+
+/**
+ * @param {Deps} deps
+ * @returns {Handler}
+ */
+function sessionRelease(deps) {
+  return async (args, ctx) => {
+    const id = sessionId(deps, args.session);
+    const row = rowOf(deps, id);
+    const caller = ctx.caller;
+    if (caller.credential !== "user") {
+      const holder = /** @type {any} */ (
+        db(deps)
+          .prepare(
+            "SELECT session FROM role_leases WHERE role = 'orchestrator'",
+          )
+          .get()
+      );
+      const me = caller.session;
+      if (
+        me === undefined ||
+        (me !== id && me !== row.parent && me !== holder?.session)
+      ) {
+        throw new CommandError(
+          "forbidden",
+          `Only the user, session ${id} itself, its parent or the orchestrator may release it.`,
+        );
+      }
+    }
+    if (row.state === "ended") return view(deps, id);
+    const choice = await worktreeChoice(deps, row);
+    if (choice.failed.length > 0 && (refOf(row)?.worktree ?? row.cwd)) {
+      deps.log?.(
+        `session.release ${id}: worktree kept; failed ${choice.failed.join(", ")}`,
+        null,
+      );
+    }
+    const ref = refOf(row);
+    if (ref?.id !== undefined) {
+      /** @type {Record<string, any>} */
+      let res;
+      try {
+        res = await deps.plugins.call(row.host, "release", {
+          ref,
+          children: args.children ?? "keep",
+          worktree: choice.worktree,
+        });
+      } catch (err) {
+        throw new CommandError(
+          "unavailable",
+          `${row.host} release failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      // An unknown session is already gone from the host.
+      if (res?.ok !== true && res?.code !== "not_found") {
+        throw pluginError(row.host, "release", res ?? {});
+      }
+    }
+    await ctx.write(
+      await endSpec(
+        deps,
+        row,
+        "released",
+        /** @type {string} */ (ctx.actor),
+        choice.path,
+      ),
+    );
+    return view(deps, id);
+  };
+}
+
+/**
+ * @param {Deps} deps
+ * @returns {Handler}
+ */
+function sessionList(deps) {
+  return (args, ctx) => {
+    const d = db(deps);
+    let rows = /** @type {any[]} */ (
+      d
+        .prepare(
+          "SELECT rowid AS row_no, * FROM sessions ORDER BY created_at DESC, rowid DESC",
+        )
+        .all()
+    );
+    if (args.id) {
+      const ids = rows.map((r) => r.id);
+      const wanted = new Set(
+        args.id.map((/** @type {string} */ i) => resolveShortId(i, ids)),
+      );
+      rows = rows.filter((r) => wanted.has(r.id));
+    }
+    if (args.state) rows = rows.filter((r) => args.state.includes(r.state));
+    if (args.role) rows = rows.filter((r) => r.role === args.role);
+    if (args.job) rows = rows.filter((r) => r.job === args.job);
+    if (args.lease !== undefined) {
+      rows = rows.filter((r) => (leaseOf(d, r.id) !== null) === args.lease);
+    }
+    const page = paginate(
+      "session.list",
+      /** @type {import("../registry/paging.js").Page} */ (ctx.page),
+      rows,
+      (r) => [-r.created_at, -r.row_no],
+    );
+    const options = { timezone: tz(deps), nowMs: deps.clock.nowMs() };
+    return {
+      items: page.items.map((r) => toSession(d, r, options)),
+      next_cursor: page.next_cursor,
+    };
+  };
+}
+
+/** The commands this file answers. */
+export const LIFECYCLE_COMMANDS = Object.freeze([
+  "session.done",
+  "session.release",
+  "session.list",
+]);
+
+/**
+ * @param {Deps} deps
+ * @returns {Record<string, Handler>}
+ */
+export function createLifecycleCommands(deps) {
+  return {
+    "session.done": sessionDone(deps),
+    "session.release": sessionRelease(deps),
+    "session.list": sessionList(deps),
+  };
+}
+
+/**
+ * Reconciliation with each host's `list` (behaviour "Reconciliation", host
+ * 3.2). A `live` session absent from two results in a row, or `exited` in
+ * one, becomes `lost` with a notice to `report_to`; one that called
+ * `session.done` is `ended` (`exited`) at once with no notice. A `lost`
+ * session in a result is `live` again; one lost for longer than
+ * `sessions.lost_after` is `ended` (`lost`). A host whose `list` fails or is
+ * unsupported changes nothing. Miss counts are kept in memory.
+ * @param {Deps} deps
+ */
+export function createSessionReconciler(deps) {
+  /** @type {Map<string, number>} */
+  const misses = new Map();
+
+  /**
+   * One rows-only write of a state change and its events.
+   * @param {WritePath} writePath
+   * @param {string} actor
+   * @param {Record<string, any>} row
+   * @param {(tx: WriteTransaction) => any[]} rows
+   */
+  const change = (writePath, actor, row, rows) =>
+    writePath.run({
+      command: ENTRY,
+      schedule: ENTRY,
+      actor,
+      job: row.job ?? undefined,
+      rows: (tx) => ({ events: rows(tx) }),
+    });
+
+  /**
+   * @param {WritePath} writePath
+   * @param {string} [actor]
+   */
+  async function reconcile(writePath, actor = `schedule:${ENTRY}`) {
+    const d = db(deps);
+    const lostAfter = parseDuration(
+      deps.settings?.().sessions?.lost_after ?? "24h",
+    );
+    const hosts = /** @type {any[]} */ (
+      d
+        .prepare(
+          "SELECT DISTINCT host FROM sessions WHERE state IN ('live', 'lost')",
+        )
+        .all()
+    ).map((r) => r.host);
+    for (const host of hosts) {
+      let res;
+      try {
+        res = await deps.plugins.call(host, "list", {});
+      } catch {
+        continue;
+      }
+      if (res?.ok !== true || !Array.isArray(res.sessions)) continue;
+      /** @type {Map<string, string>} */
+      const listed = new Map(
+        res.sessions.map((/** @type {any} */ s) => [
+          String(s.ref?.id),
+          String(s.liveness),
+        ]),
+      );
+      const rows = /** @type {any[]} */ (
+        d
+          .prepare(
+            "SELECT * FROM sessions WHERE host = ? AND state IN ('live', 'lost')",
+          )
+          .all(host)
+      );
+      for (const row of rows) {
+        const refId = refOf(row)?.id;
+        if (refId === undefined) continue;
+        const liveness = listed.get(String(refId));
+        const present = liveness !== undefined && liveness !== "exited";
+        try {
+          await step(writePath, actor, row, present, liveness, lostAfter);
+        } catch (err) {
+          deps.log?.(
+            `${ENTRY}: session ${row.id}: ${err instanceof Error ? err.message : String(err)}`,
+            err,
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * @param {WritePath} writePath
+   * @param {string} actor
+   * @param {Record<string, any>} row
+   * @param {boolean} present
+   * @param {string | undefined} liveness
+   * @param {number} lostAfter
+   */
+  async function step(writePath, actor, row, present, liveness, lostAfter) {
+    const at = deps.clock.nowMs();
+    if (present) {
+      misses.delete(row.id);
+      if (row.state === "live") {
+        await deps.state.writeTransaction((tx) => {
+          tx.db
+            .prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?")
+            .run(at, row.id);
+        });
+        return;
+      }
+      await change(writePath, actor, row, (tx) => {
+        tx.db
+          .prepare(
+            "UPDATE sessions SET state = 'live', last_seen_at = ?, rev = rev + 1 WHERE id = ?",
+          )
+          .run(at, row.id);
+        return [stateEvent(row, "lost", "live", actor)];
+      });
+      return;
+    }
+    if (row.state === "lost") {
+      const since = row.last_seen_at ?? row.started_at ?? row.created_at;
+      if (since <= at - lostAfter) {
+        await writePath.run({
+          command: ENTRY,
+          schedule: ENTRY,
+          ...(await endSpec(deps, row, "lost", actor)),
+        });
+      }
+      return;
+    }
+    if (row.done_at !== null) {
+      misses.delete(row.id);
+      await writePath.run({
+        command: ENTRY,
+        schedule: ENTRY,
+        ...(await endSpec(deps, row, "exited", actor)),
+      });
+      return;
+    }
+    const n = liveness === "exited" ? 2 : (misses.get(row.id) ?? 0) + 1;
+    misses.set(row.id, n);
+    if (n < 2) return;
+    misses.delete(row.id);
+    await change(writePath, actor, row, (tx) => {
+      tx.db
+        .prepare(
+          "UPDATE sessions SET state = 'lost', rev = rev + 1 WHERE id = ?",
+        )
+        .run(row.id);
+      return [
+        stateEvent(row, "live", "lost", actor),
+        message(tx, {
+          mailbox: row.report_to,
+          kind: "notice",
+          from: "server",
+          actor,
+          row,
+          body: `Session ${row.name} (${row.role}) is lost: its host no longer lists it.`,
+        }),
+      ];
+    });
+  }
+
+  return {
+    reconcile,
+    /** The `core:sessions-reconcile` scheduler job. */
+    job: (/** @type {{ writePath: WritePath }} */ run) =>
+      reconcile(run.writePath),
+    /** The server's `recovery.reconcile` hook (R8). */
+    hook: (/** @type {{ writePath: WritePath }} */ ctx) =>
+      reconcile(ctx.writePath, "server"),
+  };
+}

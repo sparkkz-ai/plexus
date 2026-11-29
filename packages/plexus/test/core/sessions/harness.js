@@ -2,6 +2,7 @@
 // with the real credential source, the job, run, auth, inbox and session
 // commands, and in-process fake host and runtime plugins that record calls.
 
+import path from "node:path";
 import { createAuth, readAgentToken } from "../../../src/core/auth/index.js";
 import { mintToken, PREFIX } from "../../../src/core/auth/tokens.js";
 import { SETTINGS_DEFAULTS } from "../../../src/core/config/index.js";
@@ -30,6 +31,13 @@ export const BRIEF = "# Brief\n\n## Goal\n\nUpdate the lockfile.\n";
  * @property {Map<string, Record<string, unknown>>} known `whoami` refs by
  *   the JSON of the env that identifies them.
  * @property {string} [agent] The fake runtime's `capabilities.agent`.
+ * @property {boolean} completion_push
+ * @property {{ ok: false, code: string, reason: string } | null} releaseFails
+ *   The answer to every `release`, when set.
+ * @property {{ id: string, liveness: string }[] | null} listed What `list`
+ *   returns; null answers `unsupported`.
+ * @property {boolean} worktreeRefs `spawn` of a `new_worktree` placement
+ *   returns `ref.worktree` (`<root>/<name>`).
  */
 
 /**
@@ -62,7 +70,7 @@ export function fakePlugins(host) {
             capabilities: {
               spawn: host.spawn,
               wake: "live",
-              completion_push: false,
+              completion_push: host.completion_push,
               runtime_launch: host.runtime_launch,
               runtimes: ["fake"],
             },
@@ -70,11 +78,15 @@ export function fakePlugins(host) {
         }
         if (method === "spawn") {
           if (host.spawnFails) return host.spawnFails;
+          /** @type {Record<string, unknown>} */
           const ref = {
             host: "fake",
             id: `h-${params.session}`,
             name: params.name,
           };
+          if (host.worktreeRefs && params.placement?.kind === "new_worktree") {
+            ref.worktree = path.join(params.placement.root, params.name);
+          }
           if (host.spawn === "agent-tool") {
             return {
               ok: true,
@@ -93,6 +105,22 @@ export function fakePlugins(host) {
           }
           return { ok: true, ref };
         }
+        if (method === "release") {
+          return host.releaseFails ?? { ok: true };
+        }
+        if (method === "list") {
+          if (!host.listed) {
+            return { ok: false, code: "unsupported", reason: "no list" };
+          }
+          return {
+            ok: true,
+            sessions: host.listed.map((s) => ({
+              ref: { host: "fake", id: s.id, name: s.id },
+              liveness: s.liveness,
+            })),
+          };
+        }
+        if (method === "send") return { ok: true };
         if (method === "whoami") {
           const ref = host.known.get(JSON.stringify(params.env));
           if (ref) {
@@ -169,6 +197,10 @@ export async function openSessionsHarness(t, options = {}) {
     spawnFails: null,
     down: null,
     known: new Map(),
+    completion_push: false,
+    releaseFails: null,
+    listed: null,
+    worktreeRefs: false,
     ...options.host,
   };
   const plugins = fakePlugins(host);

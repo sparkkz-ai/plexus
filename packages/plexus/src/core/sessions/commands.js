@@ -59,10 +59,10 @@ const PROMPTS_FILE = new URL(
 const PASSED_ON = new Set(["invalid", "conflict", "unsupported"]);
 
 /** @param {SessionsDeps} deps */
-const db = (deps) => deps.state.db;
+export const db = (deps) => deps.state.db;
 
 /** @param {Pick<SessionsDeps, "settings">} deps */
-const tz = (deps) => deps.settings?.().timezone ?? "system";
+export const tz = (deps) => deps.settings?.().timezone ?? "system";
 
 /** @param {SessionsDeps} deps */
 const viewOptions = (deps) => ({
@@ -74,7 +74,7 @@ const viewOptions = (deps) => ({
  * @param {SessionsDeps} deps
  * @param {string} id
  */
-function view(deps, id) {
+export function view(deps, id) {
   return sessionView(db(deps), id, viewOptions(deps));
 }
 
@@ -84,7 +84,7 @@ function view(deps, id) {
  * @param {string} method
  * @param {Record<string, any>} res
  */
-function pluginError(plugin, method, res) {
+export function pluginError(plugin, method, res) {
   const code = PASSED_ON.has(res.code)
     ? res.code
     : res.code === "refused"
@@ -230,7 +230,7 @@ async function jobPlace(deps, job) {
  * @param {string} job
  * @param {string} run
  */
-async function runOf(deps, job, run) {
+export async function runOf(deps, job, run) {
   const place = runPlace((await jobPlace(deps, job)).dir, run);
   const record = await readRecord(deps.store, place);
   if (!record) {
@@ -325,7 +325,7 @@ function takeLease(d, lease, session, at, actor) {
  * @param {string} actor
  * @param {string} [reason]
  */
-function stateEvent(row, from, to, actor, reason) {
+export function stateEvent(row, from, to, actor, reason) {
   return {
     type: "session.state",
     actor,
@@ -457,7 +457,7 @@ async function goLive(deps, ctx, id, ref, more = {}) {
  * @param {string} reason
  * @param {string} actor
  */
-function endRows(deps, tx, row, reason, actor) {
+export function endRows(deps, tx, row, reason, actor) {
   const at = deps.clock.nowMs();
   tx.db
     .prepare(
@@ -668,7 +668,7 @@ function sessionStart(deps) {
  * @param {SessionsDeps} deps
  * @param {string} input
  */
-function sessionId(deps, input) {
+export function sessionId(deps, input) {
   const ids = /** @type {any[]} */ (
     db(deps)
       .prepare("SELECT id FROM sessions WHERE id = ? OR id LIKE ?")
