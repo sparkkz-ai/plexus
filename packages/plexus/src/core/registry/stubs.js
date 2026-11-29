@@ -5,9 +5,6 @@
 /** The commands answered by `notImplemented`. */
 export const NOT_IMPLEMENTED = Object.freeze([
   "file.open",
-  "session.start",
-  "session.confirm",
-  "session.register",
   "session.done",
   "session.release",
   "session.list",

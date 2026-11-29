@@ -18,8 +18,8 @@ import { normaliseLineEndings, splitFrontMatter } from "../layers/sections.js";
  * @property {string | null} [profile] Text of `config/profile.md`; omitted when absent or blank.
  * @property {{ type: string, text: string } | null} [playbook] With a job: the job type's playbook.
  * @property {{ instructions: string, current_state: string } | null} [charter] With a job, for `job_orchestrator` only.
- * @property {FooterValues | string[]} footer The role's footer field values,
- *   rendered by footerLines; or lines the caller rendered.
+ * @property {FooterValues} footer The role's footer field values, rendered
+ *   by footerLines.
  *
  * @typedef {Record<string, string | number>} FooterValues Footer values keyed
  *   by label (behaviour roles.md).
@@ -129,6 +129,9 @@ export function assembleRole({
   charter,
   footer,
 }) {
+  if (Array.isArray(footer)) {
+    throw new TypeError("footer takes field values, not rendered lines");
+  }
   const protectedHeadings = new Set(
     (core.protected ?? []).map((e) => normaliseHeading(e.heading)),
   );
@@ -195,7 +198,7 @@ export function assembleRole({
     );
   }
 
-  const lines = Array.isArray(footer) ? footer : footerLines(role, footer);
+  const lines = footerLines(role, footer);
   parts.push(headed("## Session", lines.join("\n").replace(/\s+$/, "")));
 
   const text = `${parts.join("\n\n")}\n`;
