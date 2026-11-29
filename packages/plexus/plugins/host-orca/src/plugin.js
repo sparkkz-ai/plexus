@@ -1,6 +1,6 @@
 // host-orca: sessions in Orca through its orchestration CLI (plugin/host.md 6).
 // spawn (into a folder, a worktree or a new worktree, with folder files),
-// list and whoami. send, release and takeover come in HO-1b.
+// send, release with the children rules, list, whoami and takeover.
 
 import crypto from "node:crypto";
 import fsp from "node:fs/promises";
@@ -25,6 +25,9 @@ const IDENTITY_PREFIXES = Object.freeze([
 const PLUGIN_PREFIX = "PLEXUS_PLUGIN_";
 const PLUGIN_PROTOCOL = "PLEXUS_PROTOCOL";
 const NO_COORDINATOR = "Orca needs a coordinator session";
+const SUBJECT = "Plexus";
+// worker-show `state` values of a worker that has settled (host.md 6).
+const SETTLED = Object.freeze(["succeeded", "failed", "stopped"]);
 
 /**
  * @typedef {"running" | "idle" | "exited"} Liveness
@@ -163,6 +166,29 @@ function rowRef(row) {
   if (isText(row.agentTerminalHandle)) data.handle = row.agentTerminalHandle;
   return { host: HOST, id, name: id.slice(0, MAX_NAME), data };
 }
+
+/**
+ * A ref `whoami` returned: a session the user opened, not an Orca worker.
+ * @param {SessionRef} ref
+ */
+const isUserSession = (ref) =>
+  ref.data?.kind === "chat" || ref.data?.kind === "terminal";
+
+/**
+ * A ref this plugin's `spawn` returned: it names the coordinator it was
+ * started from. Release stops only these.
+ * @param {SessionRef} ref
+ */
+const isSpawned = (ref) => !isUserSession(ref) && isText(ref.data?.from);
+
+/**
+ * Maps Orca's `dispatch_not_found` to `not_found`; other failures as they are.
+ * @param {Failure & {orca?: string}} f @returns {Failure}
+ */
+const notFoundOr = (f) =>
+  f.orca === "dispatch_not_found"
+    ? failure("not_found", f.reason)
+    : failure(f.code, f.reason);
 
 /** @param {unknown} workspace */
 const workspacePath = (workspace) => {
@@ -480,6 +506,107 @@ export function createPlugin({ env, platform }) {
     return { path: created };
   }
 
+  /**
+   * Every `worker-list --json --full` row, page by page.
+   * @param {Ctx} ctx @param {string[]} [scope] arguments before `--json`
+   * @returns {Promise<{rows: Record<string, any>[]} | Failure>}
+   */
+  async function workerRows(ctx, scope = []) {
+    /** @type {Record<string, any>[]} */
+    const rows = [];
+    /** @type {string | null} */
+    let cursor = null;
+    do {
+      const page = await orca(ctx, [
+        "orchestration",
+        "worker-list",
+        ...scope,
+        "--json",
+        "--full",
+        ...(cursor ? ["--cursor", cursor] : []),
+      ]);
+      if (!("result" in page)) return failure(page.code, page.reason);
+      const workers = Array.isArray(page.result?.workers)
+        ? page.result.workers
+        : [];
+      rows.push(...workers.filter(isObject));
+      const next = page.result?.page?.nextCursor;
+      cursor = isText(next) && next !== cursor ? next : null;
+    } while (cursor);
+    return { rows };
+  }
+
+  /**
+   * Moves the Orca run of the previous role holder to the session whose
+   * handle is `handle` (host.md 4, 6). Returns the run on success; on
+   * failure logs a warning and returns null, since the mailbox still works.
+   * @param {Ctx | undefined} ctx @param {SessionRef} takeoverOf @param {unknown} handle
+   * @returns {Promise<string | null>}
+   */
+  async function moveRun(ctx, takeoverOf, handle) {
+    const run = takeoverOf.data?.run;
+    if (!ctx || !isText(run)) return null;
+    const moved = isText(handle)
+      ? await orca(ctx, [
+          "orchestration",
+          "run-use",
+          "--id",
+          run,
+          "--from",
+          handle,
+          "--json",
+        ])
+      : failure("invalid", "the new session has no Orca handle");
+    if ("result" in moved) return run;
+    ctx.log?.warn(
+      "takeover: Orca run routing was not moved; the mailbox still works",
+      { takeover_of: takeoverOf.id, run, error: moved.reason },
+    );
+    return null;
+  }
+
+  /**
+   * Ends a worker that has not settled (host.md 6): with `children: keep`
+   * and a live child, abandons it (Orca leaves its processes running) and
+   * returns `refused` if Orca refuses; otherwise stops and releases it.
+   * @param {Ctx} ctx @param {SessionRef} ref @param {"keep" | "stop"} children
+   * @returns {Promise<{ok: true, abandoned?: true} | Failure>}
+   */
+  async function endActive(ctx, ref, children) {
+    const dispatch = ["--dispatch", ref.id, "--json"];
+    const run = ref.data?.run;
+    const task = ref.data?.task;
+    if (children === "keep" && isText(run) && isText(task)) {
+      const listed = await workerRows(ctx, ["--run", run]);
+      if (!("rows" in listed)) return listed;
+      const live = listed.rows.some(
+        (r) =>
+          r.projection?.parent?.taskId === task &&
+          r.projection?.liveness?.verdict === "live",
+      );
+      if (live) {
+        const abandoned = await orca(ctx, [
+          "orchestration",
+          "worker-abandon",
+          ...dispatch,
+        ]);
+        if ("result" in abandoned) return { ok: true, abandoned: true };
+        if (abandoned.orca === "dispatch_not_found")
+          return notFoundOr(abandoned);
+        if (!abandoned.orca) return abandoned;
+        return failure(
+          "refused",
+          `worker ${ref.id} has live child workers and Orca refused to abandon it: ${abandoned.reason}`,
+        );
+      }
+    }
+    for (const step of ["worker-stop", "worker-release"]) {
+      const done = await orca(ctx, ["orchestration", step, ...dispatch]);
+      if (!("result" in done)) return notFoundOr(done);
+    }
+    return { ok: true };
+  }
+
   return {
     describe: {
       id: "host-orca",
@@ -573,14 +700,6 @@ export function createPlugin({ env, platform }) {
           await exclude(ctx, folder, seg.segments);
       }
 
-      if (params.takeover_of)
-        ctx.log?.warn(
-          "takeover: Orca run routing was not moved; the mailbox still works",
-          {
-            takeover_of: params.takeover_of.id,
-          },
-        );
-
       const started = await orca(
         ctx,
         [
@@ -624,25 +743,141 @@ export function createPlugin({ env, platform }) {
       if (placement.kind === "new_worktree")
         ref.worktree = workspacePath(r.workspace) ?? folder;
       ref.data = data;
+      if (params.takeover_of) {
+        const run = await moveRun(ctx, params.takeover_of, data.handle);
+        if (run) data.run = run;
+      }
       return { ok: true, ref };
     },
 
     /**
-     * HO-1b.
-     * @param {any} _params @param {Ctx} _ctx
+     * Wakes a session with one status message (host.md 2.2, 6). An Orca
+     * worker is checked first: `send` to an exited dispatch would reopen it.
+     * A session the user opened is addressed by its Orca handle.
+     * @param {any} params @param {Ctx} ctx
      * @returns {Promise<any>}
      */
-    async send(_params, _ctx) {
-      return failure("unsupported", "send is not built yet");
+    async send(params, ctx) {
+      if (!isObject(params)) return invalid("params must be an object");
+      if (!isRef(params.ref))
+        return invalid("ref must be a session ref", "/ref");
+      if (typeof params.text !== "string")
+        return invalid("text must be a string", "/text");
+      /** @type {SessionRef} */
+      const ref = params.ref;
+      const data = ref.data ?? {};
+      /** @type {string} */
+      let to;
+      if (isUserSession(ref)) {
+        if (!isText(data.handle))
+          return invalid("ref.data.handle must be an Orca handle", "/ref/data");
+        to = data.handle;
+      } else {
+        const shown = await orca(ctx, [
+          "orchestration",
+          "worker-show",
+          "--dispatch",
+          ref.id,
+          "--json",
+        ]);
+        if (!("result" in shown)) return notFoundOr(shown);
+        if (shown.result?.liveness === "exited")
+          return failure("not_found", `Orca worker ${ref.id} has exited`);
+        to = `dispatch:${ref.id}`;
+      }
+      const sent = await orca(ctx, [
+        "orchestration",
+        "send",
+        "--to",
+        to,
+        "--type",
+        "status",
+        "--subject",
+        SUBJECT,
+        "--body",
+        params.text,
+        ...(isText(data.run) ? ["--run", data.run] : []),
+        ...(isText(data.from) ? ["--from", data.from] : []),
+        "--json",
+      ]);
+      if (!("result" in sent)) return notFoundOr(sent);
+      return { ok: true };
     },
 
     /**
-     * HO-1b.
-     * @param {any} _params @param {Ctx} _ctx
+     * Ends an Orca worker this plugin started (host.md 2.3, 6), then removes
+     * its worktree with Orca when asked. A session the user opened, or a
+     * worker no spawn of this plugin returned, is refused with no command.
+     * @param {any} params @param {Ctx} ctx
      * @returns {Promise<any>}
      */
-    async release(_params, _ctx) {
-      return failure("unsupported", "release is not built yet");
+    async release(params, ctx) {
+      if (!isObject(params)) return invalid("params must be an object");
+      if (!isRef(params.ref))
+        return invalid("ref must be a session ref", "/ref");
+      if (!["keep", "stop"].includes(params.children))
+        return invalid("children must be keep or stop", "/children");
+      if (!["keep", "remove"].includes(params.worktree))
+        return invalid("worktree must be keep or remove", "/worktree");
+      /** @type {SessionRef} */
+      const ref = params.ref;
+      if (isUserSession(ref))
+        return failure(
+          "refused",
+          `session ${ref.id} was opened in Orca by the user; close it in Orca`,
+        );
+      const shown = await orca(ctx, [
+        "orchestration",
+        "worker-show",
+        "--dispatch",
+        ref.id,
+        "--json",
+      ]);
+      if (!("result" in shown)) return notFoundOr(shown);
+      const w = shown.result ?? {};
+      const released =
+        w.liveness === "exited" && w.terminalState === "released";
+      if (!released) {
+        if (!isSpawned(ref))
+          return failure(
+            "refused",
+            `Orca worker ${ref.id} was not started by Plexus; close it in Orca`,
+          );
+        if (SETTLED.includes(w.state)) {
+          const done = await orca(ctx, [
+            "orchestration",
+            "worker-release",
+            "--dispatch",
+            ref.id,
+            "--json",
+          ]);
+          if (!("result" in done)) return notFoundOr(done);
+        } else {
+          const ended = await endActive(ctx, ref, params.children);
+          if (!ended.ok) return ended;
+          // Abandoned with live children: its worktree is still in use.
+          if ("abandoned" in ended) return { ok: true };
+        }
+      }
+      if (
+        params.worktree === "remove" &&
+        isSpawned(ref) &&
+        isText(ref.worktree)
+      ) {
+        const removed = await orca(ctx, [
+          "worktree",
+          "rm",
+          "--worktree",
+          `path:${ref.worktree}`,
+          "--json",
+        ]);
+        if (!("result" in removed))
+          return failure(
+            removed.code,
+            `worker ${ref.id} ended, but its worktree ${ref.worktree} was not removed: ${removed.reason}`,
+          );
+      }
+      return { ok: true };
     },
 
     /**
@@ -651,39 +886,24 @@ export function createPlugin({ env, platform }) {
      * @returns {Promise<any>}
      */
     async list(_params, ctx) {
+      const listed = await workerRows(ctx);
+      if (!("rows" in listed)) return listed;
       /** @type {{ref: SessionRef, liveness: Liveness}[]} */
       const sessions = [];
       const seen = new Set();
-      /** @type {string | null} */
-      let cursor = null;
-      do {
-        const page = await orca(ctx, [
-          "orchestration",
-          "worker-list",
-          "--json",
-          "--full",
-          ...(cursor ? ["--cursor", cursor] : []),
-        ]);
-        if (!("result" in page)) return failure(page.code, page.reason);
-        const rows = Array.isArray(page.result?.workers)
-          ? page.result.workers
-          : [];
-        for (const row of rows.filter(isObject)) {
-          const ref = rowRef(row);
-          if (ref && !seen.has(ref.id)) {
-            seen.add(ref.id);
-            sessions.push({ ref, liveness: rowLiveness(row) });
-          }
+      for (const row of listed.rows) {
+        const ref = rowRef(row);
+        if (ref && !seen.has(ref.id)) {
+          seen.add(ref.id);
+          sessions.push({ ref, liveness: rowLiveness(row) });
         }
-        const next = page.result?.page?.nextCursor;
-        cursor = isText(next) && next !== cursor ? next : null;
-      } while (cursor);
+      }
       return { ok: true, sessions };
     },
 
     /**
-     * The caller's Orca chat session, else its terminal (host.md 6).
-     * `takeover_of` routing is HO-1b.
+     * The caller's Orca chat session, else its terminal (host.md 6). With
+     * `takeover_of`, the previous holder's Orca run moves to the caller.
      * @param {any} params @param {Ctx} [ctx]
      * @returns {Promise<any>}
      */
@@ -713,10 +933,10 @@ export function createPlugin({ env, platform }) {
         };
       if (!ref)
         return failure("not_found", "the caller is not in an Orca session");
-      if (params.takeover_of)
-        ctx?.log?.warn(
-          "takeover: Orca run routing was not moved; the mailbox still works",
-        );
+      if (isRef(params.takeover_of) && ref.data) {
+        const run = await moveRun(ctx, params.takeover_of, ref.data.handle);
+        if (run) ref.data.run = run;
+      }
       return { ok: true, ref };
     },
   };
