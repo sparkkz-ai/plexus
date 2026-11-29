@@ -1,17 +1,21 @@
 // `plexus mcp`: the MCP server on stdio (mcp.md). JSON-RPC 2.0, one message
 // per line. Each tool call becomes one HTTP request to the Plexus server.
 
+import { execFile as nodeExecFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import readline from "node:readline";
-import { resolveConfigDir, resolveDataDir } from "../../core/config/index.js";
+import { promisify } from "node:util";
+import { createUlidGenerator } from "../../core/ids/index.js";
 import { loadRegistry } from "../../core/registry/load.js";
-import { callServer, failed, findServer } from "./client.js";
+import { dataDir as resolveDataDir } from "../cli/folders.js";
 import {
-  osCacheDir,
-  removeCacheEntry,
-  resolveCredential,
+  ancestorPids,
+  chooseToken,
+  deleteCacheFile,
   writeCacheEntry,
-} from "./credential.js";
+} from "../cli/token.js";
+import { callServer, failed, findServer } from "./client.js";
 import { buildTools, toolName } from "./tools.js";
 
 const USER_REFUSED = "the user credential must not be given to an MCP server";
@@ -33,9 +37,12 @@ function packageVersion() {
  * @property {Env} [env]
  * @property {string} [platform]
  * @property {string} [home]
- * @property {string} [cacheDir] The OS cache folder.
+ * @property {string} [cwd]
+ * @property {string} [data] The data folder, when the CLI already chose it.
  * @property {number[]} [ancestors] The caller's ancestor process ids,
- *   nearest first; defaults to the parent process.
+ *   nearest first; found from the parent process when not given.
+ * @property {(file: string, args: string[]) => Promise<{ stdout: string }>} [execFile]
+ * @property {() => string} [ids]
  * @property {string} [version] Package version for `serverInfo`.
  * @property {NodeJS.ReadableStream} [stdin]
  * @property {NodeJS.WritableStream} [stdout]
@@ -61,13 +68,29 @@ function toolResult(outcome) {
 export async function runMcp(options = {}) {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
-  const home = options.home ?? (await import("node:os")).homedir();
+  const homedir = options.home ?? os.homedir();
   const stdin = options.stdin ?? process.stdin;
   const stdout = options.stdout ?? process.stdout;
   const stderr = options.stderr ?? process.stderr;
-  const ancestors = options.ancestors ?? [process.ppid];
   const version = options.version ?? packageVersion();
-  const cacheDir = options.cacheDir ?? osCacheDir({ env, platform, home });
+  const run = promisify(nodeExecFile);
+  const execFile =
+    options.execFile ??
+    ((/** @type {string} */ file, /** @type {string[]} */ args) =>
+      run(file, args, { windowsHide: true }));
+  const ulid = createUlidGenerator();
+  /** @type {Promise<number[]> | undefined} */
+  let pids = options.ancestors && Promise.resolve(options.ancestors);
+  /** @type {import("../cli/token.js").Ctx} */
+  const ctx = {
+    env,
+    platform,
+    homedir,
+    execFile,
+    ids: options.ids ?? (() => ulid.next()),
+    ancestorPids: () =>
+      (pids ??= ancestorPids(execFile, platform, process.ppid)),
+  };
 
   // M3: the kind comes from the token prefix; the user credential is refused.
   const startToken = env.PLEXUS_TOKEN ?? "";
@@ -77,26 +100,14 @@ export async function runMcp(options = {}) {
   }
   const kind = startToken.startsWith("pxr_") ? "reviewer" : "agent";
 
-  /** @type {string} */
-  let dataDir;
-  try {
-    const configDir = resolveConfigDir({
+  const dataDir =
+    options.data ??
+    (await resolveDataDir({
       env,
-      platform: /** @type {any} */ (platform),
-      home,
-    });
-    dataDir = (
-      await resolveDataDir({
-        env,
-        platform: /** @type {any} */ (platform),
-        home,
-        configDir,
-      })
-    ).path;
-  } catch (err) {
-    stderr.write(`${/** @type {Error} */ (err).message}\n`);
-    return 2;
-  }
+      platform,
+      homedir,
+      cwd: options.cwd ?? process.cwd(),
+    }));
 
   const loaded = loadRegistry();
   const api = loaded.registry.api;
@@ -138,7 +149,7 @@ export async function runMcp(options = {}) {
     }
     const server = await findServer(dataDir, api);
     if (!server.ok) return { ok: false, error: server.error };
-    const cred = await resolveCredential({ env, dataDir, cacheDir, ancestors });
+    const cred = await chooseToken(ctx, dataDir);
     /**
      * @param {string} name
      * @param {boolean} read
@@ -166,13 +177,13 @@ export async function runMcp(options = {}) {
         const value = env[name];
         if (typeof value === "string") whoamiEnv[name] = value;
       }
-      args = { ...input, env: whoamiEnv, pids: ancestors };
+      args = { ...input, env: whoamiEnv, pids: await ctx.ancestorPids() };
     }
 
     const outcome = await call(entry.name, entry.effect === "read", args);
     if (!outcome.ok) {
-      if (cred.file && outcome.status === 401)
-        await removeCacheEntry(cred.file);
+      if (cred.cacheFile && outcome.status === 401)
+        await deleteCacheFile(cred.cacheFile);
       return outcome;
     }
     if (register) {
@@ -180,7 +191,7 @@ export async function runMcp(options = {}) {
       const host = r?.session?.host;
       const hostRefId = r?.session?.host_ref?.id;
       if (typeof host === "string" && typeof hostRefId === "string") {
-        await writeCacheEntry(cacheDir, {
+        await writeCacheEntry(ctx, {
           data: dataDir,
           host,
           host_ref_id: hostRefId,
@@ -190,8 +201,8 @@ export async function runMcp(options = {}) {
         });
       }
     }
-    if (entry.name === "session.done" && cred.file && !input.session) {
-      await removeCacheEntry(cred.file);
+    if (entry.name === "session.done" && cred.cacheFile && !input.session) {
+      await deleteCacheFile(cred.cacheFile);
     }
     return outcome;
   }
