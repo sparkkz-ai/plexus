@@ -32,7 +32,7 @@ A run has at most one worker session that is not `ended`. Terminal run states ne
                                                          live --session.release--+
 ```
 
-`ended` records `end_reason`: `released`, `spawn_failed`, `start_timeout`, `lost`, `exited` (poll runs).
+`ended` records `end_reason`: `released`, `spawn_failed`, `start_timeout`, `lost`, `exited` (poll runs, and a done session the host no longer lists).
 
 ### session.start
 
@@ -77,7 +77,7 @@ The result holds the session id, its token (auth.md) and `pid`. The caller write
 |---|---|---|
 | worker | The run has a report; otherwise `conflict` | Sets `done_at`. Message `worker_done {job, run, result}` to `report_to`. |
 | job_orchestrator | — | Sets `done_at`. `notice` with `session` and `job` set to `report_to`. |
-| others | — | `done_at` set; no message. |
+| others | — | Sets `done_at`. `notice` with `session` set (and `job` when there is one) to `report_to`. |
 
 The session stays `live` until released. If the host's `completion_push` is true, the server writes the message and does not call `send`; otherwise the normal wake applies (mailbox.md).
 
@@ -98,9 +98,10 @@ Unacknowledged messages in the session's box stay there and become overdue as us
 
 | Registry state | Host `list` | Result |
 |---|---|---|
-| live | absent from two results in a row | `lost`; `notice` with `session` set to `report_to`. |
+| live, `session.done` called | absent or `exited` once | `ended` (`exited`); no notice. |
+| live, any other | absent from two results in a row, or `exited` once | `lost`; `notice` with `session` set to `report_to`. |
 | lost | present | `live`. |
-| lost for longer than `sessions.lost_after` (24 h) | absent | `ended` (`lost`); a `running` run becomes `abandoned`; leases freed; token revoked. |
+| lost for longer than `sessions.lost_after` (24 h), measured from `last_seen_at`, else `started_at` | absent | `ended` (`lost`); a `running` run becomes `abandoned`; leases freed; token revoked. |
 | starting | — | Unchanged; `sessions.start_timeout` applies. |
 
 A host plugin that is not `ready`, or returns `unsupported` for `list`, causes no change.
@@ -119,12 +120,12 @@ A session of another role is refused `forbidden`. A lease has no expiry; it ends
 
 ## Worktree removal
 
-Applied at release, by the core. Every check must pass; otherwise the host is told `worktree: keep` and the reply lists the failed checks. The release itself still succeeds.
+Applied at release, by the core. Every check must pass; otherwise the host is told `worktree: keep` and the failed checks are written to the server log. They are not part of the reply, because `session.release` returns a `Session`. The release itself still succeeds.
 
 | # | Check |
 |---|---|
 | W1 | The placement has a `worktrees` row (Plexus created it) without `removed_at`. |
-| W2 | The worktree's real path is under the row's `root`. |
+| W2 | The worktree's real path equals the path recorded in the `worktrees` row. |
 | W3 | `git status --porcelain` in the worktree is empty. |
 | W4 | The branch is merged: `git merge-base --is-ancestor <branch> <base>`, or the job has a `pr` ref whose cached state is `merged`. |
 
@@ -140,7 +141,7 @@ The host plugin removes a worktree without `--force` and never deletes a branch 
 2. J calls `session.start {role: worker, job: node22, run: 3, placement: {kind: new_worktree, repo: ~/src/app, branch: feature/node22, base: main}}`. Host `spawn: cli`; spawn succeeds; worker W is `live` with `report_to: role:job_orchestrator:node22`; run `running`.
 3. W calls `run.report` (run `done`), then `session.done`; `worker_done` goes to `role:job_orchestrator:node22`.
 4. J2 takes over from J with `session.takeover {role: job_orchestrator, job: node22}` before J reads it. J gets a takeover notice. J2 reads the role box from its cursor and gets `worker_done`.
-5. J2 verifies the work and calls `session.release {session: W}`. W3 fails because of an untracked file: the host is told `worktree: keep`; W ends; the reply names W3.
+5. J2 verifies the work and calls `session.release {session: W}`. W3 fails because of an untracked file: the host is told `worktree: keep`; W ends; the server log names W3.
 
 ## Acceptance scenarios
 
@@ -162,7 +163,7 @@ RS-15. Given A lost the lease to B, when A reads `role:job_orchestrator:node22`,
 RS-16. Given a worker session, when it calls `session.takeover {role: orchestrator}`, then it is refused `forbidden`.
 RS-17. Given `session.register` with env the host recognises, when called twice, then both calls return the same session id.
 RS-18. Given `session.register {role: orchestrator}` while a live session holds the lease, then it is refused `conflict`.
-RS-19. Given a release of a session whose worktree Plexus did not create, then the host is told `worktree: keep` and the reply names W1.
+RS-19. Given a release of a session whose worktree Plexus did not create, then the host is told `worktree: keep` and the server log names W1.
 RS-20. Given a clean, merged, Plexus-created worktree, when its session is released, then the host is told `worktree: remove` and the row has `removed_at`.
 RS-21. Given a done run, when `run.report` is called with a different body, then it is refused `conflict`.
 RS-22. Given a `spawn: user` start, when the user's session calls `session.register {session}`, then that session becomes `live`.

@@ -47,7 +47,7 @@ Failures: `not_found` (the host has no such session), `unavailable` (the host is
 Params `{ref, children, worktree}`. Ends the session.
 
 - `children: keep` (the core's default): if the host would also stop sessions this session started, the plugin must return `refused` and stop nothing.
-- `worktree: remove`: after the session ends, the plugin removes `ref.worktree` with its host's own tool, never with a force option and never deleting the branch. The core sends `remove` only after its own check that Plexus created the worktree, that it is under a known root, and that it is clean and merged.
+- `worktree: remove`: after the session ends, the plugin removes `ref.worktree` with its host's own tool, never with a force option and never deleting the branch. The core sends `remove` only after its own check that Plexus created the worktree, that its real path equals the recorded path, and that it is clean and merged.
 - Releasing a session that has already exited returns `{ok:true}`. Releasing an unknown session returns `not_found`.
 
 ### 2.4 list
@@ -82,7 +82,7 @@ On `session.done` the core always writes `worker_done` to the coordinator's mail
 
 ### 3.2 Liveness and lost sessions
 
-The core calls `list` every 60 s (scheduler entry `core:sessions-reconcile`) while any session it records as `starting` or `live` is on that host, and on demand from doctor. A recorded session absent from two consecutive successful `list` results, or `exited` in one, moves to `ended` if it called `session.done`, else to `lost`. A failed `list` changes nothing.
+The core calls `list` every 60 s (scheduler entry `core:sessions-reconcile`) while any session it records as `starting` or `live` is on that host, and on demand from doctor. A recorded session that called `session.done` moves to `ended` when it is absent from one successful `list` result or `exited` in one. Any other recorded session moves to `lost` when it is absent from two consecutive successful results or `exited` in one. A failed `list` changes nothing.
 
 ## 4. Role lease and takeover
 
