@@ -123,7 +123,7 @@ Each test is written to be one `node:test` case against a temporary data folder 
 | X4 | `server.json` after start | Has `pid, port, version, api, format_version, started` and no field containing a token. |
 | X5 | `GET /health` without credential | Only `ok, status, version, api, pid, started, rev`. With a credential: also `migrations, plugins, schedules, deliveries, backup, storage, problems`. |
 | X6 | CLI with the server stopped | `plexus job list` exits 8 with "Plexus server is not running"; `plexus doctor` exits 9 with a `server` finding. |
-| X7 | `plexus policy set github --mode auto` | Exit 0; stdout is one line with `http://127.0.0.1:<port>/#/cmd/policy.set?outlet=github&mode=auto`; the server received no request; the line contains no token or code. |
+| X7 | `plexus policy set github --mode auto` | Exit 0; stdout is one line with `http://127.0.0.1:<port>/#/cmd/policy.set?outlet=github&mode=auto`; the server received no `/api` request; the line contains no token or code. |
 | X8 | `plexus job move node22 done` | Exit 5 (`invalid`, no outcome). |
 | X9 | `plexus --json job show nope` | stdout is one JSON line with `"ok":false` and code `not_found`; exit 3. |
 | X10 | `plexus mcp` with a `pxa_` token: `tools/list` | Contains `plexus_job_move`, `plexus_config_propose` and `plexus_outbox_approveFromChat`; no `plexus_policy_set`, `plexus_outbox_approve` or `plexus_config_applyProposal`. With `pxr_`: contains `plexus_outbox_approve`, no `plexus_outbox_draft`. With `pxu_`: exits 6. |
