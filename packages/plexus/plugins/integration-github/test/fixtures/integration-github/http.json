@@ -1,0 +1,362 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/user"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "login": "octo-me",
+          "id": 1001,
+          "type": "User"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/user"
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "message": "Bad credentials",
+          "documentation_url": "https://docs.github.com/rest",
+          "status": "401"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/pulls/412"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/example-org/app/pulls/412",
+          "html_url": "https://github.com/example-org/app/pull/412",
+          "number": 412,
+          "state": "open",
+          "locked": false,
+          "draft": false,
+          "merged": false,
+          "merged_at": null,
+          "closed_at": null,
+          "user": {
+            "login": "someone",
+            "id": 1001,
+            "type": "User"
+          },
+          "requested_reviewers": [
+            {
+              "login": "octo-me",
+              "id": 1001,
+              "type": "User"
+            }
+          ],
+          "head": {
+            "ref": "feature",
+            "sha": "3f9c2a1e8b7d6c5f4a3b2c1d0e9f8a7b6c5d4e3f"
+          },
+          "base": {
+            "ref": "main"
+          },
+          "title": "Use Node 22 in CI"
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/pulls/412/reviews?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": [
+          {
+            "id": 1,
+            "user": {
+              "login": "ann",
+              "id": 1001,
+              "type": "User"
+            },
+            "state": "COMMENTED",
+            "submitted_at": "2026-11-01T09:00:00Z",
+            "commit_id": "3f9c2a1e8b7d6c5f4a3b2c1d0e9f8a7b6c5d4e3f"
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/commits/3f9c2a1e8b7d6c5f4a3b2c1d0e9f8a7b6c5d4e3f/check-runs?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 1,
+          "check_runs": [
+            {
+              "id": 11,
+              "name": "test",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/7"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/example-org/app/issues/7",
+          "html_url": "https://github.com/example-org/app/issues/7",
+          "number": 7,
+          "title": "Crash on start with an empty config",
+          "state": "closed",
+          "state_reason": "completed",
+          "user": {
+            "login": "ann",
+            "id": 1001,
+            "type": "User"
+          },
+          "locked": false
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/pulls/8"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "message": "Not Found",
+          "documentation_url": "https://docs.github.com/rest",
+          "status": "404"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/8"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/example-org/app/issues/8",
+          "html_url": "https://github.com/example-org/app/issues/8",
+          "number": 8,
+          "title": "Document the poll interval",
+          "state": "open",
+          "state_reason": null,
+          "user": {
+            "login": "bob",
+            "id": 1001,
+            "type": "User"
+          },
+          "locked": false
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/pulls/999"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "message": "Not Found",
+          "documentation_url": "https://docs.github.com/rest",
+          "status": "404"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/999"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "message": "Not Found",
+          "documentation_url": "https://docs.github.com/rest",
+          "status": "404"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/pulls/500"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/example-org/app/pulls/500",
+          "html_url": "https://github.com/example-org/app/pull/500",
+          "number": 500,
+          "state": "closed",
+          "locked": false,
+          "draft": false,
+          "merged": true,
+          "merged_at": "2026-10-20T12:00:00Z",
+          "closed_at": "2026-10-20T12:00:00Z",
+          "user": {
+            "login": "someone",
+            "id": 1001,
+            "type": "User"
+          },
+          "requested_reviewers": [],
+          "head": {
+            "ref": "feature",
+            "sha": "3f9c2a1e8b7d6c5f4a3b2c1d0e9f8a7b6c5d4e3f"
+          },
+          "base": {
+            "ref": "main"
+          },
+          "title": "Drop Node 18"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tools/pulls/3"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/example-org/tools/pulls/3",
+          "html_url": "https://github.com/example-org/tools/pull/3",
+          "number": 3,
+          "state": "open",
+          "locked": false,
+          "draft": false,
+          "merged": false,
+          "merged_at": null,
+          "closed_at": null,
+          "user": {
+            "login": "octo-me",
+            "id": 1001,
+            "type": "User"
+          },
+          "requested_reviewers": [],
+          "head": {
+            "ref": "release-script",
+            "sha": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b"
+          },
+          "base": {
+            "ref": "main"
+          },
+          "title": "Add a release script"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tools/pulls/3/reviews?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": []
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tools/commits/9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b/check-runs?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 2,
+          "check_runs": [
+            {
+              "id": 21,
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "id": 22,
+              "name": "test",
+              "status": "completed",
+              "conclusion": "failure"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    }
+  ]
+}

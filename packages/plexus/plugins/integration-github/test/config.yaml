@@ -1,0 +1,3 @@
+integration-github:
+  me: octo-me
+  repos: [example-org/app, example-org/tools]
