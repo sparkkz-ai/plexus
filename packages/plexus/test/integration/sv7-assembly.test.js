@@ -338,7 +338,7 @@ test(
         /** @type {{ type: string }[]} */ (
           db
             .prepare(
-              "SELECT type FROM events WHERE type IN ('action.state', 'schedule.run', 'run.status') ORDER BY seq",
+              "SELECT type FROM events WHERE type IN ('action.state', 'run.status') OR (type = 'schedule.run' AND json_extract(data, '$.entry') = 'core:size-report') ORDER BY seq",
             )
             .all()
         ),
