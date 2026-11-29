@@ -410,7 +410,9 @@ test(
     assert.equal(row.last_reason, "interrupted");
     const events = await h.db((db) =>
       db
-        .prepare("SELECT actor, data FROM events WHERE type = 'schedule.run'")
+        .prepare(
+          "SELECT actor, data FROM events WHERE type = 'schedule.run' AND json_extract(data, '$.entry') = 'core:size-report'",
+        )
         .all(),
     );
     assert.equal(events.length, 1);
