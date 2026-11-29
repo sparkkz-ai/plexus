@@ -460,7 +460,7 @@ test("plan:SV-1-5", { timeout: TEST_TIMEOUT_MS }, async (t) => {
     "format_version",
   );
   assert.equal(await h.exists(LOCK), false);
-  await fs.rm(h.abs(".plexus/state.db"));
+  await fs.rm(path.join(h.dataDir, ".git"), { recursive: true, force: true });
   await failsAt(h.start(), "opening_store", "store");
   assert.equal(await h.exists(LOCK), false);
 });
