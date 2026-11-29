@@ -1,0 +1,60 @@
+integration-jira:
+  refs.parse:
+    - text: "See ABC-12 and https://tracker.example.com/browse/ABC-12"
+      refs: [{ system: jira, kind: issue, id: "ABC-12" }]
+    - text: "Text is UTF-8; ISO-8601 dates"
+      refs: []
+    - text: "XYZ-9 is not ours; DEF-3 blocks ABC-12, see https://tracker.example.com/browse/DEF-3 and abc-7"
+      refs:
+        - { system: jira, kind: issue, id: "DEF-3" }
+        - { system: jira, kind: issue, id: "ABC-12" }
+  refs.get:
+    - refs:
+        - { system: jira, kind: issue, id: "ABC-12", role: tracked }
+        - { system: jira, kind: issue, id: "ABC-1" }
+        - { system: jira, kind: issue, id: "DEF-3" }
+        - { system: jira, kind: issue, id: "ABC-404" }
+  actions.valid:
+    - {
+        action: comment.add,
+        target: { key: ABC-12 },
+        content: "Rebased on main.",
+      }
+    - {
+        action: issue.transition,
+        target: { key: ABC-12, to: "In Review" },
+        content: "",
+      }
+    - {
+        action: issue.edit,
+        target: { key: ABC-12, field: summary },
+        content: "Use Node 22 in CI",
+      }
+    - action: issue.create
+      target: { project: ABC, type: Task, parent: ABC-1 }
+      content: "# Pin the Node version\n\nCI should use the version in .nvmrc."
+  actions.invalid:
+    - {
+        action: issue.transition,
+        target: { key: ABC-12, to: Done },
+        content: "",
+        field: /target/to,
+      }
+    - {
+        action: comment.add,
+        target: { key: ABC-404 },
+        content: "Hello",
+        field: /target/key,
+      }
+    - {
+        action: issue.edit,
+        target: { key: ABC-12, field: resolution },
+        content: "Fixed",
+        field: /target/field,
+      }
+    - {
+        action: issue.create,
+        target: { project: ABC, type: Saga },
+        content: "# A saga",
+        field: /target/type,
+      }
