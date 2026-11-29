@@ -255,7 +255,10 @@ test("data:front-matter-key-order-schema-then-ext", () => {
       rank: "a0V",
       created: "2027-03-02T09:14:00+00:00",
       labels: [],
-      refs: [{ role: "primary", id: "o/r#1", kind: "pr", system: "github" }],
+      refs: [
+        { role: "primary", id: "o/r#1", kind: "pr", system: "github" },
+        { role: "related", id: "o/r#2", kind: "issue", system: "github" },
+      ],
       title: "T",
       status: "active",
       type: "task",
@@ -264,7 +267,7 @@ test("data:front-matter-key-order-schema-then-ext", () => {
   );
   assert.equal(
     out,
-    "type: task\nstatus: active\ntitle: T\nrefs:\n  - {system: github, kind: pr, id: o/r#1, role: primary}\nlabels: []\nrank: a0V\ncreated: 2027-03-02T09:14:00+00:00\next: {}\n",
+    "type: task\nstatus: active\ntitle: T\nrefs:\n  - {system: github, kind: pr, id: o/r#1, role: primary}\n  - {system: github, kind: issue, id: o/r#2, role: related}\nlabels: []\nrank: a0V\ncreated: 2027-03-02T09:14:00+00:00\next: {}\n",
   );
 });
 
