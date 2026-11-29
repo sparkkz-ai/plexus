@@ -13,6 +13,7 @@ import {
   NOT_IMPLEMENTED_CODE,
 } from "../../../src/core/registry/index.js";
 import { PluginCommandError } from "../../../src/core/supervisor/commands.js";
+import { setup as setupPackages } from "../packages/helpers.js";
 import {
   allowedCaller,
   CLIENT_COMMANDS,
@@ -26,7 +27,6 @@ import {
   SERVER_COMMANDS,
   TEST_TIMEOUT_MS,
 } from "./harness.js";
-import { setup as setupPackages } from "../packages/helpers.js";
 
 const SPEC_API = fileURLToPath(
   new URL("../../../../../spec/api/", import.meta.url),
