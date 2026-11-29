@@ -1,0 +1,58 @@
+{
+  "calls": [
+    {
+      "argv": [
+        "claude",
+        "plugin",
+        "marketplace",
+        "add",
+        "{plugin_dir}/marketplace"
+      ],
+      "exit": 0,
+      "stdout": "Adding marketplace…✔ Successfully added marketplace: plexus-local (declared in user settings)\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "plugin", "install", "plexus@plexus-local"],
+      "exit": 0,
+      "stdout": "✔ Successfully installed plugin: plexus@plexus-local (scope: user)\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "plugin", "marketplace", "update", "plexus-local"],
+      "exit": 0,
+      "stdout": "✔ Successfully updated marketplace: plexus-local\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "plugin", "update", "plexus@plexus-local"],
+      "exit": 0,
+      "stdout": "✔ Plugin \"plexus\" updated\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "plugin", "marketplace", "update", "plexus-local"],
+      "exit": 0,
+      "stdout": "✔ Successfully updated marketplace: plexus-local\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "plugin", "update", "plexus@plexus-local"],
+      "exit": 0,
+      "stdout": "✔ Plugin \"plexus\" updated\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "plugin", "uninstall", "plexus@plexus-local"],
+      "exit": 0,
+      "stdout": "✔ Successfully uninstalled plugin: plexus (scope: user)\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["claude", "plugin", "marketplace", "remove", "plexus-local"],
+      "exit": 0,
+      "stdout": "✔ Successfully removed marketplace: plexus-local\n",
+      "stderr": ""
+    }
+  ]
+}

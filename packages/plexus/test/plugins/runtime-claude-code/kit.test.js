@@ -1,5 +1,5 @@
 // RC-1: the contract kit on the runtime-claude-code package (contract-tests.md
-// section 5, P1 to P11, R1 to R6). The plugin runs with a fixture home folder,
+// section 5, P1 to P11, R1 to R8). The plugin runs with a fixture home folder,
 // never the real one.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -55,6 +55,8 @@ describe("runtime-claude-code contract kit", () => {
     "R4",
     "R5",
     "R6",
+    "R7",
+    "R8",
   ]) {
     test(`kit:${id}`, () => {
       const r = ready(id);
@@ -69,12 +71,6 @@ describe("runtime-claude-code contract kit", () => {
     for (const id of ["A1", "A2", "A3", "A4", "A5"]) {
       const r = ready(id);
       assert.equal(r?.status, "pass", `${id}: ${r?.detail}`);
-    }
-  });
-
-  test("RC-1 installSkills is RC-2: R7 and R8 never pass", () => {
-    for (const id of ["R7", "R8"]) {
-      assert.notEqual(ready(id)?.status, "pass", id);
     }
   });
 });
