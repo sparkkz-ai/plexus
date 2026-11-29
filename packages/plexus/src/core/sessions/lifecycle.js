@@ -31,6 +31,7 @@ import {
   tz,
   view,
 } from "./commands.js";
+import { holderOf } from "./leases/leases.js";
 import { leaseOf, toSession } from "./view.js";
 
 /**
@@ -64,7 +65,7 @@ const refOf = (row) => (row.host_ref ? JSON.parse(row.host_ref) : null);
  * @param {WriteTransaction} tx
  * @param {{ mailbox: string, kind: string, from: string, actor: string, row: Record<string, any>, body: string, data?: Record<string, unknown> }} m
  */
-function message(tx, m) {
+export function message(tx, m) {
   const id = tx.nextId();
   tx.db
     .prepare(
@@ -304,17 +305,11 @@ function sessionRelease(deps) {
     const row = rowOf(deps, id);
     const caller = ctx.caller;
     if (caller.credential !== "user") {
-      const holder = /** @type {any} */ (
-        db(deps)
-          .prepare(
-            "SELECT session FROM role_leases WHERE role = 'orchestrator'",
-          )
-          .get()
-      );
+      const holder = holderOf(db(deps), "orchestrator");
       const me = caller.session;
       if (
         me === undefined ||
-        (me !== id && me !== row.parent && me !== holder?.session)
+        (me !== id && me !== row.parent && me !== holder)
       ) {
         throw new CommandError(
           "forbidden",

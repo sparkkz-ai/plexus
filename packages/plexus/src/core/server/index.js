@@ -648,6 +648,9 @@ export async function startServer(options) {
         plexus: () => ({ host: plexus.host, runtime: plexus.runtime }),
         plexusVersion: version,
         permissionsFor,
+        instructions: layers.core
+          ? { resolution: layers.resolution, core: layers.core, configDir }
+          : undefined,
       },
       config: {
         configDir,

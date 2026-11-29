@@ -141,6 +141,9 @@ export async function loadResolver({ configDir, packages, log }) {
       [...resolution.skills.values()]
         .filter((r) => !r.error)
         .map((r) => ({ name: r.name, text: r.text })),
+    // For role.show (SE-2).
+    resolution,
+    core: layers.find((l) => l.id === "core") ?? null,
   };
 }
 

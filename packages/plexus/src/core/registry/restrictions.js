@@ -72,6 +72,12 @@ export async function checkRestrictions(entry, input, caller, credentials) {
   if (caller.role === "reviewer" && !read && !REVIEWER_COMMANDS.has(name)) {
     return `A reviewer session may not call ${name}.`;
   }
+  // Behaviour roles.md: a session reads only its own role's text.
+  if (name === "role.show" && caller.session !== undefined) {
+    const role = has(input, "role") ? /** @type {any} */ (input).role : null;
+    if (role !== caller.role)
+      return `A ${caller.role} session may read only its own role.`;
+  }
   if (caller.credential !== "agent") return null;
   if (SOURCE_COMMANDS.has(name)) {
     if (caller.role !== "poll") {

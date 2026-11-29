@@ -22,6 +22,7 @@ import {
   runPlace,
 } from "../runs/records.js";
 import { parseDuration } from "../scheduler/index.js";
+import { liveHolder, takeLease } from "./leases/leases.js";
 import { leaseOf, sessionView } from "./view.js";
 
 /**
@@ -43,11 +44,13 @@ import { leaseOf, sessionView } from "./view.js";
  *   permissionsFor?: (a: { runtime: string, role: string }) => Permissions | Promise<Permissions>,
  *   prompts?: string,
  *   plexusVersion?: string,
+ *   instructions?: import("./leases/commands.js").Instructions,
  * }} SessionsDeps
  *   `ids` mints session ids; `plexus` is the `host` and `runtime` of
  *   `plexus.yaml`; `permissionsFor` gives the permission files of a role
  *   (no session is spawned without them); `prompts` overrides the text of
- *   the `prompts.md` template.
+ *   the `prompts.md` template; `instructions` is what `role.show` assembles
+ *   from, read at call time.
  */
 
 const PROMPTS_FILE = new URL(
@@ -243,24 +246,6 @@ export async function runOf(deps, job, run) {
 }
 
 /**
- * The live session holding a lease, if any.
- * @param {Db} d
- * @param {string} lease
- * @returns {string | null}
- */
-function liveHolder(d, lease) {
-  const row = /** @type {any} */ (
-    d
-      .prepare(
-        `SELECT l.session FROM role_leases l JOIN sessions s ON s.id = l.session
-         WHERE l.role = ? AND s.state = 'live'`,
-      )
-      .get(lease)
-  );
-  return row ? row.session : null;
-}
-
-/**
  * Refuses a second worker for a run, or a second job orchestrator.
  * @param {Db} d
  * @param {Record<string, any>} args
@@ -286,35 +271,6 @@ function checkStart(d, args, record) {
       `A live session holds job_orchestrator:${args.job}.`,
     );
   }
-}
-
-/**
- * Takes a lease for a session; returns the `lease.changed` event input.
- * @param {Db} d
- * @param {string} lease
- * @param {string} session
- * @param {number} at
- * @param {string} actor
- */
-function takeLease(d, lease, session, at, actor) {
-  const prev = /** @type {any} */ (
-    d.prepare("SELECT session FROM role_leases WHERE role = ?").get(lease)
-  );
-  if (prev?.session === session) return null;
-  d.prepare(
-    `INSERT INTO role_leases (role, session, acquired_at, previous) VALUES (?, ?, ?, ?)
-     ON CONFLICT (role) DO UPDATE SET session = excluded.session, acquired_at = excluded.acquired_at,
-       previous = excluded.previous, rev = rev + 1`,
-  ).run(lease, session, at, prev?.session ?? null);
-  return {
-    type: "lease.changed",
-    actor,
-    data: {
-      role: lease,
-      from_session: prev?.session ?? null,
-      to_session: session,
-    },
-  };
 }
 
 /**

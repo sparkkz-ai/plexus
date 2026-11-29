@@ -346,7 +346,7 @@ test(
   async (t) => {
     const h = await openSessionsHarness(t);
     const core = await loadLayer(CORE);
-    h.sessions.instructions = {
+    /** @type {any} */ (h.sessions).instructions = {
       resolution: resolveLayers([core]),
       core,
       configDir: h.w.configDir,
