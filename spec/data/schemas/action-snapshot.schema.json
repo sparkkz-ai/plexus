@@ -4,7 +4,7 @@
   "title": "Front matter of actions/<yyyy-mm>/<action-id>.md",
   "description": "Written by the server only, after every state change of the action. The body is the exact content (documents.md, section 9).",
   "type": "object",
-  "required": ["job", "integration", "action", "target", "summary", "state", "policy", "content_sha256", "drafted_by", "created", "approval", "result", "error", "attempts", "log"],
+  "required": ["job", "integration", "action", "target", "summary", "state", "content_sha256", "drafted_by", "created", "approval", "result", "error", "attempts", "log"],
   "additionalProperties": false,
   "properties": {
     "job": { "oneOf": [ { "$ref": "common.schema.json#/$defs/jobId" }, { "type": "null" } ] },
@@ -88,6 +88,7 @@
     { "if": { "properties": { "state": { "const": "sent" } } }, "then": { "required": ["sent", "submitted"], "properties": { "approval": { "type": "object" }, "result": { "type": "object" } } } },
     { "if": { "properties": { "state": { "const": "rejected" } } }, "then": { "required": ["rejection"] } },
     { "if": { "properties": { "state": { "const": "submitted" } } }, "then": { "required": ["awaiting"] }, "else": { "not": { "required": ["awaiting"] } } },
-    { "if": { "properties": { "policy": { "const": "review" } } }, "then": { "required": ["reviewer"] } }
+    { "if": { "properties": { "policy": { "const": "review" } } }, "then": { "required": ["reviewer"] } },
+    { "if": { "properties": { "state": { "enum": ["draft", "discarded"] } } }, "else": { "required": ["policy"] } }
   ]
 }
