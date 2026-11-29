@@ -108,6 +108,7 @@ export const PROTOCOL = 1;
  *   crashStderr: string[],
  *   byCrash: boolean,
  *   restartTimer: any,
+ *   stops: number,
  * }} PluginRecord
  * @typedef {{
  *   plugins: PluginDef[],
@@ -200,6 +201,7 @@ export function createSupervisor(options) {
       crashStderr: [],
       byCrash: false,
       restartTimer: null,
+      stops: 0,
     });
   };
   /** Set by shutdown: no restart is scheduled any more. */
@@ -286,12 +288,17 @@ export function createSupervisor(options) {
       emit(rec, "disabled");
       return;
     }
+    cancelRestart(rec);
     rec.restartTimer = options.timers.setTimeout(() => {
       rec.restartTimer = null;
       if (closing || rec.state !== "failed") return;
+      const stops = rec.stops;
       start(rec.def.id).then(
         () => {
-          if (rec.state === "ready") emit(rec, "restarted");
+          // A stop or disable that began meanwhile overrides the restart.
+          if (rec.state === "ready" && !rec.stopping && rec.stops === stops) {
+            emit(rec, "restarted");
+          }
         },
         (/** @type {unknown} */ err) => {
           rec.lastError = `restart failed: ${errorText(err)}`;
@@ -455,6 +462,7 @@ export function createSupervisor(options) {
   /** @param {string} id */
   const start = async (id) => {
     const rec = record(id);
+    cancelRestart(rec);
     if (rec.starting) return rec.starting;
     if (rec.state === "ready") return;
     rec.starting = runStart(rec).finally(() => {
@@ -466,6 +474,7 @@ export function createSupervisor(options) {
   /** @param {string} id */
   const stop = async (id) => {
     const rec = record(id);
+    rec.stops += 1;
     if (rec.starting) await rec.starting;
     if (!rec.instance) return;
     rec.stopping = true;
