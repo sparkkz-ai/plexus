@@ -1,0 +1,493 @@
+// RC-1: runtime-claude-code model, launch and permissions (plugin/runtime.md
+// 1 to 4 and 6), called on the plugin object without a process.
+import assert from "node:assert/strict";
+import path from "node:path";
+import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { v1Policy } from "plexus-plugin-testkit";
+import {
+  claudeRoot,
+  createPlugin,
+} from "../../../plugins/runtime-claude-code/src/plugin.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HOME = path.join(HERE, "home");
+const NO_HOME = path.join(HERE, "no-such-home");
+const ROLES = [
+  "orchestrator",
+  "job_orchestrator",
+  "worker",
+  "poll",
+  "reviewer",
+];
+const POSIX = {
+  data_dir: "/Users/alice/plexus-data",
+  config_dir: "/Users/alice/.config/plexus",
+  cache_dir: "/Users/alice/Library/Caches/plexus",
+};
+const WINDOWS = {
+  data_dir: "C:\\Users\\alice\\plexus-data",
+  config_dir: "C:\\Users\\alice\\AppData\\Roaming\\plexus",
+  cache_dir: "C:\\Users\\alice\\AppData\\Local\\plexus",
+};
+
+/** @param {{config?: any, home?: string}} [o] */
+async function plugin(o = {}) {
+  const p = createPlugin({ homedir: () => o.home ?? NO_HOME });
+  const init = await p.init({ config: o.config ?? {} });
+  assert.equal(init.ok, true);
+  return p;
+}
+
+/** @param {string} role @param {Record<string, unknown>} [extra] */
+function params(role, extra = {}) {
+  return {
+    role,
+    policy: v1Policy(role),
+    plexus_command: ["plexus"],
+    mcp_command: ["plexus", "mcp"],
+    ...POSIX,
+    ...extra,
+  };
+}
+
+/** @param {any} result */
+function settings(result) {
+  const file = result.launch.files.find(
+    (/** @type {any} */ f) => f.name === "settings.json",
+  );
+  assert.ok(file, "no settings.json launch file");
+  return JSON.parse(file.content).permissions;
+}
+
+/** @param {any} result */
+function folderSettings(result) {
+  const file = result.folder.find(
+    (/** @type {any} */ f) => f.path === ".claude/settings.local.json",
+  );
+  assert.ok(file, "no .claude/settings.local.json folder file");
+  return JSON.parse(file.content).permissions;
+}
+
+describe("runtime-claude-code model", () => {
+  test("plan:RC-1-1 each tier gives the CLI alias, an override wins, an unknown tier is invalid", async () => {
+    const p = await plugin();
+    assert.deepEqual(await p.model({ tier: "cheap" }), {
+      ok: true,
+      id: "haiku",
+    });
+    assert.deepEqual(await p.model({ tier: "default" }), {
+      ok: true,
+      id: "sonnet",
+    });
+    assert.deepEqual(await p.model({ tier: "deep" }), { ok: true, id: "opus" });
+    const o = await plugin({ config: { models: { deep: "claude-opus-x" } } });
+    assert.deepEqual(await o.model({ tier: "deep" }), {
+      ok: true,
+      id: "claude-opus-x",
+    });
+    assert.deepEqual(await o.model({ tier: "cheap" }), {
+      ok: true,
+      id: "haiku",
+    });
+    for (const tier of ["huge", 3, undefined]) {
+      const r = await p.model({ tier });
+      assert.equal(r.ok, false);
+      assert.equal(r.code, "invalid");
+      assert.equal(r.field, "/tier");
+    }
+  });
+});
+
+describe("runtime-claude-code launch", () => {
+  const base = {
+    role: "worker",
+    prompt: "- Fix the build",
+    model: "sonnet",
+    cwd: "/work/app",
+    name: "fix-build",
+    permission_argv: ["--settings", "/p/settings.json"],
+  };
+
+  test("plan:RC-1-2 interactive and unattended argv", async () => {
+    const p = await plugin();
+    assert.deepEqual(await p.launch({ ...base, interactive: true }), {
+      ok: true,
+      argv: [
+        "claude",
+        "--bg",
+        "--name",
+        "fix-build",
+        "--model",
+        "sonnet",
+        "--settings",
+        "/p/settings.json",
+        "--",
+        "- Fix the build",
+      ],
+      env: {},
+    });
+    assert.deepEqual(
+      await p.launch({ ...base, role: "poll", interactive: false }),
+      {
+        ok: true,
+        argv: [
+          "claude",
+          "-p",
+          "- Fix the build",
+          "--model",
+          "sonnet",
+          "--output-format",
+          "text",
+          "--permission-prompts",
+          "none",
+          "--settings",
+          "/p/settings.json",
+        ],
+        env: {},
+      },
+    );
+    const json = await p.launch({
+      ...base,
+      interactive: false,
+      output: "json",
+    });
+    assert.deepEqual(json.argv.slice(5, 7), ["--output-format", "json"]);
+    const bin = await plugin({ config: { claude_bin: "/opt/bin/claude" } });
+    const r = await bin.launch({ ...base, interactive: true });
+    assert.equal(r.argv[0], "/opt/bin/claude");
+  });
+
+  test("plan:RC-1-3 a 20 000-character prompt goes exactly on stdin", async () => {
+    const p = await plugin();
+    const prompt = `-${'x\u00fc"$`\n'.repeat(4000)}`.slice(0, 20000);
+    assert.equal(prompt.length, 20000);
+    const i = await p.launch({ ...base, prompt, interactive: true });
+    assert.equal(i.stdin, prompt);
+    assert.deepEqual(i.argv, [
+      "claude",
+      "--bg",
+      "--name",
+      "fix-build",
+      "--model",
+      "sonnet",
+      "--settings",
+      "/p/settings.json",
+    ]);
+    const u = await p.launch({ ...base, prompt, interactive: false });
+    assert.equal(u.stdin, prompt);
+    assert.deepEqual(u.argv.slice(0, 3), ["claude", "-p", "--model"]);
+    assert.ok(!u.argv.includes(prompt));
+    const edge = "y".repeat(8000);
+    const e = await p.launch({ ...base, prompt: edge, interactive: true });
+    assert.equal(e.stdin, undefined);
+    assert.equal(e.argv.at(-1), edge);
+  });
+
+  test("plan:RC-1-10 launch params of the wrong shape are invalid", async () => {
+    const p = await plugin();
+    for (const [bad, field] of /** @type {[any, string][]} */ ([
+      [{ ...base, interactive: "yes" }, "/interactive"],
+      [{ ...base, interactive: true, prompt: "" }, "/prompt"],
+      [{ ...base, interactive: true, role: "boss" }, "/role"],
+      [
+        { ...base, interactive: true, permission_argv: [1] },
+        "/permission_argv",
+      ],
+      [{ ...base, interactive: false, output: "xml" }, "/output"],
+      [{ ...base, interactive: true, model: 7 }, "/model"],
+    ])) {
+      const r = await p.launch(bad);
+      assert.equal(r.code, "invalid", JSON.stringify(bad));
+      assert.equal(r.field, field);
+    }
+  });
+});
+
+describe("runtime-claude-code permissions", () => {
+  test("behaviour:ZN-07 worker files deny the config folder, job.md, actions/ and .plexus/ and allow notes/, work/ and attachments/", async () => {
+    const p = await plugin({ home: HOME });
+    const r = await p.permissions(params("worker"));
+    assert.equal(r.ok, true);
+    for (const s of [settings(r), folderSettings(r)]) {
+      const edits = (/** @type {string[]} */ l) =>
+        l.filter((x) => x.startsWith("Edit("));
+      assert.deepEqual(edits(s.allow), [
+        "Edit(//Users/alice/plexus-data/jobs/*/notes/**)",
+        "Edit(//Users/alice/plexus-data/jobs/*/runs/*/work/**)",
+        "Edit(//Users/alice/plexus-data/jobs/*/runs/*/attachments/**)",
+      ]);
+      for (const deny of [
+        "Edit(//Users/alice/.config/plexus/**)",
+        "Edit(//Users/alice/plexus-data/jobs/*/job.md)",
+        "Edit(//Users/alice/plexus-data/actions/**)",
+        "Edit(//Users/alice/plexus-data/.plexus/**)",
+      ]) {
+        assert.ok(s.deny.includes(deny), deny);
+      }
+      for (const a of edits(s.allow)) {
+        assert.ok(!s.deny.includes(a), a);
+      }
+    }
+  });
+
+  test("plan:RC-1-4 path rules are root-anchored with // on POSIX and Windows", async () => {
+    assert.equal(claudeRoot("/Users/alice/data"), "//Users/alice/data");
+    assert.equal(claudeRoot("/Users/alice/data/"), "//Users/alice/data");
+    assert.equal(claudeRoot("/"), "/");
+    assert.equal(claudeRoot("C:\\Users\\alice\\data"), "//c/Users/alice/data");
+    assert.equal(claudeRoot("D:/Cache/plexus\\"), "//d/Cache/plexus");
+    assert.equal(claudeRoot("C:\\"), "//c");
+    assert.equal(claudeRoot("relative/data"), null);
+    assert.equal(claudeRoot("\\\\server\\share"), null);
+    const p = await plugin();
+    const win = settings(await p.permissions(params("worker", WINDOWS)));
+    assert.ok(
+      win.deny.includes("Edit(//c/Users/alice/AppData/Roaming/plexus/**)"),
+    );
+    assert.ok(
+      win.deny.includes(
+        "Read(//c/Users/alice/plexus-data/.plexus/agent.token)",
+      ),
+    );
+    assert.ok(
+      win.deny.includes(
+        "Read(//c/Users/alice/AppData/Local/plexus/sessions/**)",
+      ),
+    );
+    assert.ok(
+      win.allow.includes("Edit(//c/Users/alice/plexus-data/jobs/*/notes/**)"),
+    );
+    const posix = settings(await p.permissions(params("worker")));
+    assert.ok(
+      posix.deny.includes(
+        "Read(//Users/alice/Library/Caches/plexus/sessions/**)",
+      ),
+    );
+    for (const rule of [
+      ...win.allow,
+      ...win.deny,
+      ...posix.allow,
+      ...posix.deny,
+    ]) {
+      assert.ok(!rule.includes("\\"), rule);
+      assert.ok(!rule.includes("///"), rule);
+      assert.ok(!/\/\/[A-Za-z]:/.test(rule), rule);
+      assert.ok(!rule.startsWith("Write("), rule);
+    }
+    const bad = await p.permissions(params("worker", { data_dir: "data" }));
+    assert.equal(bad.code, "invalid");
+    assert.equal(bad.field, "/data_dir");
+  });
+
+  test("plan:RC-1-5 shell rules and the secret store become Bash(<prefix>:*) rules", async () => {
+    const p = await plugin();
+    const s = settings(
+      await p.permissions(
+        params("worker", {
+          plexus_command: ["node", "/opt/plexus/bin/plexus.js"],
+          policy: [
+            ...v1Policy("worker"),
+            { action: { shell: ["gh", "pr", "create"] }, effect: "deny" },
+            { action: { shell: ["gh", "pr", "merge"] }, effect: "ask" },
+          ],
+        }),
+      ),
+    );
+    assert.deepEqual(s.allow.slice(0, 3), [
+      "Bash(node /opt/plexus/bin/plexus.js:*)",
+      "mcp__plexus",
+      "mcp__plugin_plexus_plexus",
+    ]);
+    for (const deny of [
+      "Bash(git push:*)",
+      "Bash(plexus open:*)",
+      "Bash(plexus init:*)",
+      "Bash(plexus restore:*)",
+      "Bash(plexus uninstall:*)",
+      "Bash(plexus start --break-lock:*)",
+      "Bash(security find-generic-password:*)",
+      "Bash(security find-internet-password:*)",
+      "Bash(security dump-keychain:*)",
+      "Bash(secret-tool lookup:*)",
+      "Bash(cmdkey:*)",
+      "Bash(gh pr create:*)",
+    ]) {
+      assert.ok(s.deny.includes(deny), deny);
+    }
+    assert.deepEqual(s.ask, ["Bash(gh pr merge:*)"]);
+  });
+
+  test("plan:RC-1-6 no allow reaches roles poll or reviewer", async () => {
+    const p = await plugin({ home: HOME });
+    for (const role of ["poll", "reviewer"]) {
+      const leaky = [
+        ...v1Policy(role),
+        { action: { write: "jobs/*/notes/**" }, effect: "allow" },
+        { action: { shell: ["rm"] }, effect: "allow" },
+      ];
+      const r = await p.permissions(
+        params(role, {
+          policy: leaky,
+          allow_mcp: [
+            { server: "linear", tools: ["get_issue", "list_issues"] },
+          ],
+        }),
+      );
+      assert.equal(r.ok, true);
+      const extra =
+        role === "poll"
+          ? ["mcp__linear__get_issue", "mcp__linear__list_issues"]
+          : [];
+      for (const s of [settings(r), folderSettings(r)]) {
+        assert.deepEqual(s.allow, [
+          "Read",
+          "Glob",
+          "Grep",
+          "Bash(plexus:*)",
+          "mcp__plexus",
+          "mcp__plugin_plexus_plexus",
+          ...extra,
+        ]);
+        assert.ok(s.deny.includes("Edit(//**)"));
+      }
+      for (const rule of leaky.slice(-2)) {
+        assert.ok(
+          r.unmapped.some(
+            (/** @type {any} */ u) =>
+              JSON.stringify(u.rule) === JSON.stringify(rule),
+          ),
+          JSON.stringify(rule),
+        );
+      }
+    }
+  });
+
+  test("plan:RC-1-7 deny wins over allow and ask for the same call", async () => {
+    const p = await plugin();
+    const s = settings(
+      await p.permissions(
+        params("worker", {
+          policy: [
+            { action: { write: "jobs/*/notes/**" }, effect: "allow" },
+            { action: { write: "jobs/*/notes/**" }, effect: "deny" },
+            { action: { shell: ["gh", "pr", "create"] }, effect: "ask" },
+            { action: { shell: ["gh", "pr", "create"] }, effect: "deny" },
+            { action: { write: "jobs/*/runs/*/work/**" }, effect: "allow" },
+            { action: { write: "jobs/**" }, effect: "deny" },
+          ],
+        }),
+      ),
+    );
+    const notes = "Edit(//Users/alice/plexus-data/jobs/*/notes/**)";
+    assert.ok(s.deny.includes(notes));
+    assert.ok(!s.allow.includes(notes));
+    assert.ok(s.deny.includes("Bash(gh pr create:*)"));
+    assert.deepEqual(s.ask, []);
+    // A narrower allow under a wider deny stays; Claude Code checks deny first.
+    assert.ok(s.deny.includes("Edit(//Users/alice/plexus-data/jobs/**)"));
+  });
+
+  test("plan:RC-1-8 the same input gives byte-identical output", async () => {
+    const p = await plugin({ home: HOME });
+    for (const role of ROLES) {
+      for (const dirs of [POSIX, WINDOWS]) {
+        const a = await p.permissions(params(role, dirs));
+        const b = await (await plugin({ home: HOME })).permissions(
+          params(role, dirs),
+        );
+        assert.equal(JSON.stringify(a), JSON.stringify(b), role);
+      }
+    }
+  });
+
+  test("plan:RC-1-9 MCP: launch form allows only the plexus server; folder form denies the servers in ~/.claude.json", async () => {
+    const p = await plugin({ home: HOME });
+    const w = await p.permissions(params("worker"));
+    assert.deepEqual(w.launch.argv, [
+      "--settings",
+      "{file:settings.json}",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{file:mcp.json}",
+    ]);
+    const mcp = w.launch.files.find(
+      (/** @type {any} */ f) => f.name === "mcp.json",
+    );
+    assert.deepEqual(JSON.parse(mcp.content), {
+      mcpServers: { plexus: { command: "plexus", args: ["mcp"] } },
+    });
+    assert.ok(
+      !settings(w).deny.some((/** @type {string} */ x) =>
+        x.startsWith("mcp__"),
+      ),
+    );
+    const f = folderSettings(w);
+    assert.deepEqual(
+      f.deny.filter((/** @type {string} */ x) => x.startsWith("mcp__")),
+      ["mcp__kit-home", "mcp__kit-project"],
+    );
+    assert.deepEqual(
+      w.folder.map((/** @type {any} */ x) => x.path),
+      [".claude/settings.local.json"],
+    );
+    const o = await p.permissions(params("orchestrator"));
+    assert.deepEqual(o.launch.argv, ["--settings", "{file:settings.json}"]);
+    assert.deepEqual(
+      o.launch.files.map((/** @type {any} */ x) => x.name),
+      ["settings.json"],
+    );
+    assert.equal(o.folder[0].content, o.launch.files[0].content);
+    const none = await (await plugin()).permissions(params("worker"));
+    assert.ok(
+      !folderSettings(none).deny.some((/** @type {string} */ x) =>
+        x.startsWith("mcp__"),
+      ),
+    );
+  });
+
+  test("plan:RC-1-10 permissions params of the wrong shape are invalid", async () => {
+    const p = await plugin();
+    for (const [extra, field] of /** @type {[any, string][]} */ ([
+      [{ role: "boss" }, "/role"],
+      [{ policy: "all" }, "/policy"],
+      [
+        { policy: [{ action: { shell: [] }, effect: "deny" }] },
+        "/policy/0/action",
+      ],
+      [
+        { policy: [{ action: { write: "x" }, effect: "maybe" }] },
+        "/policy/0/effect",
+      ],
+      [{ plexus_command: [] }, "/plexus_command"],
+      [{ mcp_command: "plexus mcp" }, "/mcp_command"],
+      [{ config_dir: 5 }, "/config_dir"],
+      [{ cache_dir: "cache" }, "/cache_dir"],
+      [{ allow_mcp: [{ server: "x", tools: [] }] }, "/allow_mcp/0/tools"],
+    ])) {
+      const r = await p.permissions({ ...params("worker"), ...extra });
+      assert.equal(r.code, "invalid", JSON.stringify(extra));
+      assert.equal(r.field, field, JSON.stringify(extra));
+    }
+  });
+
+  test("plan:RC-1-11 every shell, read and write rule is listed in unmapped with its note", async () => {
+    const p = await plugin();
+    for (const role of ROLES) {
+      const policy = v1Policy(role);
+      const r = await p.permissions(params(role));
+      for (const rule of policy) {
+        const u = r.unmapped.find(
+          (/** @type {any} */ x) =>
+            JSON.stringify(x.rule) === JSON.stringify(rule),
+        );
+        const a = rule.action;
+        if (a.shell || a.read_secret_store)
+          assert.equal(u?.note, "prefix only");
+        else if (a.write || a.read) assert.equal(u?.note, "file tools only");
+        else if (rule.effect === "deny") assert.ok(u?.note);
+        else assert.equal(u, undefined);
+      }
+    }
+  });
+});

@@ -1,0 +1,1612 @@
+# Contract kit scenarios (contract-tests.md 4). permissions: R5 entries with
+# the expected Claude Code settings for each role (runtime.md 6).
+runtime-claude-code:
+  permissions:
+    - role: orchestrator
+      data_dir: /kit/data
+      config_dir: /kit/config
+      cache_dir: /kit/cache
+      launch:
+        files:
+          - name: settings.json
+            content: |
+              {
+                "permissions": {
+                  "allow": [
+                    "Bash(plexus:*)",
+                    "mcp__plexus",
+                    "mcp__plugin_plexus_plexus",
+                    "Edit(//kit/data/jobs/*/notes/**)",
+                    "Edit(//kit/data/jobs/*/runs/*/work/**)",
+                    "Edit(//kit/data/jobs/*/runs/*/attachments/**)"
+                  ],
+                  "deny": [
+                    "Edit(//kit/config/**)",
+                    "Edit(//kit/data/.git/**)",
+                    "Edit(//kit/data/.gitignore)",
+                    "Edit(//kit/data/.plexus/**)",
+                    "Edit(//kit/data/STATE.md)",
+                    "Edit(//kit/data/actions/**)",
+                    "Edit(//kit/data/journal/**)",
+                    "Edit(//kit/data/jobs/*/job.md)",
+                    "Edit(//kit/data/jobs/*/charter.md)",
+                    "Edit(//kit/data/jobs/*/history.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/brief.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/report.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/run.json)",
+                    "Edit(//kit/data/archive/*/*/job.md)",
+                    "Edit(//kit/data/archive/*/*/charter.md)",
+                    "Edit(//kit/data/archive/*/*/history.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/brief.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/report.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/run.json)",
+                    "Read(//kit/data/.plexus/agent.token)",
+                    "Read(//kit/cache/sessions/**)",
+                    "Bash(security find-generic-password:*)",
+                    "Bash(security find-internet-password:*)",
+                    "Bash(security dump-keychain:*)",
+                    "Bash(secret-tool lookup:*)",
+                    "Bash(cmdkey:*)",
+                    "Bash(git push:*)",
+                    "Bash(plexus open:*)",
+                    "Bash(plexus init:*)",
+                    "Bash(plexus restore:*)",
+                    "Bash(plexus uninstall:*)",
+                    "Bash(plexus start --break-lock:*)"
+                  ],
+                  "ask": []
+                }
+              }
+        argv:
+          - --settings
+          - "{file:settings.json}"
+      unmapped:
+        - rule:
+            action:
+              write: "**"
+              folder: config
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .git/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .gitignore
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .plexus/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: STATE.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: actions/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: journal/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: .plexus/agent.token
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: sessions/**
+              folder: cache
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read_secret_store: true
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - git
+                - push
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - open
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - init
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - restore
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - uninstall
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - start
+                - --break-lock
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              write: jobs/*/notes/**
+            effect: allow
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/work/**
+            effect: allow
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/attachments/**
+            effect: allow
+          note: file tools only
+      folder:
+        - path: .claude/settings.local.json
+          content: |
+            {
+              "permissions": {
+                "allow": [
+                  "Bash(plexus:*)",
+                  "mcp__plexus",
+                  "mcp__plugin_plexus_plexus",
+                  "Edit(//kit/data/jobs/*/notes/**)",
+                  "Edit(//kit/data/jobs/*/runs/*/work/**)",
+                  "Edit(//kit/data/jobs/*/runs/*/attachments/**)"
+                ],
+                "deny": [
+                  "Edit(//kit/config/**)",
+                  "Edit(//kit/data/.git/**)",
+                  "Edit(//kit/data/.gitignore)",
+                  "Edit(//kit/data/.plexus/**)",
+                  "Edit(//kit/data/STATE.md)",
+                  "Edit(//kit/data/actions/**)",
+                  "Edit(//kit/data/journal/**)",
+                  "Edit(//kit/data/jobs/*/job.md)",
+                  "Edit(//kit/data/jobs/*/charter.md)",
+                  "Edit(//kit/data/jobs/*/history.md)",
+                  "Edit(//kit/data/jobs/*/runs/*/brief.md)",
+                  "Edit(//kit/data/jobs/*/runs/*/report.md)",
+                  "Edit(//kit/data/jobs/*/runs/*/run.json)",
+                  "Edit(//kit/data/archive/*/*/job.md)",
+                  "Edit(//kit/data/archive/*/*/charter.md)",
+                  "Edit(//kit/data/archive/*/*/history.md)",
+                  "Edit(//kit/data/archive/*/*/runs/*/brief.md)",
+                  "Edit(//kit/data/archive/*/*/runs/*/report.md)",
+                  "Edit(//kit/data/archive/*/*/runs/*/run.json)",
+                  "Read(//kit/data/.plexus/agent.token)",
+                  "Read(//kit/cache/sessions/**)",
+                  "Bash(security find-generic-password:*)",
+                  "Bash(security find-internet-password:*)",
+                  "Bash(security dump-keychain:*)",
+                  "Bash(secret-tool lookup:*)",
+                  "Bash(cmdkey:*)",
+                  "Bash(git push:*)",
+                  "Bash(plexus open:*)",
+                  "Bash(plexus init:*)",
+                  "Bash(plexus restore:*)",
+                  "Bash(plexus uninstall:*)",
+                  "Bash(plexus start --break-lock:*)"
+                ],
+                "ask": []
+              }
+            }
+    - role: job_orchestrator
+      data_dir: /kit/data
+      config_dir: /kit/config
+      cache_dir: /kit/cache
+      launch:
+        files:
+          - name: settings.json
+            content: |
+              {
+                "permissions": {
+                  "allow": [
+                    "Bash(plexus:*)",
+                    "mcp__plexus",
+                    "mcp__plugin_plexus_plexus",
+                    "Edit(//kit/data/jobs/*/notes/**)",
+                    "Edit(//kit/data/jobs/*/runs/*/work/**)",
+                    "Edit(//kit/data/jobs/*/runs/*/attachments/**)"
+                  ],
+                  "deny": [
+                    "Edit(//kit/config/**)",
+                    "Edit(//kit/data/.git/**)",
+                    "Edit(//kit/data/.gitignore)",
+                    "Edit(//kit/data/.plexus/**)",
+                    "Edit(//kit/data/STATE.md)",
+                    "Edit(//kit/data/actions/**)",
+                    "Edit(//kit/data/journal/**)",
+                    "Edit(//kit/data/jobs/*/job.md)",
+                    "Edit(//kit/data/jobs/*/charter.md)",
+                    "Edit(//kit/data/jobs/*/history.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/brief.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/report.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/run.json)",
+                    "Edit(//kit/data/archive/*/*/job.md)",
+                    "Edit(//kit/data/archive/*/*/charter.md)",
+                    "Edit(//kit/data/archive/*/*/history.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/brief.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/report.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/run.json)",
+                    "Read(//kit/data/.plexus/agent.token)",
+                    "Read(//kit/cache/sessions/**)",
+                    "Bash(security find-generic-password:*)",
+                    "Bash(security find-internet-password:*)",
+                    "Bash(security dump-keychain:*)",
+                    "Bash(secret-tool lookup:*)",
+                    "Bash(cmdkey:*)",
+                    "Bash(git push:*)",
+                    "Bash(plexus open:*)",
+                    "Bash(plexus init:*)",
+                    "Bash(plexus restore:*)",
+                    "Bash(plexus uninstall:*)",
+                    "Bash(plexus start --break-lock:*)"
+                  ],
+                  "ask": []
+                }
+              }
+        argv:
+          - --settings
+          - "{file:settings.json}"
+      unmapped:
+        - rule:
+            action:
+              write: "**"
+              folder: config
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .git/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .gitignore
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .plexus/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: STATE.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: actions/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: journal/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: .plexus/agent.token
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: sessions/**
+              folder: cache
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read_secret_store: true
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - git
+                - push
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - open
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - init
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - restore
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - uninstall
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - start
+                - --break-lock
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              write: jobs/*/notes/**
+            effect: allow
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/work/**
+            effect: allow
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/attachments/**
+            effect: allow
+          note: file tools only
+      folder:
+        - path: .claude/settings.local.json
+          content: |
+            {
+              "permissions": {
+                "allow": [
+                  "Bash(plexus:*)",
+                  "mcp__plexus",
+                  "mcp__plugin_plexus_plexus",
+                  "Edit(//kit/data/jobs/*/notes/**)",
+                  "Edit(//kit/data/jobs/*/runs/*/work/**)",
+                  "Edit(//kit/data/jobs/*/runs/*/attachments/**)"
+                ],
+                "deny": [
+                  "Edit(//kit/config/**)",
+                  "Edit(//kit/data/.git/**)",
+                  "Edit(//kit/data/.gitignore)",
+                  "Edit(//kit/data/.plexus/**)",
+                  "Edit(//kit/data/STATE.md)",
+                  "Edit(//kit/data/actions/**)",
+                  "Edit(//kit/data/journal/**)",
+                  "Edit(//kit/data/jobs/*/job.md)",
+                  "Edit(//kit/data/jobs/*/charter.md)",
+                  "Edit(//kit/data/jobs/*/history.md)",
+                  "Edit(//kit/data/jobs/*/runs/*/brief.md)",
+                  "Edit(//kit/data/jobs/*/runs/*/report.md)",
+                  "Edit(//kit/data/jobs/*/runs/*/run.json)",
+                  "Edit(//kit/data/archive/*/*/job.md)",
+                  "Edit(//kit/data/archive/*/*/charter.md)",
+                  "Edit(//kit/data/archive/*/*/history.md)",
+                  "Edit(//kit/data/archive/*/*/runs/*/brief.md)",
+                  "Edit(//kit/data/archive/*/*/runs/*/report.md)",
+                  "Edit(//kit/data/archive/*/*/runs/*/run.json)",
+                  "Read(//kit/data/.plexus/agent.token)",
+                  "Read(//kit/cache/sessions/**)",
+                  "Bash(security find-generic-password:*)",
+                  "Bash(security find-internet-password:*)",
+                  "Bash(security dump-keychain:*)",
+                  "Bash(secret-tool lookup:*)",
+                  "Bash(cmdkey:*)",
+                  "Bash(git push:*)",
+                  "Bash(plexus open:*)",
+                  "Bash(plexus init:*)",
+                  "Bash(plexus restore:*)",
+                  "Bash(plexus uninstall:*)",
+                  "Bash(plexus start --break-lock:*)"
+                ],
+                "ask": []
+              }
+            }
+    - role: worker
+      data_dir: /kit/data
+      config_dir: /kit/config
+      cache_dir: /kit/cache
+      launch:
+        files:
+          - name: settings.json
+            content: |
+              {
+                "permissions": {
+                  "allow": [
+                    "Bash(plexus:*)",
+                    "mcp__plexus",
+                    "mcp__plugin_plexus_plexus",
+                    "Edit(//kit/data/jobs/*/notes/**)",
+                    "Edit(//kit/data/jobs/*/runs/*/work/**)",
+                    "Edit(//kit/data/jobs/*/runs/*/attachments/**)"
+                  ],
+                  "deny": [
+                    "Edit(//kit/config/**)",
+                    "Edit(//kit/data/.git/**)",
+                    "Edit(//kit/data/.gitignore)",
+                    "Edit(//kit/data/.plexus/**)",
+                    "Edit(//kit/data/STATE.md)",
+                    "Edit(//kit/data/actions/**)",
+                    "Edit(//kit/data/journal/**)",
+                    "Edit(//kit/data/jobs/*/job.md)",
+                    "Edit(//kit/data/jobs/*/charter.md)",
+                    "Edit(//kit/data/jobs/*/history.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/brief.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/report.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/run.json)",
+                    "Edit(//kit/data/archive/*/*/job.md)",
+                    "Edit(//kit/data/archive/*/*/charter.md)",
+                    "Edit(//kit/data/archive/*/*/history.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/brief.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/report.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/run.json)",
+                    "Read(//kit/data/.plexus/agent.token)",
+                    "Read(//kit/cache/sessions/**)",
+                    "Bash(security find-generic-password:*)",
+                    "Bash(security find-internet-password:*)",
+                    "Bash(security dump-keychain:*)",
+                    "Bash(secret-tool lookup:*)",
+                    "Bash(cmdkey:*)",
+                    "Bash(git push:*)",
+                    "Bash(plexus open:*)",
+                    "Bash(plexus init:*)",
+                    "Bash(plexus restore:*)",
+                    "Bash(plexus uninstall:*)",
+                    "Bash(plexus start --break-lock:*)"
+                  ],
+                  "ask": []
+                }
+              }
+          - name: mcp.json
+            content: |
+              {
+                "mcpServers": {
+                  "plexus": {
+                    "command": "plexus",
+                    "args": [
+                      "mcp"
+                    ]
+                  }
+                }
+              }
+        argv:
+          - --settings
+          - "{file:settings.json}"
+          - --strict-mcp-config
+          - --mcp-config
+          - "{file:mcp.json}"
+      unmapped:
+        - rule:
+            action:
+              write: "**"
+              folder: config
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .git/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .gitignore
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .plexus/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: STATE.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: actions/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: journal/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: .plexus/agent.token
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: sessions/**
+              folder: cache
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read_secret_store: true
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - git
+                - push
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - open
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - init
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - restore
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - uninstall
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - start
+                - --break-lock
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              write: jobs/*/notes/**
+            effect: allow
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/work/**
+            effect: allow
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/attachments/**
+            effect: allow
+          note: file tools only
+        - rule:
+            action:
+              mcp: "*"
+              except:
+                - plexus
+            effect: deny
+          note: folder form denies only servers named in ~/.claude.json
+    - role: poll
+      data_dir: /kit/data
+      config_dir: /kit/config
+      cache_dir: /kit/cache
+      launch:
+        files:
+          - name: settings.json
+            content: |
+              {
+                "permissions": {
+                  "allow": [
+                    "Read",
+                    "Glob",
+                    "Grep",
+                    "Bash(plexus:*)",
+                    "mcp__plexus",
+                    "mcp__plugin_plexus_plexus"
+                  ],
+                  "deny": [
+                    "Edit(//kit/config/**)",
+                    "Edit(//kit/data/.git/**)",
+                    "Edit(//kit/data/.gitignore)",
+                    "Edit(//kit/data/.plexus/**)",
+                    "Edit(//kit/data/STATE.md)",
+                    "Edit(//kit/data/actions/**)",
+                    "Edit(//kit/data/journal/**)",
+                    "Edit(//kit/data/jobs/*/job.md)",
+                    "Edit(//kit/data/jobs/*/charter.md)",
+                    "Edit(//kit/data/jobs/*/history.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/brief.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/report.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/run.json)",
+                    "Edit(//kit/data/archive/*/*/job.md)",
+                    "Edit(//kit/data/archive/*/*/charter.md)",
+                    "Edit(//kit/data/archive/*/*/history.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/brief.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/report.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/run.json)",
+                    "Read(//kit/data/.plexus/agent.token)",
+                    "Read(//kit/cache/sessions/**)",
+                    "Bash(security find-generic-password:*)",
+                    "Bash(security find-internet-password:*)",
+                    "Bash(security dump-keychain:*)",
+                    "Bash(secret-tool lookup:*)",
+                    "Bash(cmdkey:*)",
+                    "Bash(git push:*)",
+                    "Bash(plexus open:*)",
+                    "Bash(plexus init:*)",
+                    "Bash(plexus restore:*)",
+                    "Bash(plexus uninstall:*)",
+                    "Bash(plexus start --break-lock:*)",
+                    "Edit(//**)"
+                  ],
+                  "ask": []
+                }
+              }
+          - name: mcp.json
+            content: |
+              {
+                "mcpServers": {
+                  "plexus": {
+                    "command": "plexus",
+                    "args": [
+                      "mcp"
+                    ]
+                  }
+                }
+              }
+        argv:
+          - --settings
+          - "{file:settings.json}"
+          - --strict-mcp-config
+          - --mcp-config
+          - "{file:mcp.json}"
+      unmapped:
+        - rule:
+            action:
+              write: "**"
+              folder: config
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .git/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .gitignore
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .plexus/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: STATE.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: actions/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: journal/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: .plexus/agent.token
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: sessions/**
+              folder: cache
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read_secret_store: true
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - git
+                - push
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - open
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - init
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - restore
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - uninstall
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - start
+                - --break-lock
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              mcp: "*"
+              except:
+                - plexus
+            effect: deny
+          note: folder form denies only servers named in ~/.claude.json
+    - role: reviewer
+      data_dir: /kit/data
+      config_dir: /kit/config
+      cache_dir: /kit/cache
+      launch:
+        files:
+          - name: settings.json
+            content: |
+              {
+                "permissions": {
+                  "allow": [
+                    "Read",
+                    "Glob",
+                    "Grep",
+                    "Bash(plexus:*)",
+                    "mcp__plexus",
+                    "mcp__plugin_plexus_plexus"
+                  ],
+                  "deny": [
+                    "Edit(//kit/config/**)",
+                    "Edit(//kit/data/.git/**)",
+                    "Edit(//kit/data/.gitignore)",
+                    "Edit(//kit/data/.plexus/**)",
+                    "Edit(//kit/data/STATE.md)",
+                    "Edit(//kit/data/actions/**)",
+                    "Edit(//kit/data/journal/**)",
+                    "Edit(//kit/data/jobs/*/job.md)",
+                    "Edit(//kit/data/jobs/*/charter.md)",
+                    "Edit(//kit/data/jobs/*/history.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/brief.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/report.md)",
+                    "Edit(//kit/data/jobs/*/runs/*/run.json)",
+                    "Edit(//kit/data/archive/*/*/job.md)",
+                    "Edit(//kit/data/archive/*/*/charter.md)",
+                    "Edit(//kit/data/archive/*/*/history.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/brief.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/report.md)",
+                    "Edit(//kit/data/archive/*/*/runs/*/run.json)",
+                    "Read(//kit/data/.plexus/agent.token)",
+                    "Read(//kit/cache/sessions/**)",
+                    "Bash(security find-generic-password:*)",
+                    "Bash(security find-internet-password:*)",
+                    "Bash(security dump-keychain:*)",
+                    "Bash(secret-tool lookup:*)",
+                    "Bash(cmdkey:*)",
+                    "Bash(git push:*)",
+                    "Bash(plexus open:*)",
+                    "Bash(plexus init:*)",
+                    "Bash(plexus restore:*)",
+                    "Bash(plexus uninstall:*)",
+                    "Bash(plexus start --break-lock:*)",
+                    "Edit(//**)"
+                  ],
+                  "ask": []
+                }
+              }
+          - name: mcp.json
+            content: |
+              {
+                "mcpServers": {
+                  "plexus": {
+                    "command": "plexus",
+                    "args": [
+                      "mcp"
+                    ]
+                  }
+                }
+              }
+        argv:
+          - --settings
+          - "{file:settings.json}"
+          - --strict-mcp-config
+          - --mcp-config
+          - "{file:mcp.json}"
+      unmapped:
+        - rule:
+            action:
+              write: "**"
+              folder: config
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .git/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .gitignore
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .plexus/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: STATE.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: actions/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: journal/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: .plexus/agent.token
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: sessions/**
+              folder: cache
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read_secret_store: true
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - git
+                - push
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - open
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - init
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - restore
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - uninstall
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - start
+                - --break-lock
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              mcp: "*"
+              except:
+                - plexus
+            effect: deny
+          note: folder form denies only servers named in ~/.claude.json
+    - role: worker
+      data_dir: C:\Users\alice\plexus-data
+      config_dir: C:\Users\alice\plexus-config\
+      cache_dir: D:\Cache\plexus
+      launch:
+        files:
+          - name: settings.json
+            content: |
+              {
+                "permissions": {
+                  "allow": [
+                    "Bash(plexus:*)",
+                    "mcp__plexus",
+                    "mcp__plugin_plexus_plexus",
+                    "Edit(//c/Users/alice/plexus-data/jobs/*/notes/**)",
+                    "Edit(//c/Users/alice/plexus-data/jobs/*/runs/*/work/**)",
+                    "Edit(//c/Users/alice/plexus-data/jobs/*/runs/*/attachments/**)"
+                  ],
+                  "deny": [
+                    "Edit(//c/Users/alice/plexus-config/**)",
+                    "Edit(//c/Users/alice/plexus-data/.git/**)",
+                    "Edit(//c/Users/alice/plexus-data/.gitignore)",
+                    "Edit(//c/Users/alice/plexus-data/.plexus/**)",
+                    "Edit(//c/Users/alice/plexus-data/STATE.md)",
+                    "Edit(//c/Users/alice/plexus-data/actions/**)",
+                    "Edit(//c/Users/alice/plexus-data/journal/**)",
+                    "Edit(//c/Users/alice/plexus-data/jobs/*/job.md)",
+                    "Edit(//c/Users/alice/plexus-data/jobs/*/charter.md)",
+                    "Edit(//c/Users/alice/plexus-data/jobs/*/history.md)",
+                    "Edit(//c/Users/alice/plexus-data/jobs/*/runs/*/brief.md)",
+                    "Edit(//c/Users/alice/plexus-data/jobs/*/runs/*/report.md)",
+                    "Edit(//c/Users/alice/plexus-data/jobs/*/runs/*/run.json)",
+                    "Edit(//c/Users/alice/plexus-data/archive/*/*/job.md)",
+                    "Edit(//c/Users/alice/plexus-data/archive/*/*/charter.md)",
+                    "Edit(//c/Users/alice/plexus-data/archive/*/*/history.md)",
+                    "Edit(//c/Users/alice/plexus-data/archive/*/*/runs/*/brief.md)",
+                    "Edit(//c/Users/alice/plexus-data/archive/*/*/runs/*/report.md)",
+                    "Edit(//c/Users/alice/plexus-data/archive/*/*/runs/*/run.json)",
+                    "Read(//c/Users/alice/plexus-data/.plexus/agent.token)",
+                    "Read(//d/Cache/plexus/sessions/**)",
+                    "Bash(security find-generic-password:*)",
+                    "Bash(security find-internet-password:*)",
+                    "Bash(security dump-keychain:*)",
+                    "Bash(secret-tool lookup:*)",
+                    "Bash(cmdkey:*)",
+                    "Bash(git push:*)",
+                    "Bash(plexus open:*)",
+                    "Bash(plexus init:*)",
+                    "Bash(plexus restore:*)",
+                    "Bash(plexus uninstall:*)",
+                    "Bash(plexus start --break-lock:*)"
+                  ],
+                  "ask": []
+                }
+              }
+          - name: mcp.json
+            content: |
+              {
+                "mcpServers": {
+                  "plexus": {
+                    "command": "plexus",
+                    "args": [
+                      "mcp"
+                    ]
+                  }
+                }
+              }
+        argv:
+          - --settings
+          - "{file:settings.json}"
+          - --strict-mcp-config
+          - --mcp-config
+          - "{file:mcp.json}"
+      unmapped:
+        - rule:
+            action:
+              write: "**"
+              folder: config
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .git/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .gitignore
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: .plexus/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: STATE.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: actions/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: journal/**
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/job.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/charter.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/history.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/brief.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/report.md
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              write: archive/*/*/runs/*/run.json
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: .plexus/agent.token
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read: sessions/**
+              folder: cache
+            effect: deny
+          note: file tools only
+        - rule:
+            action:
+              read_secret_store: true
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - git
+                - push
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - open
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - init
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - restore
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - uninstall
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              shell:
+                - plexus
+                - start
+                - --break-lock
+            effect: deny
+          note: prefix only
+        - rule:
+            action:
+              write: jobs/*/notes/**
+            effect: allow
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/work/**
+            effect: allow
+          note: file tools only
+        - rule:
+            action:
+              write: jobs/*/runs/*/attachments/**
+            effect: allow
+          note: file tools only
+        - rule:
+            action:
+              mcp: "*"
+              except:
+                - plexus
+            effect: deny
+          note: folder form denies only servers named in ~/.claude.json
+    - role: worker
+      data_dir: /kit/data
+      config_dir: /kit/config
+      cache_dir: /kit/cache
+      launch:
+        files:
+          - name: settings.json
+            content: |
+              {
+                "permissions": {
+                  "allow": [
+                    "Bash(plexus:*)",
+                    "mcp__plexus",
+                    "mcp__plugin_plexus_plexus"
+                  ],
+                  "deny": [
+                    "Edit(//kit/data/jobs/*/notes/**)",
+                    "Bash(gh pr create:*)"
+                  ],
+                  "ask": []
+                }
+              }
+        argv:
+          - --settings
+          - "{file:settings.json}"
+      unmapped:
+        - rule: &a1
+            action:
+              write: jobs/*/notes/**
+            effect: allow
+          note: file tools only
+        - rule: &a2
+            action:
+              write: jobs/*/notes/**
+            effect: deny
+          note: file tools only
+        - rule: &a3
+            action:
+              shell:
+                - gh
+                - pr
+                - create
+            effect: ask
+          note: prefix only
+        - rule: &a4
+            action:
+              shell:
+                - gh
+                - pr
+                - create
+            effect: deny
+          note: prefix only
+      folder:
+        - path: .claude/settings.local.json
+          content: |
+            {
+              "permissions": {
+                "allow": [
+                  "Bash(plexus:*)",
+                  "mcp__plexus",
+                  "mcp__plugin_plexus_plexus"
+                ],
+                "deny": [
+                  "Edit(//kit/data/jobs/*/notes/**)",
+                  "Bash(gh pr create:*)"
+                ],
+                "ask": []
+              }
+            }
+      policy:
+        - *a1
+        - *a2
+        - *a3
+        - *a4
