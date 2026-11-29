@@ -89,7 +89,7 @@ Commands are idempotent where a retry after a crash could repeat them: creating 
 
 ## 4. Events catalogue
 
-This is the only list of event types. Each command records the catalogue types of the changes it makes; the API spec maps commands to types, and SSE carries these types. The envelope is the `events` row: `{id, ts, type, actor, job?, run?, session?, data}`. `card_log` and `journal` say which renderers use the event; `text` is the rendered line (after the date or time prefix). `{short}` is the short form of an id.
+This is the only list of event types. Each command records the catalogue types of the changes it makes; the API spec maps commands to types, and SSE carries these types. The envelope is the `events` row: `{id, ts, type, actor, job?, run?, session?, data}`. `card_log` and `journal` say which renderers use the event; `text` is the rendered line (after the date or time prefix). `{short}` is the short form of an id. List values are joined with `, `. The `job` of an event is its envelope `job`; `data.job` is copied there by the writer. Envelope keys required by family: `job.*` → `job`; `run.*` → `job`, `run`; `session.*` → `session`.
 
 | Type | Data | card_log | journal | Text |
 |---|---|---|---|---|
