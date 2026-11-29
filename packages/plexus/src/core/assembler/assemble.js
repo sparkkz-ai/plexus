@@ -1,0 +1,174 @@
+import { sha256Hex } from "../jcs/index.js";
+import { LayerError, parseResource } from "../layers/index.js";
+import { normaliseLineEndings, splitFrontMatter } from "../layers/sections.js";
+
+/**
+ * @typedef {import("../layers/index.js").Layer} Layer
+ * @typedef {import("../layers/index.js").Resolution} Resolution
+ * @typedef {import("../layers/index.js").Resource} Resource
+ *
+ * @typedef {object} AssembleInput
+ * @property {Resolution} resolution The resolver's output for the active layers (selectLayers).
+ * @property {Layer} core The core layer given to the resolver; its texts are the L5 reference.
+ * @property {string} role
+ * @property {string | null} [profile] Text of `config/profile.md`; omitted when absent or blank.
+ * @property {{ type: string, text: string } | null} [playbook] With a job: the job type's playbook.
+ * @property {{ instructions: string, current_state: string } | null} [charter] With a job, for `job_orchestrator` only.
+ * @property {string[]} footer Footer lines for the role (behaviour roles.md), rendered by the caller.
+ *
+ * @typedef {object} AssembledRole
+ * @property {string} role
+ * @property {string} text
+ * @property {string} sha256 SHA-256 of the UTF-8 text.
+ */
+
+const RULES = "core/rules";
+const RULES_STEM = "rules";
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+
+/**
+ * A part's text: LF endings, front matter removed, leading blank lines and
+ * trailing white space trimmed.
+ * @param {string} text
+ */
+function body(text) {
+  return splitFrontMatter(normaliseLineEndings(text))
+    .rest.replace(/^(?:[ \t]*\n)+/, "")
+    .replace(/\s+$/, "");
+}
+
+/**
+ * Closes a fenced code block left open at the end of the text, so that it
+ * cannot absorb the next part (layers.md 2.1 section model).
+ * @param {string} text
+ */
+function closeFence(text) {
+  /** @type {{ char: string, len: number } | null} */
+  let fence = null;
+  for (const line of text.split("\n")) {
+    if (fence) {
+      const m = FENCE_CLOSE.exec(line);
+      if (m && m[1][0] === fence.char && m[1].length >= fence.len) fence = null;
+    } else {
+      const f = FENCE_OPEN.exec(line);
+      if (f) fence = { char: f[1][0], len: f[1].length };
+    }
+  }
+  return fence ? `${text}\n${fence.char.repeat(fence.len)}` : text;
+}
+
+/**
+ * @param {string} heading
+ * @param {string} text
+ */
+function headed(heading, text) {
+  return text === "" ? heading : `${heading}\n\n${text}`;
+}
+
+/**
+ * @param {string} message
+ * @param {string} [path]
+ */
+const refuse = (message, path) => new LayerError(message, "L5", path);
+
+/**
+ * Builds one role's instruction text in the order of instructions README
+ * 2.2, refusing it when a protected section differs from the core (L5).
+ * @param {AssembleInput} input
+ * @returns {AssembledRole}
+ */
+export function assembleRole({
+  resolution,
+  core,
+  role,
+  profile,
+  playbook,
+  charter,
+  footer,
+}) {
+  const protectedHeadings = new Set(
+    (core.protected ?? []).map((e) => e.heading),
+  );
+
+  const coreRules = core.fragments?.find((f) => f.stem === RULES_STEM);
+  const rules = resolution.fragments.find((f) => f.name === RULES);
+  if (!coreRules || !rules) {
+    throw refuse(`fragment ${RULES} is missing; role ${role} has no Rules`);
+  }
+  if (rules.error) throw refuse(rules.error.message, rules.path);
+  // IT1, L6: the Rules are the whole core fragment, unchanged.
+  const rulesText = body(rules.text);
+  if (rulesText !== body(coreRules.text)) {
+    throw refuse(
+      `protected section Rules of fragment:${RULES} differs from the core`,
+      rules.path,
+    );
+  }
+
+  const roleResource = resolution.roles.get(role);
+  if (!roleResource) {
+    throw new LayerError(`role ${role} not found`, "layers.md 1");
+  }
+
+  /** @type {Resource[]} */
+  const fragments = resolution.fragments.filter(
+    (f) => f.name !== RULES && (f.roles ?? []).includes(role),
+  );
+
+  /** @type {string[]} */
+  const parts = [rulesText];
+  for (const r of [roleResource, ...fragments]) {
+    if (r.error) throw refuse(r.error.message, r.path);
+    const text = closeFence(body(r.text));
+    // L4, checked again on the text as it is assembled.
+    const bad = parseResource(text).sections.find((s) =>
+      protectedHeadings.has(s.heading),
+    );
+    if (bad) {
+      throw new LayerError(
+        `${r.kind} ${r.name} contains a section under protected heading ${bad.heading}`,
+        "L4",
+        r.path,
+      );
+    }
+    parts.push(text);
+  }
+
+  const profileText = profile == null ? "" : closeFence(body(profile));
+  if (profileText !== "") parts.push(headed("## Profile", profileText));
+
+  if (playbook) {
+    parts.push(
+      headed(`## Playbook: ${playbook.type}`, closeFence(body(playbook.text))),
+    );
+  }
+  if (charter && role === "job_orchestrator") {
+    parts.push(
+      [
+        "## Charter",
+        headed("### Instructions", closeFence(body(charter.instructions))),
+        headed("### Current state", closeFence(body(charter.current_state))),
+      ].join("\n\n"),
+    );
+  }
+
+  parts.push(headed("## Session", footer.join("\n").replace(/\s+$/, "")));
+
+  const text = `${parts.join("\n\n")}\n`;
+
+  // Each part's sections, and only those, are the sections of the whole.
+  const expected = parts.flatMap((p) =>
+    parseResource(p).sections.map((s) => s.heading),
+  );
+  const actual = parseResource(text).sections.map((s) => s.heading);
+  if (
+    actual[0] !== "Rules" ||
+    actual.length !== expected.length ||
+    actual.some((h, i) => h !== expected[i])
+  ) {
+    throw refuse(`assembled text of role ${role} does not keep its parts`);
+  }
+
+  return { role, text, sha256: sha256Hex(Buffer.from(text, "utf8")) };
+}
