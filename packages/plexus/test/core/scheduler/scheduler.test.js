@@ -687,3 +687,60 @@ test("plan:SC-1a-22 a tick earlier than the previous tick is a clock jump", () =
   clock.advance(TICK_MS + 60_001);
   assert.equal(planner.tick().jump, true);
 });
+
+test("plan:SC-1a-23 after a backward clock jump next-due times are recomputed from now", () => {
+  /** @param {string} id @param {{ interval?: string, cron?: string }} timing */
+  const entry = (id, timing) => ({
+    id,
+    owner: "core",
+    ...timing,
+    working_hours: false,
+    timeout: "10m",
+    enabled: true,
+  });
+  const entries = [
+    entry("core:every", { interval: "15m" }),
+    entry("core:cron", { cron: "*/15 * * * *" }),
+  ];
+  for (const back of [HOUR, 24 * HOUR]) {
+    const clock = createClock("2026-01-05T10:00:00Z");
+    const ran = ms("2026-01-05T10:00:00Z");
+    const planner = createPlanner({
+      entries,
+      clock,
+      timezone: UTC,
+      workingHours: null,
+      state: {
+        "core:every": { lastStartedAt: ran },
+        "core:cron": { lastStartedAt: ran, lastDueAt: ran },
+      },
+    });
+    assert.equal(planner.tick().jump, false);
+    clock.advance(-back);
+    assert.equal(planner.tick().jump, true);
+    const now = clock.nowMs();
+    const every = planner.nextDue("core:every");
+    assert.ok(
+      every !== null && every <= now + 15 * MIN,
+      `interval after -${back}`,
+    );
+    assert.equal(planner.nextDue("core:cron"), now + 15 * MIN);
+  }
+
+  const clock = createClock("2026-01-05T10:00:00Z");
+  const later = ms("2026-01-06T10:00:00Z");
+  const planner = createPlanner({
+    entries,
+    clock,
+    timezone: UTC,
+    workingHours: null,
+    state: {
+      "core:every": { lastStartedAt: later },
+      "core:cron": { lastStartedAt: later, lastDueAt: later },
+    },
+  });
+  const now = clock.nowMs();
+  const every = planner.nextDue("core:every");
+  assert.ok(every !== null && every <= now + 15 * MIN);
+  assert.equal(planner.nextDue("core:cron"), ms("2026-01-05T10:15:00Z"));
+});
