@@ -1040,7 +1040,8 @@
      "$ref": "#/$defs/Ulid"
     },
     "source": {
-     "type": "string"
+     "type": "string",
+     "description": "Where the item came from: the integration id (the Ref.system value, for example github) for an integration poll; <package-id>/<name> for an agent-run source. The scheduler entry id appears only in the stored key."
     },
     "key": {
      "type": "string"

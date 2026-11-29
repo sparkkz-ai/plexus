@@ -13,6 +13,7 @@ Contributions only draw and offer menu items. A `cardRenderer` module runs in th
 | `<type>` (bare name) | Job cards whose job type is `<type>` |
 | `job:<type>` | The same |
 | `inbox:<system>` or `inbox:<system>/<item kind>` | Inbox cards from that integration |
+| `inbox:<package-id>/<name>` | Inbox cards from that agent-run source. A kind whose part before `/` is an integration's `Ref.system` is the integration form above |
 | `action:<integration>` or `action:<integration>/<action>` | Outbox action cards |
 | `ref:<system>/<ref kind>` | Ref chips on any card |
 
