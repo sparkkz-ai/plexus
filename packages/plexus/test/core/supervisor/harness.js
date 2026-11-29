@@ -83,6 +83,10 @@ export function createFakeTimers(clock) {
   };
 }
 
+// `drive` advances fake time by DRIVE_FAKE_MS after each DRIVE_REAL_MS of real time.
+const DRIVE_REAL_MS = 50;
+const DRIVE_FAKE_MS = 250;
+
 /** @param {number} ms */
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -149,6 +153,8 @@ export async function setup(t, options) {
   const crashes = [];
   /** @type {any[]} */
   const late = [];
+  /** @type {any[]} */
+  const events = [];
   const supervisor = createSupervisor({
     plugins: options.plugins,
     env: options.env ?? baseEnv(),
@@ -165,13 +171,17 @@ export async function setup(t, options) {
     onState: (e) => states.push(e),
     onCrash: (e) => crashes.push(e),
     onLateResponse: (e) => late.push(e),
+    emit: (e) => events.push(e),
   });
   const pluginDir = (/** @type {string} */ id) =>
     path.join(cacheDir, "plexus", "plugins", id);
   const logFile = (/** @type {string} */ id) =>
     path.join(folders.dataDir, ".plexus", "logs", "plugins", `${id}.log`);
   /**
-   * Runs `promise` to completion, advancing the fake timers meanwhile.
+   * Runs `promise` to completion, advancing the fake timers meanwhile. Fake
+   * time runs at most five times faster than real time, so a real plugin
+   * process on a loaded machine answers before a fake timeout passes (a 10 s
+   * `describe` timeout takes about 2 s of real time).
    * @template T @param {Promise<T>} promise @returns {Promise<T>}
    */
   const drive = async (promise) => {
@@ -180,8 +190,8 @@ export async function setup(t, options) {
       done = true;
     });
     while (!done) {
-      await sleep(5);
-      if (!done) timers.advance(250);
+      await sleep(DRIVE_REAL_MS);
+      if (!done) timers.advance(DRIVE_FAKE_MS);
     }
     return out;
   };
@@ -197,6 +207,7 @@ export async function setup(t, options) {
     states,
     crashes,
     late,
+    events,
     supervisor,
     pluginDir,
     logFile,

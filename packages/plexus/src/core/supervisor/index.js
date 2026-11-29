@@ -1,16 +1,26 @@
-// The plugin supervisor, first part (plugin README section 3): launch,
-// environment, plugin folder, start sequence and states, timeouts, secrets in
-// `init`, plugin logs and shutdown. Crash restart with backoff, disabling after
-// repeated crashes, the protocol version check and the `plugin.*` commands are
-// PS-5b; `onCrash` is where its restart policy attaches.
+// The plugin supervisor (plugin README section 3): launch, environment, plugin
+// folder, start sequence and states, the protocol version check, timeouts,
+// crash restart with backoff and disabling, secrets in `init`, plugin logs and
+// shutdown. The `plugin.*` command handlers are in commands.js.
 
 import fs from "node:fs";
 import path from "node:path";
 import { buildPluginEnv, pluginDirFor } from "./env.js";
 import { createPluginLog, redactSecrets } from "./log.js";
 import { PluginInstance, serverFail } from "./plugin.js";
+import {
+  CRASH_DISABLE_COUNT,
+  CRASH_WINDOW_MS,
+  restartDelayMs,
+} from "./restart.js";
 import { DEFAULT_TIMEOUTS, timeoutFor } from "./timeouts.js";
 
+export {
+  commandErrorFor,
+  createPluginCommands,
+  PluginCommandError,
+  REGISTRY_CODE_FOR,
+} from "./commands.js";
 export {
   buildPluginEnv,
   isRefusedEnvName,
@@ -27,6 +37,13 @@ export {
   redactSecrets,
 } from "./log.js";
 export { killTree, PluginInstance } from "./plugin.js";
+export {
+  CRASH_DISABLE_COUNT,
+  CRASH_WINDOW_MS,
+  RESTART_BASE_MS,
+  RESTART_MAX_MS,
+  restartDelayMs,
+} from "./restart.js";
 export {
   DEFAULT_TIMEOUTS,
   EXIT_DRAIN_MS,
@@ -56,7 +73,22 @@ export const PROTOCOL = 1;
  *   entry: {node?: string, command?: string, args?: string[]},
  *   secrets?: SecretDecl[],
  *   env_passthrough?: string[],
+ *   package?: string,
+ *   version?: string,
  * }} PluginDef
+ * @typedef {{path: string, message: string}} ConfigError
+ * @typedef {{
+ *   id: string,
+ *   interface: "host" | "runtime" | "integration",
+ *   package: string,
+ *   version: string,
+ *   protocol: number | null,
+ *   state: PluginStateName,
+ *   crashes_10m: number,
+ *   last_error: string | null,
+ * }} PluginInfo
+ * @typedef {{check: "plugin_protocol" | "plugin_state", severity: "error", message: string, fix: string}} DoctorFinding
+ * @typedef {{type: "plugin.state", data: {plugin: string, state: "enabled" | "disabled" | "crashed" | "restarted", reason?: string}}} PluginStateEvent
  * @typedef {{
  *   def: PluginDef,
  *   state: PluginStateName,
@@ -67,6 +99,16 @@ export const PROTOCOL = 1;
  *   log: ReturnType<typeof createPluginLog>,
  *   starting: Promise<void> | null,
  *   stopping: boolean,
+ *   protocol: number | null,
+ *   version: string | null,
+ *   lastError: string | null,
+ *   configErrors: ConfigError[],
+ *   crashCount: number,
+ *   crashTimes: number[],
+ *   crashStderr: string[],
+ *   byCrash: boolean,
+ *   restartTimer: any,
+ *   stops: number,
  * }} PluginRecord
  * @typedef {{
  *   plugins: PluginDef[],
@@ -76,15 +118,16 @@ export const PROTOCOL = 1;
  *   dataDir: string,
  *   plexusVersion: string,
  *   logLevel?: string,
- *   clock: {toISOString(): string},
+ *   clock: {toISOString(): string, nowMs(): number},
  *   timers: import("./plugin.js").Timers,
  *   resolveSecret: (name: string) => string | undefined | null | Promise<string | undefined | null>,
  *   configFor?: (pluginId: string) => Record<string, unknown> | undefined,
- *   validateConfig?: (pluginId: string, config: Record<string, unknown>) => string | null | undefined,
+ *   validateConfig?: (pluginId: string, config: Record<string, unknown>) => string | Array<string | {path?: string, message: string}> | null | undefined,
  *   test?: Record<string, unknown>,
  *   onState?: (e: {plugin: string, state: PluginStateName, reason?: string}) => void,
  *   onCrash?: (e: {plugin: string, detail: string, stderr: string[]}) => void,
  *   onLateResponse?: (e: {plugin: string, id: number, method: string}) => void,
+ *   emit?: (e: PluginStateEvent) => void,
  * }} SupervisorOptions
  */
 
@@ -149,8 +192,20 @@ export function createSupervisor(options) {
       }),
       starting: null,
       stopping: false,
+      protocol: null,
+      version: null,
+      lastError: null,
+      configErrors: [],
+      crashCount: 0,
+      crashTimes: [],
+      crashStderr: [],
+      byCrash: false,
+      restartTimer: null,
+      stops: 0,
     });
   };
+  /** Set by shutdown: no restart is scheduled any more. */
+  let closing = false;
   for (const def of options.plugins) add(def);
 
   /** @param {string} id */
@@ -163,16 +218,93 @@ export function createSupervisor(options) {
   /**
    * @param {PluginRecord} rec @param {PluginStateName} state
    * @param {string} [reason] @param {string} [detail]
+   * @param {boolean} [byCrash] the state follows a crash (doctor `plugin_state`)
    */
-  const setState = (rec, state, reason, detail) => {
+  const setState = (rec, state, reason, detail, byCrash = false) => {
     rec.state = state;
     rec.reason = reason;
     rec.detail = detail;
+    rec.byCrash = byCrash;
     options.onState?.({
       plugin: rec.def.id,
       state,
       ...(reason === undefined ? {} : { reason }),
     });
+  };
+
+  /**
+   * A `plugin.state` event (behaviour `plugins.md`).
+   * @param {PluginRecord} rec
+   * @param {"enabled" | "disabled" | "crashed" | "restarted"} state
+   * @param {string} [reason]
+   */
+  const emit = (rec, state, reason) => {
+    options.emit?.({
+      type: "plugin.state",
+      data: {
+        plugin: rec.def.id,
+        state,
+        ...(reason === undefined ? {} : { reason }),
+      },
+    });
+  };
+
+  /** @param {PluginRecord} rec */
+  const cancelRestart = (rec) => {
+    if (rec.restartTimer === null) return;
+    options.timers.clearTimeout(rec.restartTimer);
+    rec.restartTimer = null;
+  };
+
+  /** @param {PluginRecord} rec */
+  const crashesInWindow = (rec) => {
+    const now = options.clock.nowMs();
+    rec.crashTimes = rec.crashTimes.filter((t) => now - t <= CRASH_WINDOW_MS);
+    return rec.crashTimes.length;
+  };
+
+  /** `plugin.restart`, `plugin.enable` and a server restart clear the count. */
+  /** @param {PluginRecord} rec */
+  const clearCrashes = (rec) => {
+    cancelRestart(rec);
+    rec.crashCount = 0;
+    rec.crashTimes = [];
+    rec.crashStderr = [];
+    rec.lastError = null;
+  };
+
+  /**
+   * README 3.5: each crash is a `plugin.state` event; the third within 10
+   * minutes disables the plugin; otherwise it restarts after the backoff.
+   * @param {PluginRecord} rec @param {string} detail
+   */
+  const afterCrash = (rec, detail) => {
+    if (closing) return;
+    emit(rec, "crashed", detail);
+    rec.crashCount += 1;
+    rec.crashTimes.push(options.clock.nowMs());
+    if (crashesInWindow(rec) >= CRASH_DISABLE_COUNT) {
+      setState(rec, "disabled", undefined, detail, true);
+      emit(rec, "disabled");
+      return;
+    }
+    cancelRestart(rec);
+    rec.restartTimer = options.timers.setTimeout(() => {
+      rec.restartTimer = null;
+      if (closing || rec.state !== "failed") return;
+      const stops = rec.stops;
+      start(rec.def.id).then(
+        () => {
+          // A stop or disable that began meanwhile overrides the restart.
+          if (rec.state === "ready" && !rec.stopping && rec.stops === stops) {
+            emit(rec, "restarted");
+          }
+        },
+        (/** @type {unknown} */ err) => {
+          rec.lastError = `restart failed: ${errorText(err)}`;
+        },
+      );
+    }, restartDelayMs(rec.crashCount));
   };
 
   /**
@@ -221,24 +353,30 @@ export function createSupervisor(options) {
         if (rec.instance !== inst) return;
         // A crash needs no reason name (README 3.5); a describe failure at
         // start is handled as a crash pending SCR-030.
-        setState(rec, "failed", undefined, detail);
+        setState(rec, "failed", undefined, detail, true);
+        rec.lastError = detail;
+        rec.crashStderr = [...inst.stderrTail];
         options.onCrash?.({
           plugin: def.id,
           detail,
           stderr: [...inst.stderrTail],
         });
+        afterCrash(rec, detail);
       },
       onLateResponse: (id, method) =>
         options.onLateResponse?.({ plugin: def.id, id, method }),
     });
     rec.instance = inst;
     rec.declaredTimeouts = undefined;
+    rec.configErrors = [];
     inst.spawn();
 
     /** @param {PluginStateName} state @param {string} reason */
     const giveUp = async (state, reason) => {
       await stopInstance(rec);
       setState(rec, state, reason);
+      rec.lastError = reason;
+      if (state === "disabled") emit(rec, "disabled", reason);
     };
 
     const described = await inst.request(
@@ -251,7 +389,16 @@ export function createSupervisor(options) {
       inst.crash(`describe failed: ${described.code}`);
       return;
     }
-    // The protocol version check (protocol_mismatch) is PS-5b.
+    rec.protocol = Number.isInteger(described.protocol)
+      ? described.protocol
+      : null;
+    if (typeof described.version === "string") {
+      rec.version = described.version;
+    }
+    if (described.protocol !== PROTOCOL) {
+      await giveUp("disabled", "protocol_mismatch");
+      return;
+    }
     if (described.id !== def.id || described.interface !== def.interface) {
       await giveUp("disabled", "identity_mismatch");
       return;
@@ -267,7 +414,9 @@ export function createSupervisor(options) {
     }
 
     const config = options.configFor?.(def.id) ?? {};
-    if (options.validateConfig?.(def.id, config)) {
+    const configError = options.validateConfig?.(def.id, config);
+    if (configError) {
+      rec.configErrors = configErrors(configError);
       await giveUp("failed", "config_invalid");
       return;
     }
@@ -313,6 +462,7 @@ export function createSupervisor(options) {
   /** @param {string} id */
   const start = async (id) => {
     const rec = record(id);
+    cancelRestart(rec);
     if (rec.starting) return rec.starting;
     if (rec.state === "ready") return;
     rec.starting = runStart(rec).finally(() => {
@@ -324,6 +474,7 @@ export function createSupervisor(options) {
   /** @param {string} id */
   const stop = async (id) => {
     const rec = record(id);
+    rec.stops += 1;
     if (rec.starting) await rec.starting;
     if (!rec.instance) return;
     rec.stopping = true;
@@ -337,9 +488,134 @@ export function createSupervisor(options) {
     }
   };
 
+  /** @param {PluginRecord} rec @returns {PluginInfo} */
+  const info = (rec) => ({
+    id: rec.def.id,
+    interface: rec.def.interface,
+    package: rec.def.package ?? rec.def.id,
+    version: rec.version ?? rec.def.version ?? "",
+    protocol: rec.protocol,
+    state: rec.state,
+    crashes_10m: crashesInWindow(rec),
+    last_error: rec.lastError,
+  });
+
   return {
     /** Starts one plugin through the start sequence; resolves when settled. */
     start,
+    /** @param {string} id */
+    has(id) {
+      return records.has(id);
+    },
+    /** Plugin ids in configuration order. */
+    ids() {
+      return [...records.keys()];
+    },
+    /**
+     * The API `Plugin` of one plugin.
+     * @param {string} id
+     */
+    info(id) {
+      return info(record(id));
+    },
+    /**
+     * Schema errors from the last start that failed `config_invalid`.
+     * @param {string} id
+     */
+    configErrors(id) {
+      return record(id).configErrors.map((e) => ({ ...e }));
+    },
+    /**
+     * The last 20 stderr lines before the latest crash (README 3.5), redacted.
+     * @param {string} id
+     */
+    crashStderr(id) {
+      return [...record(id).crashStderr];
+    },
+    /**
+     * `plugin.enable`: clears the crash count and runs the start sequence,
+     * from any state; a `ready` plugin is left running.
+     * @param {string} id
+     */
+    async enable(id) {
+      const rec = record(id);
+      clearCrashes(rec);
+      if (rec.state === "ready" && !rec.stopping) return;
+      await stop(id);
+      clearCrashes(rec);
+      await start(id);
+      if (rec.state === "ready") emit(rec, "enabled");
+    },
+    /**
+     * `plugin.disable`: stops the plugin and holds it `disabled`.
+     * @param {string} id
+     */
+    async disable(id) {
+      const rec = record(id);
+      if (rec.state === "disabled" && !rec.starting) return;
+      cancelRestart(rec);
+      await stop(id);
+      cancelRestart(rec);
+      setState(rec, "disabled");
+      emit(rec, "disabled");
+    },
+    /**
+     * `plugin.restart`: clears the crash count, cancels a pending restart, and
+     * runs shutdown and the start sequence. The caller refuses a `disabled`
+     * plugin.
+     * @param {string} id
+     */
+    async restart(id) {
+      const rec = record(id);
+      clearCrashes(rec);
+      await stop(id);
+      clearCrashes(rec);
+      await start(id);
+      if (rec.state === "ready") emit(rec, "restarted");
+    },
+    /**
+     * Live doctor findings (behaviour `doctor.md`): `plugin_protocol` for a
+     * protocol or identity mismatch, `plugin_state` for a plugin `failed` or
+     * `disabled` after crashes, with the last stderr lines.
+     * @returns {DoctorFinding[]}
+     */
+    doctorFindings() {
+      /** @type {DoctorFinding[]} */
+      const out = [];
+      for (const rec of records.values()) {
+        const id = rec.def.id;
+        if (
+          rec.state === "disabled" &&
+          (rec.reason === "protocol_mismatch" ||
+            rec.reason === "identity_mismatch")
+        ) {
+          out.push({
+            check: "plugin_protocol",
+            severity: "error",
+            message: `Plugin ${id} is disabled: ${rec.reason}.`,
+            fix: `Update plugin ${id}`,
+          });
+        } else if (
+          rec.byCrash &&
+          (rec.state === "failed" || rec.state === "disabled")
+        ) {
+          const n = rec.crashCount;
+          out.push({
+            check: "plugin_state",
+            severity: "error",
+            message: [
+              `Plugin ${id} is ${rec.state} after ${n} crash${n === 1 ? "" : "es"}: ${rec.detail ?? "crashed"}.`,
+              ...rec.crashStderr,
+            ].join("\n"),
+            fix:
+              rec.state === "disabled"
+                ? `plexus plugin enable ${id}`
+                : `plexus plugin restart ${id}`,
+          });
+        }
+      }
+      return out;
+    },
     /** Starts every plugin in parallel. */
     async startAll() {
       await Promise.all([...records.keys()].map((id) => start(id)));
@@ -411,9 +687,33 @@ export function createSupervisor(options) {
     stop,
     /** Shuts every plugin down in parallel (README 3.9). */
     async shutdown() {
+      closing = true;
+      for (const rec of records.values()) cancelRestart(rec);
       await Promise.all([...records.keys()].map((id) => stop(id)));
     },
   };
+}
+
+/**
+ * `validateConfig`'s answer as API `errors` entries.
+ * @param {unknown} answer a message, or a list of `{path, message}` or messages
+ * @returns {ConfigError[]}
+ */
+function configErrors(answer) {
+  const list = Array.isArray(answer) ? answer : [answer];
+  return list.map((e) =>
+    isRecord(e)
+      ? {
+          path: typeof e.path === "string" ? e.path : "",
+          message: String(e.message ?? ""),
+        }
+      : { path: "", message: String(e) },
+  );
+}
+
+/** @param {unknown} err */
+function errorText(err) {
+  return err instanceof Error ? err.message : String(err);
 }
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
