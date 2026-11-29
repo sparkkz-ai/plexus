@@ -83,3 +83,25 @@ test("plan:PD2 check-spec fails when git status reports changes in spec", () => 
   assert.equal(result.ok, false);
   assert.match(result.errors.join(" "), /spec.*uncommitted|git status/i);
 });
+
+test("plan:PD2 check-spec runs check-all before git status check and fails on git error", () => {
+  const executionOrder = [];
+  const result = checkSpec({
+    sourceRegistry: path.resolve("spec/api/registry.json"),
+    targetRegistry: path.resolve("spec/api/registry.json"),
+    runCheckAll: true,
+    checkAllRunner: () => {
+      executionOrder.push("checkAll");
+      return { status: 0 };
+    },
+    verifyGitStatus: true,
+    gitStatusRunner: () => {
+      executionOrder.push("gitStatus");
+      return { error: new Error("ENOENT"), status: null };
+    },
+  });
+
+  assert.deepEqual(executionOrder, ["checkAll", "gitStatus"]);
+  assert.equal(result.ok, false);
+  assert.match(result.errors.join(" "), /git status/i);
+});

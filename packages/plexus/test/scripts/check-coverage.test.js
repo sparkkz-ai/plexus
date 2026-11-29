@@ -163,3 +163,86 @@ test("plan:PD3 check-coverage strict mode exits 1 when scenarios missing", () =>
     cleanTempDir(tmp);
   }
 });
+
+test("plan:PD3 check-coverage lexical scanner rejects comments, fixtures, plain strings and skipped tests", () => {
+  const tmp = createTempDir();
+  try {
+    const testFile = path.join(tmp, "lexical-sample.test.js");
+    fs.writeFileSync(
+      testFile,
+      `
+      // Plain string literals that must NOT count as covered:
+      const id1 = "api:C11";
+      const id2 = "kit:P1";
+
+      // Template-literal test fixtures that must NOT count as covered:
+      const fixture = \`
+        test('behaviour:JOB-04 fixture', () => {});
+        it('behaviour:JOB-05 fixture', () => {});
+      \`;
+
+      // Single-line and multi-line comments that must NOT count as covered:
+      // test('api:C1 commented line', () => {});
+      /*
+        test('api:C2 commented block', () => {});
+        it('api:C3 commented block', () => {});
+      */
+
+      // Skipped and todo modifier tests that must NOT count as covered:
+      test.skip('api:C4 skipped', () => {});
+      test.todo('api:C5 todo');
+      it.skip('api:C6 it-skipped', () => {});
+      it.todo('api:C7 it-todo');
+      t.test.skip('api:C8 t-skipped', () => {});
+      t.test.todo('api:C9 t-todo');
+
+      // Options with skip or todo that must NOT count as covered:
+      test('api:C10 skip option', { skip: true }, () => {});
+      test('api:C12 skip reason', { skip: "not supported" }, () => {});
+      it('api:C13 todo option', { todo: true }, () => {});
+
+      // LIVE TESTS that MUST count as covered:
+      test('api:C1 live test', () => {});
+      t.test('api:C2 live subtest', () => {});
+      onlyOn('win32', 'api:C3 live onlyOn test', () => {});
+      `,
+      "utf8",
+    );
+
+    const coverage = checkCoverage({
+      specDir: path.resolve("spec"),
+      testRoots: [tmp],
+    });
+
+    // Verify rejected items are NOT covered:
+    assert.equal(coverage.covered.has("api:C11"), false);
+    assert.equal(coverage.covered.has("kit:P1"), false);
+    assert.equal(coverage.covered.has("behaviour:JOB-04"), false);
+    assert.equal(coverage.covered.has("behaviour:JOB-05"), false);
+    assert.equal(coverage.covered.has("api:C4"), false);
+    assert.equal(coverage.covered.has("api:C5"), false);
+    assert.equal(coverage.covered.has("api:C6"), false);
+    assert.equal(coverage.covered.has("api:C7"), false);
+    assert.equal(coverage.covered.has("api:C8"), false);
+    assert.equal(coverage.covered.has("api:C9"), false);
+    assert.equal(coverage.covered.has("api:C10"), false);
+    assert.equal(coverage.covered.has("api:C12"), false);
+    assert.equal(coverage.covered.has("api:C13"), false);
+
+    // Verify live tests ARE covered:
+    assert.equal(coverage.covered.has("api:C1"), true);
+    assert.equal(coverage.covered.has("api:C2"), true);
+    assert.equal(coverage.covered.has("api:C3"), true);
+  } finally {
+    cleanTempDir(tmp);
+  }
+});
+
+test("plan:PD3 check-coverage repository currently reports 0 covered and 469 missing", () => {
+  const coverage = checkCoverage({
+    specDir: path.resolve("spec"),
+  });
+  assert.equal(coverage.total, 469);
+  assert.equal(coverage.covered.size, 0);
+  assert.equal(coverage.missing.size, 469);
+});

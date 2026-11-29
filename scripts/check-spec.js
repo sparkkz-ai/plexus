@@ -40,7 +40,8 @@ const DEFAULT_TARGET_REGISTRY = path.join(
  * @param {string} [options.targetRegistry]
  * @param {boolean} [options.runCheckAll]
  * @param {boolean} [options.verifyGitStatus]
- * @param {() => { stdout: string, status?: number }} [options.gitStatusRunner]
+ * @param {() => { stdout?: string, status?: number | null, error?: Error }} [options.gitStatusRunner]
+ * @param {() => { stdout?: string, status?: number | null, error?: Error }} [options.checkAllRunner]
  * @returns {{ ok: boolean, errors: string[] }}
  */
 export function checkSpec(options = {}) {
@@ -67,7 +68,27 @@ export function checkSpec(options = {}) {
     errors.push(`Registry copy check failed: ${regCheck.message}`);
   }
 
-  // 2. Git status check on spec/ (must remain clean / read-only)
+  // 2. Run spec/tools/check-all.mjs with docs/design.html (must run before git status check)
+  if (shouldRunCheckAll) {
+    let checkAllResult;
+    if (options.checkAllRunner) {
+      checkAllResult = options.checkAllRunner();
+    } else {
+      console.log(`Running spec checks: ${checkAllPath} ${designPath}`);
+      checkAllResult = spawnSync(process.execPath, [checkAllPath, designPath], {
+        cwd: repoRoot,
+        stdio: "inherit",
+      });
+    }
+
+    if (checkAllResult.error || (checkAllResult.status ?? 0) !== 0) {
+      errors.push(
+        `spec/tools/check-all.mjs exited with non-zero status (${checkAllResult.status ?? checkAllResult.error?.message})`,
+      );
+    }
+  }
+
+  // 3. Git status check on spec/ (must remain clean / read-only after all checks run)
   if (shouldVerifyGitStatus) {
     const gitStatusResult = options.gitStatusRunner
       ? options.gitStatusRunner()
@@ -76,33 +97,16 @@ export function checkSpec(options = {}) {
           encoding: "utf8",
         });
 
-    if (gitStatusResult.status !== 0 && gitStatusResult.status != null) {
-      errors.push("Failed to check git status for spec/");
+    if (gitStatusResult.error || (gitStatusResult.status ?? 0) !== 0) {
+      errors.push(
+        `Failed to check git status for spec/: ${gitStatusResult.error?.message ?? `exit code ${gitStatusResult.status}`}`,
+      );
     } else if (
       gitStatusResult.stdout &&
       gitStatusResult.stdout.trim().length > 0
     ) {
       errors.push(
         `spec/ has uncommitted or untracked changes:\n${gitStatusResult.stdout.trim()}`,
-      );
-    }
-  }
-
-  // 3. Run spec/tools/check-all.mjs with docs/design.html
-  if (shouldRunCheckAll) {
-    console.log(`Running spec checks: ${checkAllPath} ${designPath}`);
-    const checkAllResult = spawnSync(
-      process.execPath,
-      [checkAllPath, designPath],
-      {
-        cwd: repoRoot,
-        stdio: "inherit",
-      },
-    );
-
-    if (checkAllResult.status !== 0) {
-      errors.push(
-        `spec/tools/check-all.mjs exited with non-zero status (${checkAllResult.status})`,
       );
     }
   }

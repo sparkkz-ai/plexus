@@ -172,6 +172,457 @@ function findFilesRecursively(dir) {
 }
 
 /**
+ * Check if a preceding token allows a regular expression literal.
+ * @param {{ type: string, value: string } | null} prevToken
+ * @returns {boolean}
+ */
+function canBeRegex(prevToken) {
+  if (!prevToken) return true;
+  if (prevToken.type === "punct") {
+    return [
+      "(",
+      ",",
+      "=",
+      ":",
+      "[",
+      "!",
+      "&",
+      "|",
+      "?",
+      ";",
+      "{",
+      "}",
+      "+",
+      "-",
+      "*",
+      "^",
+      "%",
+      "<",
+      ">",
+      "~",
+    ].includes(prevToken.value);
+  }
+  if (prevToken.type === "ident") {
+    return [
+      "return",
+      "case",
+      "throw",
+      "yield",
+      "await",
+      "delete",
+      "typeof",
+      "void",
+    ].includes(prevToken.value);
+  }
+  return false;
+}
+
+/**
+ * Tokenize JavaScript source code into basic lexical tokens.
+ * Skips // line comments and /* block comments.
+ * @param {string} source
+ * @returns {Array<{ type: string, value: string }>}
+ */
+export function tokenizeJs(source) {
+  /** @type {Array<{ type: string, value: string }>} */
+  const tokens = [];
+  const len = source.length;
+  let i = 0;
+  /** @type {{ type: string, value: string } | null} */
+  let prevToken = null;
+
+  while (i < len) {
+    const ch = source[i];
+
+    // Whitespace
+    if (ch <= " ") {
+      i++;
+      continue;
+    }
+
+    // Comments and regex literals
+    if (ch === "/") {
+      const next = source[i + 1];
+      if (next === "/") {
+        // Line comment
+        i += 2;
+        while (i < len && source[i] !== "\n") {
+          i++;
+        }
+        continue;
+      }
+      if (next === "*") {
+        // Block comment
+        i += 2;
+        while (i < len && !(source[i] === "*" && source[i + 1] === "/")) {
+          i++;
+        }
+        i += 2;
+        continue;
+      }
+
+      if (canBeRegex(prevToken)) {
+        i++; // skip initial /
+        let inClass = false;
+        while (i < len) {
+          if (source[i] === "\\") {
+            i += 2;
+          } else if (source[i] === "[" && !inClass) {
+            inClass = true;
+            i++;
+          } else if (source[i] === "]" && inClass) {
+            inClass = false;
+            i++;
+          } else if (source[i] === "/" && !inClass) {
+            i++; // skip closing /
+            while (i < len && /[a-z]/i.test(source[i])) {
+              i++; // regex flags
+            }
+            break;
+          } else {
+            i++;
+          }
+        }
+        prevToken = { type: "punct", value: "/" };
+        continue;
+      }
+    }
+
+    // Single-quote string literal
+    if (ch === "'") {
+      i++;
+      let val = "";
+      while (i < len && source[i] !== "'") {
+        if (source[i] === "\\" && i + 1 < len) {
+          val += source[i + 1];
+          i += 2;
+        } else {
+          val += source[i];
+          i++;
+        }
+      }
+      if (i < len) i++; // consume closing '
+      const t = { type: "string", value: val };
+      tokens.push(t);
+      prevToken = t;
+      continue;
+    }
+
+    // Double-quote string literal
+    if (ch === '"') {
+      i++;
+      let val = "";
+      while (i < len && source[i] !== '"') {
+        if (source[i] === "\\" && i + 1 < len) {
+          val += source[i + 1];
+          i += 2;
+        } else {
+          val += source[i];
+          i++;
+        }
+      }
+      if (i < len) i++; // consume closing "
+      const t = { type: "string", value: val };
+      tokens.push(t);
+      prevToken = t;
+      continue;
+    }
+
+    // Template literal
+    if (ch === "`") {
+      i++;
+      let val = "";
+      let hasExpr = false;
+      while (i < len) {
+        if (source[i] === "\\") {
+          if (!hasExpr) val += source[i + 1] ?? "";
+          i += 2;
+        } else if (source[i] === "$" && source[i + 1] === "{") {
+          hasExpr = true;
+          i += 2;
+          let braceDepth = 1;
+          while (i < len && braceDepth > 0) {
+            if (source[i] === "\\") {
+              i += 2;
+            } else if (source[i] === "'" || source[i] === '"') {
+              const q = source[i];
+              i++;
+              while (i < len && source[i] !== q) {
+                if (source[i] === "\\" && i + 1 < len) i += 2;
+                else i++;
+              }
+              if (i < len) i++;
+            } else if (source[i] === "`") {
+              i++;
+              let nestedDepth = 1;
+              while (i < len && nestedDepth > 0) {
+                if (source[i] === "\\") {
+                  i += 2;
+                } else if (source[i] === "`") {
+                  nestedDepth--;
+                  i++;
+                } else if (source[i] === "$" && source[i + 1] === "{") {
+                  i += 2;
+                  let d = 1;
+                  while (i < len && d > 0) {
+                    if (source[i] === "\\") i += 2;
+                    else if (source[i] === "{") {
+                      d++;
+                      i++;
+                    } else if (source[i] === "}") {
+                      d--;
+                      i++;
+                    } else i++;
+                  }
+                } else {
+                  i++;
+                }
+              }
+            } else if (source[i] === "/" && source[i + 1] === "/") {
+              i += 2;
+              while (i < len && source[i] !== "\n") i++;
+            } else if (source[i] === "/" && source[i + 1] === "*") {
+              i += 2;
+              while (i < len && !(source[i] === "*" && source[i + 1] === "/")) {
+                i++;
+              }
+              i += 2;
+            } else if (source[i] === "{") {
+              braceDepth++;
+              i++;
+            } else if (source[i] === "}") {
+              braceDepth--;
+              i++;
+            } else {
+              i++;
+            }
+          }
+        } else if (source[i] === "`") {
+          i++; // closing `
+          break;
+        } else {
+          if (!hasExpr) {
+            val += source[i];
+          }
+          i++;
+        }
+      }
+      const t = { type: "string", value: val };
+      tokens.push(t);
+      prevToken = t;
+      continue;
+    }
+
+    // Identifiers and keywords
+    if (/[a-zA-Z_$]/.test(ch)) {
+      let ident = "";
+      while (i < len && /[a-zA-Z0-9_$]/.test(source[i])) {
+        ident += source[i];
+        i++;
+      }
+      const t = { type: "ident", value: ident };
+      tokens.push(t);
+      prevToken = t;
+      continue;
+    }
+
+    // Numbers
+    if (/[0-9]/.test(ch)) {
+      let num = "";
+      while (i < len && /[0-9a-fA-FxX.eE_]/.test(source[i])) {
+        num += source[i];
+        i++;
+      }
+      const t = { type: "number", value: num };
+      tokens.push(t);
+      prevToken = t;
+      continue;
+    }
+
+    // Punctuation and single symbols
+    const punct = ch;
+    i++;
+    const t = { type: "punct", value: punct };
+    tokens.push(t);
+    prevToken = t;
+  }
+
+  return tokens;
+}
+
+/**
+ * Check if an options object literal has a skip or todo property.
+ * @param {Array<{ type: string, value: string }>} tokens
+ * @param {number} openBraceIdx
+ * @returns {boolean}
+ */
+function hasSkipOrTodoOption(tokens, openBraceIdx) {
+  let depth = 1;
+  let j = openBraceIdx + 1;
+  while (j < tokens.length && depth > 0) {
+    const t = tokens[j];
+    if (t.value === "{") {
+      depth++;
+    } else if (t.value === "}") {
+      depth--;
+    } else if (depth === 1) {
+      if (
+        (t.type === "ident" || t.type === "string") &&
+        (t.value === "skip" || t.value === "todo")
+      ) {
+        if (tokens[j + 1]?.value === ":") {
+          const valToken = tokens[j + 2];
+          if (
+            valToken &&
+            valToken.type === "ident" &&
+            valToken.value === "false"
+          ) {
+            // skip: false is not skipped
+          } else {
+            return true;
+          }
+        } else {
+          // Shorthand { skip } or { todo }
+          return true;
+        }
+      }
+    }
+    j++;
+  }
+  return false;
+}
+
+/**
+ * Extract test names from JS source code using a lexical scanner.
+ * Only recognizes live calls to test/it/<ident>.test/onlyOn/skipOn.
+ * Rejects .skip and .todo modifiers and options.
+ * @param {string} source
+ * @returns {string[]}
+ */
+export function extractTestNamesFromSource(source) {
+  const tokens = tokenizeJs(source);
+  const testNames = new Set();
+
+  for (let idx = 0; idx < tokens.length; idx++) {
+    const token = tokens[idx];
+    if (token.type !== "ident") continue;
+
+    // Pattern 1: test(name, ...) or it(name, ...) or <ident>.test(name, ...)
+    if (token.value === "test" || token.value === "it") {
+      const prev = tokens[idx - 1];
+      if (prev?.value === ".") {
+        // If preceded by '.', only allow <ident>.test (e.g. t.test)
+        if (token.value !== "test") continue;
+        const prevIdent = tokens[idx - 2];
+        if (prevIdent?.type !== "ident") continue;
+      }
+
+      let cur = idx + 1;
+      // Check for modifiers (e.g. test.skip, test.todo, test.only)
+      if (tokens[cur]?.value === ".") {
+        cur++;
+        const mod = tokens[cur];
+        if (mod?.type !== "ident") continue;
+        if (mod.value === "skip" || mod.value === "todo") {
+          continue; // rejected modifier
+        }
+        cur++;
+      }
+
+      if (tokens[cur]?.value !== "(") continue;
+      cur++; // consume '('
+
+      const nameToken = tokens[cur];
+      if (nameToken?.type !== "string") continue;
+      const testName = nameToken.value;
+      cur++; // consume string
+
+      // Check for options object: test(name, { skip: ... }, ...)
+      if (tokens[cur]?.value === ",") {
+        cur++;
+        if (tokens[cur]?.value === "{") {
+          if (hasSkipOrTodoOption(tokens, cur)) {
+            continue;
+          }
+        }
+      }
+
+      testNames.add(testName);
+      continue;
+    }
+
+    // Pattern 2: onlyOn(platforms, name, ...) or skipOn(platforms, name, ...)
+    if (token.value === "onlyOn" || token.value === "skipOn") {
+      const prev = tokens[idx - 1];
+      if (prev?.value === ".") continue; // must be direct function call
+
+      let cur = idx + 1;
+      if (tokens[cur]?.value === ".") {
+        cur++;
+        const mod = tokens[cur];
+        if (mod?.type !== "ident") continue;
+        if (mod.value === "skip" || mod.value === "todo") {
+          continue;
+        }
+        cur++;
+      }
+
+      if (tokens[cur]?.value !== "(") continue;
+      cur++; // consume '('
+
+      // Scan past argument 1 (platforms) to comma at depth 0
+      let depthParen = 0;
+      let depthBracket = 0;
+      let depthBrace = 0;
+      let foundComma = false;
+      while (cur < tokens.length) {
+        const t = tokens[cur];
+        if (t.value === "(") depthParen++;
+        else if (t.value === ")") {
+          if (depthParen === 0) break;
+          depthParen--;
+        } else if (t.value === "[") depthBracket++;
+        else if (t.value === "]") depthBracket--;
+        else if (t.value === "{") depthBrace++;
+        else if (t.value === "}") depthBrace--;
+        else if (
+          t.value === "," &&
+          depthParen === 0 &&
+          depthBracket === 0 &&
+          depthBrace === 0
+        ) {
+          foundComma = true;
+          cur++; // move past comma to argument 2
+          break;
+        }
+        cur++;
+      }
+
+      if (!foundComma) continue;
+
+      const nameToken = tokens[cur];
+      if (nameToken?.type !== "string") continue;
+      const testName = nameToken.value;
+      cur++;
+
+      // Check for argument 3 options
+      if (tokens[cur]?.value === ",") {
+        cur++;
+        if (tokens[cur]?.value === "{") {
+          if (hasSkipOrTodoOption(tokens, cur)) {
+            continue;
+          }
+        }
+      }
+
+      testNames.add(testName);
+    }
+  }
+
+  return Array.from(testNames);
+}
+
+/**
  * Scan test files and extract all test names.
  * @param {string[]} roots
  * @returns {string[]}
@@ -184,26 +635,35 @@ export function scanTestFiles(roots) {
     const files = findFilesRecursively(resolvedRoot);
     for (const file of files) {
       const content = fs.readFileSync(file, "utf8");
-
-      // 1. Match test('name', ...) / it('name', ...) / describe('name', ...)
-      const fnMatches = content.matchAll(
-        /(?:test|it|describe)(?:\.[a-zA-Z]+)?\s*\(\s*(['"`])((?:\\.|(?!\1).)*)\1/gs,
-      );
-      for (const m of fnMatches) {
-        testNames.add(m[2]);
-      }
-
-      // 2. Also match any string literals starting with known scenario prefixes
-      const strMatches = content.matchAll(
-        /(['"`])((?:behaviour|api|kit|ux):[A-Za-z0-9_-]+(?:\\.|(?!\1).)*)\1/g,
-      );
-      for (const m of strMatches) {
-        testNames.add(m[2]);
+      const names = extractTestNamesFromSource(content);
+      for (const name of names) {
+        testNames.add(name);
       }
     }
   }
 
   return Array.from(testNames);
+}
+
+/**
+ * Get default test roots: packages/<pkg>/test, test, e2e.
+ * @param {string} [repoRoot]
+ * @returns {string[]}
+ */
+export function getDefaultTestRoots(repoRoot = REPO_ROOT) {
+  const roots = [];
+  const packagesDir = path.join(repoRoot, "packages");
+  if (fs.existsSync(packagesDir)) {
+    const entries = fs.readdirSync(packagesDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        roots.push(path.join(packagesDir, entry.name, "test"));
+      }
+    }
+  }
+  roots.push(path.join(repoRoot, "test"));
+  roots.push(path.join(repoRoot, "e2e"));
+  return roots;
 }
 
 /**
@@ -230,11 +690,7 @@ export function checkCoverage(options = {}) {
   if (!testNames) {
     let testRoots = options.testRoots;
     if (!testRoots) {
-      testRoots = [
-        path.join(REPO_ROOT, "packages"),
-        path.join(REPO_ROOT, "test"),
-        path.join(REPO_ROOT, "e2e"),
-      ];
+      testRoots = getDefaultTestRoots(REPO_ROOT);
     }
     testNames = scanTestFiles(testRoots);
   }
