@@ -142,7 +142,7 @@ test("kit:P2 describe before init makes zero http or exec calls", async (t) => {
 });
 
 test("kit:P3 init with params succeeds and stores context", async (t) => {
-  let initReceived = null;
+  /** @type {any} */ let initReceived = null;
   const harness = createTestHarness({
     describe: { id: "host-orca", interface: "host" },
     async init(params) {
@@ -173,7 +173,7 @@ test("kit:P3 init with params succeeds and stores context", async (t) => {
   assert.equal(initReceived.secrets.token, "secret-token");
 });
 
-test("kit:P4 uninitialized plugin refuses other methods with unavailable", async (t) => {
+test("plugin:sdk-uninitialized-refusal uninitialized plugin refuses other methods with unavailable", async (t) => {
   const harness = createTestHarness({
     describe: { id: "integration-demo", interface: "integration" },
     poll: async () => ({ items: [] }),
@@ -281,7 +281,7 @@ test("kit:P4 prototype keys are rejected with unsupported", async (t) => {
   }
 });
 
-test("kit:P5 result normalization handles plain object without ok and thrown errors", async (t) => {
+test("plugin:sdk-result-normalization result normalization handles plain object without ok and thrown errors", async (t) => {
   const harness = createTestHarness({
     describe: { id: "integration-norm", interface: "integration" },
     async init() {
@@ -289,6 +289,9 @@ test("kit:P5 result normalization handles plain object without ok and thrown err
     },
     async returnPlain() {
       return { customData: "xyz" };
+    },
+    async returnServerOnly() {
+      return { ok: false, code: "timeout", reason: "pretend timeout" };
     },
     async throwNormal() {
       throw new Error(
@@ -319,10 +322,21 @@ test("kit:P5 result normalization handles plain object without ok and thrown err
   assert.equal(res3.result.code, "internal");
   assert.ok(!res3.result.reason.includes("my-secret-token"));
   assert.ok(res3.result.reason.includes("[secret:mySecret]"));
+
+  // Server-only code from a plugin -> internal
+  harness.send({
+    jsonrpc: "2.0",
+    id: 4,
+    method: "returnServerOnly",
+    params: {},
+  });
+  const res4 = await harness.waitForResponse(4);
+  assert.equal(res4.result.ok, false);
+  assert.equal(res4.result.code, "internal");
 });
 
 test("kit:P7 ping answers immediately while slow async call is pending", async (t) => {
-  let resolveSlow;
+  /** @type {(value?: unknown) => void} */ let resolveSlow = () => {};
   const slowPromise = new Promise((r) => {
     resolveSlow = r;
   });
@@ -363,7 +377,7 @@ test("kit:P7 ping answers immediately while slow async call is pending", async (
   assert.equal(slowRes.result.ok, true);
 });
 
-test("kit:P9 shutdown returns ok: true and refuses subsequent requests", async (t) => {
+test("plugin:sdk-shutdown-refuses shutdown returns ok: true and refuses subsequent requests", async (t) => {
   let shutdownCalled = false;
   const harness = createTestHarness({
     describe: { id: "integration-p9", interface: "integration" },
@@ -479,7 +493,12 @@ test("kit:A3 ctx.log writes JSON-lines to stderr with [secret:<name>] redaction"
 test("plugin:sdk-readme-example README section 5 SDK example runs end-to-end via child process", async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "px-sdk-readme-"));
   t.after(() => {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
   });
 
   const scriptPath = path.join(tmpDir, "plugin.mjs");
@@ -602,7 +621,12 @@ serve({
 test("plugin:sdk-author-guide-example author-guide integration-statuspage runs end-to-end via child process in replay mode", async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "px-sdk-author-"));
   t.after(() => {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tmpDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
   });
 
   const fixturesDir = path.join(tmpDir, "fixtures");
@@ -613,7 +637,7 @@ test("plugin:sdk-author-guide-example author-guide integration-statuspage runs e
       {
         request: {
           method: "GET",
-          url: "https://api.status.example.com/pages/page123/incidents/inc-404",
+          url: "https://api.status.example.com/pages/page123/incidents/inc404",
         },
         response: {
           status: 404,
@@ -625,14 +649,14 @@ test("plugin:sdk-author-guide-example author-guide integration-statuspage runs e
       {
         request: {
           method: "GET",
-          url: "https://api.status.example.com/pages/page123/incidents/inc-200",
+          url: "https://api.status.example.com/pages/page123/incidents/inc200",
         },
         response: {
           status: 200,
           headers: { "content-type": "application/json" },
           body: {
             name: "Database Connectivity Incident",
-            shortlink: "https://status.example.com/incidents/inc-200",
+            shortlink: "https://status.example.com/incidents/inc200",
             resolved_at: null,
             status: "investigating",
           },
@@ -651,7 +675,7 @@ test("plugin:sdk-author-guide-example author-guide integration-statuspage runs e
   const scriptContent = `
 import { serve } from ${JSON.stringify(SDK_INDEX_URL)};
 let cfg, token;
-const RE = /https:\\/\\/status\\.example\\.com\\/incidents\\/([a-z0-9-]+)/g;
+const RE = /https:\\/\\/status\\.example\\.com\\/incidents\\/([a-z0-9]+)/g;
 
 serve({
   describe: {
@@ -752,7 +776,7 @@ serve({
       id: 3,
       method: "refs.parse",
       params: {
-        text: "See https://status.example.com/incidents/inc-404 and https://status.example.com/incidents/inc-200",
+        text: "See https://status.example.com/incidents/inc404 and https://status.example.com/incidents/inc200",
       },
     }),
   );
@@ -768,8 +792,8 @@ serve({
       method: "refs.get",
       params: {
         refs: [
-          { system: "statuspage", kind: "incident", id: "inc-404" },
-          { system: "statuspage", kind: "incident", id: "inc-200" },
+          { system: "statuspage", kind: "incident", id: "inc404" },
+          { system: "statuspage", kind: "incident", id: "inc200" },
         ],
       },
     }),

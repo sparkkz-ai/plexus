@@ -55,7 +55,14 @@ function createTestHarness(impl, options = {}) {
 
 test("kit:A4 ctx.http in replay mode matches method, URL, body and consumes in order per match key", async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "px-sdk-http-replay-"));
-  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  t.after(() =>
+    fs.rmSync(tmpDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    }),
+  );
 
   const httpFixture = {
     interactions: [
@@ -149,7 +156,14 @@ test("kit:A4 ctx.http in replay mode matches method, URL, body and consumes in o
 
 test("kit:A4 ctx.http response object provides status, ok, headers, json(), and text()", async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "px-sdk-http-resp-"));
-  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  t.after(() =>
+    fs.rmSync(tmpDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    }),
+  );
 
   const httpFixture = {
     interactions: [
@@ -227,7 +241,14 @@ test("plugin:sdk-http-replay-unmatched ctx.http throws unmatched fixture error w
   const tmpDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "px-sdk-http-unmatched-"),
   );
-  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  t.after(() =>
+    fs.rmSync(tmpDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    }),
+  );
 
   // Empty interactions
   fs.writeFileSync(
@@ -235,6 +256,18 @@ test("plugin:sdk-http-replay-unmatched ctx.http throws unmatched fixture error w
     JSON.stringify({ interactions: [] }),
     "utf8",
   );
+
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = /** @type {typeof fetch} */ (
+    async () => {
+      fetchCalls++;
+      return new Response("{}", { status: 200 });
+    }
+  );
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
 
   const harness = createTestHarness({
     describe: { id: "integration-unmatched", interface: "integration" },
@@ -259,6 +292,7 @@ test("plugin:sdk-http-replay-unmatched ctx.http throws unmatched fixture error w
   assert.equal(res.result.ok, false);
   assert.equal(res.result.code, "internal");
   assert.match(res.result.reason, /Unmatched HTTP fixture/i);
+  assert.equal(fetchCalls, 0);
 });
 
 test("plugin:sdk-http-record ctx.http records interaction to http.json with [secret:<name>] redaction", async (t) => {
@@ -283,7 +317,14 @@ test("plugin:sdk-http-record ctx.http records interaction to http.json with [sec
   const recordDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "px-sdk-http-record-"),
   );
-  t.after(() => fs.rmSync(recordDir, { recursive: true, force: true }));
+  t.after(() =>
+    fs.rmSync(recordDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    }),
+  );
 
   const harness = createTestHarness({
     describe: { id: "integration-record", interface: "integration" },
@@ -327,6 +368,7 @@ test("plugin:sdk-http-record ctx.http records interaction to http.json with [sec
 
   // Check authorization header redaction in recorded fixture
   const authHeader = interaction.request.headers?.authorization;
+  assert.ok(authHeader, "authorization header should be recorded");
   if (authHeader) {
     assert.ok(authHeader.includes("[secret:api_secret]"));
     assert.ok(!authHeader.includes("topsecret123"));
@@ -335,7 +377,14 @@ test("plugin:sdk-http-record ctx.http records interaction to http.json with [sec
 
 test("kit:A4 ctx.exec in replay mode matches argv and consumes in order per match key", async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "px-sdk-exec-replay-"));
-  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  t.after(() =>
+    fs.rmSync(tmpDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    }),
+  );
 
   const execFixture = {
     calls: [
@@ -408,7 +457,14 @@ test("plugin:sdk-exec-replay-unmatched ctx.exec throws unmatched fixture error w
   const tmpDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "px-sdk-exec-unmatched-"),
   );
-  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  t.after(() =>
+    fs.rmSync(tmpDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    }),
+  );
 
   fs.writeFileSync(
     path.join(tmpDir, "exec.json"),
@@ -416,10 +472,15 @@ test("plugin:sdk-exec-replay-unmatched ctx.exec throws unmatched fixture error w
     "utf8",
   );
 
+  const markerPath = path.join(tmpDir, "spawned.marker");
   const harness = createTestHarness({
     describe: { id: "host-unmatched", interface: "host" },
     async run(_params, ctx) {
-      await ctx.exec(["nonexistent-command", "arg"]);
+      await ctx.exec([
+        process.execPath,
+        "-e",
+        `require('node:fs').writeFileSync(${JSON.stringify(markerPath)}, 'x')`,
+      ]);
       return { ok: true };
     },
   });
@@ -438,14 +499,23 @@ test("plugin:sdk-exec-replay-unmatched ctx.exec throws unmatched fixture error w
   assert.equal(res.result.ok, false);
   assert.equal(res.result.code, "internal");
   assert.match(res.result.reason, /Unmatched exec fixture/i);
+  assert.equal(fs.existsSync(markerPath), false);
 });
 
 test("plugin:sdk-exec-record ctx.exec executes command, resolves exit, stdout, stderr, and records with [secret:<name>] redaction", async (t) => {
   const recordDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "px-sdk-exec-record-"),
   );
-  t.after(() => fs.rmSync(recordDir, { recursive: true, force: true }));
+  t.after(() =>
+    fs.rmSync(recordDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    }),
+  );
 
+  /** @type {{ exit: number, stdout: string, stderr: string } | null} */
   let execResult = null;
   const harness = createTestHarness({
     describe: { id: "host-record", interface: "host" },
@@ -489,4 +559,57 @@ test("plugin:sdk-exec-record ctx.exec executes command, resolves exit, stdout, s
   assert.equal(call.exit, 0);
   assert.ok(!call.stdout.includes("mySecretVal456"));
   assert.ok(call.stdout.includes("[secret:my_secret]"));
+});
+
+test("plugin:sdk-exec-killed-exit ctx.exec resolves a non-zero exit for a command killed by a signal", async (t) => {
+  /** @type {{ exit: number, stdout: string, stderr: string } | null} */
+  let execResult = null;
+  const harness = createTestHarness({
+    describe: { id: "host-killed", interface: "host" },
+    async run(_params, ctx) {
+      execResult = await ctx.exec([
+        process.execPath,
+        "-e",
+        "process.kill(process.pid, 'SIGKILL');",
+      ]);
+      return { ok: true };
+    },
+  });
+  t.after(() => harness.close());
+
+  harness.send({ jsonrpc: "2.0", id: 1, method: "init", params: {} });
+  await harness.waitForResponse(1);
+
+  harness.send({ jsonrpc: "2.0", id: 2, method: "run", params: {} });
+  const res = await harness.waitForResponse(2);
+  assert.equal(res.result.ok, true);
+  assert.ok(execResult);
+  assert.notEqual(execResult.exit, 0);
+});
+
+test("plugin:sdk-exec-stdin-eof ctx.exec closes stdin when no stdin option is given", async (t) => {
+  /** @type {{ exit: number, stdout: string, stderr: string } | null} */
+  let execResult = null;
+  const harness = createTestHarness({
+    describe: { id: "host-stdin", interface: "host" },
+    async run(_params, ctx) {
+      execResult = await ctx.exec([
+        process.execPath,
+        "-e",
+        "setTimeout(() => process.exit(3), 5000); process.stdin.resume(); process.stdin.on('end', () => { console.log('eof'); process.exit(0); });",
+      ]);
+      return { ok: true };
+    },
+  });
+  t.after(() => harness.close());
+
+  harness.send({ jsonrpc: "2.0", id: 1, method: "init", params: {} });
+  await harness.waitForResponse(1);
+
+  harness.send({ jsonrpc: "2.0", id: 2, method: "run", params: {} });
+  const res = await harness.waitForResponse(2);
+  assert.equal(res.result.ok, true);
+  assert.ok(execResult);
+  assert.equal(execResult.exit, 0);
+  assert.ok(execResult.stdout.includes("eof"));
 });
