@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import { createUlidGenerator } from "../../core/ids/index.js";
 import { exitCode, loadRegistry, REGISTRY } from "../../core/registry/index.js";
 import { runMcp } from "../mcp/server.js";
+import { runInit } from "./client/init/index.js";
 import { dataDir, sessionsDir } from "./folders.js";
 import { formatResult, helpAll, helpCommand } from "./output.js";
 import { CliUsageError, parseArgv } from "./parse.js";
@@ -96,6 +97,7 @@ function defaults() {
           stdout: /** @type {NodeJS.WritableStream} */ (d.stdout),
           stderr: /** @type {NodeJS.WritableStream} */ (d.stderr),
         }),
+      init: (input, d) => runInit(input, d),
     },
     offlineDoctor: async () => [],
   };
