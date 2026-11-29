@@ -7045,7 +7045,7 @@
         "value": {},
         "layer": {
          "type": "string",
-         "description": "core | package:<id> | user | local | env"
+         "description": "core | package:<id> | user | local | env | plexus.yaml (for values that come from plexus.yaml). The labels in the data spec's config.md section 1 are used only by doctor and in start-up errors."
         }
        },
        "required": [
