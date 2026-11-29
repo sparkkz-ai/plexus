@@ -258,3 +258,48 @@ test(
     assert.ok(!text.includes(token.slice(4)), "the token body leaked");
   },
 );
+
+test(
+  "plan:FU-22-9 an adopted reviewer session gets a pxr_ token that auth accepts; its old token is refused",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const old = mintToken(PREFIX.reviewer, (n) => Buffer.alloc(n, 202));
+    const id = "01JQB000000000000000FU2209";
+    const at = h.w.clock.nowMs();
+    // A live reviewer as the outbox review start records it, once its host
+    // ref is known.
+    h.sessions.state.db
+      .prepare(
+        `INSERT INTO sessions (id, role, name, host, runtime, host_ref, report_to, credential,
+           token_sha256, reviewer, action_id, state, created_at, started_at, last_seen_at)
+         VALUES (?, 'reviewer', 'review-1', 'host-fake', 'runtime-fake', ?, 'user', 'reviewer',
+           ?, 'default', '01JQB000000000000000ACT209', 'live', ?, ?, ?)`,
+      )
+      .run(
+        id,
+        JSON.stringify({ host: "fake", id: "h-r", name: "review-1" }),
+        sha256Hex(old),
+        at,
+        at,
+        at,
+      );
+    assert.equal((await h.ok("auth.whoami", {}, old)).session.id, id);
+    const env = { FAKE_SESSION: "r-adopt" };
+    h.knows(env, "h-r");
+    const res = await register(h, { role: "reviewer", env });
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.equal(res.result.session.id, id);
+    assert.equal(res.result.session.role, "reviewer");
+    assert.match(res.result.token, /^pxr_[A-Za-z0-9_-]{43}$/);
+    assert.deepEqual(res.result.environment, [
+      `PLEXUS_TOKEN=${res.result.token}`,
+    ]);
+    assert.equal(
+      (await h.ok("auth.whoami", {}, res.result.token)).session.id,
+      id,
+    );
+    refused(await h.call("auth.whoami", {}, old), "forbidden");
+    assert.equal(h.row(id).token_sha256, sha256Hex(res.result.token));
+  },
+);
