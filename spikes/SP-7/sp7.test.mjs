@@ -164,3 +164,18 @@ test('plan:SP-7-4 the event stream needs the cookie, sends hello, pings and chan
     spike.close();
   }
 });
+
+test('plan:SP-7-5 the via=page variant sets the same cookie on a 200 page that navigates to /', async () => {
+  const { spike, port } = await start();
+  try {
+    spike.issueLink('a', port);
+    const res = await get(port, '/pair?code=code1&via=page');
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.headers['set-cookie'], [
+      'plexus_session=sess1; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000',
+    ]);
+    assert.match(res.body, /location\.replace\('\/'\)/);
+  } finally {
+    spike.close();
+  }
+});
