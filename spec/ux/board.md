@@ -162,7 +162,7 @@ The server builds one card model per job in `board.show`. The schema is `schemas
 | `ext` | object | `ext.<plugin-id>.*` fields; unknown to the core |
 | `updated` | timestamp | When the card's source last changed |
 
-The page builds inbox cards from `inbox.list` (`kind: inbox:<source>`, `title`, `tile` = the item's summary, `status`, `refs`) and reminder cards from `reminder.list` (`kind: reminder`, `title` = the text, `tile` = the due time). They have the same fields, so renderers treat all cards alike.
+The page builds inbox cards from `inbox.list` (`kind: inbox:<source>`, for an integration poll `inbox:<system>`, `title`, `tile` = the item's summary, `status`, `refs`) and reminder cards from `reminder.list` (`kind: reminder`, `title` = the text, `tile` = the due time). They have the same fields, so renderers treat all cards alike.
 
 Fields the table does not settle for each source:
 
