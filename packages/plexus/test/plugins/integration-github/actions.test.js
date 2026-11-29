@@ -710,13 +710,11 @@ describe("IG-2 send", () => {
     assert.equal(existing.requests.length, 1);
   });
 
-  test("plan:IG-2-13 push runs git push with the token in an extra header, never forced, and returns the branch URL", async () => {
+  test("plan:IG-2-13 push runs git push with the token in an extra header passed by environment, never forced, and returns the branch URL", async () => {
     const argv = [
       "git",
       "-C",
       WT,
-      "-c",
-      `http.extraHeader=Authorization: Basic ${BASIC}`,
       "push",
       "https://github.com/example-org/app.git",
       `${H}:refs/heads/feature/node22`,
@@ -734,6 +732,12 @@ describe("IG-2 send", () => {
     assert.equal(runs.length, 1);
     assert.deepEqual(runs[0].argv, argv);
     assert.equal(runs[0].options.env?.GIT_TERMINAL_PROMPT, "0");
+    assert.equal(runs[0].options.env?.GIT_CONFIG_COUNT, "1");
+    assert.equal(runs[0].options.env?.GIT_CONFIG_KEY_0, "http.extraheader");
+    assert.equal(
+      runs[0].options.env?.GIT_CONFIG_VALUE_0,
+      `Authorization: Basic ${BASIC}`,
+    );
     assert.ok(
       !runs[0].argv.some(
         (a) => a === "--force" || a === "-f" || a.startsWith("+"),
@@ -748,13 +752,33 @@ describe("IG-2 send", () => {
     );
   });
 
+  test("plan:IG-2-13 push keeps the auth header and token out of argv (SCR-073)", async () => {
+    const argv = [
+      "git",
+      "-C",
+      WT,
+      "push",
+      "https://github.com/example-org/app.git",
+      `${H}:refs/heads/feature/node22`,
+    ];
+    const draft = { id: "a4s", ...PUSH, target: { ...PUSH.target, head: H } };
+    const { plugin, ctx, runs } = await started(
+      {},
+      { [argv.join(" ")]: { exit: 0 } },
+    );
+    await plugin.actions.send(draft, ctx);
+    assert.equal(runs.length, 1);
+    for (const a of runs[0].argv) {
+      assert.ok(!/extraheader|authorization/i.test(a), a);
+      assert.ok(!a.includes(TOKEN) && !a.includes(BASIC), a);
+    }
+  });
+
   test("plan:IG-2-14 a failed git push gives conflict, unauthorized or unavailable, with no token in the reason", async () => {
     const key = [
       "git",
       "-C",
       WT,
-      "-c",
-      `http.extraHeader=Authorization: Basic ${BASIC}`,
       "push",
       "https://github.com/example-org/app.git",
       `${H}:refs/heads/feature/node22`,
