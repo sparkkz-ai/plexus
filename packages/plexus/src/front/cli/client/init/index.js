@@ -1,19 +1,33 @@
-// `plexus init`, the folder steps (api cli.md section 6.1, steps 1 to 3):
-// check Node and git, create the config folder and the data folder as git
-// repositories, write `plexus.yaml`, and log each step. Each step skips when
-// its result is already in place, so a re-run changes nothing.
+// `plexus init` (api cli.md section 6.1): check Node and git, create the
+// config folder and the data folder as git repositories with `plexus.yaml`,
+// write both credentials, start the server (which writes the permission files
+// and installs the skills), install the login item and open the dashboard.
+// Each step skips when its result is already in place, so a re-run changes
+// nothing. No token is printed or logged.
 
 import { execFile } from "node:child_process";
+import { randomBytes as nodeRandomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
+import {
+  agentTokenPath,
+  ensureAgentToken,
+  mintToken,
+  PREFIX,
+} from "../../../../core/auth/index.js";
 import { createGitLayer } from "../../../../core/git/index.js";
+import {
+  createSecretStore,
+  USER_TOKEN,
+} from "../../../../core/secrets/index.js";
 import { atomicWrite } from "../../../../core/store/documents/index.js";
 import { FORMAT_VERSION } from "../../../../core/store/state/index.js";
 import { GITIGNORE_LINES } from "../../../../core/store/write.js";
 import { configDir, dataDir } from "../../folders.js";
+import { findServer } from "../../server.js";
 
 const PLUGINS_DIR = fileURLToPath(
   new URL("../../../../../plugins/", import.meta.url),
@@ -31,7 +45,16 @@ const MIN_NODE_MAJOR = 22;
  *   prompt?: (question: string) => Promise<string>,
  *   nodeVersion?: string,
  *   pluginsDir?: string,
+ *   secrets?: Pick<import("../../../../core/secrets/store.js").SecretStore, "has" | "set">,
+ *   randomBytes?: (size: number) => Buffer,
+ *   loginItem?: LoginItem,
+ *   desktop?: boolean,
  * }} InitDeps
+ *
+ * The start-at-login item (cli.md section 6.2), built by PK-2.
+ * @typedef {object} LoginItem
+ * @property {(folders: { data: string, config: string }) => Promise<boolean>} exists
+ * @property {(folders: { data: string, config: string }) => Promise<void>} install
  */
 
 class StepError extends Error {}
@@ -104,6 +127,17 @@ async function terminalPrompt(question) {
   } finally {
     rl.close();
   }
+}
+
+/**
+ * Whether a desktop session is present, for opening the dashboard.
+ * @param {string} platform
+ * @param {Record<string, string | undefined>} env
+ */
+function hasDesktop(platform, env) {
+  if (platform === "win32") return true;
+  if (platform === "darwin") return !env.SSH_CONNECTION;
+  return Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
 }
 
 /**
@@ -304,6 +338,88 @@ export async function runInit(input, d) {
     ) {
       await atomicWrite(location, `${JSON.stringify({ data })}\n`);
       await log(3, `location.json points at ${data}`);
+    }
+
+    // Step 4: the agent file token, owner-only.
+    step = 4;
+    const platform = /** @type {NodeJS.Platform} */ (d.platform);
+    const randomBytes = d.randomBytes ?? nodeRandomBytes;
+    const agentFile = agentTokenPath(data);
+    if (!(await exists(agentFile))) {
+      await fs.mkdir(path.dirname(agentFile), { recursive: true });
+      await ensureAgentToken(data, {
+        platform,
+        execFile: d.execFile,
+        randomBytes,
+      });
+      await log(4, "agent file written, owner-only");
+    } else if (
+      platform !== "win32" &&
+      ((await fs.stat(agentFile)).mode & 0o777) !== 0o600
+    ) {
+      await fs.chmod(agentFile, 0o600);
+      await log(4, "agent file made owner-only");
+    } else {
+      await log(4, "agent file already in place");
+    }
+
+    // Step 5: the user token in the OS secret store.
+    step = 5;
+    const secrets = d.secrets ?? createSecretStore({ platform, env: d.env });
+    if (await secrets.has(USER_TOKEN)) {
+      await log(5, "user token already in the OS secret store");
+    } else {
+      try {
+        await secrets.set(USER_TOKEN, mintToken(PREFIX.user, randomBytes));
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
+        throw new StepError(
+          `the OS secret store refused the user token: ${why}`,
+        );
+      }
+      await log(5, "user token created in the OS secret store");
+    }
+
+    // Steps 6 and 8 run `plexus start` and `plexus open` for these folders.
+    const sub = {
+      ...d,
+      env: { ...d.env, PLEXUS_CONFIG_DIR: config },
+      dataFlag: data,
+    };
+
+    // Step 6: the server; at start-up it writes the permission files and
+    // installs the skills.
+    step = 6;
+    if (await findServer(data)) {
+      await log(6, "server already running");
+    } else {
+      const code = await d.clientCommands.start({}, sub);
+      if (code !== 0) throw new StepError(`plexus start exited ${code}`);
+      await log(6, "server started");
+    }
+
+    // Step 7: start at login.
+    step = 7;
+    const loginItem = input.login_item ?? answers.login_item;
+    if (loginItem === false) {
+      await log(7, "login item skipped (--no-login-item)");
+    } else if (!d.loginItem) {
+      await log(7, "login item skipped: not available in this version");
+    } else if (await d.loginItem.exists(folders)) {
+      await log(7, "login item already in place");
+    } else {
+      await d.loginItem.install(folders);
+      await log(7, "login item installed");
+    }
+
+    // Step 8: the dashboard, as `plexus open` does; the link is not printed.
+    step = 8;
+    if (!(d.desktop ?? hasDesktop(d.platform, d.env))) {
+      await log(8, "no desktop session; run plexus open to sign in");
+    } else {
+      const code = await d.clientCommands.open({}, sub);
+      if (code !== 0) throw new StepError(`plexus open exited ${code}`);
+      await log(8, "dashboard opened");
     }
     return 0;
   } catch (err) {

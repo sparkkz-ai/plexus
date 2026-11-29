@@ -113,7 +113,7 @@ async function setup(t) {
         init: runInit,
         start,
         open,
-        .../** @type {any} */ ((extra).clientCommands ?? {}),
+        .../** @type {any} */ (extra.clientCommands ?? {}),
       },
       ...Object.fromEntries(
         Object.entries(extra).filter(([k]) => k !== "clientCommands"),
