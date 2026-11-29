@@ -341,6 +341,8 @@ On macOS, `/usr/bin/security` operates on the user's login keychain (`~/Library/
 | **M3. Presence checks (`secret.list`, `doctor`) without decrypting secrets** | Calling `-w` decrypts every secret unnecessarily. | Run `/usr/bin/security find-generic-password -s plexus -a <account>` **without `-w` or `-g`** (exits `0` if found, `44` `errSecItemNotFound` if absent — reads public attributes only, ~12 ms, never touches encrypted data). Account enumeration uses `security dump-keychain` without `-d`. |
 | **M4. Item manually created in `Keychain Access.app` GUI or locked SSH keychain** | If a user created `plexus`/`user-token` by hand in Keychain Access GUI without trusting `/usr/bin/security`, or ran over headless SSH with `login.keychain-db` locked, `security` fails or prompts. | Pass non-interactive timeout (`10 s`); map non-zero exit (other than `44` not-found) to API error `unavailable` (`"The OS secret store refused or is locked"`, `registry.json` line 7274). Document in troubleshooting: delete manual GUI entry and run `plexus init`. |
 
+- **`security -i` line buffer (measured on macOS, SV-3).** `security -i` reads each input line into a 4096-byte buffer. Longer lines are cut: the `add-generic-password -X <hex>` command runs with the truncated hex and stores a cut value, and the rest of the line is parsed as further commands (exit status 1). A value over about 2,000 bytes therefore cannot be written in one line. The store splits values into items of at most 1,800 ASCII characters (`pxchunk:<n>`, parts `<account>#1..n`) and refuses any write line over 4096 bytes. `security -i` echoes failing input, including the hex value, on stderr, so callers must discard its stderr. Its exit status is that of the last command only, so run one write per process.
+
 ### 4.3 Follow-Up Verification When Pulling on macOS
 
 No macOS check blocks starting `SV-2`, `SV-3`, `PK-1`, or `TR-1a`, and no SCR is needed. When this branch or `main` is pulled on a macOS machine, run:
@@ -351,9 +353,11 @@ node --test spikes/SP-4/sp4.test.mjs
 ```
 
 Expected on macOS:
-1. Zero macOS Keychain authorization dialogs appear during `set`, `-U` overwrite, `get`, `has` (attribute-only), `listAccounts` (`dump-keychain`), `16,384`-char round-trip, child-process read, and `delete`.
+1. Zero macOS Keychain authorization dialogs appear during `set`, `-U` overwrite, `get`, `has` (attribute-only), `listAccounts` (`dump-keychain`), child-process read, and `delete`.
 2. JSON output prints `"skipped": false`, `"cleanupVerifiedZeroRemaining": true`, and latency numbers (`~12–35 ms` per `/usr/bin/security` call).
 3. Optional Electron spot check once `packages/tray` (`TR-1a`) lands: run `npx electron` reading a token written by `node` via `src/core/secrets/` to confirm zero prompt under unsigned Electron on macOS.
+
+The 16,384-character macOS round trip was not run by SP-4. Run with a single `security -i` line, it fails; SV-3's chunked store passes it (`plan:SV-3-1`).
 
 ---
 
@@ -397,7 +401,7 @@ Companion script: `spikes/SP-4/linux-secret-tool.mjs`
 
 | Item | What It Must Implement from SP-4 |
 |---|---|
-| **`SV-3`** (`src/core/secrets/`) | Implement unified store `{ get, set, delete, has, list }` for service `plexus` across `wincred` (`advapi32.dll` via PowerShell with `PSModulePath` stripped + `#1..#N` chunking above `2,560` bytes; persistent `.unref()` worker in server, one-shot `Reflection.Emit` in short-lived CLI/tray calls), `keychain` (`/usr/bin/security -i` `-X <hex>` + `pxb64:` armor for multiline/UTF-8, attribute-only `find-generic-password` for `has`), `secret-service` (`secret-tool` via stdin), and `env` (`PLEXUS_SECRET_<NAME>` for `secret:*` only, never `user-token`). Map OS store lock/refusal to API error `unavailable`. |
+| **`SV-3`** (`src/core/secrets/`) | Implement unified store `{ get, set, delete, has, list }` for service `plexus` across `wincred` (`advapi32.dll` via PowerShell with `PSModulePath` stripped + `#1..#N` chunking above `2,560` bytes; persistent `.unref()` worker in server, one-shot `Reflection.Emit` in short-lived CLI/tray calls), `keychain` (`/usr/bin/security -i` `-X <hex>` + `pxb64:` armor for multiline/UTF-8 + `pxchunk:<n>` chunking into items `<account>#1..n` of at most 1,800 ASCII characters (§4.2), attribute-only `find-generic-password` for `has`), `secret-service` (`secret-tool` via stdin), and `env` (`PLEXUS_SECRET_<NAME>` for `secret:*` only, never `user-token`). Map OS store lock/refusal to API error `unavailable`. |
 | **`SV-2`** (`src/core/auth/`) | Export `writeOwnerOnlyFile(path, content)`, `ensureOwnerOnlyDir(path)`, and `checkOwnerOnly(path)`: POSIX `0o600`/`0o700` + `stat.mode & 0o077 === 0`; Windows `whoami /user /fo csv /nh` (cached SID) + `icacls <path> /inheritance:r /grant:r "*<SID>:(F)"` (or `(OI)(CI)(F)` on dirs) + atomic temp-file-first sequence + SDDL check (`evaluateWindowsOwnerOnlySddl`). |
 | **`SE-1a`** (`src/core/sessions/`) | Reuse `SV-2`'s `ensureOwnerOnlyDir` (`0700` / `*<SID>:(OI)(CI)(F)`) for `<OS cache dir>/plexus/sessions/` and atomic `writeOwnerOnlyFile` (`0600` / `*<SID>:(F)`) for `<key>.json` (`RS-23`). |
 | **`OP-3a`** (`src/core/doctor/`) | In `secrets` check (`operations.md` §4 line 157, `doctor.md` line 33), call `SV-2`'s read-only `checkOwnerOnly('.plexus/agent.token')` (using `.NET` `[File]::GetAccessControl` SDDL on Windows so zero files are written anywhere on disk, preserving `DR-08`) and `SV-3`'s non-decrypting `has` checks where supported. |

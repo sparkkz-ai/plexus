@@ -56,6 +56,8 @@ Example:
 
 Secret names declared by installed packages, and whether each has a value.
 
+`declared_by` lists the ids of the installed packages that declare the name, sorted.
+
 Example:
 
 ```json
@@ -81,6 +83,8 @@ Example:
 ## secret.delete
 
 Delete a secret from the OS secret store.
+
+`name` must match the secret name pattern (data `config.md` section 7).
 
 Example:
 
