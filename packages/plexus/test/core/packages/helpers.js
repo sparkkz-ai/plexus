@@ -59,7 +59,7 @@ export async function writePackage(dir, o) {
       "secrets: [token]",
       "plugins:",
       `  - id: ${plugin}`,
-      "    interface: integration",
+      `    interface: ${plugin.split("-")[0]}`,
       "    entry:",
       "      node: plugin.js",
       "    env_passthrough: [HTTPS_PROXY]",
