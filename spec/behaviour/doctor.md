@@ -8,7 +8,7 @@
 |---|---|
 | `plexus doctor` | All checks. With the server up, the CLI calls `doctor.run` (effect read). With the server down, the CLI runs the checks that need no server itself, reading both folders only, and adds a `server` finding. |
 | `plexus doctor --check <id>` | One check (`only`), with `strict`: a `warn` also fails. Start-up failures name this form. |
-| `plexus doctor --json` | Findings as JSON, `{check, severity, path?, key?, message, fix?}` each. |
+| `plexus doctor --json` | Findings as JSON, `{check, severity, message, fix}` each, as the registry's `Finding` (`fix` is a string or null). The file path or key goes in `message`. |
 
 Exit code (API `cli.md` section 5): 0 when no finding fails; 9 when any `error`, or with `--check` any `warn`, is reported.
 

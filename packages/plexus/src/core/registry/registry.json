@@ -9340,10 +9340,10 @@
      "ok": false,
      "findings": [
       {
-       "check": "backup.age",
+       "check": "backup",
        "severity": "warn",
        "message": "No backup yet",
-       "fix": "plexus backup <dir>"
+       "fix": "Back up from the dashboard (Settings, Backup)"
       }
      ]
     }

@@ -15,6 +15,6 @@ Check ids are the named checks of the behaviour specification. Doctor writes not
 Example:
 
 ```json
-{ "input": {}, "output": { "ok": false, "findings": [ { "check": "backup.age", "severity": "warn", "message": "No backup yet", "fix": "plexus backup <dir>" } ] } }
+{ "input": {}, "output": { "ok": false, "findings": [ { "check": "backup", "severity": "warn", "message": "No backup yet", "fix": "Back up from the dashboard (Settings, Backup)" } ] } }
 ```
 
