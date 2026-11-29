@@ -54,7 +54,7 @@ The inbox shows items with `status = new` and `in_set = 1`.
 
 | Command | Effect | Rule |
 |---|---|---|
-| `inbox.accept {id, job?, create?}` | local | From `new`; otherwise `conflict`. With `create`, or without `job`: creates a job (jobs.md) with the item as its `primary` ref and the source's default job type. With `job`: adds the item as a `tracked` ref. The item records the job. |
+| `inbox.accept {id, job?, create?}` | local | From `new`; otherwise `conflict`. With `create`: creates a job (jobs.md) with the item as its `primary` ref and the source's default job type. With `job`: adds the item as a `tracked` ref. The item records the job. |
 | `inbox.dismiss {id, reason?}` | local | From `new`. |
 | `inbox.restore {id}` | local | From `dismissed`. |
 
@@ -91,7 +91,7 @@ IN-04. Given a dismissed item and a changed version, then it stays `dismissed` a
 IN-05. Given a `new` item in set S, when a result reports S without it, then it has `in_set = 0` and status `new`; when a result omits S, then it is unchanged; when S includes it again, then `in_set = 1`.
 IN-06. Given a result with one invalid item among three, then the two valid items are stored and the cursor advances.
 IN-07. Given a crash after `poll` returned and before step 4 committed, when the server restarts and polls again, then the items are stored once.
-IN-08. Given `inbox.accept` without a job, then a job exists with the item as its `primary` ref and the item is `accepted`.
+IN-08. Given `inbox.accept` with `create`, then a job exists with the item as its `primary` ref and the item is `accepted`.
 IN-09. Given a `poll` session, when it calls `job.setSection`, then it is refused `forbidden`; when it calls `inbox.add` for another source, then it is refused `forbidden`.
 IN-10. Given an agent-run source exceeding its timeout, then the process is killed, the exit is `timeout`, and items it added remain.
 IN-11. Given a poll session that exits, then its session is `ended` and its token is refused.

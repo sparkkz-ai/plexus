@@ -110,7 +110,7 @@ Errors:
 - `conflict`: expect_rev is given and differs from the current rev; details.current_rev holds it.
 - `usage`: Both before and after are given, or no change is given.
 - `invalid`: status is done and outcome is missing, or outcome is given and the resulting status is not done.
-- `invalid`: The resulting status is waiting and waiting_on is missing, or waiting_on is given and the resulting status is not waiting.
+- `invalid`: The resulting status is waiting, the job was not waiting, and waiting_on is missing, or waiting_on is given and the resulting status is not waiting.
 - `invalid`: The before or after job is not in the resulting status column.
 
 Example:
