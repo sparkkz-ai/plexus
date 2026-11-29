@@ -1,6 +1,7 @@
 // The handler table of `invoke`: one function per registry command other
 // than `client` commands, keyed by registry name.
 
+import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { CommandError } from "./errors.js";
@@ -42,6 +43,13 @@ export const IMPLEMENTED = Object.freeze([
   "package.remove",
   "registry.list",
   ...JOB_COMMANDS,
+  "inbox.list",
+  "inbox.show",
+  "inbox.add",
+  "cursor.set",
+  "inbox.accept",
+  "inbox.dismiss",
+  "inbox.restore",
 ]);
 
 /**
@@ -103,6 +111,9 @@ export function registryList(loaded, version) {
  * @param {import("../jobs/index.js").JobsDeps} [options.jobs] The store,
  *   state and settings the job commands use. Without it they answer like
  *   stubs, as no data folder is open.
+ * @param {{ db: import("node:sqlite").DatabaseSync }} [options.state] The
+ *   state database the inbox commands read and write.
+ * @param {import("../intake/items/index.js").InboxOptions} [options.inbox]
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -141,6 +152,10 @@ export function createHandlers(options) {
   table["registry.list"] = registryList(
     options.registry,
     options.version ?? options.registry.registry.version,
+  );
+  Object.assign(
+    table,
+    createInboxCommands({ state: options.state, ...options.inbox }),
   );
   return table;
 }
