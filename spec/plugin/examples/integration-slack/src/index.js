@@ -10,7 +10,7 @@ serve({
   poll: todo,
   actions: {
     async list() {
-      return { actions: [
+      return { ok: true, actions: [
         { name: "message.post", target_schema: { type: "object", required: ["channel"], properties: { channel: str }, additionalProperties: false } },
         { name: "message.reply", target_schema: { type: "object", required: ["channel", "thread_ts"], properties: { channel: str, thread_ts: str }, additionalProperties: false } }
       ] };
