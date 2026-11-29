@@ -55,7 +55,7 @@ function fakeJobs() {
           job: {
             id,
             type: "task",
-            status: "inbox",
+            status: "todo",
             title: "t",
             labels: [],
             refs,
