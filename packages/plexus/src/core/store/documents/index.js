@@ -28,7 +28,10 @@ export {
 /**
  * Validates and writes a document atomically. A document that breaks the
  * grammar, its schema or a limit fails with `invalid` and the file is not
- * touched. Server writes that need zones, revisions or undo use
+ * touched.
+ *
+ * Low level, for tests and tools only: it runs no zone or symbolic link
+ * check, so the server must never use it. Every server write goes through
  * `createDocumentStore`.
  * @param {string} filePath
  * @param {string | import("./parse.js").ParsedDocument} content

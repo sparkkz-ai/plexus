@@ -10,6 +10,7 @@ import {
   StoreError,
 } from "../../../../src/core/store/documents/index.js";
 import { createClock, createTempFolders } from "../../../helpers/index.js";
+import { skipOn } from "../../../helpers/platform.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLES = path.resolve(
@@ -530,4 +531,131 @@ test("data:zone-outside-refused", async (t) => {
       p,
     );
   }
+});
+
+// Added in run 2 for review:DS-3b#1 finding 1: the zone check must not follow
+// symbolic links (behaviour/zones.md rule 3, data/operations.md section 4).
+// Folder links use junctions, which Windows creates without privileges.
+
+/**
+ * @param {string} target
+ * @param {string} link
+ */
+async function linkFolder(target, link) {
+  await fs.mkdir(path.dirname(link), { recursive: true });
+  await fs.symlink(target, link, "junction");
+}
+
+/** @param {unknown} err */
+function isRefused(err) {
+  return err instanceof StoreError && err.code === "internal";
+}
+
+test("data:zone-symlink-refused run folder outside the data folder", async (t) => {
+  const { rootDir, dataDir, store } = await setup(t);
+  const outside = path.join(rootDir, "outside");
+  await fs.mkdir(outside);
+  await linkFolder(outside, path.join(dataDir, "jobs", "a", "runs", "9"));
+  const brief = path.join(dataDir, "jobs", "a", "runs", "9", "brief.md");
+  await assert.rejects(
+    store.write(brief, "Brief prose.\n", "Brief"),
+    isRefused,
+  );
+  const set = store.writeSet();
+  await assert.rejects(set.write(brief, "Brief prose.\n", "Brief"), isRefused);
+  assert.deepEqual(await fs.readdir(outside), []);
+});
+
+test("data:zone-symlink-refused job folder into notes", async (t) => {
+  const { dataDir, store } = await setup(t);
+  const notes = path.join(dataDir, "jobs", "b", "notes");
+  await fs.mkdir(notes, { recursive: true });
+  await linkFolder(notes, path.join(dataDir, "jobs", "c"));
+  const charter = path.join(dataDir, "jobs", "c", "charter.md");
+  await assert.rejects(
+    store.setSection(charter, "Charter", "Goal", "Text.\n"),
+    isRefused,
+  );
+  await assert.rejects(
+    store.update(charter, "Charter", (doc) => doc),
+    isRefused,
+  );
+  assert.deepEqual(await fs.readdir(notes), []);
+});
+
+test("data:zone-symlink-refused lexical .. through a link stays in place", async (t) => {
+  const { rootDir, dataDir, store } = await setup(t);
+  const outside = path.join(rootDir, "outside", "deep");
+  await fs.mkdir(outside, { recursive: true });
+  await linkFolder(outside, path.join(dataDir, "jobs", "x", "notes"));
+  const file = path.join(dataDir, "jobs", "x", "notes", "..", "history.md");
+  await store.write(file, "# History\n", "History");
+  await fs.access(path.join(dataDir, "jobs", "x", "history.md"));
+  assert.deepEqual(await fs.readdir(path.join(rootDir, "outside")), ["deep"]);
+});
+
+// File symbolic links need a privilege on Windows, and junctions are folders only.
+skipOn(
+  "win32",
+  "data:zone-symlink-refused target file is a link",
+  async (t) => {
+    const { rootDir, dataDir, store } = await setup(t);
+    const outside = path.join(rootDir, "outside.md");
+    await fs.writeFile(outside, "Outside.\n");
+    await fs.mkdir(path.join(dataDir, "jobs", "a"), { recursive: true });
+    const card = path.join(dataDir, "jobs", "a", "job.md");
+    await fs.symlink(outside, card);
+    await assert.rejects(
+      store.setSection(card, "Job card", "Card", "Text."),
+      isRefused,
+    );
+    await assert.rejects(
+      store.write(card, await readExample("jobs/node22/job.md"), "Job card"),
+      isRefused,
+    );
+    assert.equal(await fs.readFile(outside, "utf8"), "Outside.\n");
+    assert.ok((await fs.lstat(card)).isSymbolicLink());
+  },
+);
+
+// Review:DS-3b#1 note 3: the server never writes zone 3, so clean-up skips it.
+test("data:atomic-cleanup-skips-workspace", async (t) => {
+  const { dataDir, clock, store } = await setup(t);
+  const old = new Date(clock.nowMs() - 2 * HOUR);
+  const files = [
+    path.join(dataDir, "jobs", "a", "notes", ".n.md.plexus-tmp-0badf00d"),
+    path.join(
+      dataDir,
+      "jobs",
+      "a",
+      "runs",
+      "1",
+      "work",
+      ".w.md.plexus-tmp-0badf00d",
+    ),
+    path.join(
+      dataDir,
+      "jobs",
+      "a",
+      "runs",
+      "1",
+      "attachments",
+      ".x.plexus-tmp-0badf00d",
+    ),
+    path.join(
+      dataDir,
+      "jobs",
+      "a",
+      "runs",
+      "1",
+      ".brief.md.plexus-tmp-0badf00d",
+    ),
+  ];
+  for (const f of files) {
+    await fs.mkdir(path.dirname(f), { recursive: true });
+    await fs.writeFile(f, "x");
+    await fs.utimes(f, old, old);
+  }
+  assert.deepEqual(await store.cleanTemp(), [files[3]]);
+  for (const f of files.slice(0, 3)) await fs.access(f);
 });

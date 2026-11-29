@@ -133,6 +133,9 @@ async function withRetry(fn, sleep) {
  * Writes bytes atomically: temporary file in the same folder, fsync, rename
  * over the target (retried on transient Windows errors), fsync the folder
  * except on Windows (documents.md section 7).
+ *
+ * Low level: no zone or symbolic link check. Server writes go through
+ * `createDocumentStore`.
  * @param {string} filePath
  * @param {string | Uint8Array} data
  * @param {StoreDeps} [deps]
@@ -242,32 +245,109 @@ export function createDocumentStore(options) {
   /** @type {Map<string, CacheEntry>} */
   const cache = new Map();
 
+  /**
+   * Real paths of the two roots (macOS `/var` is `/private/var`). A root
+   * that does not exist yet keeps its resolved path and is retried.
+   * @type {{ data: string, config: string } | null}
+   */
+  let realRoots = null;
+  async function loadRealRoots() {
+    if (realRoots) return realRoots;
+    /** @param {string} root */
+    const real = async (root) => {
+      try {
+        return /** @type {string} */ (await fsx.realpath(root));
+      } catch {
+        return null;
+      }
+    };
+    const [data, config] = await Promise.all([real(dataDir), real(configDir)]);
+    const roots = { data: data ?? dataDir, config: config ?? configDir };
+    if (data && config) realRoots = roots;
+    return roots;
+  }
+  void loadRealRoots();
+
+  /**
+   * The root and segments of a path, against the given roots and, once
+   * known, their real paths.
+   * @param {string} abs
+   * @returns {{ folder: "data" | "config", segs: string[] } | null}
+   */
+  function locate(abs) {
+    /** @type {["data" | "config", string | undefined][]} */
+    const roots = [
+      ["data", dataDir],
+      ["data", realRoots?.data],
+      ["config", configDir],
+      ["config", realRoots?.config],
+    ];
+    for (const [folder, root] of roots) {
+      if (!root) continue;
+      const segs = segmentsBelow(root, abs);
+      if (segs) return { folder, segs };
+    }
+    return null;
+  }
+
   /** @param {string} abs */
   function display(abs) {
-    for (const root of [dataDir, configDir]) {
-      const segs = segmentsBelow(root, abs);
-      if (segs) return segs.join("/");
-    }
-    return abs;
+    return locate(abs)?.segs.join("/") ?? abs;
   }
 
   /**
-   * Refuses a server document write outside zones 1 and 2.
+   * Refuses a server document write outside zones 1 and 2. Lexical only;
+   * every write also runs `guard`, which refuses symbolic links.
    * @param {string} filePath
    * @returns {string} The resolved path.
    */
   function checkZone(filePath) {
     const abs = path.resolve(filePath);
-    const inData = segmentsBelow(dataDir, abs);
-    const inConfig = segmentsBelow(configDir, abs);
+    const where = locate(abs);
     let zone = "outside";
-    if (inData) zone = dataZone(inData);
-    else if (inConfig) zone = configZone(inConfig);
+    if (where?.folder === "data") zone = dataZone(where.segs);
+    else if (where?.folder === "config") zone = configZone(where.segs);
     if (zone !== "server" && zone !== "config") {
       throw new StoreError(
         "internal",
         `Server write to ${abs} refused: the path is in zone ${zone}.`,
       );
+    }
+    return abs;
+  }
+
+  /**
+   * Zone check, then refuses the write when any existing component from the
+   * real root to the target, or the target itself, is a symbolic link
+   * (behaviour/zones.md rule 3; data/operations.md section 4). Windows
+   * junctions are reported as links by `lstat`. Missing components are
+   * created later by the write.
+   * @param {string} filePath
+   * @returns {Promise<string>} The resolved path.
+   */
+  async function guard(filePath) {
+    const roots = await loadRealRoots();
+    const abs = checkZone(filePath);
+    const where = /** @type {{ folder: "data" | "config", segs: string[] }} */ (
+      locate(abs)
+    );
+    let current = roots[where.folder];
+    for (let i = 0; i < where.segs.length; i++) {
+      current = path.join(current, where.segs[i]);
+      let stat;
+      try {
+        stat = await fsx.lstat(current);
+      } catch (err) {
+        if (/** @type {any} */ (err)?.code === "ENOENT") break;
+        throw err;
+      }
+      if (stat.isSymbolicLink()) {
+        const link = where.segs.slice(0, i + 1).join("/");
+        throw new StoreError(
+          "internal",
+          `Server write to ${abs} refused: ${link} is a symbolic link.`,
+        );
+      }
     }
     return abs;
   }
@@ -414,7 +494,7 @@ export function createDocumentStore(options) {
    * @param {BeforeWrite} [before]
    */
   async function write(filePath, content, kind, opts = {}, before) {
-    const abs = checkZone(filePath);
+    const abs = await guard(filePath);
     const current = await readEntry(abs);
     checkExpected(abs, current, opts.expectRev);
     const text = prepare(abs, content, kind, opts.kindOptions);
@@ -431,7 +511,7 @@ export function createDocumentStore(options) {
    * @param {BeforeWrite} [before]
    */
   async function update(filePath, kind, fn, opts = {}, before) {
-    const abs = checkZone(filePath);
+    const abs = await guard(filePath);
     const current = await readEntry(abs);
     checkExpected(abs, current, opts.expectRev);
     if (!current) {
@@ -455,7 +535,7 @@ export function createDocumentStore(options) {
    * @param {BeforeWrite} [before]
    */
   async function writeSection(filePath, kind, name, body, opts = {}, before) {
-    const abs = checkZone(filePath);
+    const abs = await guard(filePath);
     const current = await readEntry(abs);
     checkExpected(abs, current, opts.expectRev);
     const text = current ? current.bytes.toString("utf8") : "";
@@ -526,6 +606,7 @@ export function createDocumentStore(options) {
         for (const abs of [...paths].reverse()) {
           const bytes = previous.get(abs);
           try {
+            await guard(abs);
             if (bytes) {
               await commitBytes(abs, bytes);
             } else {
@@ -555,8 +636,11 @@ export function createDocumentStore(options) {
     /** @type {string[]} */
     const removed = [];
     const cutoff = clock.nowMs() - TEMP_MAX_AGE_MS;
-    /** @param {string} dir */
-    const walk = async (dir) => {
+    /**
+     * @param {string} dir
+     * @param {boolean} inData
+     */
+    const walk = async (dir, inData) => {
       let entries;
       try {
         entries = await fsx.readdir(dir, { withFileTypes: true });
@@ -567,7 +651,11 @@ export function createDocumentStore(options) {
       for (const entry of entries) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-          if (entry.name !== ".git") await walk(full);
+          if (entry.name === ".git") continue;
+          // The server never writes zone 3, so it holds no temporary files.
+          const segs = inData ? segmentsBelow(dataDir, full) : null;
+          if (segs && dataZone(segs) === "workspace") continue;
+          await walk(full, inData);
         } else if (entry.isFile() && TEMP_NAME.test(entry.name)) {
           const stat = await fsx.stat(full);
           if (stat.mtimeMs < cutoff) {
@@ -577,8 +665,8 @@ export function createDocumentStore(options) {
         }
       }
     };
-    await walk(dataDir);
-    await walk(configDir);
+    await walk(dataDir, true);
+    await walk(configDir, false);
     return removed;
   }
 
