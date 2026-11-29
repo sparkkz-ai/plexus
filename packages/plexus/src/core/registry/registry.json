@@ -7224,6 +7224,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
+   "notes": "`declared_by` lists the ids of the installed packages that declare the name, sorted.",
    "example": {
     "input": {},
     "output": {
@@ -7337,7 +7338,8 @@
     "additionalProperties": false,
     "properties": {
      "name": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
      }
     },
     "required": [
@@ -7364,6 +7366,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
+   "notes": "`name` must match the secret name pattern (data `config.md` section 7).",
    "example": {
     "input": {
      "name": "github_token"

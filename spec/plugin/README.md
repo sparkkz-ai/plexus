@@ -205,7 +205,7 @@ A send interrupted by a crash or a timeout has an unknown outcome. The server mu
 - Config holds no secret values. A package declares secret names; the user sets values in the dashboard (`secret.set`, user credential), stored in the OS secret store (data spec, `config.md` section 7).
 - At init the server passes, in `init.secrets`, only the names the plugin may receive (2.3) that resolve. Values are never passed in the environment, in arguments, or in any other call.
 - When a secret value changes, the server restarts each plugin that receives it (`shutdown`, then the start sequence).
-- The server's log writer and the plugin log writer replace each secret value passed to a plugin with `[secret:<name>]` before writing.
+- The plugin log writer replaces each secret value passed to the plugin with `[secret:<name>]`. The server's log writer replaces every known secret value with `[redacted]` (data spec README 2.3).
 
 ### 3.8 Logging
 
