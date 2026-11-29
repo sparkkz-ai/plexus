@@ -1,7 +1,11 @@
 // A host or runtime plugin for the server assembly tests: `host-*` and
 // `runtime-*` ids describe themselves with that interface. The runtime
 // answers `model` and `permissions`; the host spawns by a tool call. It
-// exits on `shutdown` or when stdin closes.
+// exits on `shutdown` or when stdin closes. The host writes the params of
+// its last `spawn` to `spawn.json` in its plugin folder.
+
+import fs from "node:fs";
+import path from "node:path";
 
 const id = String(process.env.PLEXUS_PLUGIN_ID);
 const kind = id.startsWith("host-") ? "host" : "runtime";
@@ -54,6 +58,11 @@ function handle(msg) {
       });
       return;
     case "spawn":
+      fs.mkdirSync(String(process.env.PLEXUS_PLUGIN_DIR), { recursive: true });
+      fs.writeFileSync(
+        path.join(String(process.env.PLEXUS_PLUGIN_DIR), "spawn.json"),
+        JSON.stringify(msg.params),
+      );
       reply({ tool_call: { name: "spawn", arguments: {} } });
       return;
     case "shutdown":

@@ -3,6 +3,7 @@
 // calls commands over HTTP with the test credential source.
 
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -461,5 +462,72 @@ test(
       ),
       '{"role":"x"}\n',
     );
+  },
+);
+
+test(
+  "plan:SV-7-14 auth.whoami shows the session's times in settings.timezone",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(
+      h.configDir,
+      "plexus.yaml",
+      "git_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n",
+      "seed host and runtime",
+    );
+    await commitFile(
+      h.configDir,
+      "config/settings.yaml",
+      "timezone: Pacific/Auckland\n",
+      "seed timezone",
+    );
+    /** @param {string} id @param {"host" | "runtime"} kind */
+    const agent = (id, kind) => ({
+      id,
+      interface: kind,
+      dir: FIXTURES,
+      entry: { node: "agent.js" },
+    });
+    // The real credential source, so the session's own token authenticates.
+    const server = await h.start({
+      credentials: undefined,
+      secrets: memorySecrets({ "user-token": USER_TOKEN }),
+      plugins: [agent("host-fake", "host"), agent("runtime-fake", "runtime")],
+    });
+    const started = await ok(server.port, "session.start", {
+      role: "job_orchestrator",
+      job: "node22",
+      placement: { kind: "folder", path: path.join(h.rootDir, "work") },
+    });
+    assert.match(started.session.started, /\+1[23]:00$/);
+    const spawn = JSON.parse(
+      await fs.readFile(
+        path.join(
+          h.rootDir,
+          "cache",
+          "plexus",
+          "plugins",
+          "host-fake",
+          "spawn.json",
+        ),
+        "utf8",
+      ),
+    );
+    const res = await fetch(
+      `http://127.0.0.1:${server.port}/api/cmd/auth.whoami`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${spawn.env.PLEXUS_TOKEN}`,
+          "X-Plexus-Client": "other",
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      },
+    );
+    const who = /** @type {any} */ (await res.json());
+    assert.equal(who.ok, true, JSON.stringify(who));
+    assert.equal(who.result.session.started, started.session.started);
   },
 );
