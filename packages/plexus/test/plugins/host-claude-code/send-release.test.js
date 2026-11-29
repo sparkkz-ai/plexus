@@ -41,12 +41,10 @@ const AGENTS = [
   },
   {
     pid: 41002,
-    id: "b1be932e",
     kind: "interactive",
     sessionId: "b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2",
     name: "plexus",
     status: "idle",
-    state: "working",
   },
   {
     id: "77d7221b",
@@ -867,4 +865,64 @@ test("plan:HC-1b-17 claude agents and claude stop run against the resolved sessi
   const pctx = fakeCtx([[["claude", "agents"], { stdout: "[]" }]]);
   await plain.list({}, pctx);
   assert.equal(pctx.calls[0].options?.env, undefined);
+});
+
+test("plan:HC-1b-19 release runs claude stop for a live background session that finished its turn or waits for the user (HC-2 live run)", async (t) => {
+  const dir = await sessionsFolder(t);
+  const p = await plugin({ config: { sessions_dir: dir } });
+  const agents = [
+    {
+      pid: 41001,
+      id: "5092f015",
+      kind: "background",
+      sessionId: "5092f015-5951-448b-9944-85031f5cb38a",
+      name: "node22-3",
+      status: "idle",
+      state: "done",
+    },
+    {
+      pid: 41004,
+      id: "30754a55",
+      kind: "background",
+      sessionId: "30754a55-u",
+      name: "review-7f3a",
+      status: "idle",
+      state: "blocked",
+    },
+    {
+      pid: 41005,
+      id: "aaaa0000",
+      kind: "background",
+      sessionId: "aaaa0000-u",
+      name: "failed-1",
+      status: "idle",
+      state: "failed",
+    },
+  ];
+  for (const { id } of agents) {
+    const ctx = fakeCtx([
+      [
+        ["claude", "agents", "--all", "--json"],
+        { stdout: `${JSON.stringify(agents)}\n` },
+      ],
+      [["claude", "stop", id], { stdout: `stopped ${id}\n` }],
+    ]);
+    const r = await p.release(
+      {
+        ref: { host: "claude-code", id, name: id },
+        children: "keep",
+        worktree: "keep",
+      },
+      ctx,
+    );
+    assert.deepEqual(r, { ok: true }, id);
+    assert.deepEqual(
+      ctx.calls.map((c) => c.argv),
+      [
+        ["claude", "agents", "--all", "--json"],
+        ["claude", "stop", id],
+      ],
+      id,
+    );
+  }
 });
