@@ -628,8 +628,9 @@ test("plan:PK-1b-8 step 8 opens the dashboard only when a desktop session is pre
     desktop: true,
     clientCommands: { open: async () => 6 },
   });
-  assert.equal(r.code, 1);
-  assert.match(r.stderr, /step 8/);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /step 8.*http:\/\/127\.0\.0\.1:\d+\/.*plexus open/);
+  assert.doesNotMatch(r.stdout + r.stderr, /pair\?code=|pxu_/);
 });
 
 test("plan:PK-1b-9 an unattended run from an answers file completes every step", async (t) => {
