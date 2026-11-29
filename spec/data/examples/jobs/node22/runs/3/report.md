@@ -1,6 +1,6 @@
 ---
 result: done
-context: {used: "40%", fresh_recommended: false}
+context: {used: 40%, fresh_recommended: false}
 ---
 # Report: node22 run 3
 
