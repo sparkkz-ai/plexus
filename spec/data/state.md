@@ -114,7 +114,7 @@ This is the only list of event types. Each command records the catalogue types o
 | `inbox.item` | `{item_id, change, title}`; change is `seen`, `changed`, `left_set` or `returned` | no | when `seen` | `inbox {short} new: {title}` |
 | `inbox.status` | `{item_id, from, to, job?}` | when `job` set | yes | `inbox {short} {to}` |
 | `action.state` | `{action_id, integration, action, from, to, policy?, awaiting?, url?, error?}` | when `to` is submitted, sent, failed or rejected | same | `action {short} {action} {to}`, then ` ({policy})` for submitted, `: {url}` for sent, `: {error.code}` for failed |
-| `policy.changed` | `{outlet, before, after}` | no | yes | `send policy {outlet} changed` |
+| `policy.changed` | `{outlet, before, after}`; `outlet` is a string, or `null` when the change is to the reviewers list, and then `before` and `after` are `{reviewers: [...]}` | no | yes | `send policy {outlet} changed`; `send policy changed` when `outlet` is `null` |
 | `state.changed` | `{rev}`; `STATE.md` was replaced | no | yes | `STATE.md updated` |
 | `secret.changed` | `{name, op}`; `op` is `set` or `deleted`; never the value | no | yes | `secret {name} {op}` |
 | `auth.changed` | `{credential, op}`; `credential` is `agent` or `user`; `op` is `rotated` or `signed_out` (`signed_out` also carries `count`, the browser sessions ended) | no | yes | `{credential} credential {op}` |
