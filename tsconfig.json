@@ -7,6 +7,6 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext"
   },
-  "include": ["packages/**/*.js"],
+  "include": ["packages/**/*.js", "scripts/**/*.js"],
   "exclude": ["node_modules", "spec"]
 }
