@@ -125,6 +125,8 @@ test(
     const j = await spawned(h, "job_orchestrator");
     await h.ok("session.release", { session: j.id }, j.orch.token);
     assert.equal(h.row(j.id).state, "ended");
+    // A matching ended session with role reviewer named still refuses usage.
+    refused(await register(h, { role: "reviewer", env: j.env }), "usage");
     const res = await register(h, {
       role: "job_orchestrator",
       job: "node22",
@@ -135,8 +137,6 @@ test(
     assert.equal(res.result.session.state, "live");
     assert.equal(res.result.session.report_to, "user");
     assert.equal(h.row(j.id).state, "ended");
-    // A matching ended session with role reviewer named still refuses usage.
-    refused(await register(h, { role: "reviewer", env: j.env }), "usage");
   },
 );
 

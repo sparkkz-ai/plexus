@@ -686,6 +686,75 @@ function sessionConfirm(deps) {
 }
 
 /**
+ * The `usage` refusals of a register that adopts no session.
+ * @param {Record<string, any>} args
+ */
+function registerUsage(args) {
+  if (args.role === "reviewer" || args.role === "poll") {
+    throw new CommandError(
+      "usage",
+      `Only the server starts ${args.role} sessions.`,
+    );
+  }
+  if (
+    (args.role === "worker" || args.role === "job_orchestrator") &&
+    !args.job
+  ) {
+    throw new CommandError("usage", `A ${args.role} session needs a job.`);
+  }
+  if (args.role === "worker" && !args.run) {
+    throw new CommandError("usage", "A worker session needs a run.");
+  }
+}
+
+/**
+ * Adopts a non-ended session whose recorded host ref matches the caller's:
+ * stores the hash of a new token, which revokes the old one, and keeps its
+ * host ref, role and lease (behaviour `runs-sessions.md` session.register
+ * step 2).
+ * @param {SessionsDeps} deps
+ * @param {HandlerContext} ctx
+ * @param {Record<string, any>} row
+ * @param {string} token
+ * @param {number | null} pid
+ */
+async function adopt(deps, ctx, row, token, pid) {
+  const d = db(deps);
+  await ctx.write({
+    actor: /** @type {string} */ (ctx.actor),
+    job: row.job ?? undefined,
+    rows(tx) {
+      tx.db
+        .prepare(
+          "UPDATE sessions SET token_sha256 = ?, last_seen_at = ?, rev = rev + 1 WHERE id = ?",
+        )
+        .run(sha256Hex(token), deps.clock.nowMs(), row.id);
+      return {};
+    },
+  });
+  const held = /** @type {any} */ (
+    d
+      .prepare(
+        "SELECT role, session, acquired_at FROM role_leases WHERE session = ? ORDER BY role",
+      )
+      .get(row.id)
+  );
+  return {
+    session: view(deps, row.id),
+    lease: held
+      ? {
+          role: held.role,
+          session: held.session,
+          since: now({ nowMs: () => held.acquired_at }, tz(deps)),
+        }
+      : null,
+    token,
+    environment: [`PLEXUS_TOKEN=${token}`],
+    pid,
+  };
+}
+
+/**
  * @param {SessionsDeps} deps
  * @returns {Handler}
  */
@@ -696,21 +765,6 @@ function sessionRegister(deps) {
         "forbidden",
         "The caller presents a session token; it is already registered.",
       );
-    }
-    if (args.role === "reviewer" || args.role === "poll") {
-      throw new CommandError(
-        "usage",
-        `Only the server starts ${args.role} sessions.`,
-      );
-    }
-    if (
-      (args.role === "worker" || args.role === "job_orchestrator") &&
-      !args.job
-    ) {
-      throw new CommandError("usage", `A ${args.role} session needs a job.`);
-    }
-    if (args.role === "worker" && !args.run) {
-      throw new CommandError("usage", "A worker session needs a run.");
     }
     if (args.job) await jobPlace(deps, args.job);
     if (args.run) await runOf(deps, args.job, args.run);
@@ -747,11 +801,16 @@ function sessionRegister(deps) {
     const known = /** @type {any} */ (
       d
         .prepare(
-          `SELECT * FROM sessions WHERE host = ? AND state <> 'ended'
-             AND json_extract(host_ref, '$.id') = ? ORDER BY created_at DESC`,
+          `SELECT * FROM sessions WHERE state <> 'ended'
+             AND json_extract(host_ref, '$.host') = ? AND json_extract(host_ref, '$.id') = ?
+           ORDER BY created_at DESC`,
         )
-        .get(host, String(ref.id))
+        .get(String(ref.host), String(ref.id))
     );
+    if (known && known.state !== "starting") {
+      return adopt(deps, ctx, known, token, pid);
+    }
+    if (!known) registerUsage(args);
     const target = known
       ? known
       : claimed
@@ -765,7 +824,7 @@ function sessionRegister(deps) {
         `Session ${args.session} does not exist.`,
       );
     }
-    if (!known && target && target.state !== "starting") {
+    if (target && target.state !== "starting") {
       throw new CommandError(
         "conflict",
         `Session ${target.id} is ${target.state}, not starting.`,
@@ -795,31 +854,21 @@ function sessionRegister(deps) {
       id = target.id;
       await goLive(deps, ctx, id, ref, { token, actor });
     } else {
-      id = target ? target.id : deps.ids();
-      const name = target
-        ? target.name
-        : uniqueName(
-            d,
-            host,
-            role === "orchestrator"
-              ? "plexus"
-              : role === "worker"
-                ? `${job}-${args.run}`
-                : /** @type {string} */ (job),
-          );
+      id = deps.ids();
+      const name = uniqueName(
+        d,
+        host,
+        role === "orchestrator"
+          ? "plexus"
+          : role === "worker"
+            ? `${job}-${args.run}`
+            : /** @type {string} */ (job),
+      );
       await ctx.write({
         actor,
         job: job ?? undefined,
         rows(tx) {
           const at = deps.clock.nowMs();
-          if (target) {
-            tx.db
-              .prepare(
-                "UPDATE sessions SET token_sha256 = ?, last_seen_at = ?, rev = rev + 1 WHERE id = ?",
-              )
-              .run(sha256Hex(token), at, id);
-            return {};
-          }
           tx.db
             .prepare(
               `INSERT INTO sessions (id, role, job, run, name, host, runtime, host_ref, report_to, credential,
