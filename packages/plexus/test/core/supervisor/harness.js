@@ -149,6 +149,8 @@ export async function setup(t, options) {
   const crashes = [];
   /** @type {any[]} */
   const late = [];
+  /** @type {any[]} */
+  const events = [];
   const supervisor = createSupervisor({
     plugins: options.plugins,
     env: options.env ?? baseEnv(),
@@ -165,6 +167,7 @@ export async function setup(t, options) {
     onState: (e) => states.push(e),
     onCrash: (e) => crashes.push(e),
     onLateResponse: (e) => late.push(e),
+    emit: (e) => events.push(e),
   });
   const pluginDir = (/** @type {string} */ id) =>
     path.join(cacheDir, "plexus", "plugins", id);
@@ -197,6 +200,7 @@ export async function setup(t, options) {
     states,
     crashes,
     late,
+    events,
     supervisor,
     pluginDir,
     logFile,
