@@ -6011,6 +6011,10 @@
     {
      "code": "not_found",
      "when": "The integration does not exist"
+    },
+    {
+     "code": "unavailable",
+     "when": "The integration plugin is not enabled or not ready"
     }
    ],
    "idempotent": "yes",
@@ -6263,8 +6267,16 @@
      "when": "The plugin's validate returns ok: false, or a normalised target that differs from the stored one; the action stays in draft and details.reason holds its reason"
     },
     {
+     "code": "conflict",
+     "when": "The plugin's validate returns conflict (actions.md V3); the action stays in draft"
+    },
+    {
      "code": "unavailable",
      "when": "Under auto, the integration is unavailable; the action is left submitted and shown to the user"
+    },
+    {
+     "code": "unavailable",
+     "when": "The integration plugin is not enabled or not ready; the action stays in draft"
     }
    ],
    "idempotent": "no",

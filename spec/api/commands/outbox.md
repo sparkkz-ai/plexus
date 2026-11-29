@@ -19,6 +19,7 @@ Actions each integration offers, with schemas and effective policy mode.
 Errors:
 
 - `not_found`: The integration does not exist.
+- `unavailable`: The integration plugin is not enabled or not ready.
 
 Example:
 
@@ -76,7 +77,9 @@ Errors:
 - `not_found`: The action does not exist.
 - `conflict`: The action is not in draft.
 - `invalid`: The plugin's validate returns ok: false, or a normalised target that differs from the stored one; the action stays in draft and details.reason holds its reason.
+- `conflict`: The plugin's validate returns conflict (actions.md V3); the action stays in draft.
 - `unavailable`: Under auto, the integration is unavailable; the action is left submitted and shown to the user.
+- `unavailable`: The integration plugin is not enabled or not ready; the action stays in draft.
 
 Example:
 
