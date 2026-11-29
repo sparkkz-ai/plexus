@@ -120,7 +120,7 @@ test("behaviour:JOB-01 test one", () => {});
   assert.equal(result.ok, false);
   assert.equal(result.reason, "removed_test_name");
   assert.ok(
-    result.missing && result.missing.includes("behaviour:JOB-02 test two"),
+    result.missing?.includes("behaviour:JOB-02 test two"),
     `Expected missing test name, got: ${JSON.stringify(result)}`,
   );
 });
