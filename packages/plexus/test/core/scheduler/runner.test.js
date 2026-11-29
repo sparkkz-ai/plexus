@@ -150,7 +150,10 @@ async function openRunner(t, o) {
         "SELECT type, actor, data FROM events WHERE type = ? ORDER BY seq",
       )
       .all("schedule.run")
-      .map((e) => ({ ...e, data: JSON.parse(String(e.data)) }));
+      .map((/** @type {any} */ e) => ({
+        ...e,
+        data: JSON.parse(String(e.data)),
+      }));
   /** Ticks every TICK_MS up to `iso` (inclusive), settling runs each time. */
   const tickUntil = async (/** @type {string} */ iso) => {
     const until = Date.parse(iso);

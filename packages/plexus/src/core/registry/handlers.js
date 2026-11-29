@@ -4,6 +4,10 @@
 import { AUTH_COMMANDS } from "../auth/index.js";
 import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
+import {
+  createScheduleCommands,
+  SCHEDULE_COMMANDS,
+} from "../scheduler/runner.js";
 import { createSecretCommands, SECRET_COMMANDS } from "../secrets/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { CommandError } from "./errors.js";
@@ -54,6 +58,7 @@ export const IMPLEMENTED = Object.freeze([
   "inbox.restore",
   ...SECRET_COMMANDS,
   ...AUTH_COMMANDS,
+  ...SCHEDULE_COMMANDS,
 ]);
 
 /**
@@ -123,6 +128,9 @@ export function registryList(loaded, version) {
  *   like stubs.
  * @param {Record<string, Handler>} [options.auth] The `auth.*` table
  *   `createAuth` returns. Without it they answer like stubs.
+ * @param {{ list(): unknown, run(args: { id: string }): unknown }} [options.scheduler]
+ *   The scheduler the `schedule.*` commands use (`createScheduler`). Without
+ *   it they answer like stubs.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -170,6 +178,11 @@ export function createHandlers(options) {
     );
   } else {
     for (const name of SECRET_COMMANDS) table[name] = notImplemented(name);
+  }
+  if (options.scheduler) {
+    Object.assign(table, createScheduleCommands(options.scheduler));
+  } else {
+    for (const name of SCHEDULE_COMMANDS) table[name] = notImplemented(name);
   }
   table["registry.list"] = registryList(
     options.registry,
