@@ -1,3 +1,4 @@
 export { createContext } from "./context.js";
 export * from "./protocol/index.js";
+export { fillPaths, markPaths } from "./replay.js";
 export { serve } from "./serve.js";

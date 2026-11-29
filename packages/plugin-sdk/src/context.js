@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import {
   createExecReplayManager,
   createHttpReplayManager,
+  pathsFromParams,
   recordExecCall,
   recordHttpInteraction,
   redactSecrets,
@@ -20,6 +21,21 @@ function reportToKit(event) {
   if (typeof monitor === "function") monitor(event);
 }
 
+/** Per-call context builders, keyed by the context `createContext` returns. */
+const forCall = new WeakMap();
+
+/**
+ * The context for one method call: the same `log`, with `http` and `exec`
+ * that also know the folders the call's params name (`data_dir`,
+ * `config_dir`, `cache_dir`, `placement.path`) for fixture path placeholders.
+ * @param {any} ctx a context from `createContext`
+ * @param {any} params
+ */
+export function contextForCall(ctx, params) {
+  const build = forCall.get(ctx);
+  return build ? build(params) : ctx;
+}
+
 /**
  * Creates the execution context (`ctx = { log, http, exec }`) passed to plugin methods.
  *
@@ -32,6 +48,7 @@ export function createContext(initParams = {}, options = {}) {
   const testConfig = initParams?.test ?? {};
   const replayDir = testConfig.replay_dir;
   const recordDir = testConfig.record_dir;
+  const initPaths = pathsFromParams(initParams);
 
   // Set up replay managers if replay_dir is provided
   const httpReplay = replayDir
@@ -71,12 +88,26 @@ export function createContext(initParams = {}, options = {}) {
    * @param {any} [fetchOptions]
    */
   async function http(url, fetchOptions = {}) {
+    return httpIn(initPaths, url, fetchOptions);
+  }
+
+  /**
+   * @param {import("./replay.js").RunPaths} paths
+   * @param {string | URL} url
+   * @param {any} [fetchOptions]
+   */
+  async function httpIn(paths, url, fetchOptions = {}) {
     const method = (fetchOptions.method || "GET").toUpperCase();
     const urlStr = url.toString();
 
     // 1. Replay mode
     if (httpReplay) {
-      const matched = httpReplay.match(method, urlStr, fetchOptions.body);
+      const matched = httpReplay.match(
+        method,
+        urlStr,
+        fetchOptions.body,
+        paths,
+      );
       reportToKit({
         type: "http",
         method,
@@ -176,6 +207,7 @@ export function createContext(initParams = {}, options = {}) {
           },
         },
         secrets,
+        paths,
       );
     }
 
@@ -190,13 +222,23 @@ export function createContext(initParams = {}, options = {}) {
    * @returns {Promise<{ exit: number, stdout: string, stderr: string }>}
    */
   async function exec(argv, execOptions = {}) {
+    return execIn(initPaths, argv, execOptions);
+  }
+
+  /**
+   * @param {import("./replay.js").RunPaths} paths
+   * @param {string[]} argv
+   * @param {any} [execOptions]
+   * @returns {Promise<{ exit: number, stdout: string, stderr: string }>}
+   */
+  async function execIn(paths, argv, execOptions = {}) {
     if (!Array.isArray(argv) || argv.length < 1) {
       throw new TypeError("argv must be an array with at least 1 element");
     }
 
     // 1. Replay mode
     if (execReplay) {
-      const matched = execReplay.match(argv);
+      const matched = execReplay.match(argv, paths);
       reportToKit({
         type: "exec",
         argv: [...argv],
@@ -279,15 +321,23 @@ export function createContext(initParams = {}, options = {}) {
           stderr: result.stderr,
         },
         secrets,
+        paths,
       );
     }
 
     return result;
   }
 
-  return {
-    log,
-    http,
-    exec,
-  };
+  const ctx = { log, http, exec };
+  forCall.set(ctx, (/** @type {any} */ params) => {
+    const paths = { ...initPaths, ...pathsFromParams(params) };
+    return {
+      log,
+      http: (/** @type {string | URL} */ url, /** @type {any} */ o) =>
+        httpIn(paths, url, o),
+      exec: (/** @type {string[]} */ argv, /** @type {any} */ o) =>
+        execIn(paths, argv, o),
+    };
+  });
+  return ctx;
 }

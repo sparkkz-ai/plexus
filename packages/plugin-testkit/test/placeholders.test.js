@@ -70,16 +70,14 @@ function remove(dir) {
 }
 
 test("plan:FU-1-6 the kit replays an exec.json argv holding {plugin_dir}", async () => {
-  const exec = {
-    calls: [
-      {
-        argv: ["plexus-fu1-missing-tool", `{plugin_dir}${path.sep}marketplace`],
-        exit: 0,
-        stdout: "",
-        stderr: "",
-      },
-    ],
+  // refs.get runs in several kit tests; each run consumes one call.
+  const call = {
+    argv: ["plexus-fu1-missing-tool", `{plugin_dir}${path.sep}marketplace`],
+    exit: 0,
+    stdout: "",
+    stderr: "",
   };
+  const exec = { calls: Array.from({ length: 20 }, () => call) };
   const { dir } = makePackage(`${JSON.stringify(exec)}\n`);
   try {
     const run = await runPackage(dir, { timeouts: FAST });

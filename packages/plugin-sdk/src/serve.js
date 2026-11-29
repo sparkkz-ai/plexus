@@ -1,5 +1,5 @@
 import util from "node:util";
-import { createContext } from "./context.js";
+import { contextForCall, createContext } from "./context.js";
 import {
   buildFailResponse,
   buildFailResult,
@@ -237,7 +237,11 @@ export function serve(impl, options = {}) {
 
     // Execute method handler
     try {
-      let result = await target.call(receiver, params, ctx);
+      let result = await target.call(
+        receiver,
+        params,
+        contextForCall(ctx, params),
+      );
 
       // Normalize returned value
       if (result === undefined || result === null) {

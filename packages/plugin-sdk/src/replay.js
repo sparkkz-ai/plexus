@@ -124,6 +124,94 @@ export function deepEqual(a, b) {
 }
 
 /**
+ * The run's folders named by fixture path placeholders
+ * (contract-tests.md section 3).
+ * @typedef {{plugin_dir?: string, data_dir?: string, config_dir?: string, cache_dir?: string, placement?: string}} RunPaths
+ */
+
+const PATH_NAMES = /** @type {const} */ ([
+  "plugin_dir",
+  "data_dir",
+  "config_dir",
+  "cache_dir",
+]);
+
+/**
+ * The run's folders a call's params name: the four directories and
+ * `placement.path`. Absent or empty values are left out.
+ * @param {any} params
+ * @returns {RunPaths}
+ */
+export function pathsFromParams(params) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  if (!params || typeof params !== "object") return out;
+  for (const name of PATH_NAMES) {
+    if (typeof params[name] === "string" && params[name]) {
+      out[name] = params[name];
+    }
+  }
+  const placement = params.placement?.path;
+  if (typeof placement === "string" && placement) out.placement = placement;
+  return out;
+}
+
+/**
+ * Recursively applies a string transform to strings in arrays and objects.
+ * @param {any} value @param {(s: string) => string} fn
+ * @returns {any}
+ */
+function mapStrings(value, fn) {
+  if (typeof value === "string") return fn(value);
+  if (Array.isArray(value)) return value.map((v) => mapStrings(v, fn));
+  if (value && typeof value === "object") {
+    /** @type {Record<string, any>} */
+    const copy = {};
+    for (const [k, v] of Object.entries(value)) copy[k] = mapStrings(v, fn);
+    return copy;
+  }
+  return value;
+}
+
+/**
+ * Replaces `{plugin_dir}`, `{data_dir}`, `{config_dir}`, `{cache_dir}` and
+ * `{placement}` with the run's paths, in a string or in the strings of an
+ * array or object. Placeholders with no known path are left as they are.
+ * @param {any} value @param {RunPaths} [paths]
+ * @returns {any}
+ */
+export function fillPaths(value, paths = {}) {
+  const entries = Object.entries(paths).filter(([, v]) => v);
+  if (entries.length === 0) return value;
+  return mapStrings(value, (s) => {
+    let out = s;
+    for (const [name, p] of entries) out = out.replaceAll(`{${name}}`, p);
+    return out;
+  });
+}
+
+/**
+ * The reverse of {@link fillPaths} for recording: replaces each of the run's
+ * paths with its placeholder, longest path first so a folder nested in
+ * another keeps its own name.
+ * @param {any} value @param {RunPaths} [paths]
+ * @returns {any}
+ */
+export function markPaths(value, paths = {}) {
+  const entries = Object.entries(paths)
+    .filter(([, v]) => v)
+    .sort((a, b) => String(b[1]).length - String(a[1]).length);
+  if (entries.length === 0) return value;
+  return mapStrings(value, (s) => {
+    let out = s;
+    for (const [name, p] of entries) {
+      out = out.replaceAll(/** @type {string} */ (p), `{${name}}`);
+    }
+    return out;
+  });
+}
+
+/**
  * Creates an HTTP replay manager for the given replay directory.
  *
  * @param {string} replayDir
@@ -155,8 +243,9 @@ export function createHttpReplayManager(replayDir, secrets = {}) {
      * @param {string} method
      * @param {string} url
      * @param {any} [body]
+     * @param {RunPaths} [paths]
      */
-    match(method, url, body) {
+    match(method, url, body, paths = {}) {
       const reqMethod = (method || "GET").toUpperCase();
       const reqUrl = url.toString();
 
@@ -175,7 +264,7 @@ export function createHttpReplayManager(replayDir, secrets = {}) {
         const itemMethod = (item.request?.method || "GET").toUpperCase();
         if (itemMethod !== reqMethod) continue;
 
-        const itemUrl = item.request?.url;
+        const itemUrl = fillPaths(item.request?.url, paths);
         const urlMatches =
           reqUrl === itemUrl ||
           redactString(reqUrl, secrets) === itemUrl ||
@@ -183,10 +272,11 @@ export function createHttpReplayManager(replayDir, secrets = {}) {
         if (!urlMatches) continue;
 
         if (item.request?.body !== undefined) {
+          const itemBody = fillPaths(item.request.body, paths);
           const redactedReqBody = redactSecrets(parsedReqBody, secrets);
           const bodyMatches =
-            deepEqual(parsedReqBody, item.request.body) ||
-            deepEqual(redactedReqBody, item.request.body);
+            deepEqual(parsedReqBody, itemBody) ||
+            deepEqual(redactedReqBody, itemBody);
           if (!bodyMatches) continue;
         }
 
@@ -226,8 +316,9 @@ export function createExecReplayManager(replayDir, secrets = {}) {
      * Finds and consumes the next matching exec call in order.
      *
      * @param {string[]} argv
+     * @param {RunPaths} [paths]
      */
-    match(argv) {
+    match(argv, paths = {}) {
       for (const call of calls) {
         if (call._consumed) continue;
         if (!Array.isArray(call.argv) || call.argv.length !== argv.length)
@@ -235,7 +326,7 @@ export function createExecReplayManager(replayDir, secrets = {}) {
 
         let allMatch = true;
         for (let i = 0; i < argv.length; i++) {
-          const expected = call.argv[i];
+          const expected = fillPaths(call.argv[i], paths);
           const actual = argv[i];
           const argMatches =
             actual === expected ||
@@ -264,11 +355,13 @@ export function createExecReplayManager(replayDir, secrets = {}) {
  * @param {string} recordDir
  * @param {any} interaction
  * @param {Record<string, unknown>} secrets
+ * @param {RunPaths} [paths]
  */
 export async function recordHttpInteraction(
   recordDir,
   interaction,
   secrets = {},
+  paths = {},
 ) {
   await fsp.mkdir(recordDir, { recursive: true });
   const filePath = path.join(recordDir, "http.json");
@@ -289,12 +382,20 @@ export async function recordHttpInteraction(
   const redacted = {
     request: {
       method: (interaction.request?.method || "GET").toUpperCase(),
-      url: redactString(interaction.request?.url?.toString() || "", secrets),
+      url: markPaths(
+        redactString(interaction.request?.url?.toString() || "", secrets),
+        paths,
+      ),
       ...(interaction.request?.headers
         ? { headers: redactSecrets(interaction.request.headers, secrets) }
         : {}),
       ...(interaction.request?.body !== undefined
-        ? { body: redactSecrets(interaction.request.body, secrets) }
+        ? {
+            body: markPaths(
+              redactSecrets(interaction.request.body, secrets),
+              paths,
+            ),
+          }
         : {}),
     },
     response: {
@@ -317,8 +418,14 @@ export async function recordHttpInteraction(
  * @param {string} recordDir
  * @param {any} call
  * @param {Record<string, unknown>} secrets
+ * @param {RunPaths} [paths]
  */
-export async function recordExecCall(recordDir, call, secrets = {}) {
+export async function recordExecCall(
+  recordDir,
+  call,
+  secrets = {},
+  paths = {},
+) {
   await fsp.mkdir(recordDir, { recursive: true });
   const filePath = path.join(recordDir, "exec.json");
 
@@ -336,7 +443,9 @@ export async function recordExecCall(recordDir, call, secrets = {}) {
   }
 
   const redacted = {
-    argv: call.argv.map((arg) => redactString(arg, secrets)),
+    argv: call.argv.map((/** @type {string} */ arg) =>
+      markPaths(redactString(arg, secrets), paths),
+    ),
     exit: call.exit ?? 0,
     stdout: redactString(call.stdout ?? "", secrets),
     stderr: redactString(call.stderr ?? "", secrets),

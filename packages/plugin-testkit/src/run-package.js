@@ -695,6 +695,7 @@ export async function runPlugin({ pkgDir, manifest, plugin, inputs, options }) {
           fixtures,
           root,
           pluginDir,
+          dataDir,
           timeouts: { call: t.call, settle: t.settle },
           snapshot,
           open: async ({ replayDir, exempt: isExempt, label }) => {
