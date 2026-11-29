@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "plexus": { "command": "plexus", "args": ["mcp"] },
+    "kit-home": { "command": "kit-home" }
+  },
+  "projects": {
+    "/kit/project": {
+      "mcpServers": { "kit-project": { "command": "kit-project" } }
+    }
+  }
+}

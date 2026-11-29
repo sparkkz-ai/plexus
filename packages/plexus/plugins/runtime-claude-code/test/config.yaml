@@ -1,0 +1,4 @@
+# Kit config (contract-tests.md 1): one tier overridden, so R1 checks the override.
+runtime-claude-code:
+  models:
+    deep: kit-deep-override
