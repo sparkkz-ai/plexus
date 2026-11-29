@@ -2,7 +2,8 @@
 // `runtime-*` ids describe themselves with that interface. The runtime
 // answers `permissions` and `installSkills` and appends each call's method
 // and params to `calls.jsonl` in its plugin folder; an id containing
-// `broken` answers both with `{ok:false}`. The host's `list` reports the
+// `broken` answers both with `{ok:false}`; one containing `policy` writes the
+// policy it is given into its permission file as well. The host's `list` reports the
 // session `ref-1` as live. It exits on `shutdown` or when stdin closes.
 
 import fs from "node:fs";
@@ -12,6 +13,7 @@ const id = String(process.env.PLEXUS_PLUGIN_ID);
 const dir = String(process.env.PLEXUS_PLUGIN_DIR);
 const kind = id.startsWith("host-") ? "host" : "runtime";
 const broken = id.includes("broken");
+const echoPolicy = id.includes("policy");
 /** @param {any} msg */
 const send = (msg) =>
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);
@@ -71,7 +73,11 @@ function handle(msg) {
           files: [
             {
               name: "settings.json",
-              content: `${JSON.stringify({ role: msg.params.role })}\n`,
+              content: `${JSON.stringify(
+                echoPolicy
+                  ? { role: msg.params.role, policy: msg.params.policy }
+                  : { role: msg.params.role },
+              )}\n`,
             },
           ],
         },
