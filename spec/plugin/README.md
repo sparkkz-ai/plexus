@@ -377,7 +377,7 @@ Names this unit defines that other units use as written here. Names owned by the
 | `test/config.yaml`, `test/secrets.yaml`, `test/scenarios.yaml`, `test/fixtures/` | Contract kit inputs in a package | contract-tests.md |
 | manifest fields `overlays`, `schedules` (with `mcp_read`), `agent_policy`, `protected`, `plugins[].entry`, `config_schema` (per plugin), `secrets` (per plugin), `env_passthrough`, `whoami_env` | Manifest fields beyond the design's | here, API (`host.status` `whoami_env`) |
 | `plexus-plugin-sdk`, `serve(impl)`, `ctx.log/http/exec` | Node SDK | here, author guide |
-| `plexus-contract-kit` | Contract test kit, run with `npx plexus-contract-kit <dir>` | contract-tests.md |
+| `plexus-plugin-testkit` | Contract test kit, run with `npx plexus-plugin-testkit <dir>` | contract-tests.md |
 | host capabilities `spawn`, `wake`, `completion_push`, `runtime_launch` (`argv`/`agent`), `runtimes` | Host capabilities | host.md, API (`host.status`) |
 | spawn params `folder_files`, `parent`, `takeover_of`; placement `root`; release params `children`, `worktree` | Host params | host.md, behaviour |
 | runtime operation `launch` with `interactive` | Argv for host-started and poll sessions | runtime.md, behaviour |

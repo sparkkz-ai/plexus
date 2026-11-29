@@ -65,7 +65,7 @@ serve({
 **5. Record fixtures and write scenarios** (contract-tests.md 3, 4). Run once against the real API with recording on:
 
 ```sh
-npx plexus-contract-kit . --record
+npx plexus-plugin-testkit . --record
 ```
 
 This writes `test/fixtures/integration-statuspage/http.json`. Add `test/config.yaml` (`{integration-statuspage: {page_id: abc}}`), `test/secrets.yaml` (`{statuspage_token: fake}`) and `test/scenarios.yaml` with `refs.parse` samples.
@@ -73,7 +73,7 @@ This writes `test/fixtures/integration-statuspage/http.json`. Add `test/config.y
 **6. Run the contract kit** (contract-tests.md 5).
 
 ```sh
-npx plexus-contract-kit .
+npx plexus-plugin-testkit .
 ```
 
 Fix every failure. Tests reported as skipped need scenario input.
