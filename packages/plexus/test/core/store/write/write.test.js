@@ -483,7 +483,7 @@ test("behaviour:SRV-06", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   assert.equal(count(await h.read(CARD), "note: left over"), 1);
   assert.equal(count(await h.read(CARD), "note: also left"), 1);
   assert.equal(count(await h.read(JOURNAL), "note: left over"), 1);
-  assert.equal((await h.subjects())[0], RECOVER_SUBJECT);
+  assert.equal((await h.subjects())[0], "plexus: startup render");
   assert.equal(await h.status(), "");
   const card = await h.read(CARD);
   const commits = (await h.subjects()).length;
@@ -545,6 +545,37 @@ test("plan:DS-7-gitignore-before-recover", {
   assert.equal(await h.status(), "");
   assert.equal(await h.status(h.configDir), "");
   assert.equal(await h.read(".plexus/agent.token"), "secret\n");
+});
+
+test("plan:SV-1-9", { timeout: TEST_TIMEOUT_MS }, async (t) => {
+  // SCR-040: the .gitignore repair is its own commit, made before the R2
+  // recovery commit, which holds the other uncommitted changes.
+  const h = await openWriteHarness(t);
+  const data = /** @type {string} */ (await h.read(".gitignore"));
+  await commitFile(
+    h.dataDir,
+    ".gitignore",
+    data.replace("/.plexus/\n", ""),
+    "lose a line",
+  );
+  await h.store.setSection(h.abs(CARD), "Job card", "Where I am", "Crashed.");
+
+  await h.restart({ crashed: true });
+  assert.deepEqual((await h.subjects()).slice(0, 2), [
+    RECOVER_SUBJECT,
+    "plexus: startup gitignore",
+  ]);
+  assert.deepEqual(await h.changed(h.dataDir, "HEAD~1"), [".gitignore"]);
+  assert.deepEqual(await h.changed(h.dataDir, "HEAD"), [CARD]);
+  const message = await h.gitOut(h.dataDir, [
+    "log",
+    "-1",
+    "--format=%B",
+    "HEAD~1",
+  ]);
+  assert.match(message, /^Plexus-Command: startup$/m);
+  assert.match(message, /^Plexus-Actor: server$/m);
+  assert.equal(await h.status(), "");
 });
 
 test("plan:DS-7-attachments-ignored", {
