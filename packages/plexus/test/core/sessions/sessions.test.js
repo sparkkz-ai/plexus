@@ -896,10 +896,13 @@ test(
       ),
       "forbidden",
     );
+    // A host session matching no recorded session, so none is adopted
+    // (SCR-061).
+    h.knows({ FAKE_SESSION: "r-1" }, "r-1");
     refused(
       await h.call(
         "session.register",
-        { role: "reviewer", env: { FAKE_SESSION: "o-1" } },
+        { role: "reviewer", env: { FAKE_SESSION: "r-1" } },
         h.tokens.file,
       ),
       "usage",
