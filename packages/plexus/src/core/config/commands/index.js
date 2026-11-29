@@ -13,6 +13,7 @@ import { validate } from "../../schemas/index.js";
 import { PROTOCOL } from "../../supervisor/index.js";
 import {
   applyPlexusDefaults,
+  ConfigError,
   LAYER_CORE,
   LAYER_ENV,
   LAYER_LOCAL,
@@ -295,13 +296,16 @@ export function createConfigCommands(deps) {
    * @param {(doc: YAML.Document) => string[]} w.edit Returns the keys changed.
    * @param {unknown} w.result
    * @param {(ctx: { db: import("node:sqlite").DatabaseSync }) => void} [w.check]
-   * @returns {Promise<Record<string, any>>} The file's content after.
+   * @returns {Promise<{ next: Record<string, any>, merged?: Record<string, any> }>}
+   *   The file's content after, and the merged settings for a settings file.
    */
   async function writeFile(ctx, w) {
     const actor = /** @type {string} */ (ctx.actor);
     const file = abs(w.rel);
     /** @type {Record<string, any>} */
     let next = {};
+    /** @type {Record<string, any> | undefined} */
+    let merged;
     /** @type {string[]} */
     let keys = [];
     await ctx.write({
@@ -313,6 +317,17 @@ export function createConfigCommands(deps) {
         next = doc.toJS() ?? {};
         validateOrRefuse(w.kind, next, w.rel);
         await docs.write(file, String(doc), RAW_KIND);
+        if (w.kind === "settings") {
+          // A throw here makes the write path restore the file.
+          try {
+            merged = (await settings()).settings;
+          } catch (err) {
+            if (err instanceof ConfigError) {
+              throw new CommandError("invalid", err.message);
+            }
+            throw err;
+          }
+        }
       },
       rows: () => ({
         result: w.result,
@@ -321,7 +336,7 @@ export function createConfigCommands(deps) {
         ],
       }),
     });
-    return next;
+    return { next, merged };
   }
 
   return {
@@ -361,7 +376,7 @@ export function createConfigCommands(deps) {
     async "config.set"(args, ctx) {
       const t = target(args.key, args.layer ?? "user");
       const result = { key: args.key, value: args.value, layer: t.layer };
-      const next = await writeFile(ctx, {
+      const { next, merged } = await writeFile(ctx, {
         rel: t.rel,
         kind: t.kind,
         detail: args.key,
@@ -378,8 +393,8 @@ export function createConfigCommands(deps) {
           proposals: p.proposals,
           retention: p.retention,
         });
-      } else if (deps.setSettings) {
-        deps.setSettings((await settings()).settings);
+      } else if (merged !== undefined) {
+        deps.setSettings?.(merged);
       }
       return result;
     },
@@ -426,7 +441,7 @@ export function createConfigCommands(deps) {
         );
       }
       const current = `host-${deps.plexus().host}`;
-      const next = await writeFile(ctx, {
+      const { next } = await writeFile(ctx, {
         rel: PLEXUS_FILE,
         kind: "plexus-yaml",
         detail: args.name,

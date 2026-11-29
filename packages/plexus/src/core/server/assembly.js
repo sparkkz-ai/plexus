@@ -75,14 +75,14 @@ export async function installedPackages(dataDir, plexus, log) {
 }
 
 /**
- * The layer resolver over the core, the installed packages and the user
- * layer, resolved once at start-up.
+ * Loads the core, installed package and user layers; a layer that fails to
+ * load is logged and left out.
  * @param {object} o
  * @param {string} o.configDir
  * @param {InstalledPackage[]} o.packages
  * @param {(message: string, error: unknown) => void} o.log
  */
-export async function loadResolver({ configDir, packages, log }) {
+export async function loadLayers({ configDir, packages, log }) {
   /** @type {import("../layers/index.js").Layer[]} */
   const layers = [];
   const load = async (
@@ -98,7 +98,21 @@ export async function loadResolver({ configDir, packages, log }) {
   await load("core", () => loadLayer(CORE_CONTENT));
   for (const p of packages) await load(p.id, () => loadLayer(p.dir));
   await load("user", () => loadUserLayer(configDir));
-  const resolution = resolveLayers(layers);
+  return layers;
+}
+
+/**
+ * The layer resolver over the core, the installed packages and the user
+ * layer, resolved once at start-up.
+ * @param {object} o
+ * @param {string} o.configDir
+ * @param {InstalledPackage[]} o.packages
+ * @param {(message: string, error: unknown) => void} o.log
+ */
+export async function loadResolver({ configDir, packages, log }) {
+  const resolution = resolveLayers(
+    await loadLayers({ configDir, packages, log }),
+  );
   for (const f of resolution.findings) {
     if (f.severity === "error") log(`layers: ${f.path}: ${f.message}`, null);
   }
