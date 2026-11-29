@@ -88,6 +88,33 @@ import { parseResource, resourceSha256 } from "./sections.js";
  */
 
 /**
+ * Defence in depth for L4: the first protected heading that has more
+ * sections in `after` than in `before`, or null. A non-core fragment has
+ * none before (it is refused at load), so this is also the L4 fragment check.
+ * @param {Set<string>} headings
+ * @param {string} before
+ * @param {string} after
+ * @returns {string | null}
+ */
+function addedProtectedHeading(headings, before, after) {
+  /** @param {string} text */
+  const count = (text) => {
+    /** @type {Map<string, number>} */
+    const n = new Map();
+    for (const s of parseResource(text).sections) {
+      if (headings.has(s.heading))
+        n.set(s.heading, (n.get(s.heading) ?? 0) + 1);
+    }
+    return n;
+  };
+  const was = count(before);
+  for (const [heading, n] of count(after)) {
+    if (n > (was.get(heading) ?? 0)) return heading;
+  }
+  return null;
+}
+
+/**
  * Resolves resources across layers, lowest first: core, packages, user
  * (layers.md 1.1), applying overlays and protected-section rules (2, 3).
  * @param {Layer[]} layers
@@ -298,6 +325,17 @@ export function resolveLayers(layers) {
         const out = applyOverlay({ kind, name, text: target.text }, parsed, {
           protected: entries,
         });
+        const added = addedProtectedHeading(
+          allProtected,
+          target.text,
+          out.text,
+        );
+        if (added) {
+          throw new LayerError(
+            `add of a section under protected heading ${added}`,
+            "L4",
+          );
+        }
         target.text = out.text;
         Object.assign(status, {
           applied: true,

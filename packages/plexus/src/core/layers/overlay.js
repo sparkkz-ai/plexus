@@ -258,6 +258,15 @@ export function applyOverlay(target, overlay, options = {}) {
         "L2",
       );
     }
+    // Every section of a replace-mode body is new text, so a protected
+    // heading in it is an add under that heading (L4).
+    const added = ov.sections.find((s) => all.has(s.heading));
+    if (added) {
+      throw new LayerError(
+        `add of a section under protected heading ${added.heading}`,
+        "L4",
+      );
+    }
     parsed.frontMatter = withNewline(parsed.frontMatter);
     parsed.preamble = ov.preamble;
     parsed.sections = ov.sections.map((s) => ({ ...s }));
