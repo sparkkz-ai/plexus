@@ -47,6 +47,8 @@ For `entry.node` plugins the kit observes requests, commands and file access in-
 ]}
 ```
 
+In `exec.json` argv and in `http.json` URLs and bodies, the strings `{plugin_dir}`, `{data_dir}`, `{config_dir}`, `{cache_dir}` and `{placement}` stand for the paths of the run. The kit and the SDK replay substitute them before matching, and `--record` writes them back in place of the real paths.
+
 Plugins built on the Node SDK get replay through `ctx.http` and `ctx.exec`. Other plugins must implement the same replay when `init.test.replay_dir` is set. Recording: with `init.test.record_dir`, the SDK writes real interactions in these formats, with secret values replaced by `[secret:<name>]`.
 
 ## 4. Scenarios file
@@ -69,6 +71,14 @@ integration-github:
 ```
 
 `request: <n>` names the fixture interaction whose body must contain the content unchanged.
+
+`fixture` in a scenario entry is a label for readers. Interactions are consumed in order per match key, so the second poll replays the next recorded interaction.
+
+Host and runtime entries:
+
+- A `spawn` entry with `takeover_of` may carry `expected_commands: [[argv…], …]`, the host commands H11 expects in order.
+- A `release` entry may carry `expected_code`. H7 uses the entries with `children: keep` and `expected_code: refused`.
+- A `permissions` entry may carry `policy`, which replaces the v1 policy for that call, and the expected result fields `launch`, `folder` and `unmapped`. R5 compares them exactly.
 
 ## 5. Tests
 
