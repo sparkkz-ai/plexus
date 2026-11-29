@@ -156,11 +156,18 @@ export function createOfflineDoctor(o) {
     o.platform ?? process.platform
   );
   return async ({ data, only, strict }) => {
-    const configDir = resolveConfigDir({
-      env: o.env,
-      platform,
-      home: o.home ?? os.homedir(),
-    });
+    let configDir;
+    try {
+      configDir = resolveConfigDir({
+        env: o.env,
+        platform,
+        home: o.home ?? os.homedir(),
+      });
+    } catch (err) {
+      // Doctor never throws: with no config folder the other checks cannot run.
+      const message = err instanceof Error ? err.message : String(err);
+      return [finding("config", "error", message)];
+    }
     const { findings } = await runDoctor({
       dataDir: data,
       configDir,
