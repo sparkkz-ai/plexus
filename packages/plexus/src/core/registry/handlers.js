@@ -38,7 +38,8 @@ export const IMPLEMENTED = Object.freeze([
 
 /**
  * The code a stub answers with. API README 1.3 has no code for a command that
- * is not built yet; see the RG-1a report.
+ * is not built yet; the coordinator chose `internal` (every stub is gone by
+ * v1). The caller gets the generic message; the name goes to the log.
  * @type {import("./errors.js").ErrorCode}
  */
 export const NOT_IMPLEMENTED_CODE = "internal";

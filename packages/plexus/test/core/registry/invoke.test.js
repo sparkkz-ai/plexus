@@ -627,3 +627,48 @@ test(
     assert.equal(h.events(), 0);
   },
 );
+
+test(
+  "plan:RG-1a-12 R2 and R3 skip client commands because they never reach invoke (SD-1)",
+  OPTS,
+  async (t) => {
+    const h = await openInvokeHarness(t, { spy: true });
+    assert.deepEqual(CLIENT_COMMANDS.map((c) => c.name).sort(), [
+      "init",
+      "mcp",
+      "open",
+      "restore",
+      "start",
+      "uninstall",
+    ]);
+    for (const c of CLIENT_COMMANDS) {
+      assert.ok(!SERVER_COMMANDS.includes(c));
+      for (const who of /** @type {const} */ (["user", "agent", null])) {
+        assertFailure(
+          await h.call(c.name, exampleInput(c.name), who),
+          "not_found",
+          c.name,
+        );
+      }
+    }
+    assert.equal(
+      SERVER_COMMANDS.length + CLIENT_COMMANDS.length,
+      LOADED.list().length,
+    );
+    assert.deepEqual(h.calls, []);
+  },
+);
+
+test(
+  "plan:RG-1a-13 a stub's name goes only to the server log",
+  OPTS,
+  async (t) => {
+    const h = await openInvokeHarness(t);
+    const res = await h.call("job.list", {});
+    assertFailure(res, "internal", "job.list");
+    assert.equal(res.error.message, INTERNAL_MESSAGE);
+    assert.doesNotMatch(JSON.stringify(res), /not implemented/);
+    assert.equal(h.logged.length, 1);
+    assert.match(h.logged[0].message, /job\.list.*not implemented/);
+  },
+);
