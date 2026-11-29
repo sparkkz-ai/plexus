@@ -2,6 +2,7 @@
 // (API README section 1.2, steps 1 to 9).
 
 import { failure, INTERNAL_MESSAGE, isErrorCode } from "./errors.js";
+import { DEFAULT_LIMIT, decodeCursor } from "./paging.js";
 import { checkRestrictions } from "./restrictions.js";
 
 /**
@@ -32,6 +33,15 @@ import { checkRestrictions } from "./restrictions.js";
 
 /** Step-6 codes every command may return besides its listed ones (1.3). */
 const COMMON_STEP6 = new Set(["internal", "unavailable"]);
+
+/**
+ * Whether a command takes an id in its short form (`$defs/IdIn`), so an
+ * ambiguous one may fail `invalid` with `details.matches` (README 4.1).
+ * @param {CommandEntry} entry
+ */
+function takesShortIds(entry) {
+  return JSON.stringify(entry.args).includes('"#/$defs/IdIn"');
+}
 
 /**
  * The event actor of a caller (data `common.schema.json` `actor`). The agent
@@ -83,9 +93,15 @@ export function createInvoke(options) {
       /** @type {{ code?: unknown, message?: unknown, details?: unknown }} */ (
         err && typeof err === "object" ? err : {}
       );
+    const ambiguous =
+      e.code === "invalid" &&
+      takesShortIds(entry) &&
+      Array.isArray(/** @type {any} */ (e.details)?.matches);
     const listed =
       isErrorCode(e.code) &&
-      (COMMON_STEP6.has(e.code) || entry.errors.some((x) => x.code === e.code));
+      (ambiguous ||
+        COMMON_STEP6.has(e.code) ||
+        entry.errors.some((x) => x.code === e.code));
     if (!listed || e.code === "internal") {
       log(`${entry.name} failed: ${errorText(err)}`, err);
       return { code: "internal", message: INTERNAL_MESSAGE, details: {} };
@@ -181,6 +197,23 @@ export function createInvoke(options) {
       );
     }
 
+    // A paginated command's cursor must decode (README 4.5).
+    /** @type {import("./paging.js").Page | null} */
+    let page = null;
+    if (entry.paginated) {
+      const args = /** @type {{ limit?: number, cursor?: string }} */ (input);
+      const after =
+        args.cursor === undefined
+          ? null
+          : decodeCursor(entry.name, args.cursor);
+      if (args.cursor !== undefined && after === null) {
+        return fail("usage", "The cursor is not valid.", {
+          errors: [{ path: "/cursor", message: "is not a valid cursor" }],
+        });
+      }
+      page = { limit: args.limit ?? DEFAULT_LIMIT, after };
+    }
+
     // Steps 6 and 7: the handler, through the write path when it writes.
     // Step 8 is the write path's deferred render and commit.
     const handler = handlers[entry.name];
@@ -196,6 +229,7 @@ export function createInvoke(options) {
       caller,
       entry,
       actor,
+      page,
       async write(spec) {
         if (!writePath) throw new Error("invoke has no write path");
         const cmdActor = spec.actor ?? actor;

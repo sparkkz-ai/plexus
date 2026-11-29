@@ -23,6 +23,8 @@ import { NOT_IMPLEMENTED } from "./stubs.js";
  *   credential names none (the agent file token).
  * @property {(spec: WriteSpec) => Promise<unknown>} write Runs steps 6 and 7
  *   through the write path and resolves with the command's `result`.
+ * @property {import("./paging.js").Page | null} page The page asked for, for
+ *   a paginated command; null otherwise.
  *
  * @typedef {(args: any, ctx: HandlerContext) => unknown | Promise<unknown>} Handler
  */
@@ -90,6 +92,10 @@ export function registryList(loaded, version) {
  * @param {Record<string, (args: any) => unknown>} options.packages The
  *   `package.*` table `createPackageCommands` returns; the caller builds it
  *   with the server's folders and hooks.
+ * @param {import("./relay.js").EventRelay} [options.relay] The relay the
+ *   supervisor and package commands emit through. With it, the events a
+ *   `plugin.*` or `package.*` write command emits are appended in the
+ *   command's transaction.
  * @param {(pluginId: string) => boolean} [options.isSelected]
  * @param {string} [options.version] Plexus version for `registry.list`.
  * @returns {Record<string, Handler>}
@@ -106,7 +112,24 @@ export function createHandlers(options) {
     ...Object.entries(plugins),
     ...Object.entries(options.packages),
   ]) {
-    table[name] = (args) => fn(args);
+    const relay = options.relay;
+    const writes = options.registry.get(name)?.effect !== "read";
+    table[name] =
+      relay && writes
+        ? async (args, ctx) => {
+            const { value, events } = await relay.capture(() => fn(args));
+            if (events.length === 0) return value;
+            const actor = ctx.actor;
+            if (!actor) throw new Error(`${name} has no event actor`);
+            await ctx.write({
+              rows: () => ({
+                result: value,
+                events: events.map((e) => ({ ...e, actor })),
+              }),
+            });
+            return value;
+          }
+        : (args) => fn(args);
   }
   table["registry.list"] = registryList(
     options.registry,
