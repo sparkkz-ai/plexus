@@ -1,0 +1,10 @@
+id: host-fake
+version: 0.1.0
+description: Fake host plugin for tests (contract-tests.md section 6)
+requires:
+  plexus: ">=0.1.0"
+plugins:
+  - id: host-fake
+    interface: host
+    entry:
+      node: plugin.js

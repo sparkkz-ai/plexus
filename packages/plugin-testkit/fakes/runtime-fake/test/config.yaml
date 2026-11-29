@@ -1,0 +1,4 @@
+runtime-fake:
+  script: fake-worker.js
+  models:
+    deep: fake-deep-override

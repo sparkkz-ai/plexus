@@ -1,0 +1,16 @@
+{
+  "calls": [
+    {
+      "argv": ["fake-agent", "--policy", "/fake/policy.json"],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": ["fake-agent", "--review"],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

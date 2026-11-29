@@ -1,0 +1,30 @@
+runtime-fake:
+  permissions:
+    - role: worker
+      policy:
+        - { action: { shell: [git, push] }, effect: deny }
+        - { action: { write: "jobs/*/notes/**" }, effect: allow }
+      launch:
+        files:
+          - name: policy.json
+            content: |
+              [
+                {
+                  "action": {
+                    "shell": [
+                      "git",
+                      "push"
+                    ]
+                  },
+                  "effect": "deny"
+                },
+                {
+                  "action": {
+                    "write": "jobs/*/notes/**"
+                  },
+                  "effect": "allow"
+                }
+              ]
+        argv: [--policy, "{file:policy.json}"]
+      folder: []
+      unmapped: []

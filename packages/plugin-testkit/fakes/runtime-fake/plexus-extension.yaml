@@ -1,0 +1,10 @@
+id: runtime-fake
+version: 0.1.0
+description: Fake runtime plugin for tests (contract-tests.md section 6)
+requires:
+  plexus: ">=0.1.0"
+plugins:
+  - id: runtime-fake
+    interface: runtime
+    entry:
+      node: plugin.js
