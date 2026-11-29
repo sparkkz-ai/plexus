@@ -4,6 +4,7 @@
 import { AUTH_COMMANDS } from "../auth/index.js";
 import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
+import { createRunHandlers, RUN_COMMANDS } from "../runs/index.js";
 import {
   createScheduleCommands,
   SCHEDULE_COMMANDS,
@@ -59,6 +60,7 @@ export const IMPLEMENTED = Object.freeze([
   ...SECRET_COMMANDS,
   ...AUTH_COMMANDS,
   ...SCHEDULE_COMMANDS,
+  ...RUN_COMMANDS,
 ]);
 
 /**
@@ -119,7 +121,7 @@ export function registryList(loaded, version) {
  * @param {string} [options.version] Plexus version for `registry.list`.
  * @param {import("../jobs/index.js").JobsDeps} [options.jobs] The store,
  *   state and settings the job commands use. Without it they answer like
- *   stubs, as no data folder is open.
+ *   stubs, as no data folder is open. The run commands use it too.
  * @param {{ db: import("node:sqlite").DatabaseSync }} [options.state] The
  *   state database the inbox commands read and write.
  * @param {import("../intake/items/index.js").InboxOptions} [options.inbox]
@@ -166,6 +168,8 @@ export function createHandlers(options) {
   }
   if (options.jobs) Object.assign(table, createJobHandlers(options.jobs));
   else for (const name of JOB_COMMANDS) table[name] = notImplemented(name);
+  if (options.jobs) Object.assign(table, createRunHandlers(options.jobs));
+  else for (const name of RUN_COMMANDS) table[name] = notImplemented(name);
   if (options.secrets) {
     const supervisor = /** @type {any} */ (options.supervisor);
     Object.assign(

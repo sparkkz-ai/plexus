@@ -39,6 +39,8 @@ export const KINDS = {
   Overlay: { frontMatter: "required", schema: "overlay", sections: true },
   Fragment: { frontMatter: "required", schema: "fragment", sections: true },
   "Change list": { frontMatter: "none", schema: null, sections: false },
+  // run.json: JSON text, checked against its schema by the runs module.
+  "Run record": { frontMatter: "none", schema: null, sections: false },
 };
 
 export const REPORT_SECTIONS = [
