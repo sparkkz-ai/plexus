@@ -1,5 +1,5 @@
-// integration-github: refs and poll (plugin/integration.md 2, 3 and 5). The
-// actions group is declared absent until it is built.
+// integration-github: refs, poll and actions (plugin/integration.md 2 to 5).
+import { createActions } from "./actions.js";
 
 const DEFAULT_API = "https://api.github.com";
 const TTL_MS = 10 * 60 * 1000;
@@ -10,6 +10,7 @@ const DEFAULT_RETRY_S = 60;
 const LOOKUP_CONCURRENCY = 6;
 const OVERLAP_MS = 2 * 60 * 1000;
 const POLL_TIMEOUT_MS = 120000;
+const SEND_TIMEOUT_MS = 300000;
 const SEARCH_PAGE = 100;
 // GitHub search returns at most 1000 results: 10 pages of 100.
 const SEARCH_PAGES = 10;
@@ -45,7 +46,7 @@ const DECISIVE_REVIEWS = Object.freeze([
 /**
  * @typedef {{system: string, kind: string, id: string, role?: string}} Ref
  * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
- * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>}} Ctx
+ * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string}>}} Ctx
  * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}}} Found
  * @typedef {{found: Found} | {code: string} | {retryAfter: number}} Outcome
  * @typedef {{at: number, outcome: Promise<Outcome>}} CacheEntry
@@ -223,21 +224,26 @@ export function createPlugin({ now }) {
   let api = DEFAULT_API;
   let token = "";
   let me = "";
+  let allowDefaultBranchPush = false;
   /** @type {Map<string, CacheEntry>} */
   const cache = new Map();
 
-  /** @param {Ctx} ctx @param {string} path a path under api_url, or a URL */
-  function request(ctx, path) {
+  /**
+   * @param {Ctx} ctx @param {string} path a path under api_url, or a URL
+   * @param {string} [method] @param {unknown} [body] sent as JSON
+   */
+  function request(ctx, path, method = "GET", body = undefined) {
     const url = /^https?:\/\//.test(path) ? path : api + path;
-    return ctx.http(url, {
-      method: "GET",
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: "application/vnd.github+json",
-        "x-github-api-version": "2022-11-28",
-        "user-agent": "plexus-integration-github",
-      },
-    });
+    /** @type {Record<string, string>} */
+    const headers = {
+      authorization: `Bearer ${token}`,
+      accept: "application/vnd.github+json",
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "plexus-integration-github",
+    };
+    if (body === undefined) return ctx.http(url, { method, headers });
+    headers["content-type"] = "application/json";
+    return ctx.http(url, { method, headers, body: JSON.stringify(body) });
   }
 
   /** @param {HttpResponse} res @returns {number} */
@@ -598,10 +604,10 @@ export function createPlugin({ now }) {
       capabilities: {
         refs: true,
         poll: true,
-        actions: false,
+        actions: true,
         ref_kinds: [...KINDS],
       },
-      timeouts: { poll: POLL_TIMEOUT_MS },
+      timeouts: { poll: POLL_TIMEOUT_MS, "actions.send": SEND_TIMEOUT_MS },
       max_concurrency: 2,
     },
 
@@ -615,6 +621,7 @@ export function createPlugin({ now }) {
         typeof config.api_url === "string" ? config.api_url : DEFAULT_API
       ).replace(/\/+$/, "");
       me = typeof config.me === "string" ? config.me : "";
+      allowDefaultBranchPush = config.allow_default_branch_push === true;
       token = params?.secrets?.github_token;
       cache.clear();
       if (typeof token !== "string" || token.length === 0) {
@@ -830,6 +837,13 @@ export function createPlugin({ now }) {
       next.start = isoSecond(at);
       return { ok: true, items, cursor: JSON.stringify(next), sets, more };
     },
+
+    actions: createActions({
+      request,
+      failure,
+      fromOutcome: pollFailure,
+      settings: () => ({ token, allowDefaultBranchPush }),
+    }),
 
     refs: {
       /** Offline: parsing makes no request. @param {any} params @param {Ctx} [_ctx] */

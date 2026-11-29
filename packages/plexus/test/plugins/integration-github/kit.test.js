@@ -1,5 +1,5 @@
-// IG-1a, IG-1b: the contract kit on the integration-github package
-// (contract-tests.md section 5, P1 to P11, I1 to I5), replaying
+// IG-1a, IG-1b, IG-2: the contract kit on the integration-github package
+// (contract-tests.md section 5, P1 to P11, I1 to I11), replaying
 // test/fixtures/integration-github/.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -42,7 +42,6 @@ describe("integration-github contract kit", () => {
     "P3",
     "P4",
     "P5",
-    "P6",
     "P7",
     "P8",
     "P9",
@@ -53,9 +52,18 @@ describe("integration-github contract kit", () => {
     "I3",
     "I4",
     "I5",
+    "I6",
+    "I7",
+    "I8",
+    "I9",
+    "I10",
+    "I11",
   ]) {
     test(`kit:${id}`, () => is(id, "pass"));
   }
+
+  // IG-2 declares every capability group, so no method can be absent.
+  test("kit:P6", () => is("P6", "skip"));
 
   test("IG-1a every call keeps to the fixtures and the schemas (A1 to A5)", () => {
     for (const id of ["A1", "A2", "A3", "A4", "A5"]) is(id, "pass");
@@ -63,11 +71,5 @@ describe("integration-github contract kit", () => {
 
   test("IG-1a init gives unauthorized for a 401 and ok when offline (I11)", () => {
     is("I11", "pass");
-  });
-
-  test("IG-1b actions tests have no input yet and never pass", () => {
-    for (const id of ["I6", "I7", "I8", "I9", "I10"]) {
-      is(id, "skip");
-    }
   });
 });

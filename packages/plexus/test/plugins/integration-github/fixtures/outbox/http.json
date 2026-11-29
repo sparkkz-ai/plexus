@@ -1,0 +1,92 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/user"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "login": "octo-me",
+          "id": 1001
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tools/pulls/5"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "number": 5,
+          "state": "open",
+          "title": "Add lint rule",
+          "html_url": "https://github.com/example-org/tools/pull/5",
+          "head": {
+            "sha": "5a5b5c5d5e5f50515253545556575859505a5b5c",
+            "ref": "lint-rule"
+          },
+          "base": {
+            "ref": "main"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tools/pulls/5"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "number": 5,
+          "state": "open",
+          "title": "Add lint rule",
+          "html_url": "https://github.com/example-org/tools/pull/5",
+          "head": {
+            "sha": "5a5b5c5d5e5f50515253545556575859505a5b5c",
+            "ref": "lint-rule"
+          },
+          "base": {
+            "ref": "main"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/example-org/tools/pulls/5/reviews",
+        "body": {
+          "body": "Looks good; ship it.",
+          "event": "APPROVE",
+          "commit_id": "5a5b5c5d5e5f50515253545556575859505a5b5c"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": 70002,
+          "state": "APPROVED",
+          "html_url": "https://github.com/example-org/tools/pull/5#pullrequestreview-70002"
+        }
+      }
+    }
+  ]
+}

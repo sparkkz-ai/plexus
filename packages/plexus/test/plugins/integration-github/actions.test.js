@@ -1,0 +1,844 @@
+// IG-2: integration-github actions (plugin/integration.md 4, 5 and 5.1),
+// driven through a fake ctx.http and ctx.exec.
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { createPlugin } from "../../../plugins/integration-github/src/plugin.js";
+
+const API = "https://api.github.com";
+const CONFIG = { me: "octo-me", repos: ["example-org/app"] };
+const TOKEN = "github-fake-token-0002";
+const BASIC = Buffer.from(`x-access-token:${TOKEN}`).toString("base64");
+const WT = "/w/app-node22";
+const H = "3f9c2a1e5b7d6c4f8a3b2c1d0e9f8a7b6c5d4e3f";
+const R = "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90";
+const S = "5a5b5c5d5e5f50515253545556575859505a5b5c";
+
+/**
+ * @typedef {{status: number, body?: any, headers?: Record<string, string>} | Error} Reply
+ * @typedef {{exit?: number, stdout?: string, stderr?: string}} Run
+ */
+
+/**
+ * A fake ctx: HTTP replies are queued per "METHOD url" and commands per
+ * argv joined by spaces; the last reply for a key repeats.
+ * @param {Record<string, Reply | Reply[]>} routes
+ * @param {Record<string, Run | Run[]>} [commands]
+ */
+function fakeCtx(routes, commands = {}) {
+  /** @param {Record<string, any>} r */
+  const queued = (r) =>
+    new Map(
+      Object.entries(r).map(([k, v]) => [k, Array.isArray(v) ? [...v] : [v]]),
+    );
+  const http = queued(routes);
+  const exec = queued(commands);
+  /** @type {{method: string, url: string, headers: any, body: any}[]} */
+  const requests = [];
+  /** @type {{argv: string[], options: any}[]} */
+  const runs = [];
+  /** @param {Map<string, any[]>} m @param {string} k */
+  const next = (m, k) => {
+    const q = m.get(k);
+    if (!q?.length) return undefined;
+    return q.length > 1 ? q.shift() : q[0];
+  };
+  const ctx = {
+    log: { info() {}, warn() {}, error() {} },
+    /** @param {string} url @param {any} [options] */
+    async http(url, options = {}) {
+      const method = (options.method ?? "GET").toUpperCase();
+      const body =
+        typeof options.body === "string"
+          ? JSON.parse(options.body)
+          : options.body;
+      requests.push({ method, url, headers: options.headers, body });
+      const reply = next(http, `${method} ${url}`);
+      if (!reply) throw new Error(`unexpected ${method} ${url}`);
+      if (reply instanceof Error) throw reply;
+      return {
+        status: reply.status,
+        ok: reply.status >= 200 && reply.status < 300,
+        headers: new Headers(reply.headers ?? {}),
+        async json() {
+          return structuredClone(reply.body);
+        },
+        async text() {
+          return JSON.stringify(reply.body);
+        },
+      };
+    },
+    /** @param {string[]} argv @param {any} [options] */
+    async exec(argv, options = {}) {
+      runs.push({ argv: [...argv], options });
+      const run = next(exec, argv.join(" "));
+      if (!run) throw new Error(`unexpected command ${argv.join(" ")}`);
+      return {
+        exit: run.exit ?? 0,
+        stdout: run.stdout ?? "",
+        stderr: run.stderr ?? "",
+      };
+    },
+  };
+  return { ctx: /** @type {any} */ (ctx), requests, runs };
+}
+
+/**
+ * @param {Record<string, Reply | Reply[]>} routes
+ * @param {Record<string, Run | Run[]>} [commands]
+ * @param {Record<string, unknown>} [config]
+ */
+async function started(routes = {}, commands = {}, config = CONFIG) {
+  const f = fakeCtx(
+    {
+      [`GET ${API}/user`]: { status: 200, body: { login: "octo-me" } },
+      ...routes,
+    },
+    commands,
+  );
+  const plugin = createPlugin({
+    now: () => Date.parse("2026-11-29T09:00:00Z"),
+  });
+  const init = await plugin.init(
+    { config, secrets: { github_token: TOKEN } },
+    f.ctx,
+  );
+  assert.deepEqual(init, { ok: true });
+  f.requests.length = 0;
+  return { plugin, ...f };
+}
+
+/** @param {any} r @param {string} code @param {string} [field] */
+function failed(r, code, field) {
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.equal(r.code, code, JSON.stringify(r));
+  assert.equal(typeof r.reason, "string");
+  if (field !== undefined) assert.equal(r.field, field, JSON.stringify(r));
+}
+
+const git = (/** @type {string[]} */ ...args) =>
+  ["git", "-C", WT, ...args].join(" ");
+const ok = (/** @type {any} */ body, status = 200) => ({ status, body });
+const BRANCH = `GET ${API}/repos/example-org/app/branches/feature%2Fnode22`;
+const REPO = `GET ${API}/repos/example-org/app`;
+const PUSH = {
+  action: "push",
+  target: { repo: "example-org/app", branch: "feature/node22", worktree: WT },
+  content: "",
+};
+/** The git state of a worktree on feature/node22 at H, remote at R. */
+const WORKTREE = {
+  [git("rev-parse", "--abbrev-ref", "HEAD")]: { stdout: "feature/node22\n" },
+  [git("rev-parse", "HEAD")]: { stdout: `${H}\n` },
+  [git("remote", "-v")]: {
+    stdout:
+      "origin\tgit@github.com:Example-Org/App.git (fetch)\norigin\tgit@github.com:Example-Org/App.git (push)\n",
+  },
+  [git("merge-base", "--is-ancestor", R, H)]: { exit: 0 },
+};
+const PUSH_ROUTES = {
+  [REPO]: ok({ default_branch: "main" }),
+  [BRANCH]: ok({ name: "feature/node22", commit: { sha: R } }),
+};
+
+describe("IG-2 describe and actions.list", () => {
+  test("plan:IG-2-1 describe declares actions and a 300 s send timeout", () => {
+    const { describe: d } = createPlugin({ now: () => 0 });
+    assert.equal(d.capabilities.actions, true);
+    assert.equal(d.timeouts?.["actions.send"], 300000);
+    assert.equal(d.timeouts?.poll, 120000);
+  });
+
+  test("plan:IG-2-2 actions.list names pr.create, comment, review and push with their required target fields", async () => {
+    const { plugin, ctx, requests } = await started();
+    const r = await plugin.actions.list({}, ctx);
+    assert.equal(r.ok, true);
+    /** @type {Record<string, any>} */
+    const by = Object.fromEntries(
+      r.actions.map((/** @type {any} */ a) => [a.name, a]),
+    );
+    assert.deepEqual(Object.keys(by).sort(), [
+      "comment",
+      "pr.create",
+      "push",
+      "review",
+    ]);
+    assert.deepEqual(by["pr.create"].target_schema.required, [
+      "repo",
+      "head",
+      "base",
+    ]);
+    assert.deepEqual(by.comment.target_schema.required, ["repo", "number"]);
+    assert.deepEqual(by.review.target_schema.required, [
+      "repo",
+      "number",
+      "event",
+    ]);
+    assert.deepEqual(by.review.target_schema.properties.event.enum, [
+      "COMMENT",
+      "APPROVE",
+      "REQUEST_CHANGES",
+    ]);
+    // SD21: the draft may omit head; validate sets it.
+    assert.deepEqual(by.push.target_schema.required, [
+      "repo",
+      "branch",
+      "worktree",
+    ]);
+    assert.ok("head" in by.push.target_schema.properties);
+    assert.equal(requests.length, 0);
+  });
+
+  test("plan:IG-2-3 an unknown action or a target that fails its schema is invalid with the field, before any request", async () => {
+    const { plugin, ctx, requests, runs } = await started();
+    const cases = [
+      [{ action: "merge", target: {}, content: "" }, "/action"],
+      [
+        { action: "comment", target: { number: 1 }, content: "x" },
+        "/target/repo",
+      ],
+      [
+        {
+          action: "comment",
+          target: { repo: "example-org/app", number: 0 },
+          content: "x",
+        },
+        "/target/number",
+      ],
+      [
+        {
+          action: "comment",
+          target: { repo: "example-org/app", number: 1 },
+          content: 5,
+        },
+        "/content",
+      ],
+      [
+        {
+          action: "review",
+          target: { repo: "example-org/app", number: 1, event: "MERGE" },
+          content: "",
+        },
+        "/target/event",
+      ],
+      [
+        {
+          action: "pr.create",
+          target: { repo: "example-org/app", head: "x", base: "main" },
+          content: "no title",
+        },
+        "/content",
+      ],
+      [{ ...PUSH, content: "not empty" }, "/content"],
+      [
+        { ...PUSH, target: { ...PUSH.target, worktree: "w/app" } },
+        "/target/worktree",
+      ],
+      [{ ...PUSH, target: { ...PUSH.target, head: "abc" } }, "/target/head"],
+      [
+        { ...PUSH, target: { ...PUSH.target, branch: "+main" } },
+        "/target/branch",
+      ],
+    ];
+    for (const [draft, field] of cases) {
+      for (const method of ["validate", "preview", "send"]) {
+        const params =
+          method === "send"
+            ? { id: "a1", .../** @type {any} */ (draft) }
+            : draft;
+        failed(
+          await plugin.actions[method](params, ctx),
+          "invalid",
+          /** @type {string} */ (field),
+        );
+      }
+    }
+    assert.equal(requests.length, 0);
+    assert.equal(runs.length, 0);
+  });
+});
+
+describe("IG-2 validate", () => {
+  const ISSUE = `GET ${API}/repos/example-org/app/issues/412`;
+  const COMMENT = {
+    action: "comment",
+    target: { repo: "example-org/app", number: 412 },
+    content: "Rebased.",
+  };
+
+  test("plan:IG-2-4 comment: the issue or PR must exist and not be locked; GitHub failures pass through", async () => {
+    const open = await started({
+      [ISSUE]: ok({ number: 412, state: "open", locked: false }),
+    });
+    assert.deepEqual(await open.plugin.actions.validate(COMMENT, open.ctx), {
+      ok: true,
+      target: COMMENT.target,
+    });
+    assert.deepEqual(
+      open.requests.map((r) => r.method),
+      ["GET"],
+    );
+
+    const closed = await started({
+      [ISSUE]: ok({ number: 412, state: "closed", locked: false }),
+    });
+    assert.equal(
+      (await closed.plugin.actions.validate(COMMENT, closed.ctx)).ok,
+      true,
+    );
+
+    const missing = await started({ [ISSUE]: { status: 404, body: {} } });
+    failed(
+      await missing.plugin.actions.validate(COMMENT, missing.ctx),
+      "invalid",
+      "/target/number",
+    );
+    const locked = await started({
+      [ISSUE]: ok({ number: 412, state: "open", locked: true }),
+    });
+    failed(
+      await locked.plugin.actions.validate(COMMENT, locked.ctx),
+      "invalid",
+      "/target/number",
+    );
+    const denied = await started({ [ISSUE]: { status: 401, body: {} } });
+    failed(
+      await denied.plugin.actions.validate(COMMENT, denied.ctx),
+      "unauthorized",
+    );
+    const down = await started({ [ISSUE]: new Error("offline") });
+    failed(
+      await down.plugin.actions.validate(COMMENT, down.ctx),
+      "unavailable",
+    );
+    const limited = await started({
+      [ISSUE]: { status: 429, body: {}, headers: { "retry-after": "30" } },
+    });
+    const r = await limited.plugin.actions.validate(COMMENT, limited.ctx);
+    failed(r, "rate_limited");
+    assert.equal(r.retry_after_s, 30);
+  });
+
+  test("plan:IG-2-5 review: validate sets head_sha from the open PR, keeps it, and refuses a moved head or a closed PR", async () => {
+    const PR = `GET ${API}/repos/example-org/tools/pulls/5`;
+    const draft = {
+      action: "review",
+      target: { repo: "example-org/tools", number: 5, event: "APPROVE" },
+      content: "Looks good.",
+    };
+    const { plugin, ctx } = await started({
+      [PR]: ok({ number: 5, state: "open", head: { sha: S } }),
+    });
+    const first = await plugin.actions.validate(draft, ctx);
+    assert.deepEqual(first, {
+      ok: true,
+      target: { ...draft.target, head_sha: S },
+    });
+    const again = await plugin.actions.validate(
+      { ...draft, target: first.target },
+      ctx,
+    );
+    assert.deepEqual(again, first);
+    failed(
+      await plugin.actions.validate(
+        { ...draft, target: { ...draft.target, head_sha: R } },
+        ctx,
+      ),
+      "conflict",
+    );
+    const closed = await started({
+      [PR]: ok({ number: 5, state: "closed", head: { sha: S } }),
+    });
+    failed(await closed.plugin.actions.validate(draft, closed.ctx), "conflict");
+    const missing = await started({ [PR]: { status: 404, body: {} } });
+    failed(
+      await missing.plugin.actions.validate(draft, missing.ctx),
+      "invalid",
+      "/target/number",
+    );
+  });
+
+  test("plan:IG-2-6 pr.create: head must exist, differ from base and have no open PR", async () => {
+    const OPEN = `GET ${API}/repos/example-org/app/pulls?state=open&head=example-org%3Afeature%2Fnode22`;
+    const draft = {
+      action: "pr.create",
+      target: { repo: "example-org/app", head: "feature/node22", base: "main" },
+      content: "# Use Node 22\n\nMoves CI to Node 22.",
+    };
+    const good = await started({
+      [BRANCH]: ok({ commit: { sha: R } }),
+      [OPEN]: ok([]),
+    });
+    assert.deepEqual(await good.plugin.actions.validate(draft, good.ctx), {
+      ok: true,
+      target: draft.target,
+    });
+    assert.ok(good.requests.every((r) => r.method === "GET"));
+
+    const same = await started();
+    failed(
+      await same.plugin.actions.validate(
+        { ...draft, target: { ...draft.target, base: "feature/node22" } },
+        same.ctx,
+      ),
+      "invalid",
+      "/target/head",
+    );
+    const gone = await started({ [BRANCH]: { status: 404, body: {} } });
+    failed(
+      await gone.plugin.actions.validate(draft, gone.ctx),
+      "invalid",
+      "/target/head",
+    );
+    const taken = await started({
+      [BRANCH]: ok({ commit: { sha: R } }),
+      [OPEN]: ok([
+        { number: 9, html_url: "https://github.com/example-org/app/pull/9" },
+      ]),
+    });
+    failed(await taken.plugin.actions.validate(draft, taken.ctx), "conflict");
+  });
+
+  test("plan:IG-2-7 push: validate sets head to the worktree's HEAD and checks remote, branch, head and fast-forward (SD21)", async () => {
+    const { plugin, ctx, requests, runs } = await started(
+      PUSH_ROUTES,
+      WORKTREE,
+    );
+    const r = await plugin.actions.validate(PUSH, ctx);
+    assert.deepEqual(r, { ok: true, target: { ...PUSH.target, head: H } });
+    assert.ok(requests.every((x) => x.method === "GET"));
+    assert.ok(
+      runs.every(
+        (x) => x.argv[0] === "git" && x.argv[1] === "-C" && x.argv[2] === WT,
+      ),
+    );
+    assert.ok(
+      runs.every((x) => !x.argv.includes("push") && !x.argv.includes("fetch")),
+    );
+    assert.deepEqual(
+      await plugin.actions.validate({ ...PUSH, target: r.target }, ctx),
+      r,
+    );
+  });
+
+  test("plan:IG-2-8 push: validate refuses a moved head, another branch, another repo, the default branch, a non-fast-forward and a folder that is not a worktree", async () => {
+    /** @param {Record<string, any>} commands @param {Record<string, any>} [routes] @param {any} [draft] @param {any} [config] */
+    const check = async (
+      commands,
+      routes = PUSH_ROUTES,
+      draft = PUSH,
+      config = CONFIG,
+    ) => {
+      const s = await started(routes, { ...WORKTREE, ...commands }, config);
+      return s.plugin.actions.validate(draft, s.ctx);
+    };
+    failed(
+      await check({}, PUSH_ROUTES, {
+        ...PUSH,
+        target: { ...PUSH.target, head: R },
+      }),
+      "conflict",
+    );
+    failed(
+      await check({
+        [git("rev-parse", "--abbrev-ref", "HEAD")]: { stdout: "other\n" },
+      }),
+      "invalid",
+      "/target/branch",
+    );
+    failed(
+      await check({
+        [git("remote", "-v")]: {
+          stdout: "origin\thttps://github.com/example-org/tools.git (fetch)\n",
+        },
+      }),
+      "invalid",
+      "/target/repo",
+    );
+    failed(
+      await check({
+        [git("rev-parse", "--abbrev-ref", "HEAD")]: {
+          exit: 128,
+          stderr: "fatal: not a git repository",
+        },
+      }),
+      "invalid",
+      "/target/worktree",
+    );
+    failed(
+      await check({ [git("merge-base", "--is-ancestor", R, H)]: { exit: 1 } }),
+      "conflict",
+    );
+
+    const onMain = {
+      [git("rev-parse", "--abbrev-ref", "HEAD")]: { stdout: "main\n" },
+      [git("merge-base", "--is-ancestor", R, H)]: { exit: 0 },
+    };
+    const mainRoutes = {
+      [REPO]: ok({ default_branch: "main" }),
+      [`GET ${API}/repos/example-org/app/branches/main`]: ok({
+        commit: { sha: R },
+      }),
+    };
+    const toMain = { ...PUSH, target: { ...PUSH.target, branch: "main" } };
+    failed(
+      await check(onMain, mainRoutes, toMain),
+      "invalid",
+      "/target/branch",
+    );
+    const allowed = await check(onMain, mainRoutes, toMain, {
+      ...CONFIG,
+      allow_default_branch_push: true,
+    });
+    assert.equal(allowed.ok, true, JSON.stringify(allowed));
+
+    // A branch the remote does not have yet needs no fast-forward check.
+    const fresh = await started(
+      {
+        [REPO]: ok({ default_branch: "main" }),
+        [BRANCH]: { status: 404, body: {} },
+      },
+      { ...WORKTREE, [git("merge-base", "--is-ancestor", R, H)]: [] },
+    );
+    assert.equal(
+      (await fresh.plugin.actions.validate(PUSH, fresh.ctx)).ok,
+      true,
+    );
+  });
+});
+
+describe("IG-2 preview", () => {
+  test("plan:IG-2-9 comment, review and pr.create previews make no request and name the target", async () => {
+    const { plugin, ctx, requests } = await started();
+    const c = await plugin.actions.preview(
+      {
+        action: "comment",
+        target: { repo: "example-org/app", number: 412 },
+        content: "Rebased.",
+      },
+      ctx,
+    );
+    assert.equal(c.ok, true);
+    assert.equal(c.preview.title, "Comment on example-org/app#412");
+    assert.equal(c.preview.target_label, "example-org/app#412");
+    assert.equal(
+      c.preview.url,
+      "https://github.com/example-org/app/issues/412",
+    );
+    const v = await plugin.actions.preview(
+      {
+        action: "review",
+        target: {
+          repo: "example-org/tools",
+          number: 5,
+          event: "REQUEST_CHANGES",
+          head_sha: S,
+        },
+        content: "Please fix.",
+      },
+      ctx,
+    );
+    assert.equal(v.preview.title, "Request changes on example-org/tools#5");
+    assert.equal(v.preview.url, "https://github.com/example-org/tools/pull/5");
+    const p = await plugin.actions.preview(
+      {
+        action: "pr.create",
+        target: {
+          repo: "example-org/app",
+          head: "feature/node22",
+          base: "main",
+        },
+        content: "# Use Node 22\n\nMoves CI to Node 22.",
+      },
+      ctx,
+    );
+    assert.equal(p.preview.title, "Open pull request: Use Node 22");
+    assert.equal(
+      p.preview.url,
+      "https://github.com/example-org/app/compare/main...feature/node22",
+    );
+    assert.equal(requests.length, 0);
+  });
+
+  test("plan:IG-2-10 push preview lists the commits and the changed-files count, against the default branch for a new branch", async () => {
+    const preview = {
+      [git("rev-list", "--count", `${R}..${H}`)]: { stdout: "2\n" },
+      [git("log", "--oneline", "-n", "50", `${R}..${H}`)]: {
+        stdout: "3f9c2a1 Use Node 22 in CI\n77ab01c Bump engines to Node 22\n",
+      },
+      [git("diff", "--name-only", R, H)]: {
+        stdout: ".github/workflows/ci.yml\npackage.json\n",
+      },
+    };
+    const draft = { ...PUSH, target: { ...PUSH.target, head: H } };
+    const { plugin, ctx, requests, runs } = await started(PUSH_ROUTES, preview);
+    const r = await plugin.actions.preview(draft, ctx);
+    assert.deepEqual(r, {
+      ok: true,
+      preview: {
+        title: "Push 2 commits to feature/node22",
+        target_label: "example-org/app: feature/node22",
+        url: "https://github.com/example-org/app/tree/feature/node22",
+        lines: [
+          "3f9c2a1 Use Node 22 in CI",
+          "77ab01c Bump engines to Node 22",
+          "2 files changed",
+        ],
+      },
+    });
+    assert.ok(requests.every((x) => x.method === "GET"));
+    assert.equal(runs.length, 3);
+
+    const fresh = await started(
+      {
+        [BRANCH]: { status: 404, body: {} },
+        [REPO]: ok({ default_branch: "main" }),
+        [`GET ${API}/repos/example-org/app/branches/main`]: ok({
+          commit: { sha: R },
+        }),
+      },
+      preview,
+    );
+    const f = await fresh.plugin.actions.preview(draft, fresh.ctx);
+    assert.equal(f.preview.title, "Push 2 commits to feature/node22");
+  });
+});
+
+describe("IG-2 send", () => {
+  test("plan:IG-2-11 comment and review send the content exactly and return the URL", async () => {
+    const C = `POST ${API}/repos/example-org/app/issues/412/comments`;
+    const V = `POST ${API}/repos/example-org/tools/pulls/5/reviews`;
+    const content = "Rebased.\n\n— sent as written ";
+    const { plugin, ctx, requests } = await started({
+      [C]: ok(
+        {
+          id: 90001,
+          html_url:
+            "https://github.com/example-org/app/pull/412#issuecomment-90001",
+        },
+        201,
+      ),
+      [V]: ok({
+        id: 70001,
+        html_url:
+          "https://github.com/example-org/tools/pull/5#pullrequestreview-70001",
+      }),
+    });
+    const c = await plugin.actions.send(
+      {
+        id: "a1",
+        action: "comment",
+        target: { repo: "example-org/app", number: 412 },
+        content,
+      },
+      ctx,
+    );
+    assert.deepEqual(c, {
+      ok: true,
+      url: "https://github.com/example-org/app/pull/412#issuecomment-90001",
+      external_id: "90001",
+    });
+    assert.deepEqual(requests[0].body, { body: content });
+    assert.equal(requests[0].headers.authorization, `Bearer ${TOKEN}`);
+    const v = await plugin.actions.send(
+      {
+        id: "a2",
+        action: "review",
+        target: {
+          repo: "example-org/tools",
+          number: 5,
+          event: "APPROVE",
+          head_sha: S,
+        },
+        content: "",
+      },
+      ctx,
+    );
+    assert.equal(v.ok, true);
+    assert.deepEqual(requests[1].body, {
+      body: "",
+      event: "APPROVE",
+      commit_id: S,
+    });
+    assert.equal(requests.length, 2);
+  });
+
+  test("plan:IG-2-12 pr.create sends the first line as the title and the rest as the body, and returns an existing PR as already_existed", async () => {
+    const OPEN = `GET ${API}/repos/example-org/app/pulls?state=open&head=example-org%3Afeature%2Fnode22&base=main`;
+    const CREATE = `POST ${API}/repos/example-org/app/pulls`;
+    const draft = {
+      id: "a3",
+      action: "pr.create",
+      target: { repo: "example-org/app", head: "feature/node22", base: "main" },
+      content: "# Use Node 22\n\nMoves CI to Node 22.\n",
+    };
+    const made = await started({
+      [OPEN]: ok([]),
+      [CREATE]: ok(
+        {
+          number: 431,
+          html_url: "https://github.com/example-org/app/pull/431",
+        },
+        201,
+      ),
+    });
+    assert.deepEqual(await made.plugin.actions.send(draft, made.ctx), {
+      ok: true,
+      url: "https://github.com/example-org/app/pull/431",
+      external_id: "example-org/app#431",
+    });
+    assert.deepEqual(made.requests[1].body, {
+      title: "Use Node 22",
+      head: "feature/node22",
+      base: "main",
+      body: "Moves CI to Node 22.\n",
+    });
+
+    const existing = await started({
+      [OPEN]: ok([
+        {
+          number: 430,
+          html_url: "https://github.com/example-org/app/pull/430",
+        },
+      ]),
+    });
+    assert.deepEqual(await existing.plugin.actions.send(draft, existing.ctx), {
+      ok: true,
+      url: "https://github.com/example-org/app/pull/430",
+      external_id: "example-org/app#430",
+      already_existed: true,
+    });
+    assert.equal(existing.requests.length, 1);
+  });
+
+  test("plan:IG-2-13 push runs git push with the token in an extra header, never forced, and returns the branch URL", async () => {
+    const argv = [
+      "git",
+      "-C",
+      WT,
+      "push",
+      "https://github.com/example-org/app.git",
+      `${H}:refs/heads/feature/node22`,
+    ];
+    const draft = { id: "a4", ...PUSH, target: { ...PUSH.target, head: H } };
+    const { plugin, ctx, runs, requests } = await started(
+      {},
+      { [argv.join(" ")]: { exit: 0 } },
+    );
+    assert.deepEqual(await plugin.actions.send(draft, ctx), {
+      ok: true,
+      url: "https://github.com/example-org/app/tree/feature/node22",
+      external_id: H,
+    });
+    assert.equal(runs.length, 1);
+    assert.deepEqual(runs[0].argv, argv);
+    assert.equal(runs[0].options.env?.GIT_TERMINAL_PROMPT, "0");
+    assert.equal(runs[0].options.env?.GIT_CONFIG_COUNT, "1");
+    assert.equal(runs[0].options.env?.GIT_CONFIG_KEY_0, "http.extraheader");
+    assert.equal(
+      runs[0].options.env?.GIT_CONFIG_VALUE_0,
+      `Authorization: Basic ${BASIC}`,
+    );
+    assert.ok(
+      !runs[0].argv.some(
+        (a) => a === "--force" || a === "-f" || a.startsWith("+"),
+      ),
+    );
+    assert.equal(requests.length, 0);
+
+    failed(
+      await plugin.actions.send({ ...draft, target: PUSH.target }, ctx),
+      "invalid",
+      "/target/head",
+    );
+  });
+
+  test("plan:IG-2-13 push keeps the auth header and token out of argv (SCR-073)", async () => {
+    const argv = [
+      "git",
+      "-C",
+      WT,
+      "push",
+      "https://github.com/example-org/app.git",
+      `${H}:refs/heads/feature/node22`,
+    ];
+    const draft = { id: "a4s", ...PUSH, target: { ...PUSH.target, head: H } };
+    const { plugin, ctx, runs } = await started(
+      {},
+      { [argv.join(" ")]: { exit: 0 } },
+    );
+    await plugin.actions.send(draft, ctx);
+    assert.equal(runs.length, 1);
+    for (const a of runs[0].argv) {
+      assert.ok(!/extraheader|authorization/i.test(a), a);
+      assert.ok(!a.includes(TOKEN) && !a.includes(BASIC), a);
+    }
+  });
+
+  test("plan:IG-2-14 a failed git push gives conflict, unauthorized or unavailable, with no token in the reason", async () => {
+    const key = [
+      "git",
+      "-C",
+      WT,
+      "push",
+      "https://github.com/example-org/app.git",
+      `${H}:refs/heads/feature/node22`,
+    ].join(" ");
+    const draft = { id: "a5", ...PUSH, target: { ...PUSH.target, head: H } };
+    const cases = [
+      ["! [rejected] feature/node22 (non-fast-forward)", "conflict"],
+      [
+        "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/example-org/app.git/'",
+        "unauthorized",
+      ],
+      [
+        "fatal: unable to access 'https://github.com/example-org/app.git/': Could not resolve host: github.com",
+        "unavailable",
+      ],
+    ];
+    for (const [stderr, code] of cases) {
+      const { plugin, ctx } = await started({}, { [key]: { exit: 1, stderr } });
+      const r = await plugin.actions.send(draft, ctx);
+      failed(r, code);
+      assert.ok(!r.reason.includes(TOKEN) && !r.reason.includes(BASIC));
+    }
+  });
+
+  test("plan:IG-2-15 send maps GitHub failures to the send codes of integration.md 4.3", async () => {
+    const C = `POST ${API}/repos/example-org/app/issues/412/comments`;
+    const draft = {
+      id: "a6",
+      action: "comment",
+      target: { repo: "example-org/app", number: 412 },
+      content: "x",
+    };
+    const cases = [
+      [{ status: 401, body: {} }, "unauthorized"],
+      [
+        {
+          status: 403,
+          body: {},
+          headers: {
+            "x-ratelimit-remaining": "0",
+            "x-ratelimit-reset": String(
+              Date.parse("2026-11-29T09:01:00Z") / 1000,
+            ),
+          },
+        },
+        "rate_limited",
+      ],
+      [{ status: 404, body: {} }, "invalid"],
+      [{ status: 422, body: {} }, "invalid"],
+      [{ status: 409, body: {} }, "conflict"],
+      [{ status: 502, body: {} }, "unavailable"],
+      [new Error("socket hang up"), "unavailable"],
+    ];
+    for (const [reply, code] of cases) {
+      const { plugin, ctx } = await started({
+        [C]: /** @type {Reply} */ (reply),
+      });
+      const r = await plugin.actions.send(draft, ctx);
+      failed(r, /** @type {string} */ (code));
+      if (code === "rate_limited") assert.equal(r.retry_after_s, 60);
+    }
+  });
+});
