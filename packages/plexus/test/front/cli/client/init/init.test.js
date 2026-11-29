@@ -1,4 +1,7 @@
-// PK-1a: `plexus init`, the folder steps (api cli.md section 6.1, steps 1-3).
+// PK-1a and PK-1b: `plexus init` (api cli.md section 6.1): the folder steps
+// 1-3, then the credentials, the server, the login item and the dashboard
+// (steps 4-8). The secret store, `plexus start`, `plexus open` and the login
+// item are injected; nothing touches the OS store, a browser or login items.
 
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -9,14 +12,21 @@ import {
   loadPlexusYaml,
   sendModeFor,
 } from "../../../../../src/core/config/index.js";
+import { USER_TOKEN } from "../../../../../src/core/secrets/index.js";
+import { runInit } from "../../../../../src/front/cli/client/init/index.js";
 import { runCli } from "../../../../../src/front/cli/index.js";
 import {
   createClock,
   createIdGenerator,
+  createMemorySecretStore,
   createTempFolders,
   gitLog,
   runGit,
+  skipOn,
+  startTestServer,
 } from "../../../../helpers/index.js";
+
+const FAKE_PID = 4242;
 
 /**
  * Temporary home, data and config folders (both empty) and a runner that
@@ -29,6 +39,49 @@ async function setup(t) {
   await fs.mkdir(home, { recursive: true });
   const clock = createClock("2027-03-03T10:00:00.000Z");
   const ids = createIdGenerator({ clock });
+  const memory = createMemorySecretStore();
+  const secrets = {
+    /** @param {string} a */
+    get: async (a) => memory.get(a) ?? null,
+    /** @param {string} a @param {string} v */
+    set: async (a, v) => memory.set(a, v),
+    /** @param {string} a */
+    has: async (a) => memory.has(a),
+    /** @param {string} a */
+    delete: async (a) => {
+      memory.delete(a);
+    },
+  };
+  let seed = 0;
+  /** @param {number} size */
+  const randomBytes = (size) => Buffer.alloc(size, ++seed);
+  /** @type {{ start: { data: unknown, env: Record<string, unknown> }[], open: { data: unknown }[] }} */
+  const calls = { start: [], open: [] };
+  /**
+   * `plexus start`: a /health server on 127.0.0.1 port 0 and its server.json.
+   * @param {Record<string, unknown>} _input
+   * @param {any} d
+   */
+  const start = async (_input, d) => {
+    calls.start.push({ data: d.dataFlag, env: d.env });
+    const srv = await startTestServer((_req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ pid: FAKE_PID }));
+    }, t);
+    const file = path.join(d.dataFlag, ".plexus", "server.json");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(
+      file,
+      JSON.stringify({ pid: FAKE_PID, port: srv.port, version: "1.0.0" }),
+    );
+    d.stdout.write(`Plexus running at ${srv.baseUrl}\n`);
+    return 0;
+  };
+  /** @param {Record<string, unknown>} _input @param {any} d */
+  const open = async (_input, d) => {
+    calls.open.push({ data: d.dataFlag });
+    return 0;
+  };
   /**
    * @param {string[]} argv
    * @param {Record<string, unknown>} [extra]
@@ -52,12 +105,23 @@ async function setup(t) {
         prompt: async () => {
           throw new Error("no terminal in tests");
         },
+        secrets,
+        randomBytes,
+        desktop: false,
       },
-      ...extra,
+      clientCommands: {
+        init: runInit,
+        start,
+        open,
+        .../** @type {any} */ ((extra).clientCommands ?? {}),
+      },
+      ...Object.fromEntries(
+        Object.entries(extra).filter(([k]) => k !== "clientCommands"),
+      ),
     });
     return { code, stdout, stderr };
   }
-  return { ...folders, home, clock, run };
+  return { ...folders, home, clock, run, memory, calls };
 }
 
 /**
@@ -169,6 +233,13 @@ test("api:X15 plexus init --yes twice on empty folders", async (t) => {
   }
   const added = [...after.data.keys()].filter((p) => !before.data.has(p));
   assert.deepEqual(added, [".plexus/logs/init-20270303T100100Z.log"]);
+
+  // Both credentials exist once: the second run minted none and started no
+  // second server.
+  assert.ok(before.data.has(".plexus/agent.token"));
+  assert.deepEqual(s.memory.list(), [USER_TOKEN]);
+  assert.match(String(s.memory.get(USER_TOKEN)), /^pxu_[A-Za-z0-9_-]{43}$/);
+  assert.equal(s.calls.start.length, 1);
 });
 
 test("plan:PK-1a-1 an unattended run from an answers file", async (t) => {
@@ -298,8 +369,8 @@ test("plan:PK-1a-5 each step is logged to .plexus/logs/init-<ts>.log", async (t)
     assert.equal(typeof l.msg, "string");
   }
   assert.deepEqual(
-    lines.map((l) => l.step),
-    [1, 2, 3],
+    [...new Set(lines.map((l) => l.step))],
+    [1, 2, 3, 4, 5, 6, 7, 8],
   );
   // The data folder is ~/plexus-data: no location.json.
   assert.equal(await exists(path.join(s.configDir, "location.json")), false);
@@ -376,4 +447,212 @@ test("plan:PK-1a-9 --yes defaults to host orca and runtime claude-code", async (
     "runtime-claude-code",
     "integration-github",
   ]);
+});
+
+/**
+ * The init log of the fixed clock's first run.
+ * @param {string} data
+ */
+async function initLog(data) {
+  return fs.readFile(
+    path.join(data, ".plexus", "logs", "init-20270303T100000Z.log"),
+    "utf8",
+  );
+}
+
+skipOn(
+  ["win32"],
+  "plan:PK-1b-1 step 4 writes the agent file owner-only and a re-run keeps it",
+  async (t) => {
+    const s = await setup(t);
+    const argv = [
+      "init",
+      "--yes",
+      "--data",
+      s.dataDir,
+      "--config",
+      s.configDir,
+    ];
+    const first = await s.run(argv);
+    assert.equal(first.code, 0, first.stderr);
+    const file = path.join(s.dataDir, ".plexus", "agent.token");
+    const token = await fs.readFile(file, "utf8");
+    assert.match(token, /^pxa_[A-Za-z0-9_-]{43}\n$/);
+    assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+
+    // Loose permissions are repaired; the token is kept.
+    await fs.chmod(file, 0o644);
+    s.clock.advance(1000);
+    const second = await s.run(argv);
+    assert.equal(second.code, 0, second.stderr);
+    assert.equal(await fs.readFile(file, "utf8"), token);
+    assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+
+    // No token is printed or logged.
+    const out = first.stdout + first.stderr + second.stdout + second.stderr;
+    const log = await initLog(s.dataDir);
+    assert.doesNotMatch(out + log, /pxa_|pxu_/);
+  },
+);
+
+test("plan:PK-1b-2 step 5 creates the user token once and keeps an existing one", async (t) => {
+  const s = await setup(t);
+  const argv = ["init", "--yes", "--data", s.dataDir, "--config", s.configDir];
+  assert.equal((await s.run(argv)).code, 0);
+  const token = s.memory.get(USER_TOKEN);
+  assert.match(String(token), /^pxu_[A-Za-z0-9_-]{43}$/);
+  // The agent file token is a different credential.
+  const agent = await fs.readFile(
+    path.join(s.dataDir, ".plexus", "agent.token"),
+    "utf8",
+  );
+  assert.notEqual(agent.trim().slice(4), String(token).slice(4));
+
+  s.clock.advance(1000);
+  const r = await s.run(argv);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(s.memory.get(USER_TOKEN), token);
+  assert.deepEqual(s.memory.list(), [USER_TOKEN]);
+  assert.doesNotMatch(r.stdout + r.stderr, /pxu_/);
+});
+
+test("plan:PK-1b-3 a secret store that refuses fails step 5", async (t) => {
+  const s = await setup(t);
+  const r = await s.run(
+    ["init", "--yes", "--data", s.dataDir, "--config", s.configDir],
+    {
+      secrets: {
+        has: async () => false,
+        set: async () => {
+          throw new Error("The OS secret store refused the request.");
+        },
+      },
+    },
+  );
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /step 5/);
+  assert.match(r.stderr, /secret store/);
+  assert.equal(s.calls.start.length, 0);
+});
+
+test("plan:PK-1b-4 step 6 starts the server for the chosen folders and skips a running one", async (t) => {
+  const s = await setup(t);
+  const argv = ["init", "--yes", "--data", s.dataDir, "--config", s.configDir];
+  const first = await s.run(argv);
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(s.calls.start.length, 1);
+  assert.equal(s.calls.start[0].data, s.dataDir);
+  assert.equal(s.calls.start[0].env.PLEXUS_CONFIG_DIR, s.configDir);
+
+  s.clock.advance(1000);
+  const second = await s.run(argv);
+  assert.equal(second.code, 0, second.stderr);
+  assert.equal(s.calls.start.length, 1);
+  assert.match(second.stdout, /step 6: .*already running/);
+});
+
+test("plan:PK-1b-5 a server that fails to start fails step 6", async (t) => {
+  const s = await setup(t);
+  const r = await s.run(
+    ["init", "--yes", "--data", s.dataDir, "--config", s.configDir],
+    { clientCommands: { start: async () => 8 } },
+  );
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /step 6/);
+});
+
+test("plan:PK-1b-6 step 7 installs the login item unless --no-login-item or login_item false", async (t) => {
+  const s = await setup(t);
+  /** @type {string[]} */
+  const items = [];
+  const loginItem = {
+    exists: async () => items.length > 0,
+    /** @param {{ data: string, config: string }} f */
+    install: async (f) => {
+      items.push(f.data);
+    },
+  };
+  const argv = ["init", "--yes", "--data", s.dataDir, "--config", s.configDir];
+
+  let r = await s.run([...argv, "--no-login-item"], { loginItem });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(items, []);
+  assert.match(r.stdout, /step 7: .*--no-login-item/);
+
+  const answers = path.join(s.rootDir, "answers.yaml");
+  await fs.writeFile(answers, YAML.stringify({ login_item: false }));
+  r = await s.run([...argv, "--answers", answers], { loginItem });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(items, []);
+
+  r = await s.run(argv, { loginItem });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(items, [s.dataDir]);
+
+  // In place: not installed twice.
+  r = await s.run(argv, { loginItem });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(items, [s.dataDir]);
+  assert.match(r.stdout, /step 7: .*already in place/);
+});
+
+test("plan:PK-1b-7 without a login item installer step 7 is skipped with a note", async (t) => {
+  const s = await setup(t);
+  const r = await s.run([
+    "init",
+    "--yes",
+    "--data",
+    s.dataDir,
+    "--config",
+    s.configDir,
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /step 7: .*skipped/);
+});
+
+test("plan:PK-1b-8 step 8 opens the dashboard only when a desktop session is present", async (t) => {
+  const s = await setup(t);
+  const argv = ["init", "--yes", "--data", s.dataDir, "--config", s.configDir];
+  let r = await s.run(argv);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(s.calls.open.length, 0);
+  assert.match(r.stdout, /step 8: .*no desktop session/);
+
+  s.clock.advance(1000);
+  r = await s.run(argv, { desktop: true });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(s.calls.open, [{ data: s.dataDir }]);
+  assert.doesNotMatch(r.stdout + r.stderr, /pair\?code=|pxu_/);
+
+  r = await s.run(argv, {
+    desktop: true,
+    clientCommands: { open: async () => 6 },
+  });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /step 8/);
+});
+
+test("plan:PK-1b-9 an unattended run from an answers file completes every step", async (t) => {
+  const s = await setup(t);
+  const answers = path.join(s.rootDir, "answers.yaml");
+  await fs.writeFile(
+    answers,
+    YAML.stringify({
+      data: s.dataDir,
+      config: s.configDir,
+      host: "claude-code",
+      runtime: "claude-code",
+      login_item: false,
+    }),
+  );
+  const r = await s.run(["init", "--answers", answers]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(await exists(path.join(s.dataDir, ".plexus", "agent.token")));
+  assert.deepEqual(s.memory.list(), [USER_TOKEN]);
+  assert.equal(s.calls.start.length, 1);
+  const steps = (await initLog(s.dataDir))
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l).step);
+  assert.deepEqual([...new Set(steps)], [1, 2, 3, 4, 5, 6, 7, 8]);
 });
