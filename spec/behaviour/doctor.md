@@ -26,7 +26,7 @@ Exit code (API `cli.md` section 5): 0 when no finding fails; 9 when any `error`,
 | `format_version` | no | Data rules (format, `migrations`, `user_version`); a migration a rollback must revert | error | Commands from migrations.md "Rollback" |
 | `store` | no | Data rules (database integrity, git repositories, `.gitignore` lines, symlinks, runs and leases, worktrees) | error or warn | As the rule prints |
 | `schema` | no | Data rules (cards, charters, runs, snapshots, size limits, zone 3 files, proposals) | error or warn | `Edit <path>: <pointer> <message>` |
-| `config` | no | Data rules (`plexus.yaml`, effective settings with their layer, plugin config) | error | `Edit <file>: <key>` |
+| `config` | no | Data rules (`plexus.yaml`, effective settings with their layer, plugin config, keys of plugins not installed) | error or warn | `Edit <file>: <key>` |
 | `review_config` | no | A `review` mode without a reviewer, or a reviewer missing from `reviewers` | error | `Edit <config>/plexus.yaml: send_policy.<outlet>.reviewer` |
 | `plugin_protocol` | yes | A plugin `disabled` with `protocol_mismatch` or `identity_mismatch` | error | `Update plugin <id>` |
 | `plugin_state` | yes | A plugin `failed` or `disabled` after crashes | error | `plexus plugin enable <id>` or `plexus plugin restart <id>` |
