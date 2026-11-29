@@ -124,7 +124,7 @@ These have effect `client`. They run in the user's shell, need no server, and ar
 
 | Command | Behaviour | Exit |
 |---|---|---|
-| `plexus init [--data <dir>] [--config <dir>] [--host <h>] [--runtime <r>] [--no-login-item] [--yes] [--answers <file>]` | Section 6.1. | 0, or 1 with the failed step named |
+| `plexus init [--data <dir>] [--config <dir>] [--host <h>] [--runtime <r>] [--no-login-item] [--yes] [--answers <file>]` | Section 6.1. | 0, or 1 with the failed step named (steps 1 to 7; step 8 never causes exit 1) |
 | `plexus start [--foreground] [--break-lock]` | Without `--foreground`: starts the server as a detached process, then polls `/health` for up to 15 seconds and prints the URL. If a server is already running for the folder, prints "already running at <url>". With `--foreground`: runs the server in this process until it stops; login items use this. | 0 running, or after a clean foreground stop; 8 failed to start, with the step named and the last 20 lines of the day's `.plexus/logs/server-<yyyy-mm-dd>.log` |
 | `plexus stop`, `plexus restart` | The registry commands `server.stop` and `server.restart`. As `user` commands, they print a dashboard link (section 3); the tray app's Stop and Restart call them directly. | 0 |
 | `plexus mcp` | Runs the MCP server on stdin and stdout (`mcp.md`). | 0 when stdin closes |
@@ -149,7 +149,7 @@ The steps run in this order. Each first checks whether its result is already in 
 | 5 | Create the user token in the OS secret store (service `plexus`, account `user-token`). | The entry exists. |
 | 6 | Start the server (`plexus start`). At start-up the server migrates the database, asks the runtime plugin for permission files and writes them, and calls `installSkills` (plugin specification, `runtime.md` sections 4 and 5). | `/health` answers. |
 | 7 | Unless `--no-login-item`: install the login item (section 6.2). | The login item exists. |
-| 8 | When a desktop session is present: open the dashboard as `plexus open` does. | — |
+| 8 | When a desktop session is present: open the dashboard as `plexus open` does. If the dashboard cannot be opened, `init` prints a warning naming the dashboard URL and `plexus open`, and still exits 0. | — |
 
 ### 6.2 Start at login
 
