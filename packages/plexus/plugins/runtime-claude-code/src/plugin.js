@@ -1,6 +1,7 @@
-// runtime-claude-code: model, launch and permissions (plugin/runtime.md 1 to 4
-// and 6). installSkills is not built yet, so the SDK answers it unsupported.
+// runtime-claude-code: model, launch, permissions and installSkills
+// (plugin/runtime.md 1 to 6).
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -37,6 +38,7 @@ const NOTE = Object.freeze({
   file: "file tools only",
   mcpFolder: "folder form denies only servers named in ~/.claude.json",
   mcpAllow: "an allow for every MCP server is not written",
+  reviewer: "asked, not denied",
 });
 
 /**
@@ -174,51 +176,80 @@ const unique = (list) => [...new Set(list)];
  * The settings JSON for one set of rule lists. A deny wins over an ask or an
  * allow of the same rule, and an ask over an allow (runtime.md 4.1).
  * @param {Lists} lists
+ * @param {Record<string, unknown>} [extra] further top-level settings
  */
-function settingsJson(lists) {
+function settingsJson(lists, extra = {}) {
   const deny = unique(lists.deny);
   const ask = unique(lists.ask).filter((r) => !deny.includes(r));
   const allow = unique(lists.allow).filter(
     (r) => !deny.includes(r) && !ask.includes(r),
   );
-  return `${JSON.stringify({ permissions: { allow, deny, ask } }, null, 2)}\n`;
+  const doc = { permissions: { allow, deny, ask }, ...extra };
+  return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
 /**
- * MCP server names Claude Code knows from the user's `~/.claude.json`: user
- * servers and every project's servers, sorted. Missing or unreadable files
- * give none.
+ * The user's `~/.claude.json`, or null when it is missing or unreadable.
  * @param {string} home
+ * @returns {Record<string, any> | null}
+ */
+function readClaudeJson(home) {
+  try {
+    const doc = JSON.parse(
+      fs.readFileSync(path.join(home, ".claude.json"), "utf8"),
+    );
+    return isObject(doc) ? doc : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Each `mcpServers` map in `~/.claude.json`: the user's, then each project's
+ * in key order.
+ * @param {Record<string, any> | null} doc
+ * @returns {Record<string, any>[]}
+ */
+function serverMaps(doc) {
+  if (!doc) return [];
+  const projects = isObject(doc.projects) ? doc.projects : {};
+  return [
+    doc.mcpServers,
+    ...Object.keys(projects)
+      .sort()
+      .map((k) => projects[k]?.mcpServers),
+  ].filter(isObject);
+}
+
+/**
+ * MCP server names Claude Code knows from `~/.claude.json`: user servers and
+ * every project's servers, sorted.
+ * @param {Record<string, any> | null} doc
  * @returns {string[]}
  */
-function knownServers(home) {
-  /** @type {any} */
-  let doc;
-  try {
-    doc = JSON.parse(fs.readFileSync(path.join(home, ".claude.json"), "utf8"));
-  } catch {
-    return [];
-  }
-  if (!isObject(doc)) return [];
+function knownServers(doc) {
   const names = new Set();
-  const add = (/** @type {unknown} */ servers) => {
-    if (isObject(servers)) for (const n of Object.keys(servers)) names.add(n);
-  };
-  add(doc.mcpServers);
-  if (isObject(doc.projects)) {
-    for (const project of Object.values(doc.projects)) {
-      if (isObject(project)) add(project.mcpServers);
-    }
+  for (const servers of serverMaps(doc)) {
+    for (const n of Object.keys(servers)) names.add(n);
   }
   return [...names].sort();
 }
 
 /**
+ * A server's definition from `~/.claude.json`, the user's first, or null.
+ * @param {Record<string, any> | null} doc @param {string} name
+ */
+function serverDefinition(doc, name) {
+  const found = serverMaps(doc).find((m) => isObject(m[name]));
+  return found ? found[name] : null;
+}
+
+/**
  * The launch and folder forms for one role (runtime.md 4.2 and 6).
  * @param {any} p checked permissions params
- * @param {() => string[]} servers MCP server names for the folder form
+ * @param {() => Record<string, any> | null} claudeJson the user's `~/.claude.json`
  */
-function buildPermissions(p, servers) {
+function buildPermissions(p, claudeJson) {
   const readOnly = p.role === "poll" || p.role === "reviewer";
   /** @type {Record<string, string>} */
   const roots = {
@@ -251,6 +282,13 @@ function buildPermissions(p, servers) {
     }
   }
 
+  // Role poll's MCP read servers are excepted from an MCP deny (runtime.md 6).
+  const readServers =
+    p.role === "poll"
+      ? unique((p.allow_mcp ?? []).map((/** @type {any} */ e) => e.server))
+      : [];
+  /** @type {Record<string, any>} */
+  const loaded = {};
   let mcpDenied = false;
   for (const rule of /** @type {Rule[]} */ (p.policy)) {
     const a = rule.action;
@@ -276,13 +314,24 @@ function buildPermissions(p, servers) {
       both(rule.effect, [`mcp__${a.mcp}`]);
     } else if (rule.effect === "deny") {
       mcpDenied = true;
-      const except = a.except ?? [];
+      const doc = claudeJson();
+      const except = [...(a.except ?? []), ...readServers];
       folder.deny.push(
-        ...servers()
+        ...knownServers(doc)
           .filter((n) => !except.includes(n))
           .map((n) => `mcp__${n}`),
       );
       unmapped.push({ rule, note: NOTE.mcpFolder });
+      if (p.role === "reviewer") unmapped.push({ rule, note: NOTE.reviewer });
+      for (const name of readServers) {
+        const def = serverDefinition(doc, name);
+        if (def) loaded[name] = def;
+        else
+          unmapped.push({
+            rule,
+            note: `allow_mcp server ${name} is not in ~/.claude.json, so it is not loaded`,
+          });
+      }
     } else if (rule.effect === "allow") {
       unmapped.push({ rule, note: NOTE.mcpAllow });
     }
@@ -294,8 +343,10 @@ function buildPermissions(p, servers) {
   const argv = ["--settings", `{file:${SETTINGS_FILE}}`];
   if (mcpDenied) {
     const [command, ...args] = p.mcp_command ?? [];
-    const mcpServers =
-      command === undefined ? {} : { plexus: { command, args } };
+    const mcpServers = {
+      ...(command === undefined ? {} : { plexus: { command, args } }),
+      ...loaded,
+    };
     files.push({
       name: MCP_FILE,
       content: `${JSON.stringify({ mcpServers }, null, 2)}\n`,
@@ -305,7 +356,16 @@ function buildPermissions(p, servers) {
   return {
     ok: /** @type {const} */ (true),
     launch: { files, argv },
-    folder: [{ path: FOLDER_SETTINGS, content: settingsJson(folder) }],
+    folder: [
+      {
+        path: FOLDER_SETTINGS,
+        // Servers in the folder's .mcp.json then need the user's approval.
+        content: settingsJson(
+          folder,
+          mcpDenied ? { enableAllProjectMcpServers: false } : {},
+        ),
+      },
+    ],
     unmapped,
   };
 }
@@ -329,6 +389,100 @@ function checkLaunchParams(p) {
   return null;
 }
 
+const MARKETPLACE = "plexus-local";
+const PLUGIN_REF = `plexus@${MARKETPLACE}`;
+const SKILL_NAME = /^[a-z0-9][a-z0-9-]*$/;
+
+/** @param {any} p @returns {Fail | null} */
+function checkSkillsParams(p) {
+  if (!isObject(p)) return invalid("", "params must be an object");
+  if (!Array.isArray(p.skills))
+    return invalid("/skills", "skills must be an array");
+  for (let i = 0; i < p.skills.length; i++) {
+    const s = p.skills[i];
+    if (!isObject(s) || !isString(s.name) || !SKILL_NAME.test(s.name))
+      return invalid(`/skills/${i}/name`, "not a skill name");
+    if (!isString(s.path) || !s.path)
+      return invalid(`/skills/${i}/path`, "path must be a folder");
+  }
+  if (!isStrings(p.mcp_command) || p.mcp_command.length === 0)
+    return invalid("/mcp_command", "mcp_command must be a non-empty argv");
+  return null;
+}
+
+/**
+ * Every file below `dir`, as `/`-joined relative paths in sorted order.
+ * @param {string} dir
+ * @returns {string[]}
+ */
+function filesBelow(dir, rel = "") {
+  /** @type {string[]} */
+  const out = [];
+  const entries = fs
+    .readdirSync(path.join(dir, rel), { withFileTypes: true })
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const e of entries) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...filesBelow(dir, r));
+    else if (e.isFile()) out.push(r);
+  }
+  return out;
+}
+
+/** @param {unknown} doc */
+const jsonFile = (doc) => `${JSON.stringify(doc, null, 2)}\n`;
+
+/**
+ * The marketplace folder's files (runtime.md 6): relative `/`-joined path to
+ * content. The plugin version is the first 12 hex of a SHA-256 over every
+ * skill file and the MCP registration, so any change reaches `plugin update`.
+ * @param {{name: string, path: string}[]} skills
+ * @param {string[]} mcpCommand
+ * @returns {Map<string, Buffer | string>}
+ */
+function marketplaceFiles(skills, mcpCommand) {
+  /** @type {Map<string, Buffer | string>} */
+  const files = new Map();
+  const hash = crypto.createHash("sha256");
+  const sorted = [...skills].sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  );
+  for (const skill of sorted) {
+    for (const rel of filesBelow(skill.path)) {
+      const bytes = fs.readFileSync(path.join(skill.path, ...rel.split("/")));
+      const name = `plexus/skills/${skill.name}/${rel}`;
+      hash.update(`${name}\0`).update(bytes).update("\0");
+      files.set(name, bytes);
+    }
+  }
+  const [command, ...args] = mcpCommand;
+  const mcp = jsonFile({ mcpServers: { plexus: { command, args } } });
+  hash.update(mcp);
+  files.set("plexus/.mcp.json", mcp);
+  files.set(
+    "plexus/.claude-plugin/plugin.json",
+    jsonFile({ name: "plexus", version: hash.digest("hex").slice(0, 12) }),
+  );
+  files.set(
+    ".claude-plugin/marketplace.json",
+    jsonFile({
+      name: MARKETPLACE,
+      owner: { name: "Plexus" },
+      plugins: [{ name: "plexus", source: "./plexus" }],
+    }),
+  );
+  return files;
+}
+
+/** @param {string} dir */
+const removeDir = (dir) =>
+  fs.rmSync(dir, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 100,
+  });
+
 /**
  * The plugin implementation for `serve` (plexus-plugin-sdk).
  * @param {{homedir?: () => string}} [deps] `homedir` locates `~/.claude.json`
@@ -337,6 +491,9 @@ export function createPlugin(deps = {}) {
   const homedir = deps.homedir ?? os.homedir;
   /** @type {any} */
   let cfg = {};
+  let pluginDir = process.env.PLEXUS_PLUGIN_DIR ?? "";
+  const claudeBin = () =>
+    isString(cfg.claude_bin) && cfg.claude_bin ? cfg.claude_bin : "claude";
 
   return {
     describe: {
@@ -351,6 +508,8 @@ export function createPlugin(deps = {}) {
     /** @param {any} params @returns {Promise<any>} */
     async init(params) {
       cfg = isObject(params?.config) ? params.config : {};
+      if (isString(params?.plugin_dir) && params.plugin_dir)
+        pluginDir = params.plugin_dir;
       return { ok: true };
     },
 
@@ -373,8 +532,7 @@ export function createPlugin(deps = {}) {
       if (problem) return problem;
       const { prompt, model, name, interactive } = params;
       const permissionArgv = params.permission_argv ?? [];
-      const bin =
-        isString(cfg.claude_bin) && cfg.claude_bin ? cfg.claude_bin : "claude";
+      const bin = claudeBin();
       const long = prompt.length > LONG_PROMPT;
       const argv = interactive
         ? [
@@ -404,7 +562,66 @@ export function createPlugin(deps = {}) {
     async permissions(params) {
       const problem = checkPermissionsParams(params);
       if (problem) return problem;
-      return buildPermissions(params, () => knownServers(homedir()));
+      return buildPermissions(params, () => readClaudeJson(homedir()));
+    },
+
+    /**
+     * Keeps the local marketplace plugin `plexus` in step with the resolved
+     * skills (runtime.md 5 and 6).
+     * @param {any} params @param {any} ctx @returns {Promise<any>}
+     */
+    async installSkills(params, ctx) {
+      const problem = checkSkillsParams(params);
+      if (problem) return problem;
+      if (!pluginDir)
+        return { ok: false, code: "unavailable", reason: "no plugin folder" };
+      const market = path.join(pluginDir, "marketplace");
+      /** @param {string[]} args @param {boolean} [absentOk] */
+      const claude = async (args, absentOk = false) => {
+        const r = await ctx.exec([claudeBin(), "plugin", ...args]);
+        if (r.exit === 0) return null;
+        const out = `${r.stderr}\n${r.stdout}`;
+        if (absentOk && /not found/i.test(out)) return null;
+        return {
+          ok: false,
+          code: "unavailable",
+          reason: `claude plugin ${args.join(" ")} exited ${r.exit}: ${out.trim()}`,
+        };
+      };
+
+      if (params.skills.length === 0) {
+        const failed =
+          (await claude(["uninstall", PLUGIN_REF], true)) ??
+          (await claude(["marketplace", "remove", MARKETPLACE], true));
+        if (failed) return failed;
+        removeDir(market);
+        return { ok: true, installed: [] };
+      }
+
+      const files = marketplaceFiles(params.skills, params.mcp_command);
+      const fresh = !fs.existsSync(
+        path.join(market, ".claude-plugin", "marketplace.json"),
+      );
+      removeDir(market);
+      for (const [rel, content] of files) {
+        const file = path.join(market, ...rel.split("/"));
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, content);
+      }
+      // The fixture placeholder {plugin_dir} is the native folder, so the
+      // marketplace path joins it with "/", which Claude Code accepts on
+      // every platform.
+      const failed = fresh
+        ? ((await claude(["marketplace", "add", `${pluginDir}/marketplace`])) ??
+          (await claude(["install", PLUGIN_REF])))
+        : ((await claude(["marketplace", "update", MARKETPLACE])) ??
+          (await claude(["update", PLUGIN_REF])));
+      if (failed) return failed;
+      return {
+        ok: true,
+        installed: params.skills.map((/** @type {any} */ s) => s.name),
+        namespace: "plexus:",
+      };
     },
   };
 }
