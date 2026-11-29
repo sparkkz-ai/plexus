@@ -1,6 +1,6 @@
 # Example: host-orca (v1)
 
-Behaviour: host.md 6. Files: `plexus-extension.yaml`, `config.schema.json`, `fragments/orca-worker.md` (the worker's completion step, which `completion_push: true` relies on), and `src/index.js` (not shown; every command goes through `ctx.exec`).
+Behaviour: host.md 6. Files: `plexus-extension.yaml`, `config.schema.json`, `fragments/worker.md` (the worker's completion step, which `completion_push: true` relies on), and `src/index.js` (not shown; every command goes through `ctx.exec`).
 
 `describe` capabilities: `{spawn: "cli", wake: "live", completion_push: true, runtime_launch: "agent", runtimes: ["claude-code"]}`.
 

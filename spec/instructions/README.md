@@ -67,7 +67,7 @@ Consequences under rules L1 to L6 of `plugin/layers.md` section 3:
 
 ### 2.4 The core manifest
 
-The core ships its manifest at `core/plexus-extension.yaml` in the `plexus` package, with `id: core`. Besides `protected`, it lists:
+The core ships its manifest as `plexus-extension.yaml` at the root of the core content folder (`content/` in the `plexus` package; `core/` in this unit), with `id: core`, `version` equal to the `plexus` package version and `requires: {plexus: "*"}` (the schema requires both; the core always matches its own server). Besides `protected`, it lists:
 
 ```yaml
 skills: [skills/jobs, skills/runs, skills/send, skills/inbox, skills/propose, skills/extend, skills/review-outward]
@@ -144,6 +144,6 @@ A third-party host or runtime plugin must contribute fragments covering the same
 | Skill names `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward` | Core skills |
 | Fragment ids `core/rules`, `core/commands` | Core fragments |
 | Fragment ids `host-orca/coordinator`, `host-orca/worker`, `host-claude-code/coordinator`, `host-claude-code/worker`, `runtime-claude-code/runtime` | First-party plugin fragments |
-| `core/plexus-extension.yaml`, package id `core` | The core manifest |
+| `plexus-extension.yaml` at the root of the core content folder (`content/` in the `plexus` package; `core/` in this unit), package id `core` | The core manifest |
 | `core/roles/<role>.md`, `core/templates/<name>.md` | Role text and template paths |
 | Headings `## Profile`, `## Playbook: <type>`, `## Charter`, `## Session` | Assembled-text part headings (2.2) |
