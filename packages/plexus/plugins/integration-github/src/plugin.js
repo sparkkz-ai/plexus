@@ -11,6 +11,8 @@ const LOOKUP_CONCURRENCY = 6;
 const OVERLAP_MS = 2 * 60 * 1000;
 const POLL_TIMEOUT_MS = 120000;
 const SEARCH_PAGE = 100;
+// GitHub search returns at most 1000 results: 10 pages of 100.
+const SEARCH_PAGES = 10;
 const MAX_EVENT_TEXT = 2000;
 const MAX_BY = 120;
 // Among events at the same time, the first listed describes the change.
@@ -105,13 +107,13 @@ async function mapBounded(list, limit, fn, halt = () => false) {
 }
 
 /**
- * The URL of the `rel="last"` page in a Link header.
- * @param {string | null} link @returns {string | null}
+ * The URL of the `rel="<rel>"` page in a Link header.
+ * @param {string | null} link @param {string} rel @returns {string | null}
  */
-function lastLink(link) {
+function linkOf(link, rel) {
   for (const part of (link ?? "").split(",")) {
-    const m = /^\s*<([^>]+)>\s*;\s*rel="last"\s*$/.exec(part);
-    if (m) return m[1];
+    const m = /^\s*<([^>]+)>\s*;\s*rel="([a-z]+)"\s*$/.exec(part);
+    if (m && m[2] === rel) return m[1];
   }
   return null;
 }
@@ -145,19 +147,31 @@ function pollFailure(o) {
 const notFound = (r) => "code" in r.miss && r.miss.code === "not_found";
 
 /**
- * The cursor's `since` (integration.md 5) in epoch ms; null when there is no
- * usable cursor, which makes the poll a first poll (PL2).
- * @param {unknown} cursor @returns {number | null}
+ * Reads the cursor. `since` (integration.md 5) is null when there is no usable
+ * one, which makes the poll a first poll (PL2). `after` and `start` are set
+ * while a result is continued with `more` (PL6): the next page holds keys
+ * after `after`, and the final cursor's `since` is `start`.
+ * @param {unknown} cursor
+ * @returns {{since: number | null, after: string | null, start: number | null}}
  */
 function readCursor(cursor) {
-  if (typeof cursor !== "string") return null;
+  const none = { since: null, after: null, start: null };
+  if (typeof cursor !== "string") return none;
+  let c;
   try {
-    const c = JSON.parse(cursor);
-    const since = isObject(c) ? timeOf(c.since) : Number.NaN;
-    return Number.isNaN(since) ? null : since;
+    c = JSON.parse(cursor);
   } catch {
-    return null;
+    return none;
   }
+  if (!isObject(c)) return none;
+  const since = timeOf(c.since);
+  const start = timeOf(c.start);
+  const paged = typeof c.after === "string" && !Number.isNaN(start);
+  return {
+    since: Number.isNaN(since) ? null : since,
+    after: paged ? c.after : null,
+    start: paged ? start : null,
+  };
 }
 
 /** @param {string} q */
@@ -266,6 +280,53 @@ export function createPlugin({ now }) {
     }
     if (!res.ok) return { miss: failure(res) };
     return { body: await res.json(), headers: res.headers };
+  }
+
+  /**
+   * Reads every page of a search, following `rel="next"`. `complete` is
+   * false when GitHub says the results are incomplete, when fewer results
+   * were read than `total_count`, or when a later page failed; a first-page
+   * failure or any rate limit is a miss. `status` is the failing HTTP status.
+   * @param {Ctx} ctx @param {string} q
+   * @returns {Promise<{raws: any[], complete: boolean, date: number} | {miss: Outcome, status?: number}>}
+   */
+  async function search(ctx, q) {
+    /** @type {any[]} */
+    const raws = [];
+    let complete = true;
+    let date = Number.NaN;
+    let path = searchPath(q);
+    for (let page = 1; page <= SEARCH_PAGES; page++) {
+      let res;
+      try {
+        res = await request(ctx, path);
+      } catch {
+        res = null;
+      }
+      if (!res?.ok) {
+        /** @type {Outcome} */
+        const miss = res ? failure(res) : { code: "unavailable" };
+        if (page === 1 || "retryAfter" in miss) {
+          return { miss, status: res?.status };
+        }
+        complete = false;
+        break;
+      }
+      const body = await res.json();
+      if (page === 1) date = timeOf(res.headers.get("date"));
+      if (Array.isArray(body?.items)) raws.push(...body.items);
+      if (body?.incomplete_results === true) complete = false;
+      const total = Number(body?.total_count);
+      if (Number.isFinite(total) && total <= raws.length) break;
+      const next = linkOf(res.headers.get("link"), "next");
+      if (!next?.startsWith(`${api}/`)) {
+        if (Number.isFinite(total)) complete = false;
+        break;
+      }
+      if (page === SEARCH_PAGES) complete = false;
+      path = next;
+    }
+    return { raws, complete, date };
   }
 
   /**
@@ -443,7 +504,7 @@ export function createPlugin({ now }) {
     } else {
       entries = Array.isArray(first.body) ? first.body : [];
       // The timeline runs oldest first; recent events are on the last page.
-      const last = lastLink(first.headers.get("link"));
+      const last = linkOf(first.headers.get("link"), "last");
       if (last?.startsWith(`${api}/`)) {
         const more = await read(ctx, last);
         if ("miss" in more) {
@@ -611,7 +672,7 @@ export function createPlugin({ now }) {
         .filter((r) => typeof r === "string" && REPO.test(r))
         .map((r) => ` repo:${r}`)
         .join("");
-      const since = readCursor(cursor);
+      const { since, after, start } = readCursor(cursor);
       const cutoff = since === null ? null : since - OVERLAP_MS;
 
       /** @type {Map<string, Ref[]>} */
@@ -628,40 +689,58 @@ export function createPlugin({ now }) {
         }
       }
 
-      /** @type {[string | null, string][]} */
+      /** @type {[string, string | null, string][]} */
       const queries = [
-        ["review_requested", `is:pr is:open review-requested:${who}`],
-        ["assigned", `is:open assignee:${who}`],
+        [
+          "review_requested",
+          "review_requested",
+          `is:pr is:open review-requested:${who}`,
+        ],
+        ["assigned", "assigned", `is:open assignee:${who}`],
       ];
       if (cutoff !== null) {
         const from = isoSecond(cutoff);
-        queries.push([null, `is:pr author:${who} updated:>=${from}`]);
+        queries.push([
+          "your pull requests",
+          null,
+          `is:pr author:${who} updated:>=${from}`,
+        ]);
       }
       let serverNow = Number.NaN;
       /** @type {Map<string, Seen>} */
       const all = new Map();
       /** @type {Record<string, string[]>} */
       const sets = {};
-      for (const [set, q] of queries) {
-        const r = await read(ctx, searchPath(q + scope));
-        if ("miss" in r) return pollFailure(r.miss);
+      for (const [label, set, q] of queries) {
+        const r = await search(ctx, q + scope);
+        if ("miss" in r) {
+          if (r.status === 422) {
+            return {
+              ok: false,
+              code: "invalid",
+              reason: `GitHub rejected the search for ${label} (422); check me and repos in the config`,
+              field: "/config",
+            };
+          }
+          return pollFailure(r.miss);
+        }
         // GitHub's clock positions the cursor, so local clock skew cannot
         // open a gap between polls.
-        if (Number.isNaN(serverNow)) serverNow = timeOf(r.headers.get("date"));
-        /** @type {string[]} */
-        const keys = [];
-        for (const raw of Array.isArray(r.body?.items) ? r.body.items : []) {
+        if (Number.isNaN(serverNow)) serverNow = r.date;
+        /** @type {Set<string>} */
+        const keys = new Set();
+        for (const raw of r.raws) {
           const s = toSeen(raw);
           if (!s) continue;
-          if (!keys.includes(s.item.key)) keys.push(s.item.key);
+          keys.add(s.item.key);
           if (!all.has(s.item.key)) all.set(s.item.key, s);
         }
-        if (set) sets[set] = keys;
+        // An incomplete set is left out, so it keeps its last membership
+        // (PL5) and nothing leaves the inbox wrongly.
+        if (set && r.complete) sets[set] = [...keys];
       }
-      const at = Number.isNaN(serverNow) ? now() : serverNow;
+      const at = start ?? (Number.isNaN(serverNow) ? now() : serverNow);
 
-      /** @type {Map<string, PollEvent>} */
-      const events = new Map();
       if (cutoff !== null) {
         const missing = [...tracked.keys()].filter((k) => !all.has(k));
         const reads = await mapBounded(
@@ -686,9 +765,33 @@ export function createPlugin({ now }) {
             all.set(s.item.key, s);
           }
         }
-        const changed = [...all.values()].filter((s) => s.updatedMs >= cutoff);
+      }
+
+      // Items hold the set members on a first poll (PL2) and new or changed
+      // things later (PL3), in pages of MAX_ITEMS ordered by key (PL6).
+      // Unchanged members fill any room left on a later poll's last page.
+      const changed = [...all.values()].filter(
+        (s) => cutoff === null || s.updatedMs >= cutoff,
+      );
+      const order = changed
+        .map((s) => s.item.key)
+        .filter((k) => after === null || k > after)
+        .sort();
+      const page = new Set(order.slice(0, MAX_ITEMS));
+      const more = order.length > MAX_ITEMS;
+      if (cutoff !== null && !more) {
+        for (const s of all.values()) {
+          if (page.size >= MAX_ITEMS) break;
+          if (s.updatedMs < cutoff) page.add(s.item.key);
+        }
+      }
+
+      /** @type {Map<string, PollEvent>} */
+      const events = new Map();
+      if (cutoff !== null) {
+        const due = changed.filter((s) => page.has(s.item.key));
         const found = await mapBounded(
-          changed,
+          due,
           LOOKUP_CONCURRENCY,
           (s) => eventFor(ctx, s, cutoff, who),
           (r) => "miss" in r,
@@ -696,25 +799,36 @@ export function createPlugin({ now }) {
         for (const [i, r] of found.entries()) {
           if (!r) continue;
           if ("miss" in r) return pollFailure(r.miss);
-          if (r.event) events.set(changed[i].item.key, r.event);
+          if (r.event) events.set(due[i].item.key, r.event);
         }
       }
 
-      const items = [...all.values()].slice(0, MAX_ITEMS).map((s) => {
-        /** @type {PollItem} */
-        const item = { ...s.item };
-        const refs = tracked.get(item.key);
-        if (refs) item.refs = refs;
-        const event = events.get(item.key);
-        if (event) item.event = event;
-        return item;
-      });
-      return {
-        ok: true,
-        items,
-        cursor: JSON.stringify({ since: isoSecond(at) }),
-        sets,
-      };
+      const items = [...all.values()]
+        .filter((s) => page.has(s.item.key))
+        .map((s) => {
+          /** @type {PollItem} */
+          const item = { ...s.item };
+          const refs = tracked.get(item.key);
+          if (refs) item.refs = refs;
+          const event = events.get(item.key);
+          if (event) item.event = event;
+          return item;
+        });
+      if (!more) {
+        return {
+          ok: true,
+          items,
+          cursor: JSON.stringify({ since: isoSecond(at) }),
+          sets,
+        };
+      }
+      // A first poll's continuation has no `since`, so it stays a first poll.
+      /** @type {Record<string, string>} */
+      const next = {};
+      if (since !== null) next.since = isoSecond(since);
+      next.after = order[MAX_ITEMS - 1];
+      next.start = isoSecond(at);
+      return { ok: true, items, cursor: JSON.stringify(next), sets, more };
     },
 
     refs: {
