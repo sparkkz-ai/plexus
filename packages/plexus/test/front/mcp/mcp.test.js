@@ -12,6 +12,7 @@ import {
   loadRegistry,
   registryList,
 } from "../../../src/core/registry/index.js";
+import { runCli } from "../../../src/front/cli/index.js";
 import { buildTools, runMcp, toolName } from "../../../src/front/mcp/index.js";
 import { createTempFolders, startTestServer } from "../../helpers/index.js";
 
@@ -26,7 +27,7 @@ const NOT_RUNNING = "Plexus server is not running. Start it with: plexus start";
 /**
  * Starts `runMcp` on in-memory streams.
  * @param {any} t
- * @param {{ env?: Record<string, string>, folders?: any, ancestors?: number[] }} [opts]
+ * @param {{ env?: Record<string, string>, folders?: any, ancestors?: number[] | null, platform?: string, execFile?: any }} [opts]
  */
 async function startMcp(t, opts = {}) {
   const folders = opts.folders ?? (await createTempFolders(t));
@@ -60,11 +61,16 @@ async function startMcp(t, opts = {}) {
     err += chunk;
   });
   const exited = runMcp({
-    env: { PLEXUS_DATA: folders.dataDir, ...opts.env },
-    platform: process.platform,
+    env: {
+      PLEXUS_DATA: folders.dataDir,
+      XDG_CACHE_HOME: path.join(folders.rootDir, "cache"),
+      ...opts.env,
+    },
+    platform: opts.platform ?? "linux",
     home: folders.rootDir,
-    cacheDir: path.join(folders.rootDir, "cache"),
-    ancestors: opts.ancestors ?? [48210],
+    ancestors:
+      opts.ancestors === null ? undefined : (opts.ancestors ?? [48210]),
+    execFile: opts.execFile,
     version: VERSION,
     stdin,
     stdout,
@@ -563,5 +569,167 @@ describe("MCP credential", () => {
     });
     await mcp.call("plexus_board_show", {});
     assert.equal(srv.requests[0].headers.authorization, `Bearer ${AGENT}`);
+  });
+});
+
+describe("MCP review findings", () => {
+  const HOST_STATUS = {
+    host: "host-orca",
+    runtime: null,
+    capabilities: {
+      spawn: "cli",
+      wake: "live",
+      completion_push: true,
+      whoami_env: ["ORCA_AGENT_SESSION_ID"],
+    },
+    state: "ok",
+  };
+  const REGISTER = {
+    session: {
+      id: "01JQ7Y0B4K6H2M9P3R5T7V1X3Z",
+      host: "host-orca",
+      host_ref: { id: "4e2c9a17" },
+    },
+    lease: null,
+    token: "pxa_sessiontoken",
+    environment: [],
+    pid: null,
+  };
+
+  test("plan:RG-3-10 on Windows PLEXUS_DATA alone is enough", async (t) => {
+    const folders = await createTempFolders(t);
+    const srv = await startFakeServer(t, folders.dataDir);
+    const mcp = await startMcp(t, {
+      folders,
+      platform: "win32",
+      env: { PLEXUS_TOKEN: ENV_AGENT },
+    });
+    const result = await mcp.call("plexus_board_show", {});
+    assert.equal(result.isError, false, mcp.stderrText());
+    assert.equal(srv.requests[0].headers.authorization, `Bearer ${ENV_AGENT}`);
+  });
+
+  test("plan:RG-3-11 on Windows the cache is made owner-only with icacls", async (t) => {
+    const folders = await createTempFolders(t);
+    await startFakeServer(t, folders.dataDir, {
+      answers: { "host.status": HOST_STATUS, "session.register": REGISTER },
+    });
+    /** @type {string[][]} */
+    const calls = [];
+    /** @param {string} file @param {string[]} args */
+    const execFile = async (file, args) => {
+      calls.push([file, ...args]);
+      return file === "whoami.exe"
+        ? { stdout: '"host\\dev","S-1-5-21-1-2-3-1001"\r\n' }
+        : { stdout: "" };
+    };
+    const cache = path.join(folders.rootDir, "cache");
+    const mcp = await startMcp(t, {
+      folders,
+      platform: "win32",
+      execFile,
+      env: { LOCALAPPDATA: cache, ORCA_AGENT_SESSION_ID: "4e2c9a17" },
+    });
+    const result = await mcp.call("plexus_session_register", {
+      role: "orchestrator",
+    });
+    assert.equal(result.isError, false);
+    const dir = path.join(cache, "plexus", "sessions");
+    assert.ok(
+      calls.some(
+        (c) =>
+          c[0] === "icacls.exe" &&
+          c[1] === dir &&
+          c.includes("*S-1-5-21-1-2-3-1001:(OI)(CI)(F)"),
+      ),
+    );
+    assert.ok(
+      calls.some(
+        (c) =>
+          c[0] === "icacls.exe" &&
+          c[1].startsWith(dir) &&
+          c[1] !== dir &&
+          c.includes("/inheritance:r") &&
+          c.includes("*S-1-5-21-1-2-3-1001:(F)"),
+      ),
+    );
+  });
+
+  test("plan:RG-3-12 pids are the ancestor chain and replace the caller's", async (t) => {
+    const folders = await createTempFolders(t);
+    const srv = await startFakeServer(t, folders.dataDir, {
+      answers: { "host.status": HOST_STATUS, "session.register": REGISTER },
+    });
+    /** @param {string} file @param {string[]} args */
+    const execFile = async (file, args) => {
+      assert.equal(file, "ps");
+      const pid = Number(args.at(-1));
+      return { stdout: pid === process.ppid ? "1022\n" : "0\n" };
+    };
+    const mcp = await startMcp(t, {
+      folders,
+      ancestors: null,
+      execFile,
+      env: { PLEXUS_TOKEN: ENV_AGENT, ORCA_AGENT_SESSION_ID: "4e2c9a17" },
+    });
+    const result = await mcp.call("plexus_session_register", {
+      role: "orchestrator",
+      env: { X: "y" },
+      pids: [1],
+    });
+    assert.equal(result.isError, false);
+    const reg = srv.requests.find((r) => r.url === "/api/cmd/session.register");
+    assert.deepEqual(reg?.body, {
+      role: "orchestrator",
+      env: { ORCA_AGENT_SESSION_ID: "4e2c9a17" },
+      pids: [process.ppid, 1022],
+    });
+  });
+
+  test("plan:RG-3-13 a 401 on a cached token deletes the cache entry", async (t) => {
+    const folders = await createTempFolders(t);
+    await startFakeServer(t, folders.dataDir, {
+      answers: {
+        "board.show": {
+          status: 401,
+          error: { code: "forbidden", message: "Bad token." },
+        },
+      },
+    });
+    const dir = path.join(folders.rootDir, "cache", "plexus", "sessions");
+    await fs.mkdir(dir, { recursive: true });
+    const file = path.join(dir, "0000000000000000.json");
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        data: folders.dataDir,
+        host: "host-orca",
+        host_ref_id: "4e2c9a17",
+        env: { ORCA_AGENT_SESSION_ID: "4e2c9a17" },
+        pid: null,
+        token: "pxa_stale",
+      }),
+    );
+    const mcp = await startMcp(t, {
+      folders,
+      env: { ORCA_AGENT_SESSION_ID: "4e2c9a17" },
+    });
+    const result = await mcp.call("plexus_board_show", {});
+    assert.equal(result.isError, true);
+    await assert.rejects(fs.stat(file), { code: "ENOENT" });
+  });
+
+  test("plan:RG-3-14 plexus mcp runs the MCP server", async () => {
+    let err = "";
+    const code = await runCli(["mcp"], {
+      env: { PLEXUS_TOKEN: USER },
+      stderr: {
+        write: (/** @type {string} */ s) => {
+          err += s;
+        },
+      },
+    });
+    assert.equal(code, 6);
+    assert.match(err, /the user credential must not be given to an MCP server/);
   });
 });
