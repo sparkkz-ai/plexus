@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/job-type.schema.json",
+  "title": "Job type file: job-types/<name>.yaml in a package or custom/",
+  "type": "object",
+  "required": ["name", "title"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "$ref": "common.schema.json#/$defs/slug", "description": "Must equal the file name without .yaml." },
+    "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "description": { "type": "string", "maxLength": 500 },
+    "fields": {
+      "description": "JSON Schema (draft 2020-12, type object) for the job's fields front-matter key.",
+      "type": "object",
+      "properties": { "type": { "const": "object" } },
+      "required": ["type"]
+    },
+    "sections": {
+      "description": "Extra card sections, placed after Next steps in this order.",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["name", "mode"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[A-Z][A-Za-z0-9 ,'()-]*$", "not": { "enum": ["Card", "Summary", "Where I am", "Next steps", "Decisions", "Sessions", "Log"] } },
+          "mode": { "enum": ["replace", "append"] },
+          "limit": { "type": "integer", "minimum": 100, "maximum": 16000, "description": "replace: maximum characters. Default 4000." },
+          "keep": { "type": "integer", "minimum": 1, "maximum": 100, "description": "append: entries kept on the card before compaction. Default 20." }
+        }
+      }
+    },
+    "playbook": { "type": "string", "description": "Path, relative to this file, of Markdown playbook text for the orchestrator." },
+    "card_kind": { "$ref": "common.schema.json#/$defs/slug", "description": "Card kind for dashboard cardRenderer lookup. Default: the type name." }
+  }
+}

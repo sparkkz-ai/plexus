@@ -1,0 +1,9 @@
+id: broken-a1
+version: 0.0.1
+requires:
+  plexus: ">=0.1.0"
+plugins:
+  - id: integration-broken-a1
+    interface: integration
+    entry:
+      node: plugin.js

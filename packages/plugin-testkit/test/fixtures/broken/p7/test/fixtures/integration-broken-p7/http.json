@@ -1,0 +1,18 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://broken.invalid/items/1"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "delay_ms": 10000
+    }
+  ]
+}

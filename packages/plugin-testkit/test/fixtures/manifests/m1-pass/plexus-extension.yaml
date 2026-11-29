@@ -1,0 +1,5 @@
+id: m1-pass
+version: 1.0.0
+requires:
+  plexus: ">=0.1.0"
+x-note: kept and ignored

@@ -1,0 +1,6 @@
+id: m6-fail
+version: 1.0.0
+requires:
+  plexus: ">=0.1.0"
+skills:
+  - skills/hello

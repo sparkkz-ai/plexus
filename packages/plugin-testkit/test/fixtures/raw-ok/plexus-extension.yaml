@@ -1,0 +1,9 @@
+id: raw-ok
+version: 0.0.1
+requires:
+  plexus: ">=0.1.0"
+plugins:
+  - id: integration-raw-ok
+    interface: integration
+    entry:
+      node: plugin.js

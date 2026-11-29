@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.dev/schemas/plugin/overlay.schema.json",
+  "title": "Overlay file front matter (custom/overlays/** or a package's overlays[])",
+  "type": "object",
+  "required": ["target", "mode", "base", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "target": {
+      "type": "object", "required": ["kind", "name"], "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["role", "skill", "fragment"]},
+        "name": {"type": "string", "minLength": 1, "description": "skill or role name; fragment as <package-id>/<file stem>, core fragments as core/<stem>"}
+      }
+    },
+    "mode": {"enum": ["extend", "replace"]},
+    "base": {
+      "type": "object", "required": ["version", "sha256"], "additionalProperties": false,
+      "properties": {
+        "version": {"type": "string", "description": "Version of the layer that supplied the target"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "sections": {
+      "type": "object",
+      "description": "extend only. Heading text to operation. Body sections not listed default to replace if the heading exists in the target, else add.",
+      "additionalProperties": {"enum": ["replace", "append", "remove", "add"]}
+    },
+    "description": {"type": "string", "maxLength": 1024, "description": "Replaces the target's front matter description (skills only)"},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+  },
+  "allOf": [
+    {"if": {"properties": {"mode": {"const": "replace"}}}, "then": {"not": {"required": ["sections"]}}},
+    {"not": {"properties": {"target": {"properties": {"kind": {"const": "fragment"}, "name": {"const": "core/rules"}}}}}, "description": "layers.md L6: core/rules is never an overlay target"}
+  ]
+}

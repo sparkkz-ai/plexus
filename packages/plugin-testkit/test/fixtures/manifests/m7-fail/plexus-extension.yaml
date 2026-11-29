@@ -1,0 +1,7 @@
+id: m7-fail
+version: 1.0.0
+requires:
+  plexus: ">=0.1.0"
+fragments:
+  - file: fragments/note.txt
+    roles: [worker]

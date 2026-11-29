@@ -1,0 +1,3 @@
+integration-broken-p7:
+  refs.get:
+    - refs: [{ system: broken, kind: item, id: "1" }]

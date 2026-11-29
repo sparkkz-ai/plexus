@@ -1,0 +1,9 @@
+id: m4-fail
+version: 1.0.0
+requires:
+  plexus: ">=0.1.0"
+plugins:
+  - id: host-four
+    interface: integration
+    entry:
+      node: plugin.js

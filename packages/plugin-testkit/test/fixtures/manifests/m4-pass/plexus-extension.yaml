@@ -1,0 +1,9 @@
+id: m4-pass
+version: 1.0.0
+requires:
+  plexus: ">=0.1.0"
+plugins:
+  - id: integration-four
+    interface: integration
+    entry:
+      node: plugin.js
