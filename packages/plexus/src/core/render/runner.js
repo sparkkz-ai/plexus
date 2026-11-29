@@ -57,8 +57,11 @@ export function createRenderRunner(options) {
             (owed.get(e.seq)?.has(renderer.name) ?? true),
         );
         if (mine.length === 0) continue;
-        const result = await renderer.render(mine);
-        for (const seq of result?.held ?? []) {
+        const result = /** @type {{ held?: number[] } | undefined} */ (
+          await renderer.render(mine)
+        );
+        const held = result?.held ?? [];
+        for (const seq of held) {
           const set = holders.get(seq) ?? new Set();
           set.add(renderer.name);
           holders.set(seq, set);
