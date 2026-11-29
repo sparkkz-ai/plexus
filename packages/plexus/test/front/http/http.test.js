@@ -684,6 +684,40 @@ describe("HTTP front end", { timeout: 120000 }, () => {
     assert.equal(res.headers["retry-after"], "30");
   });
 
+  test("plan:FU-4-4", async (t) => {
+    // SCR-057: a rate_limited plugin result sets no Retry-After; a plugin
+    // timeout keeps Retry-After: 30.
+    const h = await open(t, {
+      handlers: {
+        "job.list": () => {
+          throw new CommandError("unavailable", "The plugin is rate limited.", {
+            plugin_code: "rate_limited",
+            reason: "slow down",
+          });
+        },
+        "job.show": () => {
+          throw new CommandError("unavailable", "The plugin timed out.", {
+            plugin_code: "timeout",
+            reason: "no answer in 30 s",
+          });
+        },
+      },
+    });
+    const limited = await h.request({
+      path: "/api/q/job.list",
+      headers: bearer(USER),
+    });
+    assert.equal(limited.status, 503);
+    assert.equal(limited.json.error.details.plugin_code, "rate_limited");
+    assert.equal(limited.headers["retry-after"], undefined);
+    const timedOut = await h.request({
+      path: "/api/q/job.show?id=node22",
+      headers: bearer(USER),
+    });
+    assert.equal(timedOut.status, 503);
+    assert.equal(timedOut.headers["retry-after"], "30");
+  });
+
   test("plan:RG-4-6", async (t) => {
     // /health: short form without a credential, long form with one, no
     // client header needed, `degraded` with problems, 503 while stopping.
