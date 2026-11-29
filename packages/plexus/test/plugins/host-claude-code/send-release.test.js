@@ -151,10 +151,16 @@ async function writeFiles(dir, files) {
   }
 }
 
+/**
+ * The home folder whose `.claude/sessions` is `dir` (host.md 7, SCR-036).
+ * @param {string} dir
+ */
+const homeOf = (dir) => path.dirname(path.dirname(dir));
+
 /** A sessions folder with a background and an interactive record. */
 async function sessionsFolder(/** @type {any} */ t) {
   const { rootDir } = await createTempFolders(t);
-  const dir = path.join(rootDir, "sessions");
+  const dir = path.join(rootDir, "home", ".claude", "sessions");
   await writeFiles(dir, {
     "41001.json": {
       pid: 41001,
@@ -229,7 +235,7 @@ test("plan:HC-1b-3 send finds the record by jobId or sessionId and writes the fr
   const dir = await sessionsFolder(t);
   const sock = fakeSocket();
   const p = await plugin({
-    config: { sessions_dir: dir },
+    homedir: homeOf(dir),
     // The running platform: the sessions folder is a real temp folder. The
     // key names of these POSIX socket paths are the same on every platform.
     platform: process.platform,
@@ -265,7 +271,7 @@ test("plan:HC-1b-4 send returns not_found for an unknown ref, a record with no s
   const make = async (fail) => {
     const sock = fakeSocket(fail);
     const p = await plugin({
-      config: { sessions_dir: dir },
+      homedir: homeOf(dir),
       // The running platform: the sessions folder is a real temp folder.
       platform: process.platform,
       writeSocket: sock.writeSocket,
@@ -322,7 +328,7 @@ test("plan:HC-1b-5 send checks its params", async (t) => {
   const dir = await sessionsFolder(t);
   const sock = fakeSocket();
   const p = await plugin({
-    config: { sessions_dir: dir },
+    homedir: homeOf(dir),
     writeSocket: sock.writeSocket,
   });
   for (const params of [
@@ -343,7 +349,7 @@ test("plan:HC-1b-5 send checks its params", async (t) => {
 
 test("plan:HC-1b-6 send prefers the key named from the canonical socket path (a Windows pipe path) over another key of the pid", async (t) => {
   const { rootDir } = await createTempFolders(t);
-  const dir = path.join(rootDir, "sessions");
+  const dir = path.join(rootDir, "home", ".claude", "sessions");
   await writeFiles(dir, {
     "24628.json": {
       pid: 24628,
@@ -358,7 +364,7 @@ test("plan:HC-1b-6 send prefers the key named from the canonical socket path (a 
   });
   const sock = fakeSocket();
   const p = await plugin({
-    config: { sessions_dir: dir },
+    homedir: homeOf(dir),
     // The running platform: a real temp folder has no win32 spelling on POSIX.
     // On Windows the pipe path is canonicalised as Claude Code does.
     platform: process.platform,
@@ -378,7 +384,7 @@ test("plan:HC-1b-6 send prefers the key named from the canonical socket path (a 
 
 test("plan:HC-1b-7 release stops a live background session with claude stop <jobId>, never claude rm", async (t) => {
   const dir = await sessionsFolder(t);
-  const p = await plugin({ config: { sessions_dir: dir } });
+  const p = await plugin({ homedir: homeOf(dir) });
   const ctx = fakeCtx([
     agentsAnswer,
     [["claude", "stop", "5092f015"], { stdout: "stopped 5092f015\n" }],
@@ -410,7 +416,7 @@ test("plan:HC-1b-7 release stops a live background session with claude stop <job
 
 test("plan:HC-1b-8 release with worktree: remove stops, then runs git worktree remove without --force or a branch deletion (H8)", async (t) => {
   const dir = await sessionsFolder(t);
-  const p = await plugin({ config: { sessions_dir: dir } });
+  const p = await plugin({ homedir: homeOf(dir) });
   const ctx = fakeCtx([
     agentsAnswer,
     [["claude", "stop", "5092f015"], { stdout: "stopped 5092f015\n" }],
@@ -442,7 +448,7 @@ test("plan:HC-1b-8 release with worktree: remove stops, then runs git worktree r
 
 test("plan:HC-1b-9 release refuses, running no stop, for a live session Claude Code cannot stop (no jobId) (H7, host.md 4)", async (t) => {
   const dir = await sessionsFolder(t);
-  const p = await plugin({ config: { sessions_dir: dir } });
+  const p = await plugin({ homedir: homeOf(dir) });
   const ctx = fakeCtx([agentsAnswer]);
   const r = await p.release(
     {
@@ -467,7 +473,7 @@ test("plan:HC-1b-9 release refuses, running no stop, for a live session Claude C
 
 test("plan:HC-1b-10 release of an exited session is ok without a stop; of an unknown ref, not_found", async (t) => {
   const dir = await sessionsFolder(t);
-  const p = await plugin({ config: { sessions_dir: dir } });
+  const p = await plugin({ homedir: homeOf(dir) });
   for (const id of ["77d7221b", "c0ffee12", "c0ffee12-u"]) {
     const ctx = fakeCtx([agentsAnswer]);
     const r = await p.release(
@@ -521,7 +527,7 @@ test("plan:HC-1b-10 release of an exited session is ok without a stop; of an unk
 
 test("plan:HC-1b-11 release failures and params", async (t) => {
   const dir = await sessionsFolder(t);
-  const p = await plugin({ config: { sessions_dir: dir } });
+  const p = await plugin({ homedir: homeOf(dir) });
   const live = { host: "claude-code", id: "5092f015", name: "node22-3" };
   const keep = { children: "keep", worktree: "keep" };
 
@@ -842,34 +848,9 @@ test("plan:HC-1b-16 spawn unsets the plugin's own PLEXUS_PLUGIN_* and PLEXUS_PRO
   assert.ok(Object.hasOwn(wenv, "plexus_protocol"));
 });
 
-test("plan:HC-1b-17 claude agents and claude stop run against the resolved sessions folder's config folder", async (t) => {
-  const dir = await sessionsFolder(t);
-  const custom = await plugin({ config: { sessions_dir: dir } });
-  const ctx = fakeCtx([
-    agentsAnswer,
-    [["claude", "stop"], { stdout: "stopped 5092f015\n" }],
-  ]);
-  await custom.list({}, ctx);
-  await custom.release(
-    { ref: SEND_REF, children: "keep", worktree: "keep" },
-    ctx,
-  );
-  assert.equal(ctx.calls.length, 3);
-  for (const c of ctx.calls)
-    assert.deepEqual(c.options?.env, {
-      CLAUDE_CONFIG_DIR: path.dirname(dir),
-    });
-
-  const { rootDir } = await createTempFolders(t);
-  const plain = await plugin({ homedir: rootDir });
-  const pctx = fakeCtx([[["claude", "agents"], { stdout: "[]" }]]);
-  await plain.list({}, pctx);
-  assert.equal(pctx.calls[0].options?.env, undefined);
-});
-
 test("plan:HC-1b-19 release runs claude stop for a live background session that finished its turn or waits for the user (HC-2 live run)", async (t) => {
   const dir = await sessionsFolder(t);
-  const p = await plugin({ config: { sessions_dir: dir } });
+  const p = await plugin({ homedir: homeOf(dir) });
   const agents = [
     {
       pid: 41001,

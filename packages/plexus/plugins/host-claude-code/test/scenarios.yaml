@@ -1,4 +1,5 @@
-# Session records are in test/sessions/; commands in
+# Session records are in test/home/.claude/sessions/ (the kit runs with
+# HOME and USERPROFILE set to test/home); commands in
 # test/fixtures/host-claude-code/exec.json (recorded shapes from SP-3).
 host-claude-code:
   spawn:
@@ -118,6 +119,10 @@ host-claude-code:
           id: b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2,
           name: plexus,
         }
+    # host.md 7 (SCR-038): a record with a jobId gives the jobId as ref.id.
+    - env: {}
+      pids: [52001, 41001]
+      ref: { host: claude-code, id: 5092f015, name: node22-3 }
   release:
     # H7: the user-opened session has no jobId; Claude Code cannot stop it.
     - ref:

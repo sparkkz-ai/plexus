@@ -9,7 +9,6 @@ import {
   createPlugin,
   mergeSessions,
   parseBackgrounded,
-  resolveSessionsDir,
 } from "../../../plugins/host-claude-code/src/plugin.js";
 import { createTempFolders } from "../../helpers/index.js";
 
@@ -309,7 +308,8 @@ test("plan:HC-1b-18 done and failed describe the last turn: a live entry maps by
 
 test("plan:HC-1a-8 list merges agents and records; a record whose process is gone is exited", async (t) => {
   const { rootDir } = await createTempFolders(t);
-  const dir = path.join(rootDir, "sessions");
+  const home = path.join(rootDir, "home");
+  const dir = path.join(home, ".claude", "sessions");
   await writeRecords(dir, {
     "41001.json": {
       pid: 41001,
@@ -363,7 +363,7 @@ test("plan:HC-1a-8 list merges agents and records; a record whose process is gon
       state: "done",
     },
   ];
-  const p = await plugin({ config: { sessions_dir: dir } });
+  const p = await plugin({ homedir: home });
   const ctx = fakeCtx({ agents: { stdout: JSON.stringify(agents) } });
   const r = await p.list({}, ctx);
   assert.deepEqual(ctx.calls[0].argv, ["claude", "agents", "--all", "--json"]);
@@ -402,7 +402,6 @@ test("plan:HC-1a-9 list fails with unavailable when claude agents fails, and cop
   const p = await plugin({
     config: {
       claude_bin: "/opt/claude",
-      sessions_dir: "/nonexistent/sessions",
     },
   });
   for (const answer of [
@@ -421,7 +420,7 @@ test("plan:HC-1a-9 list fails with unavailable when claude agents fails, and cop
   assert.deepEqual(mergeSessions([{ status: "busy" }], []), []);
 });
 
-test("plan:HC-1a-10 whoami returns the first pid with a session record, its sessionId as the ref id", async (t) => {
+test("plan:HC-1a-10 whoami returns the first pid with a session record, its jobId else its sessionId as the ref id", async (t) => {
   const { rootDir } = await createTempFolders(t);
   const home = path.join(rootDir, "home");
   const dir = path.join(home, ".claude", "sessions");
@@ -433,21 +432,17 @@ test("plan:HC-1a-10 whoami returns the first pid with a session record, its sess
       jobId: "5092f015",
       name: "node22-3",
     },
-    "41007.json": { pid: 41007, jobId: "nosession" },
     "41008.json": { pid: 41008, sessionId: "unnamed-u" },
   });
   const p = await plugin({ homedir: home });
-  assert.deepEqual(
-    await p.whoami({ env: {}, pids: [52000, 41007, 41002, 41001] }),
-    {
-      ok: true,
-      ref: { host: "claude-code", id: "b1be932e-u", name: "plexus" },
-      pid: 41002,
-    },
-  );
+  assert.deepEqual(await p.whoami({ env: {}, pids: [52000, 41002, 41001] }), {
+    ok: true,
+    ref: { host: "claude-code", id: "b1be932e-u", name: "plexus" },
+    pid: 41002,
+  });
   assert.deepEqual(await p.whoami({ env: {}, pids: [41001] }), {
     ok: true,
-    ref: { host: "claude-code", id: "5092f015-u", name: "node22-3" },
+    ref: { host: "claude-code", id: "5092f015", name: "node22-3" },
     pid: 41001,
   });
   assert.deepEqual((await p.whoami({ env: {}, pids: [41008] })).ref, {
@@ -465,60 +460,138 @@ test("plan:HC-1a-10 whoami returns the first pid with a session record, its sess
   assert.equal((await p.whoami({ env: [] })).code, "invalid");
 });
 
-test("plan:HC-1a-11 whoami reads $CLAUDE_CONFIG_DIR/sessions when that is set", async (t) => {
+test("plan:FU-2-1 the plugin always reads ~/.claude/sessions: no sessions_dir setting, and CLAUDE_CONFIG_DIR is ignored (SCR-036)", async (t) => {
+  const schema = JSON.parse(
+    await fs.readFile(
+      new URL(
+        "../../../plugins/host-claude-code/config.schema.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  assert.equal(schema.additionalProperties, false);
+  assert.deepEqual(Object.keys(schema.properties), ["claude_bin"]);
+
   const { rootDir } = await createTempFolders(t);
-  const cfg = path.join(rootDir, "altcfg");
+  const home = path.join(rootDir, "home");
+  const cfg = path.join(rootDir, "cfg");
+  await writeRecords(path.join(home, ".claude", "sessions"), {
+    "41002.json": { pid: 41002, sessionId: "home-u", name: "home" },
+  });
   await writeRecords(path.join(cfg, "sessions"), {
-    "9574.json": { pid: 9574, sessionId: "cfgdir-u", name: "cfgdir" },
+    "41001.json": { pid: 41001, sessionId: "cfg-u", name: "cfg" },
   });
   const p = await plugin({
-    homedir: path.join(rootDir, "home"),
+    homedir: home,
     env: { CLAUDE_CONFIG_DIR: cfg },
+    config: { sessions_dir: path.join(cfg, "sessions") },
   });
-  assert.equal((await p.whoami({ env: {}, pids: [9574] })).pid, 9574);
+  assert.deepEqual(await p.whoami({ env: {}, pids: [41001, 41002] }), {
+    ok: true,
+    ref: { host: "claude-code", id: "home-u", name: "home" },
+    pid: 41002,
+  });
+  const ctx = fakeCtx({ agents: { stdout: "[]" } });
+  const r = await p.list({}, ctx);
+  assert.deepEqual(r.sessions, [
+    {
+      ref: { host: "claude-code", id: "home-u", name: "home" },
+      liveness: "exited",
+    },
+  ]);
 });
 
-test("plan:HC-1a-12 the sessions folder: config, then CLAUDE_CONFIG_DIR, then the home folder, on POSIX and Windows", () => {
-  const posix = {
-    homedir: "/Users/alice",
-    packageDir: "/pkg",
-    platform: /** @type {const} */ ("darwin"),
-  };
-  assert.equal(
-    resolveSessionsDir({ ...posix, env: {} }),
-    "/Users/alice/.claude/sessions",
+test("plan:FU-2-2 claude agents and claude stop run with no CLAUDE_CONFIG_DIR (SCR-036)", async (t) => {
+  const { rootDir } = await createTempFolders(t);
+  const home = path.join(rootDir, "home");
+  await writeRecords(path.join(home, ".claude", "sessions"), {
+    "41001.json": { pid: 41001, sessionId: "u1", jobId: "5092f015" },
+  });
+  const p = await plugin({
+    homedir: home,
+    config: { sessions_dir: path.join(rootDir, "other", "sessions") },
+  });
+  const agents = [
+    { pid: 41001, id: "5092f015", kind: "background", status: "busy" },
+  ];
+  const ctx = fakeCtx({
+    agents: { stdout: JSON.stringify(agents) },
+    stop: { stdout: "stopped\n" },
+  });
+  await p.list({}, ctx);
+  const ref = { host: "claude-code", id: "5092f015", name: "n" };
+  assert.deepEqual(
+    await p.release({ ref, children: "keep", worktree: "keep" }, ctx),
+    { ok: true },
   );
-  assert.equal(
-    resolveSessionsDir({ ...posix, env: { CLAUDE_CONFIG_DIR: "/cfg" } }),
-    "/cfg/sessions",
+  assert.deepEqual(
+    ctx.calls.map((c) => c.argv),
+    [
+      ["claude", "agents", "--all", "--json"],
+      ["claude", "agents", "--all", "--json"],
+      ["claude", "stop", "5092f015"],
+    ],
   );
-  assert.equal(
-    resolveSessionsDir({
-      ...posix,
-      env: { CLAUDE_CONFIG_DIR: "/cfg" },
-      sessionsDir: "test/sessions",
-    }),
-    "/pkg/test/sessions",
-  );
-  assert.equal(
-    resolveSessionsDir({ ...posix, env: {}, sessionsDir: "/abs/sessions" }),
-    "/abs/sessions",
-  );
-  const win = {
-    homedir: "C:\\Users\\alice",
-    packageDir: "C:\\pkg",
-    platform: /** @type {const} */ ("win32"),
-  };
-  assert.equal(
-    resolveSessionsDir({ ...win, env: {} }),
-    "C:\\Users\\alice\\.claude\\sessions",
-  );
-  assert.equal(
-    resolveSessionsDir({ ...win, env: { CLAUDE_CONFIG_DIR: "D:\\cfg" } }),
-    "D:\\cfg\\sessions",
-  );
-  assert.equal(
-    resolveSessionsDir({ ...win, env: {}, sessionsDir: "test/sessions" }),
-    "C:\\pkg\\test\\sessions",
-  );
+  for (const c of ctx.calls) assert.equal(c.options?.env, undefined);
+});
+
+test("plan:FU-2-3 whoami gives the record's jobId when it has one, else its sessionId, and its name, else the sessionId (SCR-038)", async (t) => {
+  const { rootDir } = await createTempFolders(t);
+  const home = path.join(rootDir, "home");
+  await writeRecords(path.join(home, ".claude", "sessions"), {
+    "41001.json": {
+      pid: 41001,
+      sessionId: "5092f015-u",
+      jobId: "5092f015",
+      name: "node22-3",
+    },
+    "41003.json": { pid: 41003, sessionId: "c0ffee12-u", jobId: "c0ffee12" },
+    "41007.json": { pid: 41007, jobId: "77d7221b" },
+    "41008.json": { pid: 41008, name: "no ids" },
+  });
+  const p = await plugin({ homedir: home });
+  /** @param {number[]} pids */
+  const who = async (pids) => (await p.whoami({ env: {}, pids })).ref;
+  assert.deepEqual(await who([41001]), {
+    host: "claude-code",
+    id: "5092f015",
+    name: "node22-3",
+  });
+  assert.deepEqual(await who([41003]), {
+    host: "claude-code",
+    id: "c0ffee12",
+    name: "c0ffee12-u",
+  });
+  assert.deepEqual(await who([41008, 41007]), {
+    host: "claude-code",
+    id: "77d7221b",
+    name: "77d7221b",
+  });
+});
+
+test("plan:FU-2-4 spawn writes runtime.stdin, when given, to the process's stdin (SCR-038)", async () => {
+  const p = await plugin();
+  const ctx = fakeCtx({ "--bg": { stdout: BACKGROUNDED } });
+  const short = spawnParams();
+  short.runtime.stdin = "from the runtime\n";
+  assert.equal((await p.spawn(short, ctx)).ok, true);
+  assert.equal(ctx.calls[0].options.stdin, "from the runtime\n");
+
+  const long = `- ${"x".repeat(8500)}\nend`;
+  const left = spawnParams({ prompt: long });
+  left.runtime.argv = ARGV.slice(0, -2);
+  left.runtime.stdin = `${long}\n`;
+  assert.equal((await p.spawn(left, ctx)).ok, true);
+  assert.equal(ctx.calls[1].options.stdin, `${long}\n`);
+
+  const bad = spawnParams();
+  bad.runtime.stdin = 7;
+  assert.deepEqual(await p.spawn(bad, ctx), {
+    ok: false,
+    code: "invalid",
+    reason: "runtime.stdin must be a string",
+    field: "/runtime/stdin",
+  });
+  assert.equal(ctx.calls.length, 2);
 });
