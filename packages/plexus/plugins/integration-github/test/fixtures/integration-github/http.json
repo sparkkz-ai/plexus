@@ -357,6 +357,473 @@
         }
       },
       "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/issues?q=is%3Apr%20is%3Aopen%20review-requested%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sun, 29 Nov 2026 09:00:00 GMT"
+        },
+        "body": {
+          "total_count": 1,
+          "incomplete_results": false,
+          "items": [
+            {
+              "url": "https://api.github.com/repos/example-org/app/issues/412",
+              "repository_url": "https://api.github.com/repos/example-org/app",
+              "html_url": "https://github.com/example-org/app/pull/412",
+              "number": 412,
+              "title": "Use Node 22 in CI",
+              "user": {
+                "login": "someone",
+                "id": 1001,
+                "type": "User"
+              },
+              "state": "open",
+              "locked": false,
+              "created_at": "2026-11-01T08:00:00Z",
+              "updated_at": "2026-11-28T17:00:00Z",
+              "closed_at": null,
+              "pull_request": {
+                "url": "https://api.github.com/repos/example-org/app/pulls/412",
+                "html_url": "https://github.com/example-org/app/pull/412",
+                "merged_at": null
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/issues?q=is%3Aopen%20assignee%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sun, 29 Nov 2026 09:00:00 GMT"
+        },
+        "body": {
+          "total_count": 1,
+          "incomplete_results": false,
+          "items": [
+            {
+              "url": "https://api.github.com/repos/example-org/app/issues/8",
+              "repository_url": "https://api.github.com/repos/example-org/app",
+              "html_url": "https://github.com/example-org/app/issues/8",
+              "number": 8,
+              "title": "Document the poll interval",
+              "user": {
+                "login": "bob",
+                "id": 1001,
+                "type": "User"
+              },
+              "state": "open",
+              "locked": false,
+              "created_at": "2026-10-30T08:00:00Z",
+              "updated_at": "2026-11-28T08:00:00Z",
+              "closed_at": null
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/issues?q=is%3Apr%20is%3Aopen%20review-requested%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sun, 29 Nov 2026 09:15:00 GMT"
+        },
+        "body": {
+          "total_count": 2,
+          "incomplete_results": false,
+          "items": [
+            {
+              "url": "https://api.github.com/repos/example-org/app/issues/412",
+              "repository_url": "https://api.github.com/repos/example-org/app",
+              "html_url": "https://github.com/example-org/app/pull/412",
+              "number": 412,
+              "title": "Use Node 22 in CI",
+              "user": {
+                "login": "someone",
+                "id": 1001,
+                "type": "User"
+              },
+              "state": "open",
+              "locked": false,
+              "created_at": "2026-11-01T08:00:00Z",
+              "updated_at": "2026-11-29T09:10:00Z",
+              "closed_at": null,
+              "pull_request": {
+                "url": "https://api.github.com/repos/example-org/app/pulls/412",
+                "html_url": "https://github.com/example-org/app/pull/412",
+                "merged_at": null
+              }
+            },
+            {
+              "url": "https://api.github.com/repos/example-org/app/issues/420",
+              "repository_url": "https://api.github.com/repos/example-org/app",
+              "html_url": "https://github.com/example-org/app/pull/420",
+              "number": 420,
+              "title": "Add a response cache",
+              "user": {
+                "login": "bob",
+                "id": 1001,
+                "type": "User"
+              },
+              "state": "open",
+              "locked": false,
+              "created_at": "2026-11-29T09:07:00Z",
+              "updated_at": "2026-11-29T09:07:00Z",
+              "closed_at": null,
+              "pull_request": {
+                "url": "https://api.github.com/repos/example-org/app/pulls/420",
+                "html_url": "https://github.com/example-org/app/pull/420",
+                "merged_at": null
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/issues?q=is%3Aopen%20assignee%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sun, 29 Nov 2026 09:15:00 GMT"
+        },
+        "body": {
+          "total_count": 1,
+          "incomplete_results": false,
+          "items": [
+            {
+              "url": "https://api.github.com/repos/example-org/app/issues/8",
+              "repository_url": "https://api.github.com/repos/example-org/app",
+              "html_url": "https://github.com/example-org/app/issues/8",
+              "number": 8,
+              "title": "Document the poll interval",
+              "user": {
+                "login": "bob",
+                "id": 1001,
+                "type": "User"
+              },
+              "state": "open",
+              "locked": false,
+              "created_at": "2026-10-30T08:00:00Z",
+              "updated_at": "2026-11-28T08:00:00Z",
+              "closed_at": null
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/issues?q=is%3Apr%20author%3Aocto-me%20updated%3A%3E%3D2026-11-29T08%3A58%3A00Z%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sun, 29 Nov 2026 09:15:00 GMT"
+        },
+        "body": {
+          "total_count": 1,
+          "incomplete_results": false,
+          "items": [
+            {
+              "url": "https://api.github.com/repos/example-org/tools/issues/3",
+              "repository_url": "https://api.github.com/repos/example-org/tools",
+              "html_url": "https://github.com/example-org/tools/pull/3",
+              "number": 3,
+              "title": "Add a release script",
+              "user": {
+                "login": "octo-me",
+                "id": 1001,
+                "type": "User"
+              },
+              "state": "open",
+              "locked": false,
+              "created_at": "2026-11-20T08:00:00Z",
+              "updated_at": "2026-11-29T09:08:00Z",
+              "closed_at": null,
+              "pull_request": {
+                "url": "https://api.github.com/repos/example-org/tools/pulls/3",
+                "html_url": "https://github.com/example-org/tools/pull/3",
+                "merged_at": null
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/500"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/example-org/app/issues/500",
+          "repository_url": "https://api.github.com/repos/example-org/app",
+          "html_url": "https://github.com/example-org/app/pull/500",
+          "number": 500,
+          "title": "Drop Node 18",
+          "user": {
+            "login": "someone",
+            "id": 1001,
+            "type": "User"
+          },
+          "state": "closed",
+          "locked": false,
+          "created_at": "2026-10-01T08:00:00Z",
+          "updated_at": "2026-11-29T09:05:00Z",
+          "closed_at": "2026-11-29T09:05:00Z",
+          "pull_request": {
+            "url": "https://api.github.com/repos/example-org/app/pulls/500",
+            "html_url": "https://github.com/example-org/app/pull/500",
+            "merged_at": "2026-11-29T09:05:00Z"
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/412/timeline?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": [
+          {
+            "event": "commented",
+            "id": 31,
+            "created_at": "2026-11-29T09:10:00Z",
+            "user": {
+              "login": "ann",
+              "id": 1001,
+              "type": "User"
+            },
+            "actor": {
+              "login": "ann",
+              "id": 1001,
+              "type": "User"
+            },
+            "body": "Looks good apart from the cache key."
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/420/timeline?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": [
+          {
+            "event": "review_requested",
+            "id": 32,
+            "created_at": "2026-11-29T09:07:00Z",
+            "actor": {
+              "login": "bob",
+              "id": 1001,
+              "type": "User"
+            },
+            "requested_reviewer": {
+              "login": "octo-me",
+              "id": 1001,
+              "type": "User"
+            }
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tools/issues/3/timeline?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": [
+          {
+            "event": "commented",
+            "id": 33,
+            "created_at": "2026-11-29T09:08:00Z",
+            "user": {
+              "login": "octo-me",
+              "id": 1001,
+              "type": "User"
+            },
+            "actor": {
+              "login": "octo-me",
+              "id": 1001,
+              "type": "User"
+            },
+            "body": "Rebased."
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tools/pulls/3"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/example-org/tools/pulls/3",
+          "html_url": "https://github.com/example-org/tools/pull/3",
+          "number": 3,
+          "state": "open",
+          "draft": false,
+          "merged": false,
+          "merged_at": null,
+          "user": {
+            "login": "octo-me",
+            "id": 1001,
+            "type": "User"
+          },
+          "requested_reviewers": [],
+          "head": {
+            "ref": "release-script",
+            "sha": "1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c"
+          },
+          "base": {
+            "ref": "main"
+          },
+          "title": "Add a release script"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tools/commits/1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c/check-runs?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 1,
+          "check_runs": [
+            {
+              "id": 23,
+              "name": "test",
+              "status": "completed",
+              "conclusion": "failure",
+              "completed_at": "2026-11-29T09:09:00Z"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/500/timeline?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": [
+          {
+            "event": "merged",
+            "id": 34,
+            "created_at": "2026-11-29T09:05:00Z",
+            "actor": {
+              "login": "ann",
+              "id": 1001,
+              "type": "User"
+            },
+            "commit_id": "5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d"
+          },
+          {
+            "event": "closed",
+            "id": 35,
+            "created_at": "2026-11-29T09:05:00Z",
+            "actor": {
+              "login": "ann",
+              "id": 1001,
+              "type": "User"
+            }
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/issues?q=is%3Apr%20is%3Aopen%20review-requested%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "retry-after": "60",
+          "x-ratelimit-limit": "30",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1795942560"
+        },
+        "body": {
+          "message": "API rate limit exceeded for user ID 1001.",
+          "documentation_url": "https://docs.github.com/rest/overview/rate-limits-for-the-rest-api"
+        }
+      },
+      "delay_ms": 0
     }
   ]
 }

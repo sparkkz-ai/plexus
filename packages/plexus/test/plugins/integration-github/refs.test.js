@@ -620,13 +620,13 @@ describe("IG-1a refs.get", () => {
   });
 });
 
-test("IG-1a describe declares refs only, with pr and issue kinds", () => {
+test("IG-1b describe declares refs and poll, with pr and issue kinds", () => {
   const { describe: d } = createPlugin({ now: () => 0 });
   assert.equal(d.id, "integration-github");
   assert.equal(d.interface, "integration");
   assert.deepEqual(d.capabilities, {
     refs: true,
-    poll: false,
+    poll: true,
     actions: false,
     ref_kinds: ["pr", "issue"],
   });
