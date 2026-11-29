@@ -116,7 +116,7 @@ content: ""
 
 ## 6. Worked example: a Jira-like tracker (`integration-jira`, next)
 
-Secret `tracker_token`. Config: `{base_url, me, projects: [KEY], assigned_query?}`. Capabilities `{refs, poll, actions: true, ref_kinds: [issue]}`.
+Secret `tracker_token`. Requests authenticate with `tracker_token`. A value of the form `<email>:<api token>` is sent as `Authorization: Basic <base64 of the value>` (Jira Cloud). Any other value is sent as `Authorization: Bearer <value>` (a Data Center personal access token). The header is redacted from logs. Config: `{base_url, me, projects: [KEY], assigned_query?}`. Capabilities `{refs, poll, actions: true, ref_kinds: [issue]}`.
 
 - **refs.** `parse` recognises `<base_url>/browse/<KEY>-<n>` and bare `<KEY>-<n>` for configured project keys only (so `UTF-8` is not a ref). Id `ABC-123`. `get` maps the status category: To Do → `open`, In Progress → `active`, Done → `closed`; `state_label` is the status name; `parent` is the epic or parent issue.
 - **poll.** Cursor `{"updated": <ISO time>}`. Runs the assigned query (default `assignee = currentUser() AND statusCategory != Done`) plus `key in (<tracked refs>)`, filtered `updated >= cursor − 2 min`. Items keyed by issue key; events `assigned`, `status_changed`, `commented`, excluding the user's own changes. Set `assigned`.
