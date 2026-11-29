@@ -232,7 +232,9 @@ test("plan:HC-1b-3 send finds the record by jobId or sessionId and writes the fr
   const sock = fakeSocket();
   const p = await plugin({
     config: { sessions_dir: dir },
-    platform: "darwin",
+    // The running platform: the sessions folder is a real temp folder. The
+    // key names of these POSIX socket paths are the same on every platform.
+    platform: process.platform,
     writeSocket: sock.writeSocket,
   });
   const ctx = fakeCtx([]);
@@ -266,7 +268,8 @@ test("plan:HC-1b-4 send returns not_found for an unknown ref, a record with no s
     const sock = fakeSocket(fail);
     const p = await plugin({
       config: { sessions_dir: dir },
-      platform: "darwin",
+      // The running platform: the sessions folder is a real temp folder.
+      platform: process.platform,
       writeSocket: sock.writeSocket,
     });
     return { p, sock };
@@ -298,6 +301,23 @@ test("plan:HC-1b-4 send returns not_found for an unknown ref, a record with no s
     fakeCtx([]),
   );
   assert.equal(r.code, "unavailable");
+  // A key file that is present but not JSON is a format mismatch too.
+  const sock41006 = "/tmp/cc-socks/41006.sock";
+  await writeFiles(dir, {
+    "41006.json": {
+      pid: 41006,
+      sessionId: "bbbb0000-u",
+      jobId: "bbbb0000",
+      messagingSocketPath: sock41006,
+    },
+    [peerKeyFileName(41006, sock41006)]: "{not json",
+  });
+  const malformed = await p.send(
+    { ref: { host: "claude-code", id: "bbbb0000", name: "y" }, text },
+    fakeCtx([]),
+  );
+  assert.equal(malformed.code, "unavailable");
+  assert.equal(sock.writes.length, 0, "nothing is written without a token");
 });
 
 test("plan:HC-1b-5 send checks its params", async (t) => {
@@ -570,7 +590,7 @@ test("plan:HC-1b-11 release failures and params", async (t) => {
 });
 
 test("plan:HC-1b-12 spawn with new_worktree adds a worktree on a new branch under root and runs there", async () => {
-  const p = await plugin();
+  const p = await plugin({ platform: "linux" });
   const ctx = fakeCtx([
     [["git", "-C", "/w/app", "rev-parse"], { exit: 1 }],
     [["git", "-C", "/w/app", "worktree", "add"], {}],
@@ -719,6 +739,8 @@ test("plan:HC-1b-14 new_worktree failures", async () => {
     [{ ...nw, root: "relative" }, "/placement/root"],
     [{ ...nw, branch: "" }, "/placement/branch"],
     [{ ...nw, base: 3 }, "/placement/base"],
+    [{ ...nw, base: "--force" }, "/placement/base"],
+    [{ ...nw, base: "-b" }, "/placement/base"],
   ]) {
     const res = await p.spawn(spawnParams({ placement }), none);
     assert.equal(res.code, "invalid", JSON.stringify(placement));
@@ -729,6 +751,36 @@ test("plan:HC-1b-14 new_worktree failures", async () => {
     assert.equal(res.code, "invalid", name);
   }
   assert.equal(none.calls.length, 0);
+
+  // claude fails after the worktree was added: the reason names the
+  // worktree folder and the branch left in place, so they can be found.
+  const posix = await plugin({ platform: "linux" });
+  for (const answer of [
+    { exit: 1, stderr: "error: not logged in" },
+    new Error("spawn claude ENOENT"),
+  ]) {
+    const late = fakeCtx([
+      [["git", "-C", "/w/app", "rev-parse"], { exit: 1 }],
+      [["git", "-C", "/w/app", "worktree", "add"], {}],
+      [["claude"], answer],
+    ]);
+    const res = await posix.spawn(spawnParams({ placement: nw }), late);
+    assert.equal(res.code, "unavailable", String(answer));
+    assert.ok(
+      String(res.reason).includes("/w/.worktrees/node22-3"),
+      String(res.reason),
+    );
+    assert.ok(String(res.reason).includes("node22-3"), String(res.reason));
+    assert.ok(
+      String(res.reason).includes("branch node22-3"),
+      String(res.reason),
+    );
+    assert.equal(
+      late.calls.some((c) => c.argv.includes("remove")),
+      false,
+      "the worktree is left in place",
+    );
+  }
 });
 
 test("plan:HC-1b-15 spawn with takeover_of issues only the launch: there is no host-side routing (host.md 4, 7; H11)", async () => {
