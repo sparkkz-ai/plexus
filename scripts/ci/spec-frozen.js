@@ -1,5 +1,32 @@
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+/**
+ * Runs git with an argument array and returns stdout; stderr is captured, not printed.
+ *
+ * @param {string} cwd
+ * @param {string[]} args
+ * @returns {string}
+ */
+function git(cwd, args) {
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+/**
+ * @param {unknown} err
+ * @returns {string}
+ */
+function errorDetail(err) {
+  if (err && typeof err === "object" && "stderr" in err && err.stderr) {
+    return String(err.stderr).trim();
+  }
+  return err instanceof Error ? err.message : String(err);
+}
 
 /**
  * Resolves the base reference to diff against.
@@ -60,11 +87,11 @@ function resolveBranch(cwd, customBranch, env) {
  * Non-item branches skip this check.
  *
  * @param {{ cwd?: string, branch?: string, base?: string, env?: Record<string, string | undefined> }} [options={}]
- * @returns {Promise<{ ok: boolean, files?: string[], skipped?: boolean }>}
+ * @returns {Promise<{ ok: boolean, files?: string[], skipped?: boolean, reason?: string, detail?: string }>}
  */
 export async function checkSpecFrozen(options = {}) {
   const cwd = options.cwd ?? process.cwd();
-  const env = { ...process.env, ...options.env };
+  const env = options.env ?? process.env;
 
   const branch = resolveBranch(cwd, options.branch, env);
   if (!branch.startsWith("item/")) {
@@ -74,25 +101,17 @@ export async function checkSpecFrozen(options = {}) {
   const baseRef = resolveBaseRef(cwd, options.base, env);
 
   let mergeBase;
+  let commitCount;
   try {
-    mergeBase = execFileSync("git", ["merge-base", baseRef, "HEAD"], {
-      cwd,
-      encoding: "utf8",
-    }).trim();
-  } catch {
-    mergeBase = baseRef;
-  }
-
-  let commitCount = 0;
-  try {
-    const revList = execFileSync(
-      "git",
-      ["rev-list", `${mergeBase}..HEAD`, "--count"],
-      { cwd, encoding: "utf8" },
-    ).trim();
-    commitCount = Number.parseInt(revList, 10) || 0;
-  } catch {
-    commitCount = 0;
+    mergeBase = git(cwd, ["merge-base", baseRef, "HEAD"]).trim();
+    const revList = git(cwd, ["rev-list", "--count", `${mergeBase}..HEAD`]);
+    commitCount = Number.parseInt(revList.trim(), 10);
+  } catch (err) {
+    return {
+      ok: false,
+      reason: "git_error",
+      detail: `cannot compare HEAD with base ${baseRef}: ${errorDetail(err)}`,
+    };
   }
 
   if (commitCount === 0) {
@@ -101,14 +120,20 @@ export async function checkSpecFrozen(options = {}) {
 
   let diffOutput;
   try {
-    diffOutput = execFileSync(
-      "git",
-      ["diff", "--name-only", `${mergeBase}..HEAD`, "--", "spec/"],
-      { cwd, encoding: "utf8" },
-    );
+    diffOutput = git(cwd, [
+      "diff",
+      "--name-only",
+      "--no-renames",
+      `${mergeBase}..HEAD`,
+      "--",
+      "spec/",
+    ]);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    throw new Error(`Failed to run git diff against merge-base: ${message}`);
+    return {
+      ok: false,
+      reason: "git_error",
+      detail: `git diff against merge-base failed: ${errorDetail(err)}`,
+    };
   }
 
   const files = diffOutput
@@ -142,6 +167,10 @@ function runCli() {
         );
         process.exit(0);
       }
+      if (result.reason === "git_error") {
+        console.error(`spec-frozen: FAILED - git_error: ${result.detail}`);
+        process.exit(1);
+      }
       console.error(
         "spec-frozen: FAILED - spec/ files cannot be modified on item/* branches:",
       );
@@ -156,6 +185,9 @@ function runCli() {
     });
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   runCli();
 }

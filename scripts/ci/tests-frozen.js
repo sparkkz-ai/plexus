@@ -1,6 +1,33 @@
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractTestNamesFromSource, tokenizeJs } from "../check-coverage.js";
+
+/**
+ * Runs git with an argument array and returns stdout; stderr is captured, not printed.
+ *
+ * @param {string} cwd
+ * @param {string[]} args
+ * @returns {string}
+ */
+function git(cwd, args) {
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+/**
+ * @param {unknown} err
+ * @returns {string}
+ */
+function errorDetail(err) {
+  if (err && typeof err === "object" && "stderr" in err && err.stderr) {
+    return String(err.stderr).trim();
+  }
+  return err instanceof Error ? err.message : String(err);
+}
 
 function toPosixPath(p) {
   return p.trim().replace(/\\/g, "/");
@@ -24,135 +51,137 @@ export function isTestFile(relPath) {
   );
 }
 
+const MODIFIERS = new Set(["skip", "todo", "only"]);
+const PLATFORM_CALLERS = new Set(["onlyOn", "skipOn"]);
+
+/**
+ * Identifies a test-declaring call at token index `i`.
+ * Matches `test`, `<ident>.test`, `it`, `describe`, `onlyOn` and `skipOn`.
+ *
+ * @param {Array<{ type: string, value: string }>} tokens
+ * @param {number} i
+ * @returns {string | null} caller name for messages, or null
+ */
+function testCallerAt(tokens, i) {
+  const token = tokens[i];
+  if (token?.type !== "ident") return null;
+  const prev = tokens[i - 1];
+  if (token.value === "test") {
+    if (prev?.value === "." && tokens[i - 2]?.type === "ident") {
+      return `${tokens[i - 2].value}.test`;
+    }
+    return prev?.value === "." ? null : "test";
+  }
+  if (
+    token.value === "it" ||
+    token.value === "describe" ||
+    PLATFORM_CALLERS.has(token.value)
+  ) {
+    return prev?.value === "." ? null : token.value;
+  }
+  return null;
+}
+
+/**
+ * Scans an object literal starting at `tokens[start]` (`{`) and reports
+ * top-level property keys named skip, todo or only, unless the value is the
+ * literal `false`. Values are never inspected for the names.
+ *
+ * @param {Array<{ type: string, value: string }>} tokens
+ * @param {number} start
+ * @param {string} caller
+ * @param {Array<{ type: string, detail: string }>} violations
+ */
+function scanOptionsObject(tokens, start, caller, violations) {
+  let depth = 0;
+  for (let j = start; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (t.value === "{" || t.value === "[" || t.value === "(") {
+      depth++;
+      continue;
+    }
+    if (t.value === "}" || t.value === "]" || t.value === ")") {
+      depth--;
+      if (depth === 0) return;
+      continue;
+    }
+    if (depth !== 1) continue;
+    const prev = tokens[j - 1];
+    const isKeyPosition = j - 1 === start || prev?.value === ",";
+    if (
+      !isKeyPosition ||
+      (t.type !== "ident" && t.type !== "string") ||
+      !MODIFIERS.has(t.value)
+    ) {
+      continue;
+    }
+    const next = tokens[j + 1]?.value;
+    if (next === ":") {
+      const value = tokens[j + 2];
+      const after = tokens[j + 3]?.value;
+      if (
+        value?.type === "ident" &&
+        value.value === "false" &&
+        (after === "," || after === "}")
+      ) {
+        continue;
+      }
+    } else if (next !== "," && next !== "}" && next !== "(") {
+      continue;
+    }
+    violations.push({
+      type: "option_property",
+      detail: `${caller}(..., { ${t.value} })`,
+    });
+  }
+}
+
 /**
  * Scans JavaScript source code for forbidden modifiers:
- * - test.skip, it.skip, describe.skip, <ident>.test.skip
- * - test.todo, it.todo, describe.todo, <ident>.test.todo
- * - test.only, it.only, describe.only, <ident>.test.only
- * - options objects in test/it containing skip, todo, or only unless literal false
+ * - `.skip`, `.todo` or `.only` called on test, <ident>.test, it, describe,
+ *   onlyOn or skipOn
+ * - an options object argument of those calls with a skip, todo or only
+ *   property, unless its value is the literal `false`
  *
  * @param {string} source
  * @returns {Array<{ type: string, detail: string }>}
  */
 export function findForbiddenModifiers(source) {
   const tokens = tokenizeJs(source);
+  /** @type {Array<{ type: string, detail: string }>} */
   const violations = [];
 
   for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
+    const caller = testCallerAt(tokens, i);
+    if (!caller) continue;
 
-    // Pattern A: <caller>.<modifier>(...) where modifier is skip, todo, only
-    if (
-      token.type === "ident" &&
-      (token.value === "skip" ||
-        token.value === "todo" ||
-        token.value === "only")
-    ) {
-      if (tokens[i - 1]?.value === ".") {
-        const target = tokens[i - 2];
-        if (target?.type === "ident") {
-          let isMatch = false;
-          let caller = target.value;
-          if (
-            (target.value === "it" || target.value === "describe") &&
-            tokens[i - 3]?.value !== "."
-          ) {
-            isMatch = true;
-          } else if (target.value === "test") {
-            if (
-              tokens[i - 3]?.value === "." &&
-              tokens[i - 4]?.type === "ident"
-            ) {
-              isMatch = true;
-              caller = `${tokens[i - 4].value}.test`;
-            } else if (tokens[i - 3]?.value !== ".") {
-              isMatch = true;
-            }
-          }
-
-          if (isMatch && tokens[i + 1]?.value === "(") {
-            violations.push({
-              type: "modifier_call",
-              detail: `${caller}.${token.value}(...)`,
-            });
-          }
-        }
+    let cur = i + 1;
+    if (tokens[cur]?.value === "." && tokens[cur + 1]?.type === "ident") {
+      const modifier = tokens[cur + 1].value;
+      if (MODIFIERS.has(modifier) && tokens[cur + 2]?.value === "(") {
+        violations.push({
+          type: "modifier_call",
+          detail: `${caller}.${modifier}(...)`,
+        });
       }
+      cur += 2;
     }
+    if (tokens[cur]?.value !== "(") continue;
 
-    // Pattern B: test/it/<ident>.test options object
-    if (
-      token.type === "ident" &&
-      (token.value === "test" || token.value === "it")
-    ) {
-      let isCaller = false;
-      let callerName = token.value;
-      if (token.value === "it" && tokens[i - 1]?.value !== ".") {
-        isCaller = true;
-      } else if (token.value === "test") {
-        if (tokens[i - 1]?.value === "." && tokens[i - 2]?.type === "ident") {
-          isCaller = true;
-          callerName = `${tokens[i - 2].value}.test`;
-        } else if (tokens[i - 1]?.value !== ".") {
-          isCaller = true;
+    // Walk the call's arguments; an options object is a `{` that starts an
+    // argument at the call's top level (directly after `(` or `,`).
+    let depth = 0;
+    for (; cur < tokens.length; cur++) {
+      const t = tokens[cur];
+      if (t.value === "(" || t.value === "[" || t.value === "{") {
+        const prev = tokens[cur - 1]?.value;
+        if (t.value === "{" && depth === 1 && (prev === "(" || prev === ",")) {
+          scanOptionsObject(tokens, cur, caller, violations);
         }
-      }
-
-      if (isCaller) {
-        let cur = i + 1;
-        if (tokens[cur]?.value === ".") cur += 2;
-        if (tokens[cur]?.value === "(") {
-          cur++;
-          let parenDepth = 1;
-          let bracketDepth = 0;
-          let braceDepth = 0;
-
-          while (cur < tokens.length && parenDepth > 0) {
-            const t = tokens[cur];
-            if (t.value === "(") parenDepth++;
-            else if (t.value === ")") {
-              parenDepth--;
-              if (parenDepth === 0) break;
-            } else if (t.value === "[") bracketDepth++;
-            else if (t.value === "]") bracketDepth--;
-            else if (t.value === "{") {
-              if (parenDepth === 1 && bracketDepth === 0 && braceDepth === 0) {
-                let objDepth = 1;
-                let j = cur + 1;
-                while (j < tokens.length && objDepth > 0) {
-                  const ot = tokens[j];
-                  if (ot.value === "{") objDepth++;
-                  else if (ot.value === "}") objDepth--;
-                  else if (objDepth === 1) {
-                    if (
-                      (ot.type === "ident" || ot.type === "string") &&
-                      (ot.value === "skip" ||
-                        ot.value === "todo" ||
-                        ot.value === "only")
-                    ) {
-                      const next = tokens[j + 1];
-                      if (
-                        next?.value === ":" &&
-                        tokens[j + 2]?.type === "ident" &&
-                        tokens[j + 2].value === "false"
-                      ) {
-                        // Allowed { skip: false }
-                      } else {
-                        violations.push({
-                          type: "option_property",
-                          detail: `${callerName}(..., { ${ot.value} })`,
-                        });
-                      }
-                    }
-                  }
-                  j++;
-                }
-              }
-              braceDepth++;
-            } else if (t.value === "}") braceDepth--;
-            cur++;
-          }
-        }
+        depth++;
+      } else if (t.value === ")" || t.value === "]" || t.value === "}") {
+        depth--;
+        if (depth === 0) break;
       }
     }
   }
@@ -227,6 +256,7 @@ function resolveBranch(cwd, customBranch, env) {
  *   reason?: string,
  *   file?: string,
  *   missing?: string[],
+ *   detail?: string,
  *   violations?: Array<{ type: string, detail: string }>,
  *   overridden?: boolean,
  *   skipped?: boolean
@@ -234,7 +264,7 @@ function resolveBranch(cwd, customBranch, env) {
  */
 export async function checkTestsFrozen(options = {}) {
   const cwd = options.cwd ?? process.cwd();
-  const env = { ...process.env, ...options.env };
+  const env = options.env ?? process.env;
 
   const labels = parseLabels(options.labels ?? env.GITHUB_PR_LABELS);
   if (labels.includes("test-change-approved")) {
@@ -249,28 +279,19 @@ export async function checkTestsFrozen(options = {}) {
   const baseRef = resolveBaseRef(cwd, options.base, env);
 
   let mergeBase;
+  let commits;
   try {
-    mergeBase = execFileSync("git", ["merge-base", baseRef, "HEAD"], {
-      cwd,
-      encoding: "utf8",
-    }).trim();
-  } catch {
-    mergeBase = baseRef;
-  }
-
-  let commits = [];
-  try {
-    const revListOutput = execFileSync(
-      "git",
-      ["rev-list", "--reverse", `${mergeBase}..HEAD`],
-      { cwd, encoding: "utf8" },
-    );
-    commits = revListOutput
+    mergeBase = git(cwd, ["merge-base", baseRef, "HEAD"]).trim();
+    commits = git(cwd, ["rev-list", "--reverse", `${mergeBase}..HEAD`])
       .split("\n")
       .map((c) => c.trim())
       .filter((c) => c.length > 0);
-  } catch {
-    commits = [];
+  } catch (err) {
+    return {
+      ok: false,
+      reason: "git_error",
+      detail: `cannot compare HEAD with base ${baseRef}: ${errorDetail(err)}`,
+    };
   }
 
   if (commits.length === 0) {
@@ -280,18 +301,15 @@ export async function checkTestsFrozen(options = {}) {
   const firstCommit = commits[0];
 
   // 1. Identify test files in firstCommit
-  const firstCommitFilesRaw = execFileSync(
-    "git",
-    [
-      "diff-tree",
-      "--no-commit-id",
-      "--name-only",
-      "-r",
-      "--diff-filter=AM",
-      firstCommit,
-    ],
-    { cwd, encoding: "utf8" },
-  );
+  const firstCommitFilesRaw = git(cwd, [
+    "diff-tree",
+    "--no-commit-id",
+    "--name-only",
+    "--no-renames",
+    "-r",
+    "--diff-filter=AM",
+    firstCommit,
+  ]);
 
   const firstCommitTestFiles = firstCommitFilesRaw
     .split("\n")
@@ -302,22 +320,16 @@ export async function checkTestsFrozen(options = {}) {
   for (const testFile of firstCommitTestFiles) {
     let contentFirst = "";
     try {
-      contentFirst = execFileSync(
-        "git",
-        ["show", `${firstCommit}:${testFile}`],
-        { cwd, encoding: "utf8" },
-      );
+      contentFirst = git(cwd, ["show", `${firstCommit}:${testFile}`]);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`Failed to read content for ${testFile}: ${msg}`);
+      throw new Error(
+        `Failed to read content for ${testFile}: ${errorDetail(err)}`,
+      );
     }
 
     let contentHead = "";
     try {
-      contentHead = execFileSync("git", ["show", `HEAD:${testFile}`], {
-        cwd,
-        encoding: "utf8",
-      });
+      contentHead = git(cwd, ["show", `HEAD:${testFile}`]);
     } catch {
       return { ok: false, reason: "deleted_test_file", file: testFile };
     }
@@ -336,11 +348,14 @@ export async function checkTestsFrozen(options = {}) {
   }
 
   // Check 2: Forbidden skip/todo/only across the branch (mergeBase..HEAD)
-  const branchFilesRaw = execFileSync(
-    "git",
-    ["diff", "--name-only", "--diff-filter=AM", `${mergeBase}..HEAD`],
-    { cwd, encoding: "utf8" },
-  );
+  // --no-renames reports a renamed file as added, so its content is scanned.
+  const branchFilesRaw = git(cwd, [
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "--diff-filter=AM",
+    `${mergeBase}..HEAD`,
+  ]);
 
   const branchTestFiles = branchFilesRaw
     .split("\n")
@@ -357,10 +372,7 @@ export async function checkTestsFrozen(options = {}) {
 
     let contentHead = "";
     try {
-      contentHead = execFileSync("git", ["show", `HEAD:${testFile}`], {
-        cwd,
-        encoding: "utf8",
-      });
+      contentHead = git(cwd, ["show", `HEAD:${testFile}`]);
     } catch {
       continue;
     }
@@ -403,6 +415,7 @@ function runCli() {
         process.exit(0);
       }
       console.error(`tests-frozen: FAILED - ${result.reason}`);
+      if (result.detail) console.error(`  ${result.detail}`);
       if (result.file) console.error(`  File: ${result.file}`);
       if (result.missing) {
         console.error("  Missing test names:");
@@ -420,6 +433,9 @@ function runCli() {
     });
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   runCli();
 }
