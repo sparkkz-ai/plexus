@@ -581,11 +581,19 @@ export function usesJournal(event) {
 }
 
 /**
+ * A renderer of state.md section 3 step 4 uses the event: the card Log, the
+ * journal, the card and charter Sessions (every `session.*` event) or the
+ * action snapshot (every `action.state` event).
  * @param {EventLike} event
- * @returns {boolean} A renderer uses the event, so it is inserted with `rendered = 0`.
+ * @returns {boolean} The event is inserted with `rendered = 0`.
  */
 export function needsRendering(event) {
-  return usesCardLog(event) || usesJournal(event);
+  return (
+    usesCardLog(event) ||
+    usesJournal(event) ||
+    event.type.startsWith("session.") ||
+    event.type === "action.state"
+  );
 }
 
 /**
