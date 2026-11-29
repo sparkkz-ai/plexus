@@ -252,8 +252,8 @@ test("plan:HO-1b-4 send to a session the user opened goes to its Orca handle wit
   };
   assert.equal((await p.send({ ref: terminal, text: TEXT }, ctx)).ok, true);
   assert.deepEqual(lines(ctx.calls), [
-    `orca orchestration send --to orca_session_id:4e2c --type status --subject Plexus --body ${TEXT} --json`,
-    `orca orchestration send --to term_f7fe --type status --subject Plexus --body ${TEXT} --run run_41 --json`,
+    `orca orchestration send --to orca_session_id:4e2c --type status --subject Plexus --body ${TEXT} --from orca_session_id:4e2c --json`,
+    `orca orchestration send --to term_f7fe --type status --subject Plexus --body ${TEXT} --run run_41 --from term_f7fe --json`,
   ]);
 });
 
