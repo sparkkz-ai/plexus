@@ -652,7 +652,9 @@ test("plan:PS-5a-19 a secret change restarts a plugin that failed init:<code>", 
 
   configs[INTEGRATION] = {};
   h.store.set("token", "fake-token-fixed");
-  await h.drive(h.supervisor.secretChanged("token"));
+  // Not driven: this start needs no timer, and a driven describe timeout
+  // could pass before a slow real process answers.
+  await h.supervisor.secretChanged("token");
   assert.equal(h.supervisor.state(INTEGRATION).state, "ready");
   const seen = methods(h.calls(INTEGRATION));
   assert.deepEqual(seen.slice(before), ["describe", "init"]);
