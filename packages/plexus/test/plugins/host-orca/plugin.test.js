@@ -531,7 +531,15 @@ test("plan:HO-1a-15 list fails as unavailable when Orca does", async () => {
 
 test("plan:HO-1a-16 whoami takes the chat session first, then the terminal", async () => {
   const p = await plugin();
-  const ctx = fakeCtx([]);
+  // FU-23: a terminal handle is first looked up in worker-list; none match.
+  const empty = {
+    ok: true,
+    result: { workers: [], page: { nextCursor: null } },
+  };
+  const ctx = fakeCtx([
+    { match: "orca orchestration worker-list", stdout: empty },
+    { match: "orca orchestration worker-list", stdout: empty },
+  ]);
   assert.deepEqual(
     await p.whoami(
       { env: { ORCA_AGENT_SESSION_ID: "4e2c", ORCA_TERMINAL_HANDLE: "t-1" } },
@@ -561,5 +569,5 @@ test("plan:HO-1a-16 whoami takes the chat session first, then the terminal", asy
   );
   const none = await p.whoami({ env: {}, pids: [1] }, ctx);
   assert.equal(none.code, "not_found");
-  assert.equal(ctx.calls.length, 0);
+  assert.equal(ctx.calls.length, 2);
 });
