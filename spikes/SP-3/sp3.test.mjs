@@ -34,6 +34,11 @@ test('spike:SP-3-unit-helpers', () => {
     canonicalizeMessagingSocketPath('/tmp/cc-socks-501/12345.sock', 'darwin'),
     '/tmp/cc-socks-501/12345.sock',
   );
+  // Live-verified macOS vector from Claude Code 2.1.332 (socket `/tmp/cc-socks/<pid>.sock`):
+  assert.equal(
+    derivePeerKeyFilename(49209, '/tmp/cc-socks/49209.sock', 'darwin'),
+    '49209.696642f736a13eef07607f0fa15a9179d1f796e949d9aa4b90f10d967bc1cd19.key',
+  );
 
   // Cross-platform root-anchored `//` path formatting for Read(...) and Edit(...)
   assert.equal(
@@ -81,6 +86,12 @@ test('spike:SP-3-bg-and-sessions', async () => {
   assert.equal(res.agentsJsonStates.whileRunningStatus, 'busy');
   assert.equal(res.agentsJsonStates.whileIdleStatus, 'idle');
   assert.equal(res.socketWakeIdle.wokeAndRanNextTurn, true);
+  assert.equal(res.socketWakeIdle.keyFilenameDerivedFromSocketPath, true);
+  if (res.platform === 'win32') {
+    assert.match(res.socketWakeIdle.observedSocketPattern, /^\\\\\.\\pipe\\LOCAL\\cc-msg-<32hex>$/);
+  } else {
+    assert.match(res.socketWakeIdle.observedSocketPattern, /\/cc-socks[^/]*\/<pid>\.sock$/);
+  }
   assert.equal(res.socketQueueWhileBusyManual.queuedAndRanNextTurn, true);
   assert.equal(res.stopBehavior.fullUuidStopExitCode, 1);
   assert.equal(res.stopBehavior.shortIdStopExitCode, 0);
@@ -121,5 +132,12 @@ test('spike:SP-3-permissions-and-skills', async () => {
     'plexus:triage',
   ]);
   assert.equal(res.marketplaceSkills.uninstalledCleanly, true);
+  assert.equal(res.marketplaceSkills.uninstall.exitCode, 0);
+  assert.equal(res.marketplaceSkills.marketplaceRemove.exitCode, 0);
+  assert.equal(
+    res.marketplaceSkills.pluginIdsAfterUninstall.some((id) => id.startsWith('plexus@')),
+    false,
+  );
+  assert.equal(res.marketplaceSkills.repeatUninstallExitCodeWhenAbsent, 1);
   assert.equal(res.cleanupVerified, true);
 });
