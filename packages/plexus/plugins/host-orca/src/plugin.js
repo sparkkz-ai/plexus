@@ -753,7 +753,8 @@ export function createPlugin({ env, platform }) {
     /**
      * Wakes a session with one status message (host.md 2.2, 6). An Orca
      * worker is checked first: `send` to an exited dispatch would reopen it.
-     * A session the user opened is addressed by its Orca handle.
+     * A session the user opened is addressed by its Orca handle, and named
+     * as the sender too, so Orca does not guess a pane (SCR-065).
      * @param {any} params @param {Ctx} ctx
      * @returns {Promise<any>}
      */
@@ -768,10 +769,12 @@ export function createPlugin({ env, platform }) {
       const data = ref.data ?? {};
       /** @type {string} */
       let to;
+      let from = data.from;
       if (isUserSession(ref)) {
         if (!isText(data.handle))
           return invalid("ref.data.handle must be an Orca handle", "/ref/data");
         to = data.handle;
+        from = data.handle;
       } else {
         const shown = await orca(ctx, [
           "orchestration",
@@ -797,7 +800,7 @@ export function createPlugin({ env, platform }) {
         "--body",
         params.text,
         ...(isText(data.run) ? ["--run", data.run] : []),
-        ...(isText(data.from) ? ["--from", data.from] : []),
+        ...(isText(from) ? ["--from", from] : []),
         "--json",
       ]);
       if (!("result" in sent)) return notFoundOr(sent);
