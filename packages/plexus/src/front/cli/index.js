@@ -9,6 +9,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { createUlidGenerator } from "../../core/ids/index.js";
 import { exitCode, loadRegistry, REGISTRY } from "../../core/registry/index.js";
+import { runMcp } from "../mcp/server.js";
 import { dataDir, sessionsDir } from "./folders.js";
 import { formatResult, helpAll, helpCommand } from "./output.js";
 import { CliUsageError, parseArgv } from "./parse.js";
@@ -83,7 +84,19 @@ function defaults() {
     stdout: process.stdout,
     stderr: process.stderr,
     execFile,
-    clientCommands: {},
+    clientCommands: {
+      mcp: (_input, d) =>
+        runMcp({
+          env: d.env,
+          platform: d.platform,
+          home: d.homedir,
+          cwd: d.cwd,
+          execFile: d.execFile,
+          ids: d.ids,
+          stdout: /** @type {NodeJS.WritableStream} */ (d.stdout),
+          stderr: /** @type {NodeJS.WritableStream} */ (d.stderr),
+        }),
+    },
     offlineDoctor: async () => [],
   };
 }
