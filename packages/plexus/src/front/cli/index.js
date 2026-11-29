@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { createOfflineDoctor } from "../../core/doctor/index.js";
 import { createUlidGenerator } from "../../core/ids/index.js";
 import { exitCode, loadRegistry, REGISTRY } from "../../core/registry/index.js";
 import { runMcp } from "../mcp/server.js";
@@ -51,8 +52,8 @@ const DOCTOR_FAILED = 9;
  * @property {{ write: (s: string) => unknown }} stderr
  * @property {(file: string, args: string[]) => Promise<{ stdout: string }>} execFile
  * @property {Record<string, ClientCommand>} clientCommands
- * @property {(folders: { data: string }) => Promise<Record<string, unknown>[]>} offlineDoctor
- *   The doctor checks that need no server (OP-3a); none until then.
+ * @property {(folders: { data: string, only?: string[], strict?: boolean }, ctx: Deps) => Promise<Record<string, unknown>[]>} offlineDoctor
+ *   The doctor checks that need no server (OP-3a).
  * @property {string} [dataFlag] The global `--data`, set for client commands.
  * @property {import("./client/login/index.js").LoginItem} [loginItem]
  *   Start at login (PK-2), used by `init` and `uninstall`.
@@ -109,7 +110,12 @@ function defaults() {
       open: (input, d) => runOpen(input, d),
       uninstall: (input, d) => runUninstall(input, d),
     },
-    offlineDoctor: async () => [],
+    offlineDoctor: (f, d) =>
+      createOfflineDoctor({
+        env: d.env,
+        platform: d.platform,
+        home: d.homedir,
+      })(f),
     loginItem: createLoginItem({
       platform: process.platform,
       homedir: os.homedir(),
@@ -228,7 +234,14 @@ export async function runCli(argv, overrides = {}) {
   if (!server) {
     if (entry.name !== "doctor.run") return fail("unavailable", NOT_RUNNING);
     const findings = [
-      ...(await d.offlineDoctor({ data })),
+      ...(await d.offlineDoctor(
+        {
+          data,
+          only: /** @type {string[] | undefined} */ (input.only),
+          strict: /** @type {boolean | undefined} */ (input.strict),
+        },
+        d,
+      )),
       {
         check: "server",
         severity: "error",
