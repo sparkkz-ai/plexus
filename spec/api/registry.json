@@ -8358,6 +8358,10 @@
      "when": "plexus-extension.yaml is missing or invalid; details.errors lists schema errors"
     },
     {
+     "code": "conflict",
+     "when": "A plugin id is already provided by another installed package or by the core (plugin README 2.5 M5)"
+    },
+    {
      "code": "unavailable",
      "when": "The download failed"
     }
@@ -8429,12 +8433,20 @@
    },
    "errors": [
     {
+     "code": "not_found",
+     "when": "The source does not exist"
+    },
+    {
      "code": "conflict",
      "when": "confirm differs from the current plan_sha256 (the package changed); details.plan holds the new plan"
     },
     {
      "code": "invalid",
-     "when": "requires does not match this Plexus version"
+     "when": "plexus-extension.yaml is missing or invalid (M1–M9, M11, M12; details.errors lists them), or requires does not match this Plexus version"
+    },
+    {
+     "code": "conflict",
+     "when": "A plugin id is already provided by another installed package or by the core (M5)"
     },
     {
      "code": "conflict",
