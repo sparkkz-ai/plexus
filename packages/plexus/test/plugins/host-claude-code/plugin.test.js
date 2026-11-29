@@ -213,10 +213,10 @@ test("plan:HC-1a-5 spawn failures", async () => {
           kind: "new_worktree",
           repo: "/r",
           branch: "b",
-          root: "/w",
+          root: "relative/w",
         },
       }),
-      "unsupported",
+      "invalid",
     ],
     [
       spawnParams({
