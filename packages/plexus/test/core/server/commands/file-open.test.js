@@ -46,7 +46,7 @@ async function openCommands(t, platform) {
   });
   /** @param {Record<string, unknown>} args */
   const open = (args) =>
-    commands["file.open"](args, {
+    /** @type {any} */ (commands["file.open"])(args, {
       caller: { credential: "user" },
       actor: "user",
       page: null,
@@ -128,7 +128,7 @@ test(
         return { stdout: "" };
       },
     });
-    const r = await commands["file.open"](
+    const r = await /** @type {any} */ (commands["file.open"])(
       { path: "jobs/a/job.md" },
       { caller: { credential: "user" }, actor: "user", page: null },
     );
