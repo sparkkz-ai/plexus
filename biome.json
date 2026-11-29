@@ -9,7 +9,8 @@
       "tsconfig.json",
       "!spec",
       "!node_modules",
-      "!packages/plexus/src/core/registry/registry.json"
+      "!packages/plexus/src/core/registry/registry.json",
+      "!packages/plexus/src/core/schemas/defs"
     ]
   },
   "formatter": {

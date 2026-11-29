@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.dev/schemas/plugin/integration.schema.json",
+  "title": "Plexus plugin protocol 1: Integration interface",
+  "$defs": {
+    "capabilities": {
+      "type": "object",
+      "required": ["refs", "poll", "actions"],
+      "additionalProperties": false,
+      "properties": {
+        "refs": {"type": "boolean"},
+        "poll": {"type": "boolean"},
+        "actions": {"type": "boolean"},
+        "ref_kinds": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}},
+        "poll_interval": {"type": "string", "pattern": "^[1-9][0-9]*(m|h)$", "default": "15m", "description": "Default interval of the scheduler entry poll:<plugin-id>"},
+        "poll_min_interval_s": {"type": "integer", "minimum": 30, "default": 60}
+      }
+    },
+    "refsParseParams": {
+      "type": "object", "required": ["text"], "additionalProperties": false,
+      "properties": {"text": {"type": "string", "maxLength": 100000}}
+    },
+    "refsParseResult": {
+      "oneOf": [
+        {"type": "object", "required": ["ok", "refs"], "additionalProperties": false,
+         "properties": {"ok": {"const": true}, "refs": {"type": "array", "maxItems": 100, "items": {"$ref": "protocol.schema.json#/$defs/ref"}}}},
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "refsGetParams": {
+      "type": "object", "required": ["refs"], "additionalProperties": false,
+      "properties": {"refs": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"$ref": "protocol.schema.json#/$defs/ref"}}}
+    },
+    "refInfo": {
+      "type": "object",
+      "required": ["ref", "ok"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": {"$ref": "protocol.schema.json#/$defs/ref"},
+        "ok": {"type": "boolean"},
+        "code": {"$ref": "protocol.schema.json#/$defs/failCode"},
+        "title": {"type": "string", "maxLength": 300},
+        "state": {"enum": ["open", "active", "closed"]},
+        "state_label": {"type": "string", "maxLength": 60, "description": "The system's own word, e.g. In Review, merged"},
+        "url": {"type": "string", "format": "uri"},
+        "parent": {"$ref": "protocol.schema.json#/$defs/ref"},
+        "attention": {
+          "type": "object", "required": ["reason"], "additionalProperties": false,
+          "properties": {"reason": {"type": "string", "maxLength": 120}, "since": {"type": "string", "format": "date-time"}}
+        }
+      },
+      "if": {"properties": {"ok": {"const": true}}},
+      "then": {"required": ["title", "state", "url"]},
+      "else": {"required": ["code"]}
+    },
+    "refsGetResult": {
+      "oneOf": [
+        {"type": "object", "required": ["ok", "items"], "additionalProperties": false,
+         "properties": {"ok": {"const": true}, "items": {"type": "array", "items": {"$ref": "#/$defs/refInfo"}}}},
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "pollParams": {
+      "type": "object",
+      "required": ["config", "cursor", "jobs"],
+      "additionalProperties": false,
+      "properties": {
+        "config": {"type": "object"},
+        "cursor": {"type": ["string", "null"], "maxLength": 65536},
+        "jobs": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["id", "status", "refs"], "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string"},
+              "status": {"enum": ["todo", "active", "waiting", "parked", "done"]},
+              "refs": {"type": "array", "items": {"$ref": "protocol.schema.json#/$defs/ref"}}
+            }
+          }
+        }
+      }
+    },
+    "pollItem": {
+      "type": "object",
+      "required": ["key", "kind", "title", "updated"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"type": "string", "pattern": "^[^\\s]{1,200}$", "description": "Stable within the integration; inbox key is <system>:<key>"},
+        "kind": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 300},
+        "url": {"type": "string", "format": "uri"},
+        "summary": {"type": "string", "maxLength": 2000},
+        "body": {"type": "string", "maxLength": 20000, "description": "External text; shown to agents inside the external-content envelope"},
+        "updated": {"type": "string", "format": "date-time"},
+        "refs": {"type": "array", "items": {"$ref": "protocol.schema.json#/$defs/ref"}},
+        "event": {
+          "type": "object", "required": ["type", "text"], "additionalProperties": false,
+          "properties": {"type": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, "text": {"type": "string", "maxLength": 2000}, "by": {"type": "string", "maxLength": 120}}
+        }
+      }
+    },
+    "pollResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["ok", "items", "cursor"],
+          "additionalProperties": false,
+          "properties": {
+            "ok": {"const": true},
+            "items": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/pollItem"}},
+            "cursor": {"type": "string", "maxLength": 65536},
+            "sets": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}, "maxItems": 2000}},
+            "more": {"type": "boolean", "default": false}
+          }
+        },
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "actionDef": {
+      "type": "object",
+      "required": ["name", "target_schema"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$"},
+        "summary": {"type": "string", "maxLength": 200},
+        "target_schema": {"type": "object", "description": "JSON Schema 2020-12, root type object"},
+        "content_schema": {"type": "object", "description": "JSON Schema for content; default {type: string, maxLength: 65536}"},
+        "timeout_ms": {"type": "integer", "minimum": 1000, "maximum": 600000}
+      }
+    },
+    "actionsListResult": {
+      "oneOf": [
+        {"type": "object", "required": ["ok", "actions"], "additionalProperties": false,
+         "properties": {"ok": {"const": true}, "actions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/actionDef"}}}},
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "draft": {
+      "type": "object",
+      "required": ["action", "target", "content"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "description": "Action id (ULID); present from the first save on"},
+        "action": {"type": "string"},
+        "target": {"type": "object"},
+        "content": {},
+        "job": {"type": "string"}
+      }
+    },
+    "validateResult": {
+      "oneOf": [
+        {"type": "object", "required": ["ok"], "additionalProperties": false,
+         "properties": {"ok": {"const": true}, "target": {"type": "object", "description": "Normalised target; replaces the draft's target"}}},
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "previewResult": {
+      "oneOf": [
+        {
+          "type": "object", "required": ["ok", "preview"], "additionalProperties": false,
+          "properties": {
+            "ok": {"const": true},
+            "preview": {
+              "type": "object", "required": ["title", "target_label"], "additionalProperties": false,
+              "properties": {
+                "title": {"type": "string", "maxLength": 200},
+                "target_label": {"type": "string", "maxLength": 300},
+                "url": {"type": "string", "format": "uri"},
+                "lines": {"type": "array", "maxItems": 200, "items": {"type": "string", "maxLength": 400}},
+                "warnings": {"type": "array", "items": {"type": "string", "maxLength": 300}}
+              }
+            }
+          }
+        },
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "sendParams": {
+      "type": "object",
+      "required": ["id", "action", "target", "content"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "action": {"type": "string"},
+        "target": {"type": "object"},
+        "content": {},
+        "job": {"type": "string"}
+      }
+    },
+    "sendResult": {
+      "oneOf": [
+        {"type": "object", "required": ["ok"], "additionalProperties": false,
+         "properties": {"ok": {"const": true}, "url": {"type": "string", "format": "uri"}, "external_id": {"type": "string"}, "already_existed": {"type": "boolean"}}},
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/fragment.schema.json",
+  "title": "Front matter of custom/fragments/<name>.md",
+  "description": "Fragments in packages declare roles in the manifest; fragments in custom/ declare them here.",
+  "type": "object",
+  "required": ["roles"],
+  "additionalProperties": false,
+  "properties": {
+    "roles": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/role" } }
+  }
+}

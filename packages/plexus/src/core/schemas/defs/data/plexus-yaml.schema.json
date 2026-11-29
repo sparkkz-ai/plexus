@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/plexus-yaml.schema.json",
+  "title": "plexus.yaml at the config folder root",
+  "description": "Changed by user-credential commands, applied protected-tier proposals, migrations and the user's editor. Defaults in config.md, section 2.",
+  "type": "object",
+  "required": ["format_version", "migrations", "host", "runtime", "plugins"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "type": "integer", "minimum": 1 },
+    "migrations": {
+      "description": "Ids of applied migration steps, in the order applied.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[0-9]{4}-[a-z0-9]+(-[a-z0-9]+)*$" }
+    },
+    "host": { "$ref": "common.schema.json#/$defs/slug", "description": "Active host name; plugin host-<host> must be in plugins." },
+    "runtime": { "$ref": "common.schema.json#/$defs/slug", "description": "Active runtime name; plugin runtime-<runtime> must be in plugins." },
+    "plugins": {
+      "description": "Enabled plugin ids.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/slug" }
+    },
+    "packages": {
+      "description": "Installed extension packages in install order (layer order).",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "common.schema.json#/$defs/slug" },
+          {
+            "type": "object",
+            "required": ["id", "source"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "common.schema.json#/$defs/slug" },
+              "source": { "type": "string", "minLength": 1, "description": "npm name with version, absolute path, or git URL with ref." },
+              "version": { "type": "string" }
+            }
+          }
+        ]
+      }
+    },
+    "send_policy": {
+      "type": "object",
+      "propertyNames": { "$ref": "common.schema.json#/$defs/slug" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mode": { "enum": ["ask", "review", "auto"] },
+          "actions": {
+            "type": "object",
+            "propertyNames": { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
+            "additionalProperties": { "enum": ["ask", "review", "auto"] }
+          },
+          "reviewer": { "$ref": "common.schema.json#/$defs/slug" },
+          "chat_approval": { "type": "boolean" }
+        }
+      }
+    },
+    "reviewers": {
+      "type": "object",
+      "propertyNames": { "$ref": "common.schema.json#/$defs/slug" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["skill"],
+        "additionalProperties": false,
+        "properties": {
+          "skill": { "$ref": "common.schema.json#/$defs/slug" },
+          "tier": { "$ref": "common.schema.json#/$defs/tier" }
+        }
+      }
+    },
+    "proposals": {
+      "description": "Approval of config proposals. Only the custom tier is configurable; protected-tier proposals always need the user.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "custom": { "enum": ["ask", "auto"] }
+      }
+    },
+    "git_commits": { "type": "boolean" },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "attachments_days": { "type": "integer", "minimum": 1 },
+        "logs_days": { "type": "integer", "minimum": 1 },
+        "cache_days": { "type": "integer", "minimum": 1 },
+        "mail_days": { "type": "integer", "minimum": 1 },
+        "events_days": { "type": "integer", "minimum": 1 },
+        "inbox_days": { "type": "integer", "minimum": 1 },
+        "sessions_days": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/settings.schema.json",
+  "title": "config/settings.yaml and config/local.yaml",
+  "description": "Both files use this schema. Every key is optional; defaults are in config.md, section 3. The merged result of all layers must also validate.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "timezone": { "type": "string", "minLength": 1, "description": "IANA zone name or \"system\"." },
+    "working_hours": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["days", "start", "end"],
+          "additionalProperties": false,
+          "properties": {
+            "days": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] } },
+            "start": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+            "end": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+          }
+        }
+      ]
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "port": { "type": "integer", "minimum": 1024, "maximum": 65535 }
+      }
+    },
+    "jobs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "archive_after_days": { "type": "integer", "minimum": 0 },
+        "default_type": { "$ref": "common.schema.json#/$defs/slug" }
+      }
+    },
+    "board": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "description": "Work columns. Each is a match rule over card fields.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "match"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "common.schema.json#/$defs/slug" },
+              "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "match": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "status": { "type": "array", "minItems": 1, "items": { "enum": ["todo", "active", "waiting", "parked", "done"] } },
+                  "type": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/slug" } },
+                  "labels_any": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/label" } },
+                  "labels_all": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/label" } },
+                  "ref_system": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/slug" } },
+                  "ref_kind": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/slug" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "warn_after_days": { "type": "integer", "minimum": 1 } }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "warn_size_gb": { "type": "number", "exclusiveMinimum": 0 } }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "decision_timeout_minutes": { "type": "integer", "minimum": 1 } }
+    },
+    "sessions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start_timeout": { "$ref": "common.schema.json#/$defs/duration" },
+        "lost_after": { "$ref": "common.schema.json#/$defs/duration" }
+      }
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "overdue_after": { "$ref": "common.schema.json#/$defs/duration" }
+      }
+    },
+    "git": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "author_name": { "type": "string", "minLength": 1 },
+        "author_email": { "type": "string", "minLength": 3 }
+      }
+    },
+    "logs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "max_file_mb": { "type": "integer", "minimum": 1 } }
+    },
+    "schedules": {
+      "description": "Overrides for scheduler entries, keyed by entry id.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9:/_-]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "interval": { "$ref": "common.schema.json#/$defs/duration" },
+          "cron": { "type": "string", "pattern": "^\\S+( \\S+){4}$" },
+          "working_hours": { "type": "boolean" }
+        },
+        "not": { "required": ["interval", "cron"] }
+      }
+    },
+    "plugins": {
+      "description": "Per-plugin settings, keyed by plugin id, each validated by that plugin's config schema.",
+      "type": "object",
+      "propertyNames": { "$ref": "common.schema.json#/$defs/slug" },
+      "additionalProperties": { "type": "object" }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/brief.schema.json",
+  "title": "Front matter of jobs/<job-id>/runs/<run-id>/brief.md",
+  "description": "Front matter is optional. A brief with no front matter block is valid and equals {}.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\\n]+$" },
+    "ext": { "$ref": "common.schema.json#/$defs/ext" }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plexus.local/schemas/1/server-files.schema.json",
+  "title": ".plexus/server.json, .plexus/server.lock, <config>/location.json and the backup manifest",
+  "$defs": {
+    "serverJson": {
+      "type": "object",
+      "required": ["pid", "port", "version", "api", "format_version", "started"],
+      "additionalProperties": false,
+      "properties": {
+        "pid": { "type": "integer", "minimum": 1 },
+        "port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "version": { "type": "string", "description": "Plexus package version." },
+        "api": { "type": "integer", "minimum": 1, "description": "API version the server speaks (API spec)." },
+        "format_version": { "type": "integer", "minimum": 1 },
+        "started": { "$ref": "common.schema.json#/$defs/timestamp" }
+      }
+    },
+    "serverLock": {
+      "type": "object",
+      "required": ["pid", "host", "started"],
+      "additionalProperties": false,
+      "properties": {
+        "pid": { "type": "integer", "minimum": 1 },
+        "host": { "type": "string", "minLength": 1, "description": "OS host name." },
+        "started": { "$ref": "common.schema.json#/$defs/timestamp" }
+      }
+    },
+    "locationJson": {
+      "type": "object",
+      "required": ["data"],
+      "additionalProperties": false,
+      "properties": {
+        "data": { "type": "string", "minLength": 1, "description": "Absolute path of the data folder." }
+      }
+    },
+    "backupManifest": {
+      "type": "object",
+      "required": ["format_version", "plexus_version", "created", "git_head", "attachments"],
+      "additionalProperties": false,
+      "properties": {
+        "format_version": { "type": "integer", "minimum": 1 },
+        "plexus_version": { "type": "string" },
+        "created": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "git_head": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
+        "attachments": { "type": "boolean" },
+        "files": { "type": "object", "additionalProperties": { "$ref": "common.schema.json#/$defs/sha256" } }
+      }
+    }
+  }
+}
