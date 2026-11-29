@@ -85,6 +85,20 @@ export function fakeSupervisor(plugins) {
 }
 
 /**
+ * A `package.*` handler table double, in the shape `createPackageCommands`
+ * returns.
+ * @returns {Record<string, (args: any) => Promise<unknown>>}
+ */
+export function fakePackages() {
+  return {
+    "package.list": async () => ({ packages: [] }),
+    "package.inspect": async () => ({}),
+    "package.add": async () => ({}),
+    "package.remove": async () => ({ removed: true }),
+  };
+}
+
+/**
  * @typedef {keyof typeof TOKENS} Who
  *
  * @typedef {object} InvokeHarness
@@ -108,6 +122,8 @@ export function fakeSupervisor(plugins) {
  * @param {any} [options.writePath]
  * @param {ReturnType<typeof createClock>} [options.clock]
  * @param {any} [options.supervisor]
+ * @param {any} [options.packages] The `package.*` handler table; defaults
+ *   to `fakePackages()`.
  * @param {boolean} [options.spy] Replace every handler with a spy that
  *   returns null.
  * @returns {Promise<InvokeHarness>}
@@ -204,6 +220,7 @@ export async function openInvokeHarness(t, options = {}) {
   const real = createHandlers({
     registry: LOADED,
     supervisor: options.supervisor ?? fakeSupervisor({}),
+    packages: options.packages ?? fakePackages(),
   });
   /** @type {Record<string, any>} */
   const handlers = Object.create(null);

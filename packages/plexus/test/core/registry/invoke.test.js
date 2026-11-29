@@ -18,6 +18,7 @@ import {
   CLIENT_COMMANDS,
   COOKIE,
   exampleInput,
+  fakePackages,
   fakeSupervisor,
   LOADED,
   openInvokeHarness,
@@ -25,6 +26,7 @@ import {
   SERVER_COMMANDS,
   TEST_TIMEOUT_MS,
 } from "./harness.js";
+import { setup as setupPackages } from "../packages/helpers.js";
 
 const SPEC_API = fileURLToPath(
   new URL("../../../../../spec/api/", import.meta.url),
@@ -611,6 +613,7 @@ test(
     const table = createHandlers({
       registry: LOADED,
       supervisor: fakeSupervisor({}),
+      packages: fakePackages(),
     });
     assert.deepEqual(Object.keys(table).sort(), server);
     for (const name of server)
@@ -670,5 +673,24 @@ test(
     assert.doesNotMatch(JSON.stringify(res), /not implemented/);
     assert.equal(h.logged.length, 1);
     assert.match(h.logged[0].message, /job\.list.*not implemented/);
+  },
+);
+
+test(
+  "plan:RG-1a-15 the PS-6 package handlers answer through invoke",
+  OPTS,
+  async (t) => {
+    const pkg = await setupPackages(t);
+    const h = await openInvokeHarness(t, { packages: pkg.commands });
+
+    const res = await h.call("package.remove", { id: "nope" });
+    assertFailure(res, "not_found", "package.remove");
+    assert.equal(res.error.message, "Package nope does not exist.");
+
+    const list = await h.call("package.list", {}, "agent");
+    assert.equal(list.ok, true, JSON.stringify(list));
+    assert.deepEqual(list.result, { packages: [] });
+    assert.deepEqual(h.calls, ["package.remove", "package.list"]);
+    assert.equal(h.events(), 0);
   },
 );
