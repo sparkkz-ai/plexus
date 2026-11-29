@@ -372,6 +372,7 @@ export async function startServer(options) {
       clock,
       randomBytes: options.randomBytes ?? nodeRandomBytes,
       platform,
+      port: () => port,
     });
     await auth.ensureAgentToken();
     await recovery.interruptedSends?.(ctx);
@@ -469,6 +470,7 @@ export async function startServer(options) {
       stopping: () => phase !== "running",
       log,
       events: stream,
+      pairing: auth.pairing,
     });
     const listener = http.createServer((req, res) => {
       enter();

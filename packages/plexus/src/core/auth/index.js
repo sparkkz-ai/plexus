@@ -1,6 +1,6 @@
 // Credentials (API README section 2, behaviour `auth.md`): the credential
-// source `invoke` authenticates with, and `auth.whoami`, `auth.rotate` and
-// `auth.signOut`. Token values never reach a result, event, error or log line.
+// source `invoke` authenticates with, `auth.whoami`, `auth.rotate`,
+// `auth.signOut` and `auth.pairingLink`, and browser pairing. Token values never reach a result, event, error or log line.
 
 import { knownSecrets } from "../secrets/redact.js";
 import { USER_TOKEN } from "../secrets/store.js";
@@ -11,6 +11,7 @@ import {
   readAgentToken,
   writeAgentToken,
 } from "./agent-file.js";
+import { BROWSER_TTL_MS, createPairing } from "./pairing/index.js";
 import { hashesEqual, mintToken, PREFIX, sha256Hex } from "./tokens.js";
 
 export {
@@ -19,13 +20,15 @@ export {
   readAgentToken,
   writeAgentToken,
 } from "./agent-file.js";
+export { BROWSER_TTL_MS, CODE_TTL_MS } from "./pairing/index.js";
 export { hashesEqual, mintToken, PREFIX, sha256Hex } from "./tokens.js";
 
-/** The commands this module handles. `auth.pairingLink` is SV-4's. */
+/** The commands this module handles. */
 export const AUTH_COMMANDS = Object.freeze([
   "auth.whoami",
   "auth.rotate",
   "auth.signOut",
+  "auth.pairingLink",
 ]);
 
 /**
@@ -39,7 +42,7 @@ export const AUTH_COMMANDS = Object.freeze([
  *
  * @typedef {object} AuthOptions
  * @property {string} dataDir
- * @property {{ db: import("node:sqlite").DatabaseSync }} state
+ * @property {Pick<import("../store/state/index.js").StateDb, "db" | "writeTransaction">} state
  * @property {Pick<import("../secrets/store.js").SecretStore, "get" | "set">} secrets
  * @property {{ nowMs(): number }} clock
  * @property {(size: number) => Buffer} randomBytes
@@ -47,7 +50,9 @@ export const AUTH_COMMANDS = Object.freeze([
  * @property {import("./agent-file.js").ExecFile} [execFile]
  * @property {(cookie: string) => UserIdentity | null | Promise<UserIdentity | null>} [cookie]
  *   Authenticates the `plexus_session` cookie. The default looks up an
- *   unexpired `browser_sessions` row; SV-4 adds the sliding expiry.
+ *   unexpired `browser_sessions` row and slides its expiry.
+ * @property {() => number} [port] The server's port, for pairing links;
+ *   7420 by default.
  * @property {(session: string) => string | null} [pollSource] The agent-run
  *   source a poll session's schedule entry runs (step 4); null by default.
  */
@@ -128,21 +133,41 @@ export function createAuth(options) {
   }
 
   /**
+   * An unexpired browser session. Each use moves its expiry to 30 days
+   * ahead; the update is queued, not awaited, so a request never waits
+   * behind another command's write.
    * @param {string} cookie
    * @returns {UserIdentity | null}
    */
   function byBrowser(cookie) {
     const hash = sha256Hex(cookie);
+    const now = clock.nowMs();
     const row = /** @type {any} */ (
       db()
         .prepare(
           "SELECT id_sha256 FROM browser_sessions WHERE id_sha256 = ? AND expires_at > ?",
         )
-        .get(hash, clock.nowMs())
+        .get(hash, now)
     );
     if (!row || !hashesEqual(hash, row.id_sha256)) return null;
+    state
+      .writeTransaction((tx) => {
+        tx.db
+          .prepare(
+            "UPDATE browser_sessions SET last_seen_at = max(last_seen_at, ?), expires_at = max(expires_at, ?) WHERE id_sha256 = ?",
+          )
+          .run(now, now + BROWSER_TTL_MS, row.id_sha256);
+      })
+      // A lost update only shortens the session; the next request redoes it.
+      .catch(() => {});
     return { credential: "user", browser: row.id_sha256 };
   }
+  const pairing = createPairing({
+    state,
+    clock,
+    randomBytes: options.randomBytes,
+    port: options.port ?? (() => 7420),
+  });
   const cookieAuth = options.cookie ?? byBrowser;
 
   /** @type {CredentialSource} */
@@ -239,6 +264,11 @@ export function createAuth(options) {
       );
     },
 
+    "auth.pairingLink"() {
+      const { url, expiresMs } = pairing.issue();
+      return { url, expires_at: timestamp(expiresMs) };
+    },
+
     /** @param {{ all?: boolean }} args @param {HandlerContext} ctx */
     async "auth.signOut"(args, ctx) {
       const browser = /** @type {UserIdentity} */ (ctx.caller).browser;
@@ -275,6 +305,8 @@ export function createAuth(options) {
   return {
     credentials,
     commands,
+    /** For `GET /pair`: uses a code and creates a browser session. */
+    pairing: { redeem: pairing.redeem },
     /** Start-up: creates the file token when it is missing. */
     ensureAgentToken: () => ensureAgentToken(dataDir, fileDeps),
   };

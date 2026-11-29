@@ -37,6 +37,9 @@ import { readStatic, staticFile } from "./static.js";
  * @property {(message: string, error: unknown) => void} [log]
  * @property {import("./sse/index.js").EventStream} [events] Serves
  *   `GET /api/events` (section 4).
+ * @property {{ redeem(code: string, userAgent?: string): Promise<string | null> }} [pairing]
+ *   Serves `GET /pair` (section 5): uses a code and resolves with the new
+ *   cookie value, or null.
  */
 
 /** `X-Plexus-Client` values (section 2, H3). */
@@ -49,6 +52,63 @@ const COOKIE_NAME = "plexus_session";
 
 const NOT_FOUND_PAGE =
   "<!doctype html>\n<title>Not found</title>\n<p>Not found.</p>\n";
+
+/** Set by a valid `/pair` (section 5): host-only, no `Secure`. */
+const setCookie = (/** @type {string} */ value) =>
+  `${COOKIE_NAME}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
+
+/** Sent by `auth.signOut`. `Path=/` so it replaces the cookie `/pair` set. */
+const CLEAR_COOKIE = `${COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
+
+const HTML = "text/html; charset=utf-8";
+
+const PAGE_HEAD =
+  '<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Plexus</title>\n';
+
+/**
+ * A valid `/pair` (SCR-070): a 200 page that goes to `/` itself, so the
+ * next request is same-site and carries the cookie even when the link was
+ * opened from another site. It also keeps the code out of history.
+ */
+const PAIRED_PAGE = `${PAGE_HEAD}<meta http-equiv="refresh" content="0;url=/">
+<script>location.replace("/")</script>
+<p>Signed in. <a href="/">Open Plexus</a>.</p>
+`;
+
+/** The sign-in instructions (`ux/settings.md` 3.1). */
+const SIGNIN_STEPS = `<p>To sign in, do one of these:</p>
+<ul>
+<li>In the tray app, choose Open dashboard.</li>
+<li>In the tray app, choose Copy sign-in link and paste it here within 60 seconds.</li>
+<li>In a terminal, run: <code>plexus open</code></li>
+</ul>
+<form id="paste">
+<label>Paste a sign-in link <input name="link" type="url" autocomplete="off" required></label>
+<button type="submit">Go</button>
+<p id="bad" hidden>That is not a sign-in link for this Plexus.</p>
+</form>
+<script>
+document.getElementById("paste").addEventListener("submit", (e) => {
+  e.preventDefault();
+  let u = null;
+  try { u = new URL(e.target.link.value.trim()); } catch {}
+  if (u && u.origin === location.origin && u.pathname === "/pair") {
+    location.assign(u.href);
+  } else {
+    document.getElementById("bad").hidden = false;
+  }
+});
+</script>
+`;
+
+const SIGNIN_PAGE = `${PAGE_HEAD}<h1>Plexus</h1>
+<p>This browser is not signed in.</p>
+${SIGNIN_STEPS}`;
+
+/** A used, expired or unknown code (section 5, step 4). */
+const EXPIRED_PAGE = `${PAGE_HEAD}<h1>Plexus</h1>
+<p>This sign-in link has expired or was already used. Open a new one from the tray menu or with <code>plexus open</code>.</p>
+${SIGNIN_STEPS}`;
 
 /**
  * The `plexus_session` cookie value, if any.
@@ -132,15 +192,16 @@ export function createHttpHandler(options) {
    * @param {ServerResponse} res
    * @param {string} requestId
    * @param {any} outcome
+   * @param {Record<string, string>} [okHeaders] Added to a success.
    */
-  function sendOutcome(res, requestId, outcome) {
+  function sendOutcome(res, requestId, outcome, okHeaders = {}) {
     if (outcome?.ok === true) {
       sendJson(
         res,
         200,
         requestId,
         { ok: true, result: outcome.result, rev: outcome.rev },
-        { "X-Plexus-Rev": String(outcome.rev) },
+        { "X-Plexus-Rev": String(outcome.rev), ...okHeaders },
       );
       return;
     }
@@ -313,7 +374,34 @@ export function createHttpHandler(options) {
       const cookie = sessionCookie(req.headers.cookie);
       if (cookie !== undefined) request.cookie = cookie;
     }
-    sendOutcome(res, requestId, await invoke(name, input, request));
+    // SCR-070 (4): a successful request by cookie slides the browser's expiry.
+    /** @type {Record<string, string>} */
+    let okHeaders = {};
+    if (name === "auth.signOut") okHeaders = { "Set-Cookie": CLEAR_COOKIE };
+    else if (request.cookie !== undefined)
+      okHeaders = { "Set-Cookie": setCookie(request.cookie) };
+    sendOutcome(res, requestId, await invoke(name, input, request), okHeaders);
+  }
+
+  /**
+   * `GET /pair?code=` (section 5): H1 has passed.
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   * @param {string} requestId
+   * @param {string} query
+   * @param {NonNullable<HttpOptions["pairing"]>} pairing
+   */
+  async function pair(req, res, requestId, query, pairing) {
+    const code = new URLSearchParams(query).get("code");
+    const ua = req.headers["user-agent"];
+    const cookie = code ? await pairing.redeem(code, ua) : null;
+    if (cookie === null) {
+      send(res, 403, requestId, HTML, EXPIRED_PAGE);
+      return;
+    }
+    send(res, 200, requestId, HTML, PAIRED_PAGE, {
+      "Set-Cookie": setCookie(cookie),
+    });
   }
 
   /**
@@ -389,6 +477,14 @@ export function createHttpHandler(options) {
     }
     if (api) {
       fail(res, requestId, "", "not_found", `There is no route ${pathname}.`);
+      return;
+    }
+    if (req.method === "GET" && pathname === "/pair" && options.pairing) {
+      await pair(req, res, requestId, query, options.pairing);
+      return;
+    }
+    if (req.method === "GET" && pathname === "/signin") {
+      send(res, 200, requestId, HTML, SIGNIN_PAGE);
       return;
     }
     if (req.method === "GET" && pathname === "/health") {

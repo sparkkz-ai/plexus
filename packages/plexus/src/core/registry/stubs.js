@@ -30,7 +30,6 @@ export const NOT_IMPLEMENTED = Object.freeze([
   "storage.report",
   "storage.compactHistory",
   "doctor.run",
-  "auth.pairingLink",
   "event.list",
   "server.stop",
   "server.restart",
