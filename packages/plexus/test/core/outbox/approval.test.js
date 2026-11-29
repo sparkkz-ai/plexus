@@ -1,6 +1,6 @@
 // OB-2a: the ask and auto modes, the user's `outbox.approve` and
-// `outbox.reject` with the hash check, and the effective mode. Sending is
-// OB-2b: an approved action stops at `sending` and nothing is sent.
+// `outbox.reject` with the hash check, and the effective mode. Since OB-2b
+// an approved action is sent in the same call.
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -40,16 +40,16 @@ test("api:O2", OPTS, async (t) => {
     id: s.id,
     content_sha256: s.content_sha256,
   });
-  assert.equal(a.state, "sending");
+  assert.equal(a.state, "sent");
   assert.equal(a.awaiting, null);
   assert.equal(a.approval.by, "user");
   assert.equal(a.approval.via, "tray");
   assert.equal(a.approval.content_sha256, s.content_sha256);
-  assert.equal(h.plugins.count("actions.send"), 0);
+  assert.equal(h.plugins.count("actions.send"), 1);
   await h.w.fire();
   const text = await h.w.read(snapshot(s.id));
   assert.ok(text);
-  assert.match(text, /state: sending/);
+  assert.match(text, /state: sent/);
   assert.match(text, /via: tray/);
   assert.equal(await h.w.status(), "");
 
@@ -68,19 +68,22 @@ test("api:O3", OPTS, async (t) => {
   h.plexus.send_policy.github = { mode: "auto" };
   const a = await h.draft();
   const s = await h.ok("outbox.submit", { id: a.id });
-  assert.equal(s.state, "sending");
+  assert.equal(s.state, "sent");
   assert.equal(s.policy, "auto");
   assert.equal(s.awaiting, null);
   assert.equal(s.approval.by, "policy");
   assert.equal(s.approval.via, "auto");
   assert.equal(s.approval.content_sha256, a.content_sha256);
-  assert.equal(h.plugins.count("actions.send"), 0);
-  const ev = h.events().filter((e) => e.data.action_id === a.id);
+  assert.equal(h.plugins.count("actions.send"), 1);
+  const ev = h
+    .events()
+    .filter((e) => e.type === "action.state" && e.data.action_id === a.id);
   assert.deepEqual(
     ev.map((e) => [e.data.from, e.data.to, e.data.policy]),
     [
       [null, "draft", undefined],
       ["draft", "sending", "auto"],
+      ["sending", "sent", undefined],
     ],
   );
 });
@@ -171,11 +174,13 @@ test("behaviour:AC-03", OPTS, async (t) => {
     id: s.id,
     content_sha256: s.content_sha256,
   });
-  // OB-2b sends; OB-2a stops at sending with the approval recorded.
-  assert.equal(a.state, "sending");
-  assert.equal(h.plugins.count("actions.send"), 0);
+  assert.equal(a.state, "sent");
+  assert.equal(a.result.url, "https://example.invalid/1");
+  assert.equal(h.plugins.count("actions.send"), 1);
   await h.w.fire();
-  assert.match(String(await h.w.read(snapshot(s.id))), /by: user/);
+  const text = String(await h.w.read(snapshot(s.id)));
+  assert.match(text, /state: sent/);
+  assert.match(text, /by: user/);
 });
 
 test("behaviour:AC-09", OPTS, async (t) => {
@@ -183,10 +188,11 @@ test("behaviour:AC-09", OPTS, async (t) => {
   h.plexus.send_policy.github = { mode: "ask", actions: { comment: "auto" } };
   const a = await h.draft();
   const s = await h.ok("outbox.submit", { id: a.id });
-  assert.equal(s.state, "sending");
+  assert.equal(s.state, "sent");
   assert.equal(s.approval.by, "policy");
   assert.equal(s.approval.via, "auto");
   assert.equal(h.plugins.count("actions.validate"), 2);
+  assert.equal(h.plugins.count("actions.send"), 1);
 });
 
 test("behaviour:AC-21", OPTS, async (t) => {
@@ -203,9 +209,9 @@ test("behaviour:AC-21", OPTS, async (t) => {
     id: s.id,
     content_sha256: s.content_sha256,
   });
-  assert.equal(a.state, "sending");
+  assert.equal(a.state, "sent");
   assert.equal(a.approval.by, "user");
-  assert.equal(h.plugins.count("actions.send"), 0);
+  assert.equal(h.plugins.count("actions.send"), 1);
 });
 
 test("behaviour:AC-22", OPTS, async (t) => {
@@ -217,10 +223,10 @@ test("behaviour:AC-22", OPTS, async (t) => {
     content_sha256: s.content_sha256,
     note: "Good, thanks.",
   });
-  assert.equal(a.state, "sending");
+  assert.equal(a.state, "sent");
   assert.equal(a.approval.note, "Good, thanks.");
   const msgs = box(h, `session:${h.agentSession}`);
-  assert.equal(msgs.length, 1);
+  assert.equal(msgs.length, 2);
   assert.equal(msgs[0].kind, "notice");
   assert.equal(msgs[0].action_id, s.id);
   assert.match(msgs[0].body, /Good, thanks\./);
@@ -365,12 +371,12 @@ test("plan:OB-2a-4 reviewer credential rules", OPTS, async (t) => {
     { id: s.id, content_sha256: s.content_sha256 },
     "reviewer",
   );
-  assert.equal(a.state, "sending");
   assert.equal(a.approval.by, "reviewer");
   assert.equal(a.approval.via, "review");
   assert.equal(a.approval.reviewer, "code");
   assert.equal(a.approval.session, h.reviewerSession);
-  assert.equal(h.plugins.count("actions.send"), 0);
+  assert.equal(a.state, "sent");
+  assert.equal(h.plugins.count("actions.send"), 1);
 });
 
 test(
