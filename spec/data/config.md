@@ -126,4 +126,4 @@ The CLI, MCP server, tray app and server all resolve both folders this way. v1 s
 | User credential | `plexus` | `user-token` |
 | Integration secret `<name>` | `plexus` | `secret:<name>` |
 
-Secret names match `^[a-z][a-z0-9_]*$`. With the environment-variable backend, a secret `<name>` is read from `PLEXUS_SECRET_<NAME upper-cased>`; the user credential cannot use that backend. Secret values are never in either folder, so no config proposal can carry one.
+Secret names match `^[a-z][a-z0-9_]{0,63}$`. With the environment-variable backend, a secret `<name>` is read from `PLEXUS_SECRET_<NAME upper-cased>`; the user credential cannot use that backend. Secret values are never in either folder, so no config proposal can carry one.
