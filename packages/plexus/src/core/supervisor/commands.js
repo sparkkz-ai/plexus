@@ -82,7 +82,7 @@ export function createPluginCommands({ supervisor, isSelected = () => false }) {
     return new PluginCommandError(
       "unavailable",
       `Plugin ${id} did not start; it is ${state}${reason ? ` (${reason})` : ""}.`,
-      { state, ...(reason === undefined ? {} : { reason }) },
+      { state, state_reason: reason ?? null },
     );
   };
 

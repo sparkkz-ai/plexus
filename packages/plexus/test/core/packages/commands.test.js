@@ -493,3 +493,60 @@ test("plan:PS-6-6 traversal and untrusted paths are refused", async (t) => {
   assert.deepEqual(await listDir(s.packagesDir), []);
   assert.equal(await fs.readFile(s.plexusFile, "utf8"), PLEXUS_YAML);
 });
+
+test("plan:FU-4-2 package errors pass through invoke as the registry lists them (SCR-047)", async (t) => {
+  const { openInvokeHarness } = await import("../registry/harness.js");
+  const s = await setup(t);
+  const h = await openInvokeHarness(t, { packages: s.commands });
+  const first = path.join(s.rootDir, "first");
+  const second = path.join(s.rootDir, "second");
+  await writePackage(first, { id: "first-pack", plugin: "integration-shared" });
+  await writePackage(second, {
+    id: "second-pack",
+    plugin: "integration-shared",
+  });
+  await inspectAndAdd(s.commands, first);
+
+  // M5: a duplicate plugin id is conflict from package.inspect, not internal.
+  const dup = await h.call("package.inspect", { source: second });
+  assert.equal(dup.ok, false);
+  assert.equal(dup.error.code, "conflict");
+  assert.equal(dup.status, 409);
+  assert.match(JSON.stringify(dup.error.details.errors), /integration-shared/);
+
+  // A missing source is not_found from package.add.
+  const missing = await h.call("package.add", {
+    source: path.join(s.rootDir, "nowhere"),
+    confirm: "0".repeat(64),
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.error.code, "not_found");
+
+  // A manifest error is invalid from package.add, with details.errors.
+  const bad = path.join(s.rootDir, "bad");
+  await writeFiles(bad, { "plexus-extension.yaml": "id: Bad Id\n" });
+  const invalid = await h.call("package.add", {
+    source: bad,
+    confirm: "0".repeat(64),
+  });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.error.code, "invalid");
+  assert.ok(invalid.error.details.errors.length > 0);
+  assert.equal(await exists(path.join(s.packagesDir, "second-pack")), false);
+});
+
+test("plan:FU-4-3 Package.installed is the installed folder's mtime (SCR-048)", async (t) => {
+  const s = await setup(t);
+  const src = path.join(s.rootDir, "pack");
+  await writePackage(src, { id: "mtime-pack" });
+  const added = await inspectAndAdd(s.commands, src);
+  assert.equal(added.installed, "2026-03-04T05:06:07+00:00");
+
+  const when = new Date("2026-05-06T07:08:09.000Z");
+  await fs.utimes(path.join(s.packagesDir, "mtime-pack"), when, when);
+  const { packages } = await s.commands["package.list"]({});
+  assert.equal(packages.length, 1);
+  assert.equal(packages[0].installed, "2026-05-06T07:08:09+00:00");
+  const yaml = await readYaml(s.plexusFile);
+  assert.ok(!("installed" in yaml.packages[0]));
+});

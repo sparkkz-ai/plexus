@@ -467,7 +467,10 @@ test("plan:PS-5b-8 plugin.enable with an invalid config is invalid; a failed sta
     () => commands["plugin.restart"]({ id: HOST }),
     "unavailable",
   );
-  assert.equal(failed.details.reason, "init:internal");
+  assert.deepEqual(failed.details, {
+    state: "failed",
+    state_reason: "init:internal",
+  });
   assert.equal((await listed(h, HOST)).last_error, "init:internal");
 });
 
@@ -615,4 +618,63 @@ test("behaviour:PL-04 the poll of a disabled integration is not sent", async (t)
     cursor: null,
     jobs: [],
   });
+});
+
+test("plan:FU-4-1 unavailable from plugin.enable and plugin.restart carries details.state and details.state_reason (SCR-045)", async () => {
+  /** @type {Record<string, {state: string, reason?: string}>} */
+  const after = {
+    [HOST]: { state: "disabled", reason: "protocol_mismatch" },
+    [INTEGRATION]: { state: "failed", reason: "init:internal" },
+    "runtime-fake": { state: "failed" },
+  };
+  /** @type {Record<string, {state: string, reason?: string}>} */
+  const now = {
+    [HOST]: { state: "disabled" },
+    [INTEGRATION]: { state: "ready" },
+    "runtime-fake": { state: "ready" },
+  };
+  const supervisor = /** @type {any} */ ({
+    has: (/** @type {string} */ id) => Object.hasOwn(now, id),
+    state: (/** @type {string} */ id) => now[id],
+    info: (/** @type {string} */ id) => ({ id, ...now[id] }),
+    configErrors: () => [],
+    enable: async (/** @type {string} */ id) => {
+      now[id] = after[id];
+    },
+    restart: async (/** @type {string} */ id) => {
+      now[id] = after[id];
+    },
+  });
+  const commands = createPluginCommands({ supervisor });
+  /** @param {Promise<unknown>} p */
+  const failure = async (p) => {
+    try {
+      await p;
+    } catch (err) {
+      return /** @type {any} */ (err);
+    }
+    throw new Error("expected the command to fail");
+  };
+
+  const enable = await failure(commands["plugin.enable"]({ id: HOST }));
+  assert.equal(enable.code, "unavailable");
+  assert.deepEqual(enable.details, {
+    state: "disabled",
+    state_reason: "protocol_mismatch",
+  });
+
+  const restart = await failure(
+    commands["plugin.restart"]({ id: INTEGRATION }),
+  );
+  assert.equal(restart.code, "unavailable");
+  assert.deepEqual(restart.details, {
+    state: "failed",
+    state_reason: "init:internal",
+  });
+
+  // A state without a reason gives state_reason null.
+  const bare = await failure(
+    commands["plugin.restart"]({ id: "runtime-fake" }),
+  );
+  assert.deepEqual(bare.details, { state: "failed", state_reason: null });
 });

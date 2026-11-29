@@ -581,7 +581,7 @@ test(
     assertFailure(down, "unavailable", "plugin.restart");
     assert.deepEqual(down.error.details, {
       state: "crashed",
-      reason: "exit 1",
+      state_reason: "exit 1",
     });
 
     // A PluginCommandError with a code the command does not list is a defect.
