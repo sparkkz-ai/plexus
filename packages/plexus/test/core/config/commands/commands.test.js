@@ -20,6 +20,7 @@ import {
   fakeSupervisor,
   LOADED,
 } from "../../registry/harness.js";
+import { openServerHarness, USER_TOKEN } from "../../server/harness.js";
 import { openWriteHarness } from "../../store/write/harness.js";
 
 const OPTS = { timeout: 60000 };
@@ -672,3 +673,64 @@ test("api:R5", OPTS, async (t) => {
   }
   await h.w.fire();
 });
+
+test(
+  "plan:LY-4-11 config.set refuses a value that makes the merged settings invalid",
+  OPTS,
+  async (t) => {
+    const h = await open(t);
+    const local = "schedules:\n  core:archive:\n    interval: 1h\n";
+    await h.w.put("config/local.yaml", local, h.w.configDir);
+    const seq = h.lastSeq();
+    const subjects = await h.w.subjects(h.w.configDir);
+    refused(
+      await h.call("config.set", {
+        key: "schedules.core:archive.cron",
+        value: "0 3 * * *",
+        layer: "user",
+      }),
+      "invalid",
+    );
+    await h.w.fire();
+    assert.equal(await h.w.read("config/settings.yaml", h.w.configDir), null);
+    assert.equal(await h.w.read("config/local.yaml", h.w.configDir), local);
+    assert.deepEqual(await h.w.subjects(h.w.configDir), subjects);
+    assert.equal(h.lastSeq(), seq);
+    await h.ok("config.show", {});
+  },
+);
+
+test(
+  "plan:LY-4-12 the config commands answer through the running server",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    const server = await h.start();
+    /** @param {string} name @param {unknown} body */
+    const post = async (name, body) => {
+      const res = await fetch(
+        `http://127.0.0.1:${server.port}/api/cmd/${name}`,
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${USER_TOKEN}`,
+            "content-type": "application/json",
+            "x-plexus-client": "tray",
+          },
+          body: JSON.stringify(body),
+        },
+      );
+      return /** @type {any} */ (await res.json());
+    };
+    const shown = await post("config.show", { key: "timezone" });
+    assert.equal(shown.ok, true, JSON.stringify(shown));
+    assert.equal(shown.result.values.timezone.value, "UTC");
+    const set = await post("config.set", {
+      key: "timezone",
+      value: "Pacific/Auckland",
+    });
+    assert.equal(set.ok, true, JSON.stringify(set));
+    const after = await post("config.show", { key: "timezone" });
+    assert.equal(after.result.values.timezone.value, "Pacific/Auckland");
+  },
+);
