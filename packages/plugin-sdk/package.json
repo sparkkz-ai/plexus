@@ -7,6 +7,7 @@
     "node": ">=22.13"
   },
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./protocol": "./src/protocol/index.js"
   }
 }
