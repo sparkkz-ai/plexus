@@ -246,3 +246,25 @@ test("data:DS-4-open-09 close is idempotent and releases the database files", as
   fs.rmSync(path.dirname(dbPath), { recursive: true, force: true });
   assert.equal(fs.existsSync(dbPath), false);
 });
+
+test("plan:FU-6-1 a database at another user_version is refused with invalid and the three versions (SCR-008)", async (t) => {
+  const { state, dbPath, clock, idGenerator } = await openTempStateDb(
+    t,
+    openStateDb,
+  );
+  state.db.exec("PRAGMA user_version = 2");
+  await state.close();
+  assert.throws(
+    () => openStateDb({ dbPath, clock, idGenerator }),
+    (/** @type {any} */ err) => {
+      assert.ok(err instanceof StateDbError);
+      assert.equal(err.code, "invalid");
+      assert.deepEqual(err.details, {
+        format_version: FORMAT_VERSION,
+        server_format_version: FORMAT_VERSION,
+        user_version: 2,
+      });
+      return true;
+    },
+  );
+});

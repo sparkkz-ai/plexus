@@ -745,3 +745,19 @@ test("data:config-example-folder", async () => {
     "/home/dev/src/worktrees",
   );
 });
+
+test("plan:FU-6-2 PLEXUS_CONFIG__PLUGINS and PLEXUS_CONFIG__SCHEDULES cannot override a whole id-keyed map (SCR-009)", () => {
+  for (const [name, key] of [
+    ["PLEXUS_CONFIG__PLUGINS", "plugins"],
+    ["PLEXUS_CONFIG__SCHEDULES", "schedules"],
+  ]) {
+    assert.throws(
+      () => parseEnvOverrides({ [name]: "{}" }),
+      (/** @type {any} */ err) =>
+        err instanceof ConfigError &&
+        err.key === key &&
+        err.layer === "environment",
+      name,
+    );
+  }
+});
