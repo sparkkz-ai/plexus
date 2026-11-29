@@ -25,6 +25,8 @@ Throughout the run the kit records every message and checks:
 | A4 | In replay mode no request or command is made that is not in the fixtures. An unmatched one fails A4, and the failure names the test during which it was made |
 | A5 | The process never writes inside `data_dir` and never reads its `.plexus/` (the kit gives a read-only copy with a `.plexus/agent.token` it watches, and compares the copy after) |
 
+For `entry.node` plugins the kit observes requests, commands and file access in-process. For `entry.command` plugins P2 and A4 are reported skipped, and A5 uses the before/after comparison of the data folder copy only.
+
 ## 3. Fixture formats
 
 `test/fixtures/<plugin id>/http.json`: recorded HTTP interactions, matched by method, URL and (when present) JSON body, consumed in order per match key.
