@@ -52,6 +52,7 @@ import { createSupervisor, osCacheDir } from "../supervisor/index.js";
 import {
   inboxJobs,
   installedPackages,
+  loadLayers,
   loadResolver,
   persistPluginState,
   readPlexus,
@@ -354,7 +355,7 @@ export async function startServer(options) {
     });
 
     step = "opening_store";
-    const settings =
+    let settings =
       options.settings ?? (await loadSettings({ configDir, env })).settings;
     const commits = settings.git_commits !== false;
     if (commits) {
@@ -647,6 +648,27 @@ export async function startServer(options) {
         plexus: () => ({ host: plexus.host, runtime: plexus.runtime }),
         plexusVersion: version,
         permissionsFor,
+      },
+      config: {
+        configDir,
+        env,
+        plexus: () => plexus,
+        setPlexus: (next) => {
+          plexus = next;
+        },
+        // Values captured at start-up (inbox timezone, plugin config) keep
+        // them until restart.
+        setSettings: (next) => {
+          settings = next;
+        },
+        plugins: supervisor,
+        plexusVersion: version,
+        whoamiEnv: (id) =>
+          /** @type {any} */ (options.plugins ?? []).find(
+            (/** @type {any} */ p) => p.id === id,
+          )?.whoami_env ?? [],
+        layers: () => loadLayers({ configDir, packages, log }),
+        // SV-8 wires hostChanged
       },
     });
     persistPluginState(table, {
