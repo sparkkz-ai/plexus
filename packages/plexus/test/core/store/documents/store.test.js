@@ -314,7 +314,9 @@ async function folderSyncs(t, platform) {
   return opened.filter((p) => p === dataDir).length;
 }
 
-test("data:atomic-folder-fsync", async (t) => {
+// Opens and fsyncs a real folder handle, which Windows refuses (EPERM);
+// data:atomic-folder-fsync-skipped-win32 covers the Windows behaviour.
+skipOn(["win32"], "data:atomic-folder-fsync", async (t) => {
   assert.equal(await folderSyncs(t, "linux"), 1);
 });
 
