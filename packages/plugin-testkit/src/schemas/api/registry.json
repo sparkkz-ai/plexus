@@ -5219,6 +5219,10 @@
     {
      "code": "forbidden",
      "when": "kind is worker_done (server only), or kind is chat or request and the caller is not the user"
+    },
+    {
+     "code": "invalid",
+     "when": "kind is answer and reply_to is missing"
     }
    ],
    "idempotent": "no",
