@@ -5,11 +5,6 @@
 /** The commands answered by `notImplemented`. */
 export const NOT_IMPLEMENTED = Object.freeze([
   "file.open",
-  "run.create",
-  "run.list",
-  "run.show",
-  "run.report",
-  "run.abandon",
   "session.start",
   "session.confirm",
   "session.register",
