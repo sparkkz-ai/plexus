@@ -1,0 +1,4 @@
+host-fake:
+  run: true
+  children:
+    01FAKE000000000000000000S2: [01FAKE000000000000000000C1]

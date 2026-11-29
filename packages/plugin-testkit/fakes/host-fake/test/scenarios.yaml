@@ -1,0 +1,42 @@
+host-fake:
+  spawn:
+    - session: 01FAKE000000000000000000S1
+      role: worker
+      name: fake-worker-1
+      prompt: Do the work.
+      placement: { kind: folder, path: /fake/folder-1 }
+      runtime:
+        name: fake
+        agent: fake
+        model: fake-default
+        argv: [fake-agent, --policy, /fake/policy.json]
+        env: { FAKE_AGENT_QUIET: "1" }
+      env: { PLEXUS_TOKEN: pxa_fake_token_1 }
+      keep_open: false
+    - session: 01FAKE000000000000000000S2
+      role: reviewer
+      name: fake-review-2
+      prompt: Review the action.
+      placement: { kind: folder, path: /fake/folder-2 }
+      runtime:
+        name: fake
+        model: fake-cheap
+        argv: [fake-agent, --review]
+      env: { PLEXUS_TOKEN: pxr_fake_token_2 }
+      keep_open: false
+  release:
+    - ref: { host: fake, id: 01FAKE000000000000000000S2, name: fake-review-2 }
+      children: keep
+      worktree: keep
+    - ref:
+        {
+          host: fake,
+          id: 01FAKE000000000000000000S1,
+          name: fake-worker-1,
+          worktree: /fake/worktrees/fake-1,
+        }
+      children: stop
+      worktree: remove
+  whoami:
+    - env: { PLEXUS_TOKEN: pxa_fake_token_1 }
+      ref: { host: fake, id: 01FAKE000000000000000000S1, name: fake-worker-1 }

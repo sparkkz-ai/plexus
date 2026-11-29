@@ -1,0 +1,25 @@
+integration-fake:
+  refs.parse:
+    - text: "See FAKE-1, FAKE-22 and FAKE-1 again; FAKE-022 is FAKE-22"
+      refs:
+        - { system: fake, kind: item, id: FAKE-1 }
+        - { system: fake, kind: item, id: FAKE-22 }
+  refs.get:
+    - refs:
+        - { system: fake, kind: item, id: FAKE-1 }
+        - { system: fake, kind: item, id: FAKE-22 }
+  poll:
+    - { fixture: first, cursor: null }
+    - { fixture: second, cursor: $previous }
+  actions.valid:
+    - { action: note.post, target: { channel: general }, content: Rebased. }
+    - { action: item.create, target: { project: FAKE }, content: A new item. }
+  actions.invalid:
+    - {
+        action: note.post,
+        target: { channel: forbidden },
+        content: x,
+        field: /target/channel,
+      }
+    - { action: note.post, target: {}, content: x, field: /target/channel }
+    - { action: item.create, target: {}, content: x, field: /target/project }

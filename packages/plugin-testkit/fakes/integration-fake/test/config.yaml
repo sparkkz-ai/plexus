@@ -1,0 +1,21 @@
+integration-fake:
+  pages:
+    - items:
+        - key: FAKE-1
+          kind: item
+          title: First fake item
+          url: https://fake.invalid/FAKE-1
+          updated: "2026-11-01T00:00:00Z"
+          refs: [{ system: fake, kind: item, id: FAKE-1 }]
+      sets:
+        assigned: [FAKE-1]
+    - items:
+        - key: FAKE-1
+          kind: item
+          title: First fake item
+          url: https://fake.invalid/FAKE-1
+          updated: "2026-11-02T00:00:00Z"
+          refs: [{ system: fake, kind: item, id: FAKE-1 }]
+          event: { type: commented, text: A new comment }
+      sets:
+        assigned: [FAKE-1]
