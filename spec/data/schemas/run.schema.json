@@ -15,15 +15,21 @@
     "parent": { "oneOf": [ { "$ref": "common.schema.json#/$defs/ulid" }, { "type": "null" } ], "description": "The coordinator session that created the run; null when the user created it." },
     "continues": { "$ref": "common.schema.json#/$defs/runId", "description": "The partial run this run continues from, if any." },
     "placement": {
-      "type": "object",
-      "required": ["kind", "path"],
-      "additionalProperties": false,
-      "properties": {
-        "kind": { "enum": ["folder", "worktree", "new_worktree"] },
-        "path": { "type": "string", "minLength": 1 },
-        "repo": { "type": "string" },
-        "branch": { "type": "string" }
-      }
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "path"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["folder", "worktree", "new_worktree"] },
+            "path": { "type": "string", "minLength": 1 },
+            "repo": { "type": "string" },
+            "branch": { "type": "string" }
+          }
+        },
+        { "type": "null" }
+      ],
+      "description": "null only while the status is planned. session.start sets it."
     },
     "created": { "$ref": "common.schema.json#/$defs/timestamp" },
     "started": { "oneOf": [ { "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" } ] },
@@ -31,11 +37,11 @@
   },
   "allOf": [
     { "if": { "properties": { "status": { "const": "planned" } } },
-      "then": { "properties": { "session": { "type": "null" }, "started": { "type": "null" }, "ended": { "type": "null" } } } },
+      "then": { "properties": { "session": { "type": "null" }, "placement": { "type": "null" }, "started": { "type": "null" }, "ended": { "type": "null" } } } },
     { "if": { "properties": { "status": { "const": "running" } } },
-      "then": { "properties": { "session": { "type": "string" }, "started": { "type": "string" }, "ended": { "type": "null" } } } },
+      "then": { "properties": { "session": { "type": "string" }, "placement": { "type": "object" }, "started": { "type": "string" }, "ended": { "type": "null" } } } },
     { "if": { "properties": { "status": { "enum": ["done", "partial", "failed"] } } },
-      "then": { "properties": { "session": { "type": "string" }, "started": { "type": "string" }, "ended": { "type": "string" } } } },
+      "then": { "properties": { "session": { "type": "string" }, "placement": { "type": "object" }, "started": { "type": "string" }, "ended": { "type": "string" } } } },
     { "if": { "properties": { "status": { "const": "abandoned" } } },
       "then": { "properties": { "ended": { "type": "string" } } } }
   ]
