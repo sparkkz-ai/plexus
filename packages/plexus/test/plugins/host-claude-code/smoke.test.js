@@ -12,6 +12,7 @@ import {
   liveInteractive,
   PROMPT,
   parseArgs,
+  redactEntry,
   redactList,
   releaseParams,
   STEPS,
@@ -244,6 +245,47 @@ describe("HC-2 smoke script, pure parts", () => {
       },
     ]);
   });
+
+  test("plan:HC-2-10 claude agents entries are printed through an allow-list", () => {
+    const entry = {
+      pid: 42,
+      id: "abc",
+      sessionId: "abc-1",
+      kind: "interactive",
+      status: "idle",
+      state: "working",
+      startedAt: "2026-01-01T00:00:00Z",
+      count: 3,
+      busy: false,
+      name: "secret work",
+      cwd: "/u/secret",
+      title: "fix the payroll bug",
+      summary: "private",
+      git: { branch: "secret" },
+      tags: ["a"],
+    };
+    assert.deepEqual(redactEntry(entry, "px-smoke-x"), {
+      pid: 42,
+      id: "abc",
+      sessionId: "abc-1",
+      kind: "interactive",
+      status: "idle",
+      state: "working",
+      startedAt: "2026-01-01T00:00:00Z",
+      count: 3,
+      busy: false,
+      name: "<redacted>",
+      cwd: "<redacted>",
+      title: "<redacted>",
+      summary: "<redacted>",
+      git: "<redacted>",
+      tags: "<redacted>",
+    });
+    assert.equal(
+      redactEntry({ name: "px-smoke-x", cwd: "/u" }, "px-smoke-x").name,
+      "px-smoke-x",
+    );
+  });
 });
 
 /**
@@ -432,6 +474,23 @@ describe("HC-2 smoke script against a fake claude", () => {
       fs.readdirSync(sessions).filter((n) => n.endsWith(".json")),
       [],
     );
+    assert.deepEqual(await leftovers(repo), { worktrees: 1, branches: "" });
+  });
+
+  test("plan:HC-2-9 a claude command that hangs is killed and the run goes on", async (t) => {
+    const { home, repo, bin } = await setup(t, { slowLogs: true });
+    process.env.PX_SMOKE_EXEC_MS = "1500";
+    t.after(() => {
+      delete process.env.PX_SMOKE_EXEC_MS;
+    });
+    const r = await runSmoke(
+      ["--repo", repo, "--claude", bin, "--timeout", "30"],
+      home,
+    );
+    assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
+    assert.deepEqual(stepsRun(r.stdout), STEPS);
+    assert.match(r.stdout, /timed out after 1\.5 s/);
+    assert.ok(calls(home).some((a) => a[0] === "stop"));
     assert.deepEqual(await leftovers(repo), { worktrees: 1, branches: "" });
   });
 });

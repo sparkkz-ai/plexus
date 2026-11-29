@@ -3,8 +3,8 @@
 // .claude/sessions as Claude Code writes them (spikes/SP-3/FINDINGS.md 4.2),
 // and its own files in fake-claude/: calls.jsonl (every argv), received.jsonl
 // (every frame written to a session socket), stopped.json and mode.json
-// ({"untrusted": true} or {"ignoreMessages": true}). `--bg` starts a detached
-// daemon process that listens on the session socket.
+// ({"untrusted": true}, {"ignoreMessages": true} or {"slowLogs": true}).
+// `--bg` starts a detached daemon process that listens on the session socket.
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -267,6 +267,14 @@ async function main() {
   if (args[0] === "agents") return agents(args);
   if (args[0] === "stop") return stop(args[1]);
   if (args[0] === "logs") {
+    if (mode().slowLogs) {
+      // A grandchild holds the output pipes, as node.exe does under claude.cmd.
+      spawn(process.execPath, ["-e", "setTimeout(() => {}, 15000)"], {
+        stdio: "inherit",
+        windowsHide: true,
+      });
+      await new Promise((r) => setTimeout(r, 15000));
+    }
     process.stdout.write(`fake log for ${args[1]}\n`);
     return;
   }
