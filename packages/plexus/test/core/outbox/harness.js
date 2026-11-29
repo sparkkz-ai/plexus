@@ -21,6 +21,9 @@ export const TOKENS = Object.freeze({
   reviewer: "tok-reviewer",
 });
 
+/** The `plexus_session` cookie of the dashboard caller (`who` "dashboard"). */
+export const COOKIE = "cookie-user";
+
 /** The `comment` action of the fake `integration-github`. */
 export const COMMENT = Object.freeze({
   name: "comment",
@@ -113,13 +116,17 @@ export function fakePlugins() {
 
 /**
  * @typedef {import("../store/write/harness.js").WriteHarness} WriteHarness
- * @typedef {keyof typeof TOKENS} Who
+ * @typedef {keyof typeof TOKENS | "dashboard"} Who
  *
  * @typedef {object} OutboxHarness
  * @property {WriteHarness} w
  * @property {ReturnType<typeof fakePlugins>} plugins
  * @property {Record<string, any>} plexus The plexus.yaml config the outbox reads.
  * @property {string} agentSession
+ * @property {string} reviewerSession
+ * @property {string[]} skills Reviewer skills the layer resolver finds.
+ * @property {(id: string, state?: string) => void} addSession Adds a
+ *   `sessions` row for a session id, so its box is a drafter box.
  * @property {(name: string, input: unknown, who?: Who) => Promise<any>} call
  * @property {(name: string, input: unknown, who?: Who) => Promise<any>} ok
  * @property {(sinceSeq?: number) => any[]} events
@@ -158,11 +165,14 @@ export async function openOutboxHarness(t) {
         { credential: "reviewer", session: reviewerSession, role: "reviewer" },
       ],
     ]),
+    cookies: new Map([[COOKIE, { credential: "user", browser: "b1" }]]),
     sessions: new Map([
       [agentSession, { state: "live" }],
       [reviewerSession, { state: "live" }],
     ]),
   });
+  /** @type {string[]} */
+  const skills = ["review-outward"];
   const plugins = fakePlugins();
   /** @type {{ message: string, error: unknown }[]} */
   const logged = [];
@@ -178,6 +188,23 @@ export async function openOutboxHarness(t) {
       plugins,
       settings: () => settings,
       plexus: () => plexus,
+    },
+    policy: {
+      configDir: w.configDir,
+      plugins,
+      plexus: () => plexus,
+      setPlexus(next) {
+        for (const key of Object.keys(plexus)) delete plexus[key];
+        Object.assign(plexus, next);
+      },
+      skillExists: (name) => skills.includes(name),
+    },
+    jobs: {
+      store: w.store,
+      state: w.state,
+      dataDir: w.dataDir,
+      clock: w.clock,
+      settings: () => settings,
     },
   });
   const invoke = createInvoke({
@@ -196,9 +223,23 @@ export async function openOutboxHarness(t) {
     plugins,
     plexus,
     agentSession,
+    reviewerSession,
+    skills,
     logged,
     call(name, input, who = "user") {
+      if (who === "dashboard") {
+        return invoke(name, input, { transport: "http", cookie: COOKIE });
+      }
       return invoke(name, input, { transport: "http", token: TOKENS[who] });
+    },
+    addSession(id, state = "live") {
+      w.state.db
+        .prepare(
+          `INSERT INTO sessions (id, role, name, host, runtime, report_to, credential,
+             token_sha256, state, created_at)
+           VALUES (?, 'orchestrator', 'test', 'claude', 'claude-code', 'user', 'agent', ?, ?, 0)`,
+        )
+        .run(id, id.toLowerCase().padEnd(64, "0").slice(0, 64), state);
     },
     async ok(name, input, who = "user") {
       const res = await h.call(name, input, who);

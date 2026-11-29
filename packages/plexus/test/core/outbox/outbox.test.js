@@ -230,7 +230,12 @@ test("api:V8", OPTS, async (t) => {
   assert.notEqual(s2.content_sha256, old);
   assert.equal(actionRows(h)[0].content_sha256, s2.content_sha256);
   assert.equal(h.plugins.count("actions.send"), 0);
-  // The refusal of an approval with `old` is outbox.approve's (OB-2a).
+  const res = await h.call("outbox.approve", { id: a.id, content_sha256: old });
+  refused(res, "conflict");
+  assert.equal(res.error.details.current, s2.content_sha256);
+  assert.equal(actionRows(h)[0].state, "submitted");
+  assert.equal(actionRows(h)[0].approval, null);
+  assert.equal(h.plugins.count("actions.send"), 0);
 });
 
 test("api:V9", OPTS, async (t) => {
@@ -620,18 +625,19 @@ test(
     assert.equal(s.awaiting, "user");
     assert.equal(s.chat_approval, true);
     const b = await h.draft({ action: "label", content: { labels: ["bug"] } });
+    // OB-2a: auto records the policy approval and moves to sending.
     const sb = await h.ok("outbox.submit", { id: b.id });
-    assert.equal(sb.state, "submitted");
+    assert.equal(sb.state, "sending");
     assert.equal(sb.policy, "auto");
-    assert.equal(sb.awaiting, "user");
-    assert.equal(sb.approval, null);
+    assert.equal(sb.awaiting, null);
+    assert.equal(sb.approval.by, "policy");
     assert.equal(h.plugins.count("actions.send"), 0);
-    const ev = h.events().filter((e) => e.data.to === "submitted");
+    const ev = h.events().filter((e) => e.data.from === "draft");
     assert.deepEqual(
-      ev.map((e) => [e.data.policy, e.data.awaiting]),
+      ev.map((e) => [e.data.to, e.data.policy, e.data.awaiting]),
       [
-        ["review", "user"],
-        ["auto", "user"],
+        ["submitted", "review", "user"],
+        ["sending", "auto", undefined],
       ],
     );
   },
