@@ -256,7 +256,7 @@ test("plan:HC-1a-6 parseBackgrounded reads the id and name of the first matching
   assert.equal(parseBackgrounded(""), null);
 });
 
-test("plan:HC-1a-7 agents entries map busy to running, idle and blocked to idle, stopped/done/failed to exited", () => {
+test("plan:HC-1a-7 agents entries map busy to running, idle and blocked to idle, stopped or no pid to exited", () => {
   assert.equal(
     agentLiveness({ pid: 1, status: "busy", state: "working" }),
     "running",
@@ -273,6 +273,38 @@ test("plan:HC-1a-7 agents entries map busy to running, idle and blocked to idle,
     assert.equal(agentLiveness({ id: "a", state }), "exited", state);
   assert.equal(agentLiveness({ id: "a" }), "exited");
   assert.equal(agentLiveness({ id: "a", pid: 3 }), "running");
+});
+
+test("plan:HC-1b-18 done and failed describe the last turn: a live entry maps by status; only stopped or no pid is exited (HC-2 live run)", () => {
+  for (const state of ["done", "failed"]) {
+    assert.equal(
+      agentLiveness({ pid: 54124, status: "idle", state }),
+      "idle",
+      state,
+    );
+    assert.equal(
+      agentLiveness({ pid: 54124, status: "busy", state }),
+      "running",
+      state,
+    );
+    assert.equal(agentLiveness({ status: "idle", state }), "exited", state);
+  }
+  assert.equal(
+    agentLiveness({ pid: 54124, status: "idle", state: "stopped" }),
+    "exited",
+  );
+  assert.equal(
+    agentLiveness({ pid: 31203, status: "idle", state: "blocked" }),
+    "idle",
+  );
+  assert.equal(
+    agentLiveness({ kind: "interactive", status: "idle", pid: 3467 }),
+    "idle",
+  );
+  assert.equal(
+    agentLiveness({ kind: "interactive", status: "busy", pid: 3467 }),
+    "running",
+  );
 });
 
 test("plan:HC-1a-8 list merges agents and records; a record whose process is gone is exited", async (t) => {
@@ -318,12 +350,10 @@ test("plan:HC-1a-8 list merges agents and records; a record whose process is gon
     },
     {
       pid: 41002,
-      id: "b1be932e",
       kind: "interactive",
       sessionId: "b1be932e-u",
       name: "plexus",
       status: "idle",
-      state: "working",
     },
     {
       id: "77d7221b",
