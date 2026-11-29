@@ -110,9 +110,8 @@ export async function loadLayers({ configDir, packages, log }) {
  * @param {(message: string, error: unknown) => void} o.log
  */
 export async function loadResolver({ configDir, packages, log }) {
-  const resolution = resolveLayers(
-    await loadLayers({ configDir, packages, log }),
-  );
+  const layers = await loadLayers({ configDir, packages, log });
+  const resolution = resolveLayers(layers);
   for (const f of resolution.findings) {
     if (f.severity === "error") log(`layers: ${f.path}: ${f.message}`, null);
   }
