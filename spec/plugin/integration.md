@@ -136,7 +136,7 @@ A failed validate check returns `invalid` with `field` at the target property it
 The design gives the actions, poll keys, refs and validation. This unit adds:
 
 - Config schema: `{member_id: string, channels: [channel id]}`; secret `slack_token`.
-- **poll.** Cursor: `{"<channel id>": "<latest ts>", "mentions": "<ts>"}`. Mentions come from the search API for `<@member_id>`; channel messages from each channel's history since its ts. Set: none. Items keyed `<channel>:<ts>`, kind `message`, title = first line (at most 120 characters).
+- **poll.** Cursor: `{"<channel id>": "<latest ts>", "mentions": "<ts>"}`. Mentions come from the search API for `<@member_id>`; channel messages from each channel's history since its ts. Set: none. Items keyed `<channel>:<ts>`, kind `message`, title = first line (at most 120 characters). Events: `posted` (a new message in a watched channel) and `mentioned` (a message that mentions `member_id`); `by` is the author's member id; a message that is both is `mentioned`.
 - **refs.** Kind `message`, id `<channel>:<ts>`; `get` returns state `open` always.
 - **actions.** `message.post {channel}` and `message.reply {channel, thread_ts}`; content is message text in the system's markup. `validate` fails with `invalid` (field `/target/channel`) if the user is not a member. `send` returns the permalink.
 - `agent_policy`: none; the chat MCP tools are covered by the core rule on MCP tools.
