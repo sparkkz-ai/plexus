@@ -33,6 +33,7 @@ Errors:
 
 - `not_found`: The source does not exist.
 - `invalid`: plexus-extension.yaml is missing or invalid; details.errors lists schema errors.
+- `conflict`: A plugin id is already provided by another installed package or by the core (plugin README 2.5 M5).
 - `unavailable`: The download failed.
 
 Example:
@@ -49,8 +50,10 @@ The dashboard runs package.inspect, shows the plan, and calls package.add with c
 
 Errors:
 
+- `not_found`: The source does not exist.
 - `conflict`: confirm differs from the current plan_sha256 (the package changed); details.plan holds the new plan.
-- `invalid`: requires does not match this Plexus version.
+- `invalid`: plexus-extension.yaml is missing or invalid (M1–M9, M11, M12; details.errors lists them), or requires does not match this Plexus version.
+- `conflict`: A plugin id is already provided by another installed package or by the core (M5).
 - `conflict`: A different version of the package is installed and live sessions use its plugins.
 - `unavailable`: The download failed.
 
