@@ -360,6 +360,8 @@ One clarification is proposed. Nothing else in the spec needs to change.
   - Add after the paragraph that starts "The session socket format is Claude Code's own":
     `` `~/.claude` in this section is `$CLAUDE_CONFIG_DIR` when that variable is set in the plugin's environment. ``
 
+**Later note (SCR-058, HC-2 live run):** Claude Code 2.1.332 shows a live session as `{"status":"idle","state":"done","pid":…}`. `done` and `failed` describe the last turn, not the session; only `state: "stopped"` or an entry with no `pid` is `exited` (host.md §7).
+
 ### Implementation notes from the macOS run (no spec change)
 These are for the `HC-1a`, `HC-1b`, `RC-2` and `HC-2` briefs and for doctor and user documentation, not spec defects:
 - **Workspace trust uses the real path.** `claude --bg` in a folder whose real path is not trusted exits `1` with `Workspace not trusted. Run \`claude\` in <real path> once and accept the trust prompt, then retry.` On macOS the temporary folder `/var/folders/...` is a symlink to `/private/var/folders/...`, so trust recorded for the unresolved path does not apply. External worktrees still inherit trust from the repository.
