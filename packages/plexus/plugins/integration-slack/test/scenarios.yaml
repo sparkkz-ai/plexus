@@ -1,0 +1,32 @@
+integration-slack:
+  refs.parse:
+    - text: "See https://example-team.slack.com/archives/C0WATCH01/p1764400300000300 and the thread https://example-team.slack.com/archives/C0WATCH01/p1764400300000300?thread_ts=1764400000.000100&cid=C0WATCH01"
+      refs:
+        [{ system: slack, kind: message, id: "C0WATCH01:1764400300.000300" }]
+    - text: "Two: https://example-team.slack.com/archives/c0watch02/p1764400400000400, then https://example-team.slack.com/archives/C0WATCH01/p1764400000000100; not https://example.com/archives/C0WATCH01/p1764400000000100"
+      refs:
+        - { system: slack, kind: message, id: "C0WATCH02:1764400400.000400" }
+        - { system: slack, kind: message, id: "C0WATCH01:1764400000.000100" }
+  poll:
+    - { fixture: first, cursor: null }
+    - { fixture: second, cursor: "$previous" }
+  actions.valid:
+    - action: message.post
+      target: { channel: C0WATCH01 }
+      content: "Deploy is done."
+    - action: message.reply
+      target: { channel: C0WATCH01, thread_ts: "1764400300.000300" }
+      content: "Thanks, all green here too."
+  actions.invalid:
+    - action: message.post
+      target: { channel: C0NOTMEM1 }
+      content: "Hello"
+      field: /target/channel
+    - action: message.post
+      target: { channel: C0MISSING }
+      content: "Hello"
+      field: /target/channel
+    - action: message.reply
+      target: { channel: C0WATCH01 }
+      content: "No thread"
+      field: /target/thread_ts
