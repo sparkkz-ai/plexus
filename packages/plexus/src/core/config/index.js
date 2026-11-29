@@ -21,6 +21,8 @@ export const LAYER_LOCATION = "location.json";
 
 const ENV_PREFIX = "PLEXUS_CONFIG__";
 const SEGMENT = /^[a-z0-9_]+$/;
+/** Top-level keys whose values are maps keyed by ids; never overridden whole. */
+const ID_KEYED_MAPS = new Set(["plugins", "schedules"]);
 
 /** Raised when configuration cannot be loaded; names the key and its layer. */
 export class ConfigError extends Error {
@@ -421,6 +423,15 @@ export function parseEnvOverrides(env) {
         key,
         layer: LAYER_ENV,
       });
+    }
+    if (ID_KEYED_MAPS.has(segments[0])) {
+      throw new ConfigError(
+        `${name}: ${key} cannot be set from the environment`,
+        {
+          key,
+          layer: LAYER_ENV,
+        },
+      );
     }
     const doc = YAML.parseDocument(raw, { version: "1.2" });
     const contents = /** @type {any} */ (doc.contents);
