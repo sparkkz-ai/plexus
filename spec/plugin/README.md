@@ -174,7 +174,7 @@ failed ──3 crashes in 10 min──▶ disabled
 ```
 
 1. Spawn the process.
-2. Send `describe` with timeout 10 s. The result must have `protocol: 1`, `interface` equal to the manifest's, and `id` equal to the manifest plugin id. A mismatch moves the plugin to `disabled` with reason `protocol_mismatch` or `identity_mismatch`; the server still starts.
+2. Send `describe` with timeout 10 s. The result must have `protocol: 1`, `interface` equal to the manifest's, and `id` equal to the manifest plugin id. A mismatch moves the plugin to `disabled` with reason `protocol_mismatch` or `identity_mismatch`; the server still starts. An error response or no reply within 10 s is a crash (3.5).
 3. Validate the plugin's effective settings (`plugins.<id>`) against its config schema. A failure moves the plugin to `failed` with reason `config_invalid`; the server starts without it, and the plugin is not restarted until its config changes. Resolve secrets (3.7). A missing required secret moves the plugin to `failed` with reason `missing_secret:<name>`; it is not restarted until the user sets the secret (`secret.set`).
 4. Send `init` with timeout 30 s (or the plugin's declared `timeouts.init`). `{ok:false}` moves the plugin to `failed` with reason `init:<code>`; it is not restarted until its config or secrets change or the user restarts it (`plugin.restart`).
 5. `ready`: the server routes calls to it.
