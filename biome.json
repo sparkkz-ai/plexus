@@ -3,11 +3,13 @@
   "files": {
     "includes": [
       "packages/**",
+      "scripts/**",
       "package.json",
       "biome.json",
       "tsconfig.json",
       "!spec",
-      "!node_modules"
+      "!node_modules",
+      "!packages/plexus/src/core/registry/registry.json"
     ]
   },
   "formatter": {
