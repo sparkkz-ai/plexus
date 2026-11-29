@@ -444,6 +444,7 @@ export async function startServer(options) {
       randomBytes: options.randomBytes ?? nodeRandomBytes,
       platform,
       port: () => port,
+      settings: () => settings,
     });
     await auth.ensureAgentToken();
     await recovery.interruptedSends?.(ctx);
