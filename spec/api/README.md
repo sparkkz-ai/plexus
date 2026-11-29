@@ -163,7 +163,7 @@ The server builds the caller from the credential alone. A caller cannot set its 
 
 | Rule | Result when broken |
 |---|---|
-| A session token's session is in state `starting` or `live`. | `forbidden` |
+| A session token's or reviewer token's session is in state `starting` or `live`. | `forbidden` |
 | A session with role `poll` may call only `read` commands, `inbox.add`, `cursor.set` and `session.done`. | `forbidden` |
 | From the agent credential, `inbox.add` and `cursor.set` need the session token of a poll session, and accept only the source its schedule entry runs. | `forbidden` |
 | A session with role `reviewer` may call only `read` commands, `outbox.approve` and `outbox.reject`. (Its credential already enforces this.) | `forbidden` |
