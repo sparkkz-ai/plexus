@@ -97,7 +97,7 @@ Rules:
 - The server never pushes, fetches or adds remotes.
 - A failed commit does not fail the command; the data is already written. The server logs the error, records `git.commit_failed`, and the next commit includes the paths.
 - With `git_commits: false`, the server makes no commits at all, including migration commits. `doctor` reports this as information.
-- The server writes both `.gitignore` files at init and restores any missing line at start-up (`examples/gitignore.txt`, `examples/config-gitignore.txt`).
+- The server writes both `.gitignore` files at init and restores any missing line at start-up (`examples/gitignore.txt`, `examples/config-gitignore.txt`). If a repository's `.gitignore` is a symbolic link, start-up replaces it with a regular file holding only the required lines, without reading the link's target, and logs a warning naming the path.
 
 ## 3. Backup, restore and history compaction: data layout
 
