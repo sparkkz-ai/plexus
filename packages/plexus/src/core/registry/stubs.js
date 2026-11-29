@@ -15,7 +15,6 @@ export const NOT_IMPLEMENTED = Object.freeze([
   "mail.read",
   "mail.ack",
   "outbox.approveFromChat",
-  "outbox.retry",
   "config.show",
   "config.set",
   "host.status",

@@ -10,7 +10,8 @@ import { compileCustomSchema } from "../schemas/index.js";
  * @typedef {object} PluginCaller The plugin supervisor, as the outbox uses it.
  * @property {() => string[]} ids
  * @property {(id: string) => { interface: string, state: string }} info
- * @property {(id: string, method: string, params: Record<string, unknown>) => Promise<Record<string, any>>} call
+ * @property {(id: string, method: string, params: Record<string, unknown>, options?: { timeoutMs?: number }) => Promise<Record<string, any>>} call
+ *   `timeoutMs`: an action's `timeout_ms`, for `actions.send`.
  *
  * @typedef {object} ActionDef An entry of `actions.list`.
  * @property {string} name

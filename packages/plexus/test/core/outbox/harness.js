@@ -58,7 +58,7 @@ export const LABEL = Object.freeze({
  * `call`. Behaviour per method is replaceable through `on`.
  */
 export function fakePlugins() {
-  /** @type {{ id: string, method: string, params: any }[]} */
+  /** @type {{ id: string, method: string, params: any, options: any }[]} */
   const calls = [];
   /** @type {Record<string, { interface: string, state: string, actions: any[] }>} */
   const plugins = {
@@ -104,8 +104,9 @@ export function fakePlugins() {
       /** @type {string} */ id,
       /** @type {string} */ method,
       /** @type {any} */ params = {},
+      /** @type {any} */ options = {},
     ) {
-      calls.push({ id, method, params: structuredClone(params) });
+      calls.push({ id, method, params: structuredClone(params), options });
       if (plugins[id].state !== "ready") return { ok: false, code: "disabled" };
       const fn = on[method];
       if (!fn) return { ok: false, code: "unsupported" };

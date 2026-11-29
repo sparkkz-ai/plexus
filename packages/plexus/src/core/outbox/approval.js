@@ -105,7 +105,7 @@ function drafterBox(db, row) {
  * Adds a `notice` about the action to the drafter box.
  * @param {WriteTransaction} tx
  * @param {ActionRow} row
- * @param {Caller} caller
+ * @param {Caller | null} caller Null for a notice from the server.
  * @param {string} actor The event actor.
  * @param {Record<string, unknown>} data
  * @param {string} body
@@ -121,7 +121,11 @@ export function noticeDrafter(tx, row, caller, actor, data, body) {
     .run(
       id,
       mailbox,
-      caller.credential === "user" ? "user" : `session:${caller.session}`,
+      caller === null
+        ? "server"
+        : caller.credential === "user"
+          ? "user"
+          : `session:${caller.session}`,
       row.job,
       row.id,
       body,
@@ -133,5 +137,56 @@ export function noticeDrafter(tx, row, caller, actor, data, body) {
     actor,
     job: row.job,
     data: { message_id: id, mailbox, kind: "notice" },
+  };
+}
+
+/**
+ * Applies one state change to an action: the row, one `actions_log` row and
+ * the `action.state` event to append.
+ * @param {WriteTransaction} tx
+ * @param {ActionRow} row
+ * @param {string} to
+ * @param {string} actor
+ * @param {Record<string, string | number | null>} sets Further columns.
+ * @param {Record<string, unknown>} data The log row's data.
+ * @param {Record<string, unknown>} [eventData] Further event data.
+ */
+export function transition(tx, row, to, actor, sets, data, eventData = {}) {
+  const cols = { ...sets, state: to, updated_at: tx.nowMs };
+  tx.db
+    .prepare(
+      `UPDATE actions SET ${Object.keys(cols)
+        .map((k) => `${k} = ?`)
+        .join(", ")}, rev = rev + 1 WHERE id = ?`,
+    )
+    .run(...Object.values(cols), row.id);
+  tx.db
+    .prepare(
+      "INSERT INTO actions_log (action_id, at, from_state, to_state, actor, data) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .run(row.id, tx.nowMs, row.state, to, actor, JSON.stringify(data));
+  return stateEvent(row, row.state, to, actor, eventData);
+}
+
+/**
+ * @param {{ id: string, job: string | null, integration: string, action: string }} row
+ * @param {string | null} from
+ * @param {string} to
+ * @param {string} actor
+ * @param {Record<string, unknown>} [extra]
+ */
+export function stateEvent(row, from, to, actor, extra = {}) {
+  return {
+    type: "action.state",
+    actor,
+    job: row.job,
+    data: {
+      action_id: row.id,
+      integration: row.integration,
+      action: row.action,
+      from,
+      to,
+      ...extra,
+    },
   };
 }

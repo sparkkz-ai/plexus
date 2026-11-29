@@ -625,13 +625,13 @@ test(
     assert.equal(s.awaiting, "user");
     assert.equal(s.chat_approval, true);
     const b = await h.draft({ action: "label", content: { labels: ["bug"] } });
-    // OB-2a: auto records the policy approval and moves to sending.
+    // Auto records the policy approval and sends in the same call.
     const sb = await h.ok("outbox.submit", { id: b.id });
-    assert.equal(sb.state, "sending");
+    assert.equal(sb.state, "sent");
     assert.equal(sb.policy, "auto");
     assert.equal(sb.awaiting, null);
     assert.equal(sb.approval.by, "policy");
-    assert.equal(h.plugins.count("actions.send"), 0);
+    assert.equal(h.plugins.count("actions.send"), 1);
     const ev = h.events().filter((e) => e.data.from === "draft");
     assert.deepEqual(
       ev.map((e) => [e.data.to, e.data.policy, e.data.awaiting]),

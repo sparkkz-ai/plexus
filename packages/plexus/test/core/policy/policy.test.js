@@ -96,7 +96,7 @@ test("plan:OB-2a-8 policy.set writes plexus.yaml", OPTS, async (t) => {
   const a = await h.draft({ action: "label", content: { labels: ["bug"] } });
   const s = await h.ok("outbox.submit", { id: a.id });
   assert.equal(s.policy, "auto");
-  assert.equal(s.state, "sending");
+  assert.equal(s.state, "sent");
 
   // null removes an override; other keys stay.
   const r2 = await h.ok("policy.set", {
