@@ -171,3 +171,22 @@ test("plan:OB-2a-9 policy.set refusals", OPTS, async (t) => {
   assert.deepEqual(ok.reviewers, {});
   assert.equal(ok.outlets[0].reviewer, null);
 });
+
+test("plan:OB-2a-10 policy.set of reviewers alone", OPTS, async (t) => {
+  const h = await openOutboxHarness(t);
+  const seq = h.lastSeq();
+  const res = await h.ok("policy.set", {
+    reviewers: { code: { skill: "review-outward", tier: "deep" } },
+  });
+  assert.deepEqual(res.reviewers, {
+    code: { skill: "review-outward", tier: "deep" },
+  });
+  const ev = h.events(seq).filter((e) => e.type === "policy.changed");
+  assert.equal(ev.length, 1);
+  assert.deepEqual(ev[0].data, {
+    outlet: null,
+    before: { reviewers: {} },
+    after: { reviewers: { code: { skill: "review-outward", tier: "deep" } } },
+  });
+  assert.equal(h.plexus.reviewers.code.tier, "deep");
+});

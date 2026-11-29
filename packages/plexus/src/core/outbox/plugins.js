@@ -240,3 +240,32 @@ export async function recheckDraft(plugins, integration, draft) {
     );
   }
 }
+
+/**
+ * Step 4 of the approval step (actions.md): V1 again, then V3 again. A V1
+ * failure throws (`unavailable` or `not_found`); a V3 failure is returned as
+ * its reason, as the action then moves to `failed`.
+ * @param {PluginCaller | undefined} plugins
+ * @param {string} integration
+ * @param {Draft} draft
+ * @returns {Promise<string | null>} Null when the draft still validates.
+ */
+export async function revalidate(plugins, integration, draft) {
+  await actionDef(plugins, integration, draft.action);
+  const res = await call(
+    /** @type {PluginCaller} */ (plugins),
+    pluginIdOf(integration),
+    "actions.validate",
+    { ...draft },
+  );
+  if (!res.ok) {
+    return typeof res.reason === "string"
+      ? res.reason
+      : String(res.code ?? "invalid");
+  }
+  const target =
+    res.target && typeof res.target === "object" ? res.target : draft.target;
+  return canonicalize(target) === canonicalize(draft.target)
+    ? null
+    : "the integration changed the target since the draft";
+}
