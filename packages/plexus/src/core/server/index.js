@@ -16,6 +16,7 @@ import { appendEvents } from "../events/index.js";
 import { createGitLayer } from "../git/index.js";
 import { createUlidGenerator } from "../ids/index.js";
 import { createJobHandlers } from "../jobs/index.js";
+import { migrate as runMigrations } from "../migrations/index.js";
 import { interruptedSends } from "../outbox/index.js";
 import { createPackageCommands } from "../packages/index.js";
 import { createPermissions } from "../permissions/index.js";
@@ -144,8 +145,8 @@ export const SHUTDOWN_LIMITS = Object.freeze({
  * @property {boolean} [breakLock] `plexus start --break-lock` (L5).
  * @property {(pid: number) => boolean} [isAlive]
  * @property {(port: number) => Promise<number | null>} [probeHealth]
- * @property {(ctx: { dataDir: string, configDir: string, clock: { nowMs(): number }, log: (message: string, error: unknown) => void }) => unknown} [migrate]
- *   The `migrating` step (migrations.md); OP-2 supplies it.
+ * @property {(ctx: Parameters<typeof runMigrations>[0]) => unknown} [migrate]
+ *   The `migrating` step (migrations.md); the migration runner by default.
  * @property {RecoveryHooks} [recovery] Replace the merged modules' hooks
  *   (`interruptedSends`, `staleSchedules`, `abandonedRuns`) one by one.
  * @property {SchedulerHooks} [scheduler] Replaces the scheduler
@@ -338,7 +339,15 @@ export async function startServer(options) {
 
   try {
     step = "migrating";
-    await options.migrate?.({ dataDir, configDir, clock, log });
+    await (options.migrate ?? runMigrations)({
+      dataDir,
+      configDir,
+      clock,
+      log,
+      nextId,
+      gitEnv: options.gitEnv,
+      execGit: options.execGit,
+    });
 
     step = "opening_store";
     const settings =
@@ -357,7 +366,6 @@ export async function startServer(options) {
       dbPath: stateDbPath(dataDir),
       clock,
       idGenerator: { next: nextId },
-      create: false,
     });
     const store = createDocumentStore({ dataDir, configDir, clock });
     const git = createGitLayer({

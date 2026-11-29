@@ -89,7 +89,12 @@ export async function openServerHarness(t) {
   for (const [dir, rel, src] of seed) {
     await commitFile(dir, rel, await example(src), `seed ${rel}`);
   }
-  await commitFile(configDir, "plexus.yaml", "git_commits: true\n", "seed");
+  await commitFile(
+    configDir,
+    "plexus.yaml",
+    "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\n",
+    "seed",
+  );
   await commitFile(
     configDir,
     "config/settings.yaml",

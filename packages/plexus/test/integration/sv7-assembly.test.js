@@ -165,7 +165,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "git_commits: true\npackages:\n  - id: pack\n",
+      "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\npackages:\n  - id: pack\n",
       "seed packages",
     );
     const server = await h.start({ secrets: memorySecrets() });
@@ -370,7 +370,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "git_commits: true\nplugins:\n  - integration-good\n",
+      "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nplugins:\n  - integration-good\n",
       "seed plugins",
     );
     const plugins = [pluginDef("integration-good")];
@@ -436,7 +436,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "git_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n",
+      "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n",
       "seed host and runtime",
     );
     /** @param {string} id @param {"host" | "runtime"} kind */
@@ -473,7 +473,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "git_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n",
+      "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n",
       "seed host and runtime",
     );
     await commitFile(
