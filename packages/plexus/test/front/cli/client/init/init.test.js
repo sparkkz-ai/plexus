@@ -356,3 +356,24 @@ test("plan:PK-1a-8 an unknown host fails the step and names the installed ones",
   assert.match(r.stderr, /orca/);
   assert.equal(await exists(path.join(s.configDir, "plexus.yaml")), false);
 });
+
+test("plan:PK-1a-9 --yes defaults to host orca and runtime claude-code", async (t) => {
+  const s = await setup(t);
+  const r = await s.run([
+    "init",
+    "--yes",
+    "--data",
+    s.dataDir,
+    "--config",
+    s.configDir,
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  const plexus = await loadPlexusYaml(s.configDir);
+  assert.equal(plexus.host, "orca");
+  assert.equal(plexus.runtime, "claude-code");
+  assert.deepEqual(plexus.plugins, [
+    "host-orca",
+    "runtime-claude-code",
+    "integration-github",
+  ]);
+});
