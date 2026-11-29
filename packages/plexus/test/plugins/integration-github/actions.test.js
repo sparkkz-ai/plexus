@@ -710,7 +710,7 @@ describe("IG-2 send", () => {
     assert.equal(existing.requests.length, 1);
   });
 
-  test("plan:IG-2-13 push runs git push with the token in an extra header passed by environment, never forced, and returns the branch URL", async () => {
+  test("plan:IG-2-13 push runs git push with the token in an extra header, never forced, and returns the branch URL", async () => {
     const argv = [
       "git",
       "-C",
