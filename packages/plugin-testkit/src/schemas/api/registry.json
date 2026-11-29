@@ -88,7 +88,7 @@
   "RunId": {
    "type": "string",
    "description": "<n> or <series>-<n>.",
-   "pattern": "^([a-z]([a-z0-9]*(-[a-z0-9]+)*[a-z])?-)?[1-9][0-9]{0,5}$",
+   "pattern": "^((?=[a-z0-9-]{1,32}-[1-9][0-9]{0,5}$)([a-z0-9]+-)*[a-z0-9]*[a-z]-)?[1-9][0-9]{0,5}$",
    "maxLength": 48
   },
   "Ulid": {
@@ -113,7 +113,7 @@
   },
   "GlobalRev": {
    "type": "integer",
-   "description": "Store revision. +1 per committed write transaction.",
+   "description": "Store revision: the sequence number of the last event. A command that appends n events grows it by n.",
    "minimum": 0
   },
   "Status": {
@@ -1040,7 +1040,8 @@
      "$ref": "#/$defs/Ulid"
     },
     "source": {
-     "type": "string"
+     "type": "string",
+     "description": "Where the item came from: the integration id (the Ref.system value, for example github) for an integration poll; <package-id>/<name> for an agent-run source. The scheduler entry id appears only in the stored key."
     },
     "key": {
      "type": "string"
@@ -1799,7 +1800,8 @@
      }
     },
     "installed": {
-     "$ref": "#/$defs/Timestamp"
+     "$ref": "#/$defs/Timestamp",
+     "description": "The modification time of the package's installed folder."
     }
    },
    "required": [
@@ -3903,7 +3905,8 @@
      },
      "series": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{0,30}$"
+      "pattern": "^([a-z0-9]+-)*[a-z0-9]*[a-z]$",
+      "maxLength": 32
      },
      "tier": {
       "$ref": "#/$defs/Tier"
@@ -5035,6 +5038,10 @@
     {
      "code": "not_found",
      "when": "The job does not exist"
+    },
+    {
+     "code": "invalid",
+     "when": "A protected section differs from the core after resolution (plugin layers.md L5); details: {rule: \"L5\"}"
     }
    ],
    "idempotent": "yes",
@@ -8352,6 +8359,10 @@
      "when": "plexus-extension.yaml is missing or invalid; details.errors lists schema errors"
     },
     {
+     "code": "conflict",
+     "when": "A plugin id is already provided by another installed package or by the core (plugin README 2.5 M5)"
+    },
+    {
      "code": "unavailable",
      "when": "The download failed"
     }
@@ -8423,12 +8434,20 @@
    },
    "errors": [
     {
+     "code": "not_found",
+     "when": "The source does not exist"
+    },
+    {
      "code": "conflict",
      "when": "confirm differs from the current plan_sha256 (the package changed); details.plan holds the new plan"
     },
     {
      "code": "invalid",
-     "when": "requires does not match this Plexus version"
+     "when": "plexus-extension.yaml is missing or invalid (M1–M9, M11, M12; details.errors lists them), or requires does not match this Plexus version"
+    },
+    {
+     "code": "conflict",
+     "when": "A plugin id is already provided by another installed package or by the core (M5)"
     },
     {
      "code": "conflict",
@@ -8617,7 +8636,7 @@
     },
     {
      "code": "unavailable",
-     "when": "describe failed or reported another protocol; the plugin stays disabled with reason protocol_mismatch"
+     "when": "describe failed or reported another protocol; the plugin stays disabled with reason protocol_mismatch; details.state holds the plugin's state and details.state_reason its reason (config_invalid, init:<code>, protocol_mismatch)"
     }
    ],
    "idempotent": "yes",
@@ -8725,7 +8744,7 @@
     },
     {
      "code": "unavailable",
-     "when": "It failed to start"
+     "when": "It failed to start; details.state holds the plugin's state and details.state_reason its reason (config_invalid, init:<code>, protocol_mismatch)"
     }
    ],
    "idempotent": "no",

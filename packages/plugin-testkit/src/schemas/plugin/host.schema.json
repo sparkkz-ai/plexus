@@ -62,7 +62,8 @@
             "agent": {"type": "string", "description": "The host's own name for the runtime, e.g. claude"},
             "model": {"type": "string", "description": "Model id from runtime.model(tier)"},
             "argv": {"type": "array", "items": {"type": "string"}, "description": "Present when runtime_launch is argv"},
-            "env": {"type": "object", "additionalProperties": {"type": "string"}}
+            "env": {"type": "object", "additionalProperties": {"type": "string"}},
+            "stdin": {"type": "string", "description": "Text to write to the process's stdin, from runtime.launch; with runtime_launch argv"}
           }
         },
         "folder_files": {"type": "array", "items": {"$ref": "#/$defs/folderFile"}, "description": "Present when runtime_launch is agent"},
