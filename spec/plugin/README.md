@@ -148,6 +148,8 @@ The plugin supervisor starts each enabled plugin when the server starts, after t
 
 The server builds the plugin's environment from an allow-list. It must not pass anything else.
 
+On Windows the process launcher also adds `HOMEDRIVE`, `HOMEPATH`, `LOGONSERVER`, `SYSTEMDRIVE`, `USERDOMAIN`, `USERNAME` and `WINDIR` from the server's environment; these are allowed. Names are compared case-insensitively on Windows. On macOS the system adds `__CF_USER_TEXT_ENCODING`; it is allowed.
+
 | Variable | Source |
 |---|---|
 | `PATH`, `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TMPDIR`, `TEMP`, `TMP`, `LANG`, `LC_ALL`, `SystemRoot`, `ComSpec`, `PATHEXT`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS` | The server's environment, where set |
