@@ -1,0 +1,657 @@
+// integration-slack: the skeleton of plugin/integration.md 7 (plan PD8).
+// refs.parse, poll, actions.list and actions.validate are built; refs.get,
+// actions.preview and actions.send answer `unsupported` until the full plugin.
+
+const API = "https://slack.com/api/";
+const MAX_TEXT = 100000;
+const MAX_REFS = 100;
+const MAX_CONTENT = 65536;
+const MAX_ITEMS = 500;
+const MAX_TITLE = 120;
+const MAX_BODY = 20000;
+const HISTORY_PAGE = 200;
+const HISTORY_PAGES = 10;
+const SEARCH_PAGE = 100;
+const SEARCH_PAGES = 5;
+const DEFAULT_RETRY_S = 60;
+// The cursor key of the mentions search (integration.md 7).
+const MENTIONS = "mentions";
+const MEMBER_ID = /^[UW][A-Z0-9]+$/;
+const CHANNEL_ID = /^[CG][A-Z0-9]+$/;
+const ANY_CHANNEL_ID = /^[CDG][A-Z0-9]+$/;
+const TS = /^[0-9]{1,12}\.[0-9]{1,6}$/;
+const PERMALINK =
+  /https:\/\/(?:[a-z0-9-]+\.)+slack\.com\/archives\/([CDG][A-Z0-9]+)\/p([0-9]{7,18})(?![0-9])/gi;
+const AUTH_ERRORS = Object.freeze([
+  "invalid_auth",
+  "not_authed",
+  "token_revoked",
+  "token_expired",
+  "account_inactive",
+  "missing_scope",
+]);
+// Message subtypes that are someone's message; others (joins, topic changes)
+// are channel housekeeping.
+const MESSAGE_SUBTYPES = Object.freeze([
+  "thread_broadcast",
+  "file_share",
+  "me_message",
+  "bot_message",
+]);
+
+const STRING = Object.freeze({ type: "string" });
+const ACTIONS = Object.freeze([
+  {
+    name: "message.post",
+    target_schema: {
+      type: "object",
+      required: ["channel"],
+      properties: { channel: STRING },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "message.reply",
+    target_schema: {
+      type: "object",
+      required: ["channel", "thread_ts"],
+      properties: { channel: STRING, thread_ts: STRING },
+      additionalProperties: false,
+    },
+  },
+]);
+
+/**
+ * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
+ * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>}} Ctx
+ * @typedef {{ok: false, code: string, reason: string, field?: string, retry_after_s?: number}} Fail
+ * @typedef {{key: string, kind: string, title: string, body: string, url?: string, updated: string}} PollItem
+ * @typedef {{item: PollItem, at: bigint, sources: Set<string>}} Found
+ */
+
+/** @param {unknown} v @returns {v is Record<string, any>} */
+const isObject = (v) =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** @param {unknown} v @returns {v is string} */
+const isTs = (v) => typeof v === "string" && TS.test(v);
+
+/** @param {string} ts @returns {bigint} microseconds */
+function tsValue(ts) {
+  const [s, f] = ts.split(".");
+  return BigInt(s) * 1000000n + BigInt(f.padEnd(6, "0"));
+}
+
+/** @param {string} ts */
+const canonicalTs = (ts) => {
+  const [s, f] = ts.split(".");
+  return `${s}.${f.padEnd(6, "0")}`;
+};
+
+/** @param {number} ms */
+const tsOfMs = (ms) => `${Math.floor(ms / 1000)}.000000`;
+
+/** @param {string} ts */
+const isoOf = (ts) => new Date(Number(tsValue(ts) / 1000n)).toISOString();
+
+/**
+ * @param {string} reason @param {string} [field]
+ * @returns {Fail}
+ */
+const invalid = (reason, field) =>
+  field === undefined
+    ? { ok: false, code: "invalid", reason }
+    : { ok: false, code: "invalid", reason, field };
+
+/** @returns {Fail} */
+const unsupported = () => ({
+  ok: false,
+  code: "unsupported",
+  reason: "not built in the integration-slack skeleton",
+});
+
+/**
+ * The first line of a message, trimmed, as an inbox title.
+ * @param {unknown} text
+ */
+function titleOf(text) {
+  if (typeof text !== "string") return "";
+  return text
+    .split(/\r\n|\r|\n/, 1)[0]
+    .trim()
+    .slice(0, MAX_TITLE);
+}
+
+/**
+ * The workspace URL from auth.test, ending in "/".
+ * @param {unknown} url @returns {string | null}
+ */
+function teamUrlOf(url) {
+  if (typeof url !== "string") return null;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:") return null;
+    return `${u.origin}/`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Parses a poll cursor: a JSON object of channel ids and `mentions`, each
+ * mapped to a ts.
+ * @param {string} cursor @returns {Record<string, string> | null}
+ */
+function readCursor(cursor) {
+  let parsed;
+  try {
+    parsed = JSON.parse(cursor);
+  } catch {
+    return null;
+  }
+  if (!isObject(parsed)) return null;
+  for (const v of Object.values(parsed)) if (!isTs(v)) return null;
+  return /** @type {Record<string, string>} */ (parsed);
+}
+
+/** @param {{now: () => number}} deps */
+export function createPlugin({ now }) {
+  let token = "";
+  /** @type {string | null} */
+  let team = null;
+
+  /**
+   * GET a Web API method. A refusal becomes a Fail.
+   * @param {Ctx} ctx @param {string} method @param {[string, string][]} query
+   * @returns {Promise<{body: Record<string, any>, headers: Headers} | {miss: Fail}>}
+   */
+  async function call(ctx, method, query) {
+    const u = new URL(API + method);
+    for (const [k, v] of query) u.searchParams.append(k, v);
+    /** @type {HttpResponse} */
+    let res;
+    try {
+      res = await ctx.http(u.toString(), {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "user-agent": "plexus-integration-slack",
+        },
+      });
+    } catch {
+      return {
+        miss: {
+          ok: false,
+          code: "unavailable",
+          reason: `Slack ${method} could not be reached`,
+        },
+      };
+    }
+    if (res.status === 429) return { miss: limited(res) };
+    if (res.status === 401 || res.status === 403) {
+      return { miss: refused(method) };
+    }
+    if (!res.ok) {
+      return {
+        miss: {
+          ok: false,
+          code: res.status >= 500 ? "unavailable" : "internal",
+          reason: `Slack ${method} answered HTTP ${res.status}`,
+        },
+      };
+    }
+    let body;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    if (!isObject(body)) {
+      return {
+        miss: {
+          ok: false,
+          code: "internal",
+          reason: `Slack ${method} answered without a JSON object`,
+        },
+      };
+    }
+    if (body.ok !== true) {
+      const error =
+        typeof body.error === "string" && /^[a-z_]{1,60}$/.test(body.error)
+          ? body.error
+          : "unknown_error";
+      if (AUTH_ERRORS.includes(error)) return { miss: refused(method) };
+      if (error === "ratelimited") return { miss: limited(res) };
+      return {
+        miss: {
+          ok: false,
+          code: error === "channel_not_found" ? "not_found" : "internal",
+          reason: `Slack ${method} failed: ${error}`,
+        },
+      };
+    }
+    return { body, headers: res.headers };
+  }
+
+  /** @param {string} method @returns {Fail} */
+  const refused = (method) => ({
+    ok: false,
+    code: "unauthorized",
+    reason: `Slack refused the token for ${method}`,
+  });
+
+  /** @param {HttpResponse} res @returns {Fail} */
+  function limited(res) {
+    const after = Number(res.headers.get("retry-after"));
+    return {
+      ok: false,
+      code: "rate_limited",
+      reason: "Slack rate limit reached",
+      retry_after_s:
+        Number.isFinite(after) && after >= 1
+          ? Math.ceil(after)
+          : DEFAULT_RETRY_S,
+    };
+  }
+
+  /**
+   * "Now" as a ts: the server's Date header, else the clock.
+   * @param {Headers} headers
+   */
+  function nowTs(headers) {
+    const date = Date.parse(headers.get("date") ?? "");
+    return tsOfMs(Number.isNaN(date) ? now() : date);
+  }
+
+  /**
+   * Where a channel's history starts: its latest message (PL2).
+   * @param {Ctx} ctx @param {string} channel
+   * @returns {Promise<{ts: string} | {miss: Fail}>}
+   */
+  async function latestInChannel(ctx, channel) {
+    const r = await call(ctx, "conversations.history", [
+      ["channel", channel],
+      ["limit", "1"],
+    ]);
+    if ("miss" in r) return r;
+    const ts = Array.isArray(r.body.messages) ? r.body.messages[0]?.ts : null;
+    return { ts: isTs(ts) ? canonicalTs(ts) : nowTs(r.headers) };
+  }
+
+  /**
+   * Where the mentions search starts: the latest mention (PL2).
+   * @param {Ctx} ctx @param {string} member
+   * @returns {Promise<{ts: string} | {miss: Fail}>}
+   */
+  async function latestMention(ctx, member) {
+    const r = await call(ctx, "search.messages", [
+      ["query", `<@${member}>`],
+      ["sort", "timestamp"],
+      ["sort_dir", "desc"],
+      ["count", "1"],
+    ]);
+    if ("miss" in r) return r;
+    const ts = r.body.messages?.matches?.[0]?.ts;
+    return { ts: isTs(ts) ? canonicalTs(ts) : nowTs(r.headers) };
+  }
+
+  /**
+   * A channel's messages after `since`, every page.
+   * @param {Ctx} ctx @param {string} channel @param {string} since
+   * @returns {Promise<{messages: any[]} | {miss: Fail}>}
+   */
+  async function historySince(ctx, channel, since) {
+    /** @type {any[]} */
+    const messages = [];
+    /** @type {string | null} */
+    let page = null;
+    for (let n = 0; n < HISTORY_PAGES; n++) {
+      /** @type {[string, string][]} */
+      const query = [
+        ["channel", channel],
+        ["oldest", since],
+        ["limit", String(HISTORY_PAGE)],
+      ];
+      if (page) query.push(["cursor", page]);
+      const r = await call(ctx, "conversations.history", query);
+      if ("miss" in r) return r;
+      if (Array.isArray(r.body.messages)) messages.push(...r.body.messages);
+      const next = r.body.response_metadata?.next_cursor;
+      if (r.body.has_more !== true || typeof next !== "string" || !next) break;
+      page = next;
+    }
+    return { messages };
+  }
+
+  /**
+   * Mentions of the member after `since`, newest first, stopping at `since`.
+   * @param {Ctx} ctx @param {string} member @param {string} since
+   * @returns {Promise<{matches: any[]} | {miss: Fail}>}
+   */
+  async function mentionsSince(ctx, member, since) {
+    /** @type {any[]} */
+    const matches = [];
+    const floor = tsValue(since);
+    for (let page = 1; page <= SEARCH_PAGES; page++) {
+      const r = await call(ctx, "search.messages", [
+        ["query", `<@${member}>`],
+        ["sort", "timestamp"],
+        ["sort_dir", "desc"],
+        ["count", String(SEARCH_PAGE)],
+        ["page", String(page)],
+      ]);
+      if ("miss" in r) return r;
+      const found = r.body.messages?.matches;
+      const list = Array.isArray(found) ? found : [];
+      const newer = list.filter((m) => isTs(m?.ts) && tsValue(m.ts) > floor);
+      matches.push(...newer);
+      const pages = Number(r.body.messages?.paging?.pages);
+      if (newer.length < list.length || !(pages > page)) break;
+    }
+    return { matches };
+  }
+
+  /**
+   * An inbox item for a message, or null when it is not one (PL4: the
+   * user's own; housekeeping subtypes; no text).
+   * @param {any} m @param {string} channel @param {string} member
+   * @returns {PollItem | null}
+   */
+  function itemOf(m, channel, member) {
+    if (!isObject(m) || !isTs(m.ts)) return null;
+    if (m.user === member) return null;
+    if (m.subtype !== undefined && !MESSAGE_SUBTYPES.includes(m.subtype)) {
+      return null;
+    }
+    const title = titleOf(m.text);
+    if (!title) return null;
+    const ts = canonicalTs(m.ts);
+    /** @type {PollItem} */
+    const item = {
+      key: `${channel}:${ts}`,
+      kind: "message",
+      title,
+      body: /** @type {string} */ (m.text).slice(0, MAX_BODY),
+      updated: isoOf(ts),
+    };
+    if (team) item.url = `${team}archives/${channel}/p${ts.replace(".", "")}`;
+    else if (typeof m.permalink === "string" && teamUrlOf(m.permalink)) {
+      item.url = m.permalink;
+    }
+    return item;
+  }
+
+  return {
+    describe: {
+      id: "integration-slack",
+      interface: "integration",
+      protocol: 1,
+      version: "0.1.0",
+      capabilities: {
+        refs: true,
+        poll: true,
+        actions: true,
+        ref_kinds: ["message"],
+      },
+      max_concurrency: 2,
+    },
+
+    /**
+     * Checks the token with one cheap call (integration.md 1).
+     * @param {any} params @param {Ctx} ctx
+     */
+    async init(params, ctx) {
+      team = null;
+      const secret = params?.secrets?.slack_token;
+      token = typeof secret === "string" ? secret : "";
+      if (!token) {
+        return {
+          ok: false,
+          code: "unauthorized",
+          reason: "the secret slack_token is not set",
+        };
+      }
+      const r = await call(ctx, "auth.test", []);
+      if ("miss" in r) {
+        // Unreachable or failing at start-up: stay ready (integration.md 1).
+        if (r.miss.code === "unauthorized") {
+          return {
+            ok: false,
+            code: "unauthorized",
+            reason: "Slack rejected the token",
+          };
+        }
+        return { ok: true };
+      }
+      team = teamUrlOf(r.body.url);
+      return { ok: true };
+    },
+
+    /**
+     * integration.md 3 and 7. Cursor `{"<channel>": ts, "mentions": ts}`;
+     * a first poll, and a channel new to the cursor, start at the latest
+     * message and return no history (PL2). No sets.
+     * @param {any} params @param {Ctx} ctx
+     */
+    async poll(params, ctx) {
+      const config = params?.config;
+      if (!isObject(config))
+        return invalid("config must be an object", "/config");
+      const cursor = params.cursor;
+      if (cursor !== null && typeof cursor !== "string") {
+        return invalid("cursor must be a string or null", "/cursor");
+      }
+      const state = cursor === null ? {} : readCursor(cursor);
+      if (state === null) {
+        return invalid("cursor is not one this plugin returned", "/cursor");
+      }
+      if (!Array.isArray(params.jobs)) {
+        return invalid("jobs must be a list", "/jobs");
+      }
+      const member = config.member_id;
+      if (typeof member !== "string" || !MEMBER_ID.test(member)) {
+        return invalid(
+          "member_id must be a Slack member id",
+          "/config/member_id",
+        );
+      }
+      const listed = config.channels ?? [];
+      if (!Array.isArray(listed)) {
+        return invalid("channels must be a list", "/config/channels");
+      }
+      const bad = listed.findIndex(
+        (c) => typeof c !== "string" || !CHANNEL_ID.test(c),
+      );
+      if (bad >= 0) {
+        return invalid(
+          "each channel must be a channel id",
+          `/config/channels/${bad}`,
+        );
+      }
+      /** @type {string[]} */
+      const channels = [...new Set(/** @type {string[]} */ (listed))];
+
+      /** @type {Record<string, string>} */
+      const next = {};
+      /** @type {Map<string, Found>} */
+      const found = new Map();
+      /** @param {PollItem | null} item @param {string} source */
+      const add = (item, source) => {
+        if (!item) return;
+        const seen = found.get(item.key);
+        if (seen) seen.sources.add(source);
+        else {
+          const at = tsValue(item.key.slice(item.key.indexOf(":") + 1));
+          found.set(item.key, { item, at, sources: new Set([source]) });
+        }
+      };
+      /** @param {Fail} miss @param {string} channel */
+      const channelFailure = (miss, channel) =>
+        miss.code === "not_found"
+          ? invalid(
+              `channel ${channel} was not found`,
+              `/config/channels/${listed.indexOf(channel)}`,
+            )
+          : miss;
+
+      for (const channel of channels) {
+        const since = state[channel];
+        if (since === undefined) {
+          const r = await latestInChannel(ctx, channel);
+          if ("miss" in r) return channelFailure(r.miss, channel);
+          next[channel] = r.ts;
+          continue;
+        }
+        const r = await historySince(ctx, channel, since);
+        if ("miss" in r) return channelFailure(r.miss, channel);
+        let last = canonicalTs(since);
+        for (const m of r.messages) {
+          if (!isTs(m?.ts) || tsValue(m.ts) <= tsValue(since)) continue;
+          if (tsValue(m.ts) > tsValue(last)) last = canonicalTs(m.ts);
+          add(itemOf(m, channel, member), channel);
+        }
+        next[channel] = last;
+      }
+
+      const since = state[MENTIONS];
+      if (since === undefined) {
+        const r = await latestMention(ctx, member);
+        if ("miss" in r) return r.miss;
+        next[MENTIONS] = r.ts;
+      } else {
+        const r = await mentionsSince(ctx, member, since);
+        if ("miss" in r) return r.miss;
+        let last = canonicalTs(since);
+        for (const m of r.matches) {
+          if (tsValue(m.ts) > tsValue(last)) last = canonicalTs(m.ts);
+          const channel = m.channel?.id;
+          if (typeof channel !== "string" || !ANY_CHANNEL_ID.test(channel)) {
+            continue;
+          }
+          add(itemOf(m, channel, member), MENTIONS);
+        }
+        next[MENTIONS] = last;
+      }
+
+      const all = [...found.values()].sort((a, b) =>
+        a.at === b.at
+          ? a.item.key.localeCompare(b.item.key)
+          : a.at < b.at
+            ? -1
+            : 1,
+      );
+      const kept = all.slice(0, MAX_ITEMS);
+      const more = all.length > MAX_ITEMS;
+      if (more) {
+        // Each source cut short resumes after its last returned item (PL6).
+        const cut = new Set(
+          all.slice(MAX_ITEMS).flatMap((f) => [...f.sources]),
+        );
+        for (const source of cut) {
+          let last = state[source];
+          for (const f of kept) {
+            if (f.sources.has(source))
+              last = f.item.key.slice(f.item.key.indexOf(":") + 1);
+          }
+          next[source] = last;
+        }
+      }
+      return {
+        ok: true,
+        items: kept.map((f) => f.item),
+        cursor: JSON.stringify(next),
+        ...(more ? { more: true } : {}),
+      };
+    },
+
+    refs: {
+      /** Offline: parsing makes no request. @param {any} params */
+      async parse(params) {
+        const text = params?.text;
+        if (typeof text !== "string")
+          return invalid("text must be a string", "/text");
+        if (text.length > MAX_TEXT) {
+          return invalid(`text is longer than ${MAX_TEXT} characters`, "/text");
+        }
+        /** @type {Set<string>} */
+        const ids = new Set();
+        for (const m of text.matchAll(PERMALINK)) {
+          const digits = m[2];
+          ids.add(
+            `${m[1].toUpperCase()}:${digits.slice(0, -6)}.${digits.slice(-6)}`,
+          );
+        }
+        const refs = [...ids]
+          .slice(0, MAX_REFS)
+          .map((id) => ({ system: "slack", kind: "message", id }));
+        return { ok: true, refs };
+      },
+      get: unsupported,
+    },
+
+    actions: {
+      async list() {
+        return { ok: true, actions: structuredClone(ACTIONS) };
+      },
+
+      /**
+       * integration.md 4.2 step 2 and 7: the user must be a member of the
+       * channel. The target is not normalised.
+       * @param {any} params @param {Ctx} ctx
+       */
+      async validate(params, ctx) {
+        const def = ACTIONS.find((a) => a.name === params?.action);
+        if (!def)
+          return invalid(
+            "action must be message.post or message.reply",
+            "/action",
+          );
+        const target = params.target;
+        if (!isObject(target))
+          return invalid("target must be an object", "/target");
+        const props = def.target_schema.properties;
+        const extra = Object.keys(target).find((k) => !Object.hasOwn(props, k));
+        if (extra !== undefined) {
+          return invalid(
+            `${def.name} has no target field ${extra}`,
+            `/target/${extra}`,
+          );
+        }
+        const channel = target.channel;
+        if (typeof channel !== "string" || !channel) {
+          return invalid("channel must be a channel id", "/target/channel");
+        }
+        if (def.name === "message.reply" && !isTs(target.thread_ts)) {
+          return invalid(
+            "thread_ts must be the ts of the thread's first message",
+            "/target/thread_ts",
+          );
+        }
+        const content = params.content;
+        if (typeof content !== "string" || content.length > MAX_CONTENT) {
+          return invalid(
+            `content must be text of at most ${MAX_CONTENT} characters`,
+            "/content",
+          );
+        }
+        const r = await call(ctx, "conversations.info", [["channel", channel]]);
+        if ("miss" in r) {
+          return r.miss.code === "not_found"
+            ? invalid(`channel ${channel} was not found`, "/target/channel")
+            : r.miss;
+        }
+        const info = r.body.channel;
+        if (!(info?.is_member === true || info?.is_im === true)) {
+          return invalid(
+            `you are not a member of channel ${channel}`,
+            "/target/channel",
+          );
+        }
+        return { ok: true };
+      },
+
+      preview: unsupported,
+      send: unsupported,
+    },
+  };
+}

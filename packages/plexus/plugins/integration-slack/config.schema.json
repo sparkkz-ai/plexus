@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["member_id"],
+  "additionalProperties": false,
+  "properties": {
+    "member_id": { "type": "string", "pattern": "^[UW][A-Z0-9]+$" },
+    "channels": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[CG][A-Z0-9]+$" },
+      "default": []
+    }
+  }
+}
