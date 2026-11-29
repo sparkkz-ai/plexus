@@ -33,6 +33,10 @@ export const IMPLEMENTED = Object.freeze([
   "plugin.enable",
   "plugin.disable",
   "plugin.restart",
+  "package.list",
+  "package.inspect",
+  "package.add",
+  "package.remove",
   "registry.list",
 ]);
 
@@ -83,6 +87,9 @@ export function registryList(loaded, version) {
  * @param {object} options
  * @param {LoadedRegistry} options.registry
  * @param {Parameters<typeof createPluginCommands>[0]["supervisor"]} options.supervisor
+ * @param {Record<string, (args: any) => unknown>} options.packages The
+ *   `package.*` table `createPackageCommands` returns; the caller builds it
+ *   with the server's folders and hooks.
  * @param {(pluginId: string) => boolean} [options.isSelected]
  * @param {string} [options.version] Plexus version for `registry.list`.
  * @returns {Record<string, Handler>}
@@ -95,7 +102,10 @@ export function createHandlers(options) {
     supervisor: options.supervisor,
     isSelected: options.isSelected,
   });
-  for (const [name, fn] of Object.entries(plugins)) {
+  for (const [name, fn] of [
+    ...Object.entries(plugins),
+    ...Object.entries(options.packages),
+  ]) {
     table[name] = (args) => fn(args);
   }
   table["registry.list"] = registryList(
