@@ -126,8 +126,10 @@ Secret `tracker_token`. Requests authenticate with `tracker_token`. A value of t
 |---|---|---|---|---|
 | `comment.add` | `{key}` | Comment (Markdown, converted to the system's format) | Issue exists | Add comment |
 | `issue.transition` | `{key, to}` | Optional comment | `to` is an available transition name now | Apply transition by id |
-| `issue.edit` | `{key, field}` | New field value | Field is editable on the issue | Set the field |
+| `issue.edit` | `{key, field}`; `field` is the field id or its display name, and send resolves a name to the id | New field value | Field is editable on the issue | Set the field |
 | `issue.create` | `{project, type, parent?}` | Description; first line `# <summary>` | Project and type exist | Create; no duplicate check (`already_existed` never set) |
+
+A failed validate check returns `invalid` with `field` at the target property it names (`/target/key`, `/target/to`, `/target/field`, `/target/project` or `/target/type`).
 
 ## 7. Worked example: Slack (`integration-slack`, next)
 

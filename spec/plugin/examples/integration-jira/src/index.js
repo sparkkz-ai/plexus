@@ -6,7 +6,7 @@ const t = (required, extra = {}) => ({ type: "object", required, additionalPrope
   properties: Object.fromEntries(required.map(k => [k, { type: "string" }])), ...extra });
 serve({
   describe: { id: "integration-jira", interface: "integration", protocol: 1, version: "0.1.0",
-              capabilities: { refs: true, poll: true, actions: true, ref_kinds: ["issue"] } },
+              capabilities: { refs: true, poll: false, actions: true, ref_kinds: ["issue"] } },
   async init({ config }) { cfg = config; return { ok: true }; },
   refs: {
     async parse({ text }) {
