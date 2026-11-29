@@ -175,4 +175,4 @@ The config folder is small and is not measured.
 | `size` | warn | Every `history.md` and journal day is below 1 MiB. | none required |
 | `git_uncommitted` | info | Tracked changes are uncommitted while the server is stopped. | `plexus start` (start-up commits them) |
 
-Each finding is reported as `{check, severity, path?, key?, message, fix?}`. The exit code of `doctor --check` belongs to the API spec.
+Each finding is reported as `{check, severity, message, fix}`, as the registry's `Finding` (`fix` is a string or null). The file path or key goes in `message`. The exit code of `doctor --check` belongs to the API spec.
