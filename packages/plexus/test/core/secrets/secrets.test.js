@@ -75,18 +75,20 @@ async function backendContract(t, platform) {
     for (const a of accounts) await store.delete(a).catch(() => {});
   });
   assert.equal(store.backend, BACKEND_OF[platform]);
-  try {
-    assert.equal(await store.get(secretAccount("plain")), null);
-  } catch (err) {
+  if (platform === "linux") {
+    const where = await store
+      .status(secretAccount("plain"))
+      .catch((/** @type {any} */ err) => err);
     if (
-      platform === "linux" &&
-      /** @type {any} */ (err).code === "unavailable"
+      where instanceof Error
+        ? /** @type {any} */ (where).code === "unavailable"
+        : where.backend === "env"
     ) {
       t.skip("no Secret Service on this machine");
       return;
     }
-    throw err;
   }
+  assert.equal(await store.get(secretAccount("plain")), null);
   assert.equal(await store.has(secretAccount("plain")), false);
 
   await store.set(USER_TOKEN, USER_VALUE);
