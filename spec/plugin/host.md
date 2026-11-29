@@ -31,8 +31,8 @@ Result by capability `spawn`:
 
 | `spawn` | Result | Core behaviour |
 |---|---|---|
-| `cli` | `{ok, ref}` | Session `starting` → `live` when the session's first CLI call arrives |
-| `agent-tool` | `{ok, tool_call: {tool, input, id_from}}` | `session.start` returns the tool call (with `env` inside it) to the coordinator as `host_call`; `session.confirm(session, tool_result)` reads the id at JSON Pointer `id_from` and stores `{host, id, name}` |
+| `cli` | `{ok, ref}` | Session `live` when spawn returns |
+| `agent-tool` | `{ok, tool_call: {tool, input, id_from}}` | `session.start` returns the tool call (with `env` inside it) to the coordinator as `host_call`; the caller makes the call and passes the id found at JSON Pointer `id_from` in its result as `host_ref` to `session.confirm(session, host_ref)`, which stores `{host, name, ...host_ref}` |
 | `user` | `{ok, user_steps}` | `session.start` returns the text for the user as `instructions`; the new session registers itself (`session.register`, which calls `whoami`) |
 | `none` | `{ok:false, code:"unsupported"}` | `session.start` fails with `unsupported` |
 
@@ -102,7 +102,7 @@ Changing host (`host.use`, user credential) affects new spawns only. Each record
 |---|---|
 | Orchestrator | `plexus` |
 | Job orchestrator | `<job id>` |
-| Worker | `<job id>-r<run id>` with `/` replaced by `-` |
+| Worker | `<job>-<run>` (`node22-3`) |
 | Reviewer | `review-<short action id>` |
 | Poll | `poll-<package id>-<source id>` (a poll run is launched by the server, not by a host; the name is passed to `runtime.launch`) |
 
