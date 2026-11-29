@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { appendEvents, eventText } from "../events/index.js";
 import { createCoreRenderers, createRenderRunner } from "../render/index.js";
@@ -225,23 +226,46 @@ export function createWritePath(options) {
   async function writeSteps(cmd, ctx, runCheck) {
     if (runCheck && cmd.check) ctx.plan = await cmd.check(ctx);
     const set = store.writeSet();
+    /** Revision each step 3 write produced, by path. */
+    /** @type {Map<string, string>} */
+    const revs = new Map();
+    /**
+     * Before the command's first document write, renders and commits every
+     * queued command, so no earlier command's commit can hold this
+     * command's changes (operations.md section 2). `runFlush`, not `flush`:
+     * the lock is already held.
+     * @template {{ path: string, rev: string }} R
+     * @param {() => Promise<R>} write
+     * @returns {Promise<R>}
+     */
+    async function docWrite(write) {
+      if (queue.length > 0) await runFlush();
+      const res = await write();
+      revs.set(res.path, res.rev);
+      return res;
+    }
     /** @type {DocumentWriter} */
     const docs = {
-      write: set.write,
-      update: set.update,
-      async setSection(file, kind, name, body, opts) {
-        if (!(await store.read(file))) {
-          throw new StoreError(
-            "not_found",
-            `${path
-              .relative(roots[repoOf(path.resolve(file))], path.resolve(file))
-              .split(path.sep)
-              .join("/")} does not exist.`,
-          );
-        }
-        return set.setSection(file, kind, name, body, opts);
-      },
+      write: (file, content, kind, opts) =>
+        docWrite(() => set.write(file, content, kind, opts)),
+      update: (file, kind, fn, opts) =>
+        docWrite(() => set.update(file, kind, fn, opts)),
+      setSection: (file, kind, name, body, opts) =>
+        docWrite(() => guardedSection(file, kind, name, body, opts)),
     };
+    /** @type {DocumentWriter["setSection"]} */
+    async function guardedSection(file, kind, name, body, opts) {
+      if (!(await store.read(file))) {
+        throw new StoreError(
+          "not_found",
+          `${path
+            .relative(roots[repoOf(path.resolve(file))], path.resolve(file))
+            .split(path.sep)
+            .join("/")} does not exist.`,
+        );
+      }
+      return set.setSection(file, kind, name, body, opts);
+    }
     try {
       await cmd.documents?.(docs, ctx);
     } catch (err) {
@@ -266,8 +290,10 @@ export function createWritePath(options) {
     for (const abs of set.paths) {
       paths.add(abs);
       try {
-        const current = await store.read(abs);
-        git.recordWrite(repoOf(abs), abs, current?.rev ?? null);
+        const rev = revs.has(abs)
+          ? revs.get(abs)
+          : (await store.read(abs))?.rev;
+        git.recordWrite(repoOf(abs), abs, rev ?? null);
       } catch (err) {
         log(`recording a write failed: ${errorText(err)}`, err);
       }
@@ -447,7 +473,21 @@ export function createWritePath(options) {
     const repaired = [];
     for (const repo of REPOS) {
       const file = path.join(roots[repo], ".gitignore");
-      const current = (await store.read(file))?.text ?? "";
+      let link = false;
+      try {
+        link = (await fs.lstat(file)).isSymbolicLink();
+      } catch (err) {
+        if (/** @type {any} */ (err)?.code !== "ENOENT") throw err;
+      }
+      if (link) {
+        // Never read or follow it: that would copy the target into the
+        // repository. The rename below replaces the link itself.
+        log(
+          `${file} is a symbolic link; replaced with a file holding only the required lines`,
+          null,
+        );
+      }
+      const current = link ? "" : ((await store.read(file))?.text ?? "");
       const have = new Set(current.split(/\r?\n/).map((l) => l.trim()));
       const missing = GITIGNORE_LINES[repo].filter((l) => !have.has(l));
       if (missing.length === 0) continue;
