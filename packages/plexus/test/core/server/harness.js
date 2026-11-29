@@ -133,7 +133,7 @@ export async function openServerHarness(t) {
     ...extra,
   });
   h.start = async (extra = {}) => {
-    const handle = await startServer(h.options(extra));
+    const handle = await startServer(/** @type {any} */ (h.options(extra)));
     h.handles.push(handle);
     return handle;
   };

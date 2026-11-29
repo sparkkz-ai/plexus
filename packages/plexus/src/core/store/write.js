@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { appendEvents, eventText } from "../events/index.js";
 import { createCoreRenderers, createRenderRunner } from "../render/index.js";
-import { atomicWrite, StoreError } from "./documents/index.js";
+import { atomicWrite, documentRev, StoreError } from "./documents/index.js";
 
 /** Steps 5 and 6 wait at most this long after a command's step 4 (rule 4). */
 export const FLUSH_DELAY_MS = 1000;
@@ -500,6 +500,65 @@ export function createWritePath(options) {
     return repaired;
   }
 
+  /**
+   * Commits a start-up repair (`plexus: startup <repair>`, SCR-040): exactly
+   * `paths`, plus the paths of an earlier failed commit.
+   * @param {"gitignore" | "render" | "snapshots"} repair
+   * @param {Iterable<string>} paths Absolute.
+   */
+  async function commitRepair(repair, paths) {
+    /** @type {Record<Repo, string[]>} */
+    const byRepo = { data: [], config: [] };
+    for (const abs of paths) byRepo[repoOf(abs)].push(abs);
+    for (const repo of REPOS) {
+      if (byRepo[repo].length === 0) continue;
+      const all = [...carry[repo], ...byRepo[repo]];
+      /** @type {import("../git/index.js").CommitResult} */
+      const result = await git.commit(repo, {
+        paths: all,
+        command: "startup",
+        detail: repair,
+        actor: "server",
+        exact: true,
+      });
+      if (result.ok) {
+        carry[repo].clear();
+      } else {
+        for (const p of all) carry[repo].add(p);
+        await commitFailed(repo, result.error);
+      }
+    }
+  }
+
+  /**
+   * Commits a repaired `.gitignore` on its own, before R2. The repository's
+   * other changes are recorded as pending at their current revision, so
+   * this commit leaves them for R2's recovery commit, which clears them.
+   * @param {Repo} repo
+   */
+  async function commitGitignore(repo) {
+    if (!git.enabled) return;
+    /** @param {string} abs */
+    const revOf = async (abs) => {
+      try {
+        return documentRev(await fs.readFile(abs));
+      } catch {
+        return null;
+      }
+    };
+    try {
+      for (const rel of await git.outsideWrites(repo)) {
+        const abs = path.join(roots[repo], ...rel.split("/"));
+        git.recordWrite(repo, abs, await revOf(abs));
+      }
+    } catch (err) {
+      log(`listing outside writes failed: ${errorText(err)}`, err);
+    }
+    const file = path.join(roots[repo], ".gitignore");
+    git.recordWrite(repo, file, await revOf(file));
+    await commitRepair("gitignore", [file]);
+  }
+
   return {
     /**
      * Runs one write command (the command step). Resolves with the reply
@@ -528,10 +587,11 @@ export function createWritePath(options) {
 
     /**
      * Start-up recovery, in this order: R1 delete old temporary files; R3
-     * restore missing `.gitignore` lines (before any recovery commit, so
-     * `.plexus/` cannot be committed); R2 commit uncommitted changes in each
-     * repository; R6 render every unrendered event, rewrite differing action
-     * snapshots, and commit what they wrote as a recovery commit.
+     * restore missing `.gitignore` lines and commit them (before any
+     * recovery commit, so `.plexus/` cannot be committed); R2 commit
+     * uncommitted changes in each repository; R6 render every unrendered
+     * event, then rewrite differing action snapshots. Each repair that
+     * wrote files is its own `plexus: startup <repair>` commit (SCR-040).
      * @param {{ crashed: boolean }} opts
      * @returns {Promise<StartupResult>}
      */
@@ -539,9 +599,12 @@ export function createWritePath(options) {
       return locked(async () => {
         const removed = await store.cleanTemp();
         const gitignore = await restoreGitignore();
+        for (const repo of gitignore) await commitGitignore(repo);
         for (const repo of REPOS) await recover(repo, crashed);
         const { rendered, wrote } = await renderPass();
-        renderWrites = wrote;
+        await commitRepair("render", wrote);
+        const snapshots = new Set();
+        renderWrites = snapshots;
         try {
           await core.snapshots.repairSnapshots();
         } catch (err) {
@@ -549,7 +612,7 @@ export function createWritePath(options) {
         } finally {
           renderWrites = null;
         }
-        if (wrote.size > 0) await recover("data", true);
+        await commitRepair("snapshots", snapshots);
         return { removed, gitignore, rendered };
       });
     },

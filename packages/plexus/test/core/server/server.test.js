@@ -23,7 +23,7 @@ import {
 const LOCK = ".plexus/server.lock";
 const SERVER_JSON = ".plexus/server.json";
 const TOKEN = ".plexus/agent.token";
-const JOURNAL = "journal/2027-03/2027-03-03.md";
+const JOURNAL = "journal/2027-03-03.md";
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/;
 const DEAD_PID = 2147480000;
 
