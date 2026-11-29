@@ -103,8 +103,11 @@ const invalid = (reason, field) =>
     ? { ok: false, code: "invalid", reason }
     : { ok: false, code: "invalid", reason, field };
 
-/** @returns {Fail} */
-const unsupported = () => ({
+/**
+ * @param {any} [_params] @param {any} [_ctx]
+ * @returns {Promise<any>}
+ */
+const unsupported = async (_params, _ctx) => ({
   ok: false,
   code: "unsupported",
   reason: "not built in the integration-slack skeleton",
@@ -431,7 +434,7 @@ export function createPlugin({ now }) {
      * integration.md 3 and 7. Cursor `{"<channel>": ts, "mentions": ts}`;
      * a first poll, and a channel new to the cursor, start at the latest
      * message and return no history (PL2). No sets.
-     * @param {any} params @param {Ctx} ctx
+     * @param {any} params @param {Ctx} ctx @returns {Promise<any>}
      */
     async poll(params, ctx) {
       const config = params?.config;
@@ -565,8 +568,11 @@ export function createPlugin({ now }) {
     },
 
     refs: {
-      /** Offline: parsing makes no request. @param {any} params */
-      async parse(params) {
+      /**
+       * Offline: parsing makes no request.
+       * @param {any} params @param {any} [_ctx] @returns {Promise<any>}
+       */
+      async parse(params, _ctx) {
         const text = params?.text;
         if (typeof text !== "string")
           return invalid("text must be a string", "/text");
@@ -590,14 +596,15 @@ export function createPlugin({ now }) {
     },
 
     actions: {
-      async list() {
+      /** @param {any} [_params] @param {any} [_ctx] @returns {Promise<any>} */
+      async list(_params, _ctx) {
         return { ok: true, actions: structuredClone(ACTIONS) };
       },
 
       /**
        * integration.md 4.2 step 2 and 7: the user must be a member of the
        * channel. The target is not normalised.
-       * @param {any} params @param {Ctx} ctx
+       * @param {any} params @param {Ctx} ctx @returns {Promise<any>}
        */
       async validate(params, ctx) {
         const def = ACTIONS.find((a) => a.name === params?.action);
