@@ -16,7 +16,9 @@ import { appendEvents } from "../events/index.js";
 import { createGitLayer } from "../git/index.js";
 import { createUlidGenerator } from "../ids/index.js";
 import { createJobHandlers } from "../jobs/index.js";
+import { interruptedSends } from "../outbox/index.js";
 import { createPackageCommands } from "../packages/index.js";
+import { createPermissions } from "../permissions/index.js";
 import {
   createEventRelay,
   createHandlers,
@@ -145,7 +147,7 @@ export const SHUTDOWN_LIMITS = Object.freeze({
  * @property {(ctx: { dataDir: string, configDir: string, clock: { nowMs(): number }, log: (message: string, error: unknown) => void }) => unknown} [migrate]
  *   The `migrating` step (migrations.md); OP-2 supplies it.
  * @property {RecoveryHooks} [recovery] Replace the merged modules' hooks
- *   (`staleSchedules`, `abandonedRuns`) one by one.
+ *   (`interruptedSends`, `staleSchedules`, `abandonedRuns`) one by one.
  * @property {SchedulerHooks} [scheduler] Replaces the scheduler
  *   (`createScheduler`) the server builds.
  * @property {import("../supervisor/index.js").PluginDef[]} [plugins] Every
@@ -235,7 +237,12 @@ export async function startServer(options) {
     clearTimeout: (/** @type {any} */ handle) => clearTimeout(handle),
   };
   /** @type {RecoveryHooks} */
-  const recovery = { staleSchedules, abandonedRuns, ...options.recovery };
+  const recovery = {
+    interruptedSends,
+    staleSchedules,
+    abandonedRuns,
+    ...options.recovery,
+  };
   /** @type {SchedulerHooks & { list?: () => unknown, run?: (args: { id: string }) => unknown }} */
   let scheduler = options.scheduler ?? {};
   const writeLog =
@@ -464,12 +471,13 @@ export async function startServer(options) {
     });
 
     step = "starting_plugins";
+    const cacheDir =
+      options.cacheDir ?? osCacheDir({ env, platform, home: os.homedir() });
     supervisor = createSupervisor({
       plugins: options.plugins ?? [],
       env,
       platform,
-      cacheDir:
-        options.cacheDir ?? osCacheDir({ env, platform, home: os.homedir() }),
+      cacheDir,
       dataDir,
       plexusVersion: version,
       clock: {
@@ -498,6 +506,18 @@ export async function startServer(options) {
     const registry = loadRegistry();
     const credentials = options.credentials ?? auth.credentials;
     const plugins = supervisor;
+    const { permissionsFor } = createPermissions({
+      dataDir,
+      configDir,
+      cacheDir: path.join(cacheDir, "plexus"),
+      state,
+      plugins,
+      packages: () =>
+        packages.map((p) => ({
+          id: p.id,
+          agent_policy: p.manifest.agent_policy ?? [],
+        })),
+    });
     const selected = new Set([
       `host-${plexus.host}`,
       `runtime-${plexus.runtime}`,
@@ -564,6 +584,7 @@ export async function startServer(options) {
         plugins,
         plexus: () => ({ host: plexus.host, runtime: plexus.runtime }),
         plexusVersion: version,
+        permissionsFor,
       },
     });
     persistPluginState(table, {
