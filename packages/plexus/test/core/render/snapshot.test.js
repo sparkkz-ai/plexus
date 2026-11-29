@@ -6,7 +6,7 @@ import {
   parseDocument,
   renderDocument,
 } from "../../../src/core/store/documents/index.js";
-import { ACTION } from "../events/helpers.js";
+import { ACTION, allEventRows } from "../events/helpers.js";
 import { example, openCardHarness } from "./card-helpers.js";
 
 const EXAMPLE = "actions/2027-03/01JQ9C4RXT5N7Q2M8W0B3D6F9H.md";
@@ -345,19 +345,21 @@ test("data:snapshot-rewritten-whole after every state change", async (t) => {
   assert.equal("awaiting" in fm, false);
 });
 
-test("data:snapshot-state-events without a journal line are rendered when handed over", async (t) => {
+test("data:snapshot-state-events without a journal line render through the runner", async (t) => {
   const h = await openCardHarness(t);
   await insertSentExample(h);
   await h.exec(
     "UPDATE actions SET state = 'sending', sent_at = NULL, result = NULL WHERE id = ?",
     ACTION,
   );
-  // submitted -> sending has no card Log or journal line, so it is inserted
-  // rendered; the write path hands it to the snapshot renderer directly.
+  // submitted -> sending has no card Log or journal line, but the snapshot
+  // renderer uses it, so it is inserted rendered = 0 and the runner hands it
+  // over (state.md 3, steps 3 and 4).
   const ev = await stateEvent(h, "sending", "submitted");
-  assert.equal(ev.rendered, 1);
+  assert.equal(ev.rendered, 0);
   assert.equal(h.renderers.snapshots.applies(ev), true);
-  await h.renderers.snapshots.render([ev]);
+  await h.runner.run();
+  assert.equal(allEventRows(h.state)[0].rendered, 1);
   const fm = /** @type {Record<string, any>} */ (
     parseDocument(String(await h.read(EXAMPLE)), "Action snapshot").frontMatter
   );
@@ -375,4 +377,75 @@ test("data:snapshot-repair rewrites every snapshot that differs from its rows", 
     h.abs(EXAMPLE),
   ]);
   assert.equal(await h.read(EXAMPLE), good);
+});
+
+test("data:render-invalid-snapshot-holds-only-its-action", async (t) => {
+  const h = await openCardHarness(t);
+  const BAD = "01JQ9C4RXT5N7Q2M8W0B3D6F9J";
+  const BAD_FILE = `actions/2027-03/${BAD}.md`;
+  await insertSentExample(h);
+  // A summary the schema refuses (one line only), so BAD's snapshot fails
+  // validation with `invalid`.
+  await insertAction(
+    h,
+    {
+      id: BAD,
+      state: "submitted",
+      policy: "ask",
+      awaiting: "user",
+      summary: "two\nlines",
+      submitted_at: ms("2027-03-03T10:39:40Z"),
+    },
+    SENT_LOG.slice(0, 2),
+  );
+  const badEvent = (/** @type {string} */ to, /** @type {string} */ from) =>
+    h.event({
+      type: "action.state",
+      job: "node22",
+      data: {
+        action_id: BAD,
+        integration: "github",
+        action: "pr.create",
+        from,
+        to,
+        ...(to === "submitted" ? { policy: "ask", awaiting: "user" } : {}),
+      },
+    });
+  await badEvent("draft", /** @type {any} */ (null));
+  await stateEvent(h, "submitted", "draft", {
+    policy: "ask",
+    awaiting: "user",
+  });
+  await badEvent("submitted", "draft");
+  await stateEvent(h, "sending", "submitted");
+  await stateEvent(h, "sent", "sending", {
+    url: "https://github.com/example-org/app/pull/413",
+  });
+  const unrendered = () =>
+    allEventRows(h.state)
+      .filter((r) => r.rendered === 0)
+      .map((r) => [JSON.parse(r.data).action_id, JSON.parse(r.data).to]);
+
+  await h.runner.run();
+  const journal = await h.read("journal/2027-03-03.md");
+  await h.runner.run();
+  assert.notEqual(await h.read(EXAMPLE), null);
+  assert.equal(await h.read(BAD_FILE), null);
+  // Each journal line once: submitted for both actions, and sent.
+  assert.equal(String(journal).split("\n").filter(Boolean).length, 4);
+  assert.equal(await h.read("journal/2027-03-03.md"), journal);
+  assert.deepEqual(unrendered(), [
+    [BAD, "draft"],
+    [BAD, "submitted"],
+  ]);
+
+  await h.exec("UPDATE actions SET summary = 'fixed' WHERE id = ?", BAD);
+  await h.runner.run();
+  const fm = /** @type {Record<string, any>} */ (
+    parseDocument(String(await h.read(BAD_FILE)), "Action snapshot").frontMatter
+  );
+  assert.equal(fm.summary, "fixed");
+  assert.equal(fm.state, "submitted");
+  assert.equal(await h.read("journal/2027-03-03.md"), journal);
+  assert.deepEqual(unrendered(), []);
 });

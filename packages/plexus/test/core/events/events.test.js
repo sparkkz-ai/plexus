@@ -6,6 +6,7 @@ import {
   EventError,
   listUnrendered,
   markRendered,
+  needsRendering,
 } from "../../../src/core/events/index.js";
 import {
   ACTION,
@@ -166,7 +167,8 @@ const CASES = {
     {
       session: SESSION,
       data: { from: "lost", to: "live" },
-      rendered: 1,
+      // The Sessions renderers use every session event (state.md 3, step 4).
+      rendered: 0,
       journal: null,
     },
   ],
@@ -288,7 +290,8 @@ const CASES = {
         from: null,
         to: "draft",
       },
-      rendered: 1,
+      // The snapshot renderer uses every action.state (state.md 3, step 4).
+      rendered: 0,
       journal: null,
     },
     {
@@ -314,7 +317,7 @@ const CASES = {
         from: "submitted",
         to: "sending",
       },
-      rendered: 1,
+      rendered: 0,
       journal: null,
     },
     {
@@ -529,6 +532,50 @@ test("data:event-catalogue-complete", () => {
     Object.keys(CASES).sort(),
     "every catalogue type has a case and nothing else is a type",
   );
+});
+
+test("data:event-session-and-action-events-need-rendering", () => {
+  // state.md section 3: step 4 runs the card and charter Sessions and the
+  // action snapshot renderers, so these events are inserted rendered = 0.
+  const sessionTypes = [...EVENT_TYPES].filter((t) => t.startsWith("session."));
+  assert.ok(sessionTypes.length >= 3);
+  for (const type of sessionTypes) {
+    for (const to of ["live", "lost", "ended"]) {
+      assert.equal(
+        needsRendering({
+          type,
+          job: null,
+          run: null,
+          session: SESSION,
+          data: { from: "starting", to },
+        }),
+        true,
+        `${type} to ${to}`,
+      );
+    }
+  }
+  const states = [
+    "draft",
+    "submitted",
+    "sending",
+    "sent",
+    "failed",
+    "rejected",
+    "discarded",
+  ];
+  for (const to of states) {
+    assert.equal(
+      needsRendering({
+        type: "action.state",
+        job: null,
+        run: null,
+        session: null,
+        data: { action_id: ACTION, from: null, to },
+      }),
+      true,
+      `action.state to ${to}`,
+    );
+  }
 });
 
 for (const [type, cases] of Object.entries(CASES)) {

@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
 import test from "node:test";
 import { EVENT_TYPES, usesCardLog } from "../../../src/core/events/index.js";
 import { logEntry } from "../../../src/core/render/index.js";
-import { ACTION, ITEM, PROPOSAL, REMINDER } from "../events/helpers.js";
+import {
+  ACTION,
+  allEventRows,
+  ITEM,
+  PROPOSAL,
+  REMINDER,
+} from "../events/helpers.js";
 import {
   example,
   insertSession,
@@ -426,8 +433,10 @@ test("data:card-sessions-events session events re-render the section", async (t)
     '- worker 2N4H6CDE starting run 3, orca "node22 run 3", since 2027-03-03 10:02',
   ]);
 
-  // session.state to ended has no journal or card Log line, so the write
-  // path hands it to the renderer itself; the job comes from the row.
+  // session.state to ended has no journal or card Log line, but the
+  // Sessions renderer uses it, so it is inserted rendered = 0 and reaches
+  // the renderer through the runner (state.md 3, steps 3 and 4). The job
+  // comes from the row.
   h.clock.set("2027-03-03T10:41:00Z");
   await h.exec(
     "UPDATE sessions SET state = 'ended', ended_at = ? WHERE id = ?",
@@ -439,8 +448,8 @@ test("data:card-sessions-events session events re-render the section", async (t)
     session: WORKER_SESSION,
     data: { from: "live", to: "ended" },
   });
-  assert.equal(ended.rendered, 1);
-  await h.renderers.cards.render([ended]);
+  assert.equal(ended.rendered, 0);
+  await h.runner.run();
   assert.deepEqual(
     sectionLines(await h.read("jobs/node22/job.md"), "Sessions"),
     [
@@ -502,4 +511,70 @@ test("data:charter-sessions-only job orchestrators, and no charter is created", 
     ],
   );
   assert.equal(await h.read("jobs/other/charter.md"), null);
+});
+
+test("data:render-invalid-card-holds-only-its-job", async (t) => {
+  const h = await openCardHarness(t);
+  await h.put("jobs/alpha/job.md", card("alpha"));
+  // A hand edit left bad's card without front matter (documents.md 7).
+  const broken = "## Card\n\nNo front matter.\n";
+  await h.put("jobs/bad/job.md", broken);
+  const alpha = Array.from(
+    { length: 25 },
+    (_, i) => `a${String(i + 1).padStart(2, "0")}`,
+  );
+  /** @type {string[]} */
+  const journal = [];
+  for (const [i, text] of alpha.entries()) {
+    await h.event({ type: "job.log", job: "alpha", data: { text } });
+    journal.push(`- 10:02 alpha: note: ${text}`);
+    if (i === 4 || i === 20) {
+      const b = i === 4 ? "b1" : "b2";
+      await h.event({ type: "job.log", job: "bad", data: { text: b } });
+      journal.push(`- 10:02 bad: note: ${b}`);
+    }
+  }
+  const alphaLog = async () => [
+    ...sectionLines(await h.read("jobs/alpha/history.md"), "Log"),
+    ...sectionLines(await h.read("jobs/alpha/job.md"), "Log"),
+  ];
+  const expectedAlpha = alpha.map((a) => `- 2027-03-03 10:02 note: ${a}`);
+  const journalText = `# 2027-03-03\n\n${journal.join("\n")}\n`;
+  const unrendered = () =>
+    allEventRows(h.state)
+      .filter((r) => r.rendered === 0)
+      .map((r) => JSON.parse(r.data).text);
+
+  await h.runner.run();
+  await h.runner.run();
+  assert.deepEqual(await alphaLog(), expectedAlpha);
+  assert.equal(await h.read("journal/2027-03-03.md"), journalText);
+  assert.deepEqual(unrendered(), ["b1", "b2"]);
+  assert.equal(await h.read("jobs/bad/job.md"), broken);
+
+  // Fixing the card renders bad's held entries once, in order, and the
+  // journal does not get them again.
+  await h.put("jobs/bad/job.md", card("bad"));
+  await h.runner.run();
+  assert.deepEqual(sectionLines(await h.read("jobs/bad/job.md"), "Log"), [
+    "- 2027-03-03 10:02 note: b1",
+    "- 2027-03-03 10:02 note: b2",
+  ]);
+  assert.deepEqual(await alphaLog(), expectedAlpha);
+  assert.equal(await h.read("journal/2027-03-03.md"), journalText);
+  assert.deepEqual(unrendered(), []);
+});
+
+test("data:render-invalid-card other errors still fail the run", async (t) => {
+  const h = await openCardHarness(t);
+  // A folder where the card should be cannot be read: not an invalid file,
+  // so the renderer fails and the batch stays unrendered.
+  await fs.mkdir(h.abs("jobs/alpha/job.md"), { recursive: true });
+  await h.event({ type: "job.log", job: "alpha", data: { text: "a1" } });
+  await assert.rejects(h.runner.run(), (err) => {
+    assert.notEqual(/** @type {any} */ (err).code, "invalid");
+    return true;
+  });
+  assert.equal(allEventRows(h.state)[0].rendered, 0);
+  assert.equal(await h.read("journal/2027-03-03.md"), null);
 });

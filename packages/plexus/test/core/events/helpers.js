@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  createJournalRenderer,
+  createCoreRenderers,
   createRenderRunner,
 } from "../../../src/core/render/index.js";
 import { createDocumentStore } from "../../../src/core/store/documents/index.js";
@@ -28,8 +28,8 @@ import {
  */
 
 /**
- * Opens a state database, a document store and a render runner with the
- * journal renderer, in temporary folders. The database is closed before the
+ * Opens a state database, a document store and a render runner with every
+ * core renderer, in temporary folders. The database is closed before the
  * folders are removed.
  *
  * @param {import("node:test").TestContext} t
@@ -62,13 +62,12 @@ export async function openHarness(t, options = {}) {
     });
     h.runner = createRenderRunner({
       state: h.state,
-      renderers: [
-        createJournalRenderer({
-          store: h.store,
-          dataDir: folders.dataDir,
-          timezone,
-        }),
-      ],
+      renderers: createCoreRenderers({
+        state: h.state,
+        store: h.store,
+        dataDir: folders.dataDir,
+        timezone,
+      }).list,
     });
   };
   open();
