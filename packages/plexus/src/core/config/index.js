@@ -1,0 +1,593 @@
+// Config loader: folder discovery, plexus.yaml and layered settings (data/config.md).
+
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import YAML from "yaml";
+import { validate } from "../schemas/index.js";
+
+/**
+ * @typedef {Record<string, string | undefined>} Env
+ * @typedef {"win32" | "darwin" | "linux" | string} Platform
+ * @typedef {{ packageId: string, pluginId: string, defaults: Record<string, unknown> }} PackageDefaults
+ */
+
+export const LAYER_CORE = "core";
+export const LAYER_SETTINGS = "config/settings.yaml";
+export const LAYER_LOCAL = "config/local.yaml";
+export const LAYER_ENV = "environment";
+export const LAYER_PLEXUS = "plexus.yaml";
+export const LAYER_LOCATION = "location.json";
+
+const ENV_PREFIX = "PLEXUS_CONFIG__";
+const SEGMENT = /^[a-z0-9_]+$/;
+
+/** Raised when configuration cannot be loaded; names the key and its layer. */
+export class ConfigError extends Error {
+  /**
+   * @param {string} message
+   * @param {{ key?: string, layer?: string, file?: string }} [details]
+   */
+  constructor(message, details = {}) {
+    super(message);
+    this.name = "ConfigError";
+    /** @type {string | undefined} */
+    this.key = details.key;
+    /** @type {string | undefined} */
+    this.layer = details.layer;
+    /** @type {string | undefined} */
+    this.file = details.file;
+  }
+}
+
+/** Defaults of the optional plexus.yaml keys (config.md, section 2). */
+export const PLEXUS_YAML_DEFAULTS = deepFreeze({
+  packages: [],
+  send_policy: {},
+  reviewers: {},
+  proposals: { custom: "ask" },
+  git_commits: true,
+  retention: {
+    attachments_days: 90,
+    logs_days: 90,
+    cache_days: 30,
+    mail_days: 90,
+    events_days: 90,
+    inbox_days: 90,
+    sessions_days: 90,
+  },
+});
+
+/** Policy of an outlet with no send_policy entry (config.md, section 2). */
+export const SEND_POLICY_DEFAULT = deepFreeze({
+  mode: "ask",
+  actions: {},
+  chat_approval: false,
+});
+
+export const REVIEWER_TIER_DEFAULT = "default";
+
+/** Core settings defaults (config.md, section 3). */
+export const SETTINGS_DEFAULTS = deepFreeze({
+  timezone: "system",
+  working_hours: null,
+  server: { port: 7420 },
+  jobs: { archive_after_days: 14, default_type: "task" },
+  board: { columns: [] },
+  backup: { warn_after_days: 7 },
+  storage: { warn_size_gb: 2 },
+  review: { decision_timeout_minutes: 30 },
+  sessions: { start_timeout: "10m", lost_after: "24h" },
+  delivery: { overdue_after: "15m" },
+  git: { author_name: "Plexus", author_email: "plexus@localhost" },
+  logs: { max_file_mb: 20 },
+  schedules: {},
+  plugins: {},
+});
+
+const SETTINGS_SCHEMA = JSON.parse(
+  fs.readFileSync(
+    new URL("../schemas/defs/data/settings.schema.json", import.meta.url),
+    "utf8",
+  ),
+);
+
+/**
+ * @param {Platform} platform
+ * @returns {path.PlatformPath}
+ */
+function pathFor(platform) {
+  return platform === "win32" ? path.win32 : path.posix;
+}
+
+/**
+ * @param {Env} env
+ * @param {string} name
+ */
+function envValue(env, name) {
+  const v = env[name];
+  return typeof v === "string" && v !== "" ? v : undefined;
+}
+
+/**
+ * Config folder (config.md, section 6).
+ *
+ * @param {{ env: Env, platform: Platform, home: string }} opts
+ * @returns {string}
+ */
+export function resolveConfigDir({ env, platform, home }) {
+  const p = pathFor(platform);
+  const override = envValue(env, "PLEXUS_CONFIG_DIR");
+  if (override !== undefined) {
+    if (!p.isAbsolute(override)) {
+      throw new ConfigError("PLEXUS_CONFIG_DIR must be an absolute path", {
+        key: "PLEXUS_CONFIG_DIR",
+        layer: LAYER_ENV,
+      });
+    }
+    return p.normalize(override);
+  }
+  if (platform === "darwin") {
+    return p.join(home, "Library", "Application Support", "plexus");
+  }
+  if (platform === "win32") {
+    const appData = envValue(env, "APPDATA");
+    if (appData === undefined || !p.isAbsolute(appData)) {
+      throw new ConfigError(
+        "APPDATA is not set; set PLEXUS_CONFIG_DIR to locate the config folder",
+        { key: "APPDATA", layer: LAYER_ENV },
+      );
+    }
+    return p.join(appData, "plexus");
+  }
+  const xdg = envValue(env, "XDG_CONFIG_HOME");
+  if (xdg !== undefined && p.isAbsolute(xdg)) {
+    return p.join(xdg, "plexus");
+  }
+  return p.join(home, ".config", "plexus");
+}
+
+/**
+ * Data folder (config.md, section 6; data README S15).
+ *
+ * @param {{ env: Env, platform: Platform, home: string, configDir: string }} opts
+ * @returns {Promise<{ path: string, source: "PLEXUS_DATA" | "location.json" | "default" }>}
+ */
+export async function resolveDataDir({ env, platform, home, configDir }) {
+  const p = pathFor(platform);
+  const override = envValue(env, "PLEXUS_DATA");
+  if (override !== undefined) {
+    if (!p.isAbsolute(override)) {
+      throw new ConfigError("PLEXUS_DATA must be an absolute path", {
+        key: "PLEXUS_DATA",
+        layer: LAYER_ENV,
+      });
+    }
+    return { path: p.normalize(override), source: "PLEXUS_DATA" };
+  }
+
+  const file = p.join(configDir, "location.json");
+  const text = await readOptional(file);
+  if (text !== undefined) {
+    /** @type {unknown} */
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (err) {
+      throw new ConfigError(
+        `location.json is not valid JSON: ${/** @type {Error} */ (err).message}`,
+        { layer: LAYER_LOCATION, file },
+      );
+    }
+    const data =
+      parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? /** @type {Record<string, unknown>} */ (parsed).data
+        : undefined;
+    if (typeof data !== "string" || !p.isAbsolute(data)) {
+      throw new ConfigError(
+        'location.json must hold {"data": <absolute path>}',
+        { key: "data", layer: LAYER_LOCATION, file },
+      );
+    }
+    return { path: p.normalize(data), source: "location.json" };
+  }
+
+  return { path: p.join(home, "plexus-data"), source: "default" };
+}
+
+/**
+ * @param {string} file
+ * @returns {Promise<string | undefined>}
+ */
+async function readOptional(file) {
+  try {
+    return await fsp.readFile(file, "utf8");
+  } catch (err) {
+    const code = /** @type {NodeJS.ErrnoException} */ (err).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    throw err;
+  }
+}
+
+/**
+ * @param {string} text
+ * @param {string} layer
+ * @param {string} file
+ * @returns {unknown}
+ */
+function parseYaml(text, layer, file) {
+  const doc = YAML.parseDocument(text, { version: "1.2", uniqueKeys: true });
+  if (doc.errors.length > 0) {
+    throw new ConfigError(`${layer}: ${doc.errors[0].message}`, {
+      layer,
+      file,
+    });
+  }
+  return doc.toJS();
+}
+
+/**
+ * @param {string} pointer
+ */
+function pointerToKey(pointer) {
+  return pointer
+    .split("/")
+    .slice(1)
+    .map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"))
+    .join(".");
+}
+
+/**
+ * @param {string} kind
+ * @param {unknown} value
+ * @param {string} layer
+ * @param {string} [file]
+ */
+function validateOrThrow(kind, value, layer, file) {
+  const result = validate(kind, value);
+  if (result.ok) return;
+  const err = result.errors[0];
+  const key = pointerToKey(err.pointer);
+  throw new ConfigError(
+    `${layer}: ${key === "" ? "(root)" : key} ${err.message}`,
+    { key: key === "" ? undefined : key, layer, file },
+  );
+}
+
+/**
+ * @param {unknown} v
+ * @returns {v is Record<string, unknown>}
+ */
+function isMapping(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+/**
+ * Applies the plexus.yaml defaults (config.md, section 2) to a validated file.
+ *
+ * @param {Record<string, any>} raw
+ * @returns {Record<string, any>}
+ */
+export function applyPlexusDefaults(raw) {
+  const out = structuredClone(raw);
+  out.packages ??= [];
+  out.send_policy ??= {};
+  for (const outlet of Object.keys(out.send_policy)) {
+    out.send_policy[outlet] = {
+      ...structuredClone(SEND_POLICY_DEFAULT),
+      ...out.send_policy[outlet],
+    };
+  }
+  out.reviewers ??= {};
+  for (const name of Object.keys(out.reviewers)) {
+    out.reviewers[name] = {
+      tier: REVIEWER_TIER_DEFAULT,
+      ...out.reviewers[name],
+    };
+  }
+  out.proposals = { ...PLEXUS_YAML_DEFAULTS.proposals, ...out.proposals };
+  out.git_commits ??= PLEXUS_YAML_DEFAULTS.git_commits;
+  out.retention = { ...PLEXUS_YAML_DEFAULTS.retention, ...out.retention };
+  return out;
+}
+
+/**
+ * Checks the plexus.yaml rules that need only the file itself.
+ *
+ * @param {Record<string, any>} plexus
+ * @param {string} file
+ */
+function checkPlexusRules(plexus, file) {
+  /** @param {string} key @param {string} message */
+  const fail = (key, message) => {
+    throw new ConfigError(`${LAYER_PLEXUS}: ${key} ${message}`, {
+      key,
+      layer: LAYER_PLEXUS,
+      file,
+    });
+  };
+  if (!plexus.plugins.includes(`host-${plexus.host}`)) {
+    fail("host", `needs plugin host-${plexus.host} in plugins`);
+  }
+  if (!plexus.plugins.includes(`runtime-${plexus.runtime}`)) {
+    fail("runtime", `needs plugin runtime-${plexus.runtime} in plugins`);
+  }
+  for (const [outlet, policy] of Object.entries(plexus.send_policy)) {
+    const key = `send_policy.${outlet}.reviewer`;
+    const usesReview =
+      policy.mode === "review" ||
+      Object.values(policy.actions).includes("review");
+    if (usesReview && policy.reviewer === undefined) {
+      fail(key, "is required when mode or an action is review");
+    }
+    if (
+      policy.reviewer !== undefined &&
+      !Object.hasOwn(plexus.reviewers, policy.reviewer)
+    ) {
+      fail(key, `names unknown reviewer ${policy.reviewer}`);
+    }
+  }
+}
+
+/**
+ * Reads plexus.yaml. It is not layered: only the file plus the section 2 defaults.
+ *
+ * @param {string} configDir
+ * @returns {Promise<Record<string, any>>}
+ */
+export async function loadPlexusYaml(configDir) {
+  const file = path.join(configDir, "plexus.yaml");
+  const text = await readOptional(file);
+  if (text === undefined) {
+    throw new ConfigError(`${LAYER_PLEXUS} not found in ${configDir}`, {
+      layer: LAYER_PLEXUS,
+      file,
+    });
+  }
+  const raw = parseYaml(text, LAYER_PLEXUS, file) ?? {};
+  validateOrThrow("plexus-yaml", raw, LAYER_PLEXUS, file);
+  const plexus = applyPlexusDefaults(/** @type {Record<string, any>} */ (raw));
+  checkPlexusRules(plexus, file);
+  return plexus;
+}
+
+/**
+ * Effective send policy of an outlet.
+ *
+ * @param {Record<string, any>} plexus
+ * @param {string} outlet
+ * @returns {{ mode: string, actions: Record<string, string>, chat_approval: boolean, reviewer?: string }}
+ */
+export function sendPolicyFor(plexus, outlet) {
+  const entry = plexus.send_policy?.[outlet];
+  return { ...structuredClone(SEND_POLICY_DEFAULT), ...entry };
+}
+
+/**
+ * Mode for one action: actions[name] if present, else mode.
+ *
+ * @param {Record<string, any>} plexus
+ * @param {string} outlet
+ * @param {string} action
+ * @returns {string}
+ */
+export function sendModeFor(plexus, outlet, action) {
+  const policy = sendPolicyFor(plexus, outlet);
+  return Object.hasOwn(policy.actions, action)
+    ? policy.actions[action]
+    : policy.mode;
+}
+
+/**
+ * Finds the settings schema node for a key path, or undefined if the key does
+ * not exist. Map-valued keys (plugins, schedules) have no named children.
+ *
+ * @param {string[]} segments
+ */
+function settingsKeyExists(segments) {
+  /** @type {any} */
+  let node = SETTINGS_SCHEMA;
+  for (const seg of segments) {
+    const branches = Array.isArray(node.oneOf) ? node.oneOf : [node];
+    const next = branches
+      .map((/** @type {any} */ b) => b.properties?.[seg])
+      .find((/** @type {any} */ n) => n !== undefined);
+    if (next === undefined) return false;
+    node = next;
+  }
+  return true;
+}
+
+/**
+ * Builds the environment layer from PLEXUS_CONFIG__<PATH> variables (config.md, section 5).
+ *
+ * @param {Env} env
+ * @returns {Record<string, any>}
+ */
+export function parseEnvOverrides(env) {
+  /** @type {Record<string, any>} */
+  const layer = {};
+  for (const name of Object.keys(env).sort()) {
+    if (!name.startsWith(ENV_PREFIX)) continue;
+    const raw = env[name];
+    if (raw === undefined) continue;
+    const segments = name.slice(ENV_PREFIX.length).toLowerCase().split("__");
+    const key = segments.join(".");
+    if (
+      !segments.every((s) => SEGMENT.test(s)) ||
+      !settingsKeyExists(segments)
+    ) {
+      throw new ConfigError(`${name}: no settings key ${key}`, {
+        key,
+        layer: LAYER_ENV,
+      });
+    }
+    const doc = YAML.parseDocument(raw, { version: "1.2" });
+    const contents = /** @type {any} */ (doc.contents);
+    const isCollection = YAML.isMap(contents) || YAML.isSeq(contents);
+    if (doc.errors.length > 0 || (isCollection && !contents.flow)) {
+      throw new ConfigError(
+        `${name}: value must be a YAML scalar or flow collection`,
+        { key, layer: LAYER_ENV },
+      );
+    }
+    let target = layer;
+    for (const seg of segments.slice(0, -1)) {
+      if (!isMapping(target[seg])) target[seg] = {};
+      target = target[seg];
+    }
+    target[segments[segments.length - 1]] = doc.toJS();
+  }
+  return layer;
+}
+
+/**
+ * Records every leaf of value as coming from layer.
+ *
+ * @param {Record<string, string>} sources
+ * @param {string} prefix
+ * @param {unknown} value
+ * @param {string} layer
+ */
+function recordSources(sources, prefix, value, layer) {
+  for (const key of Object.keys(sources)) {
+    if (key === prefix || key.startsWith(`${prefix}.`)) delete sources[key];
+  }
+  sources[prefix] = layer;
+  if (isMapping(value)) {
+    for (const [k, v] of Object.entries(value)) {
+      recordSources(sources, `${prefix}.${k}`, v, layer);
+    }
+  }
+}
+
+/**
+ * Merges a higher layer into target: mappings by key, recursively; a scalar,
+ * a list or null replaces the lower value whole.
+ *
+ * @param {Record<string, any>} target
+ * @param {Record<string, any>} higher
+ * @param {string} layer
+ * @param {Record<string, string>} sources
+ * @param {string} [prefix]
+ */
+function mergeLayer(target, higher, layer, sources, prefix = "") {
+  for (const [k, v] of Object.entries(higher)) {
+    const key = prefix === "" ? k : `${prefix}.${k}`;
+    if (isMapping(v) && isMapping(target[k])) {
+      if (Object.keys(v).length === 0) continue;
+      delete sources[key];
+      mergeLayer(target[k], v, layer, sources, key);
+    } else {
+      target[k] = structuredClone(v);
+      recordSources(sources, key, v, layer);
+    }
+  }
+}
+
+/**
+ * @param {string} file
+ * @param {string} layer
+ * @returns {Promise<Record<string, any>>}
+ */
+async function readSettingsFile(file, layer) {
+  const text = await readOptional(file);
+  if (text === undefined) return {};
+  const value = parseYaml(text, layer, file) ?? {};
+  validateOrThrow("settings", value, layer, file);
+  return /** @type {Record<string, any>} */ (value);
+}
+
+/**
+ * Effective settings from the five layers (config.md, section 1).
+ *
+ * @param {{ configDir: string, env: Env, packageDefaults?: PackageDefaults[] }} opts
+ * @returns {Promise<{ settings: Record<string, any>, sources: Record<string, string> }>}
+ */
+export async function loadSettings({ configDir, env, packageDefaults = [] }) {
+  /** @type {Record<string, string>} */
+  const sources = {};
+  /** @type {Record<string, any>} */
+  const settings = structuredClone(SETTINGS_DEFAULTS);
+  for (const [k, v] of Object.entries(settings)) {
+    recordSources(sources, k, v, LAYER_CORE);
+  }
+
+  for (const pkg of packageDefaults) {
+    mergeLayer(
+      settings,
+      { plugins: { [pkg.pluginId]: pkg.defaults } },
+      `package ${pkg.packageId}`,
+      sources,
+    );
+  }
+
+  const settingsFile = path.join(configDir, "config", "settings.yaml");
+  const localFile = path.join(configDir, "config", "local.yaml");
+  mergeLayer(
+    settings,
+    await readSettingsFile(settingsFile, LAYER_SETTINGS),
+    LAYER_SETTINGS,
+    sources,
+  );
+  mergeLayer(
+    settings,
+    await readSettingsFile(localFile, LAYER_LOCAL),
+    LAYER_LOCAL,
+    sources,
+  );
+  const envLayer = parseEnvOverrides(env);
+  validateOrThrow("settings", envLayer, LAYER_ENV);
+  mergeLayer(settings, envLayer, LAYER_ENV, sources);
+
+  const result = validate("settings", settings);
+  if (!result.ok) {
+    const key = pointerToKey(result.errors[0].pointer);
+    const layer =
+      Object.entries(sources).find(
+        ([k]) => k === key || k.startsWith(`${key}.`),
+      )?.[1] ?? LAYER_CORE;
+    throw new ConfigError(`${layer}: ${key} ${result.errors[0].message}`, {
+      key,
+      layer,
+    });
+  }
+  return { settings, sources };
+}
+
+/**
+ * Resolves both folders and loads plexus.yaml and the effective settings.
+ *
+ * @param {{ env: Env, platform: Platform, home: string, packageDefaults?: PackageDefaults[] }} opts
+ */
+export async function loadConfig({ env, platform, home, packageDefaults }) {
+  const configDir = resolveConfigDir({ env, platform, home });
+  const data = await resolveDataDir({ env, platform, home, configDir });
+  const plexus = await loadPlexusYaml(configDir);
+  const { settings, sources } = await loadSettings({
+    configDir,
+    env,
+    packageDefaults,
+  });
+  return {
+    configDir,
+    dataDir: data.path,
+    dataDirSource: data.source,
+    plexus,
+    settings,
+    sources,
+  };
+}
+
+/**
+ * @template T
+ * @param {T} value
+ * @returns {T}
+ */
+function deepFreeze(value) {
+  if (value !== null && typeof value === "object") {
+    for (const v of Object.values(value)) deepFreeze(v);
+    Object.freeze(value);
+  }
+  return value;
+}
