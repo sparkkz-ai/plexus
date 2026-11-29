@@ -576,12 +576,12 @@ export function createPlugin(deps = {}) {
       if (!pluginDir)
         return { ok: false, code: "unavailable", reason: "no plugin folder" };
       const market = path.join(pluginDir, "marketplace");
-      /** @param {string[]} args @param {boolean} [absentOk] */
-      const claude = async (args, absentOk = false) => {
+      /** @param {string[]} args @param {RegExp} [okText] */
+      const claude = async (args, okText) => {
         const r = await ctx.exec([claudeBin(), "plugin", ...args]);
         if (r.exit === 0) return null;
         const out = `${r.stderr}\n${r.stdout}`;
-        if (absentOk && /not found/i.test(out)) return null;
+        if (okText?.test(out)) return null;
         return {
           ok: false,
           code: "unavailable",
@@ -591,8 +591,8 @@ export function createPlugin(deps = {}) {
 
       if (params.skills.length === 0) {
         const failed =
-          (await claude(["uninstall", PLUGIN_REF], true)) ??
-          (await claude(["marketplace", "remove", MARKETPLACE], true));
+          (await claude(["uninstall", PLUGIN_REF], /not found/i)) ??
+          (await claude(["marketplace", "remove", MARKETPLACE], /not found/i));
         if (failed) return failed;
         removeDir(market);
         return { ok: true, installed: [] };
@@ -611,12 +611,23 @@ export function createPlugin(deps = {}) {
       // The fixture placeholder {plugin_dir} is the native folder, so the
       // marketplace path joins it with "/", which Claude Code accepts on
       // every platform.
-      const failed = fresh
-        ? ((await claude(["marketplace", "add", `${pluginDir}/marketplace`])) ??
-          (await claude(["install", PLUGIN_REF])))
-        : ((await claude(["marketplace", "update", MARKETPLACE])) ??
-          (await claude(["update", PLUGIN_REF])));
-      if (failed) return failed;
+      if (fresh) {
+        const failed =
+          (await claude(
+            ["marketplace", "add", `${pluginDir}/marketplace`],
+            /already/i,
+          )) ?? (await claude(["install", PLUGIN_REF]));
+        if (failed) {
+          // Without the folder the next call takes the first-call path again.
+          removeDir(market);
+          return failed;
+        }
+      } else {
+        const failed =
+          (await claude(["marketplace", "update", MARKETPLACE])) ??
+          (await claude(["update", PLUGIN_REF]));
+        if (failed) return failed;
+      }
       return {
         ok: true,
         installed: params.skills.map((/** @type {any} */ s) => s.name),
