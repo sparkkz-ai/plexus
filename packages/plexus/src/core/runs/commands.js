@@ -252,6 +252,13 @@ function reportText(args) {
 function runReport(deps) {
   return async (args, ctx) => {
     const { place, record: seen } = await runOf(deps, args.job, args.run);
+    const caller = ctx.caller;
+    if (caller.credential !== "user" && caller.session !== seen.session) {
+      throw new CommandError(
+        "forbidden",
+        `Only the user or run ${args.run}'s worker session may report it.`,
+      );
+    }
     if (seen.status !== "running") {
       // A repeat of the report already written changes nothing.
       const written = await deps.store.read(place.report);

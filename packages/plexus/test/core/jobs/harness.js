@@ -41,6 +41,7 @@ export const TOKENS = Object.freeze({
  * @property {import("../../../src/core/jobs/index.js").JobsDeps} deps The
  *   jobs deps the handlers use.
  * @property {{ message: string, error: unknown }[]} logged
+ * @property {string} agentSession The session of the `agent` token.
  */
 
 /**
@@ -140,6 +141,7 @@ export async function openJobsHarness(t, extra = {}) {
       await fs.mkdir(path.dirname(abs), { recursive: true });
       await fs.writeFile(abs, text);
     },
+    agentSession,
   };
   return h;
 }
