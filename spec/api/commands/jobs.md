@@ -168,7 +168,7 @@ Errors:
 Example:
 
 ```json
-{ "input": { "id": "node22", "text": "Pin the runner image by digest, not tag." }, "output": "(Event type job.decide)" }
+{ "input": { "id": "node22", "text": "Pin the runner image by digest, not tag." }, "output": "(Event type job.decision)" }
 ```
 
 ## job.setCharter

@@ -3203,7 +3203,7 @@
      "id": "node22",
      "text": "Pin the runner image by digest, not tag."
     },
-    "output": "(Event type job.decide)"
+    "output": "(Event type job.decision)"
    },
    "callers": [
     "agent",
