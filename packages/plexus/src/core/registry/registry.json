@@ -1800,7 +1800,8 @@
      }
     },
     "installed": {
-     "$ref": "#/$defs/Timestamp"
+     "$ref": "#/$defs/Timestamp",
+     "description": "The modification time of the package's installed folder."
     }
    },
    "required": [
