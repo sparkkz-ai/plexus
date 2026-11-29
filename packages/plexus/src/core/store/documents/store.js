@@ -554,6 +554,43 @@ export function createDocumentStore(options) {
   }
 
   /**
+   * Every regular file below a folder, as absolute paths.
+   * @param {string} dir
+   * @returns {Promise<string[]>}
+   */
+  async function filesBelow(dir) {
+    /** @type {string[]} */
+    const out = [];
+    for (const entry of await fsx.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...(await filesBelow(full)));
+      else out.push(full);
+    }
+    return out;
+  }
+
+  /**
+   * Refuses a folder move unless both ends are job folders (`jobs/<id>` or
+   * `archive/<yyyy>/<id>`) with no symbolic link on the way.
+   * @param {string} dir
+   */
+  async function guardJobFolder(dir) {
+    const abs = path.resolve(dir);
+    const segs = locate(abs)?.segs ?? [];
+    const job =
+      (segs[0] === "jobs" && segs.length === 2) ||
+      (segs[0] === "archive" && segs.length === 3);
+    if (!job) {
+      throw new StoreError(
+        "internal",
+        `Server move of ${abs} refused: not a job folder.`,
+      );
+    }
+    await guard(path.join(abs, "job.md"));
+    return abs;
+  }
+
+  /**
    * A set of writes (step 2 of the write order, state.md section 3) that
    * can be undone when a later step fails.
    */
@@ -562,12 +599,43 @@ export function createDocumentStore(options) {
     const previous = new Map();
     /** @type {string[]} */
     const paths = [];
+    /** Undo steps, in the order done: a file write or a folder move. */
+    /** @type {({ file: string } | { from: string, to: string })[]} */
+    const done = [];
+    /** @param {string} abs */
+    const addPath = (abs) => {
+      if (!paths.includes(abs)) paths.push(abs);
+    };
     /** @type {BeforeWrite} */
     const remember = (abs, current) => {
       if (previous.has(abs)) return;
       previous.set(abs, current ? current.bytes : null);
-      paths.push(abs);
+      addPath(abs);
+      done.push({ file: abs });
     };
+    /** @param {string} abs */
+    async function undoFile(abs) {
+      const bytes = previous.get(abs);
+      await guard(abs);
+      if (bytes) {
+        await commitBytes(abs, bytes);
+        return;
+      }
+      cache.delete(abs);
+      await withRetry(() => fsx.unlink(abs), options.sleep ?? nodeSleep).catch(
+        (/** @type {any} */ err) => {
+          if (err?.code !== "ENOENT") throw err;
+        },
+      );
+    }
+    /**
+     * @param {string} from
+     * @param {string} to
+     */
+    async function rename(from, to) {
+      await fsx.mkdir(path.dirname(to), { recursive: true });
+      await withRetry(() => fsx.rename(from, to), options.sleep ?? nodeSleep);
+    }
     return {
       paths,
       /**
@@ -596,28 +664,44 @@ export function createDocumentStore(options) {
       setSection: (filePath, kind, name, body, opts) =>
         writeSection(filePath, kind, name, body, opts, remember),
       /**
-       * Puts every written file back to its bytes before the set, or
-       * removes it when it did not exist. Tries every file, then throws the
-       * first failure.
+       * Moves a job folder (archive and restore). Every file at both ends
+       * joins `paths`, so the commit holds the whole move.
+       * @param {string} fromDir
+       * @param {string} toDir
+       * @returns {Promise<{ path: string, rev: null }>}
+       */
+      async move(fromDir, toDir) {
+        const from = await guardJobFolder(fromDir);
+        const to = await guardJobFolder(toDir);
+        try {
+          await fsx.lstat(to);
+          throw new StoreError("conflict", `${display(to)} already exists.`);
+        } catch (err) {
+          if (/** @type {any} */ (err)?.code !== "ENOENT") throw err;
+        }
+        const files = await filesBelow(from);
+        await rename(from, to);
+        done.push({ from, to });
+        for (const f of files) {
+          cache.delete(f);
+          addPath(f);
+          addPath(path.join(to, path.relative(from, f)));
+        }
+        return { path: to, rev: null };
+      },
+      /**
+       * Undoes every write and move, newest first: a written file gets its
+       * bytes before the set back, or is removed when it did not exist, and
+       * a moved folder moves back. Tries every step, then throws the first
+       * failure.
        */
       async restore() {
         /** @type {unknown[]} */
         const failures = [];
-        for (const abs of [...paths].reverse()) {
-          const bytes = previous.get(abs);
+        for (const step of [...done].reverse()) {
           try {
-            await guard(abs);
-            if (bytes) {
-              await commitBytes(abs, bytes);
-            } else {
-              cache.delete(abs);
-              await withRetry(
-                () => fsx.unlink(abs),
-                options.sleep ?? nodeSleep,
-              ).catch((/** @type {any} */ err) => {
-                if (err?.code !== "ENOENT") throw err;
-              });
-            }
+            if ("file" in step) await undoFile(step.file);
+            else await rename(step.to, step.from);
           } catch (err) {
             failures.push(err);
           }

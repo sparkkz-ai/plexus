@@ -4,17 +4,6 @@
 
 /** The commands answered by `notImplemented`. */
 export const NOT_IMPLEMENTED = Object.freeze([
-  "job.setFields",
-  "job.setSection",
-  "job.log",
-  "job.decide",
-  "job.setCharter",
-  "ref.parse",
-  "ref.get",
-  "reminder.add",
-  "reminder.list",
-  "reminder.done",
-  "jobType.list",
   "file.open",
   "run.create",
   "run.list",

@@ -30,6 +30,16 @@ export const CARD_KIND = "Job card";
  *   empty when absent.
  * @property {(job: string) => unknown[]} [sessions] `Session` list of a job;
  *   empty when absent.
+ * @property {() => (JobType & { layer?: string })[]} [listJobTypes] Every job
+ *   type of the layer resolver, for `jobType.list`; only `task` when absent.
+ * @property {PluginCaller} [plugins] The plugin supervisor, for the refs
+ *   commands; no integrations when absent.
+ * @property {(message: string, error: unknown) => void} [log] Server log.
+ *
+ * @typedef {object} PluginCaller
+ * @property {() => string[]} ids
+ * @property {(id: string) => { interface: string, state: string }} info
+ * @property {(id: string, method: string, params: Record<string, unknown>) => Promise<Record<string, any>>} call
  *
  * @typedef {object} JobPlace Where a job's folder is.
  * @property {string} id
@@ -234,6 +244,19 @@ export function jobStats(deps) {
 /** @param {JobsDeps} deps */
 export function settingsOf(deps) {
   return deps.settings?.() ?? {};
+}
+
+/** @param {{ system: string, kind: string, id: string }} r */
+export const refKey = (r) => `${r.system}:${r.kind}:${r.id}`;
+
+/**
+ * Writes to the server log, or stderr without one.
+ * @param {JobsDeps} deps
+ * @param {string} message
+ * @param {unknown} [error]
+ */
+export function logOf(deps, message, error = null) {
+  (deps.log ?? ((m) => process.stderr.write(`${m}\n`)))(message, error);
 }
 
 /** @param {JobsDeps} deps */

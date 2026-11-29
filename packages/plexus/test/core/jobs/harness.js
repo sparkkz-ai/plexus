@@ -38,13 +38,17 @@ export const TOKENS = Object.freeze({
  * @property {() => number} lastSeq
  * @property {(id: string) => Promise<Record<string, any>>} front Front matter of jobs/<id>/job.md.
  * @property {(rel: string, text: string) => Promise<void>} put
+ * @property {import("../../../src/core/jobs/index.js").JobsDeps} deps The
+ *   jobs deps the handlers use.
+ * @property {{ message: string, error: unknown }[]} logged
  */
 
 /**
  * @param {import("node:test").TestContext} t
+ * @param {Record<string, any>} [extra] Further jobs deps (plugins, job types).
  * @returns {Promise<JobsHarness>}
  */
-export async function openJobsHarness(t) {
+export async function openJobsHarness(t, extra = {}) {
   const w = await openWriteHarness(t);
   /** @type {Record<string, any>} */
   const settings = structuredClone(SETTINGS_DEFAULTS);
@@ -69,20 +73,24 @@ export async function openJobsHarness(t) {
       [reviewerSession, { state: "live" }],
     ]),
   });
+  /** @type {{ message: string, error: unknown }[]} */
+  const logged = [];
+  const deps = {
+    store: w.store,
+    state: w.state,
+    dataDir: w.dataDir,
+    clock: w.clock,
+    settings: () => settings,
+    log: (/** @type {string} */ message, /** @type {unknown} */ error) =>
+      logged.push({ message, error }),
+    ...extra,
+  };
   const handlers = createHandlers({
     registry: LOADED,
     supervisor: fakeSupervisor({}),
     packages: fakePackages(),
-    jobs: {
-      store: w.store,
-      state: w.state,
-      dataDir: w.dataDir,
-      clock: w.clock,
-      settings: () => settings,
-    },
+    jobs: deps,
   });
-  /** @type {{ message: string, error: unknown }[]} */
-  const logged = [];
   const invoke = createInvoke({
     registry: LOADED,
     credentials,
@@ -97,6 +105,8 @@ export async function openJobsHarness(t) {
   const h = {
     w,
     settings,
+    deps,
+    logged,
     call(name, input, who = "user") {
       return invoke(name, input, { transport: "http", token: TOKENS[who] });
     },

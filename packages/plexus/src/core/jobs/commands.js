@@ -8,6 +8,8 @@ import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
 import { isoWithOffset } from "../render/time.js";
 import { compileCustomSchema } from "../schemas/index.js";
+import { dataPath } from "./archive.js";
+import { archivedConflict } from "./edit.js";
 import { byRank, placeAt } from "./rank.js";
 import {
   CARD_KIND,
@@ -436,15 +438,8 @@ function jobMove(deps) {
             { current_rev: job.rev },
           );
         }
-        if (job.archived) {
-          if ((args.status ?? "done") === "done") {
-            throw new CommandError(
-              "conflict",
-              "job is archived; move it out of done first",
-            );
-          }
-          // Restoring needs a folder move in the write set (RG-5b).
-          throw new Error("restoring an archived job is not built yet");
+        if (job.archived && (args.status ?? "done") === "done") {
+          throw archivedConflict();
         }
         return { job, plan: await planMove(deps, args, job) };
       },
@@ -454,9 +449,12 @@ function jobMove(deps) {
           written = job;
           return;
         }
+        // Moving an archived job out of done restores its folder first.
+        const live = livePlace(deps.dataDir, job.id);
+        if (job.archived) await docs.move(job.dir, live.dir);
         await writeRebalanced(deps, docs, plan.placement?.rebalanced ?? null);
         await docs.update(
-          job.file,
+          live.file,
           CARD_KIND,
           (doc) => {
             doc.frontMatter = plan.next;
@@ -468,14 +466,20 @@ function jobMove(deps) {
       },
       rows(_tx, c) {
         const { plan } = c.plan;
-        const job = /** @type {LoadedJob} */ (/** @type {unknown} */ (written));
-        const result = summarise(deps, job);
+        const job = c.plan.job;
+        const moved = /** @type {LoadedJob} */ (
+          /** @type {unknown} */ (written)
+        );
+        const result = summarise(deps, moved);
         if (plan) {
           result.updated = isoWithOffset(deps.clock.nowMs(), timezoneOf(deps));
         }
+        const restored = job.archived
+          ? [{ type: "job.restored", data: { path: dataPath(deps, job.dir) } }]
+          : [];
         return {
           result,
-          events: (plan?.events ?? []).map(
+          events: [...restored, ...(plan?.events ?? [])].map(
             (
               /** @type {{ type: string, data: Record<string, unknown> }} */ e,
             ) => ({
