@@ -73,7 +73,7 @@ test("api:X6 CLI with the server stopped", async (t) => {
   assert.deepEqual(finding, {
     check: "server",
     severity: "error",
-    message: "server not running",
+    message: "Server not running",
     fix: "plexus start",
   });
 

@@ -202,7 +202,7 @@ export async function runCli(argv, overrides = {}) {
       {
         check: "server",
         severity: "error",
-        message: "server not running",
+        message: "Server not running",
         fix: "plexus start",
       },
     ];
