@@ -11,6 +11,7 @@ import { createUlidGenerator } from "../../core/ids/index.js";
 import { exitCode, loadRegistry, REGISTRY } from "../../core/registry/index.js";
 import { runMcp } from "../mcp/server.js";
 import { runInit } from "./client/init/index.js";
+import { createLoginItem } from "./client/login/index.js";
 import { runOpen } from "./client/open/index.js";
 import { runStart } from "./client/start/index.js";
 import { dataDir, sessionsDir } from "./folders.js";
@@ -52,6 +53,8 @@ const DOCTOR_FAILED = 9;
  * @property {(folders: { data: string }) => Promise<Record<string, unknown>[]>} offlineDoctor
  *   The doctor checks that need no server (OP-3a); none until then.
  * @property {string} [dataFlag] The global `--data`, set for client commands.
+ * @property {import("./client/login/index.js").LoginItem} [loginItem]
+ *   Start at login (PK-2), used by `init` and `uninstall`.
  */
 
 const loaded = loadRegistry();
@@ -105,6 +108,11 @@ function defaults() {
       open: (input, d) => runOpen(input, d),
     },
     offlineDoctor: async () => [],
+    loginItem: createLoginItem({
+      platform: process.platform,
+      homedir: os.homedir(),
+      env: process.env,
+    }),
   };
 }
 

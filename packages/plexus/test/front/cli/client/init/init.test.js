@@ -109,6 +109,8 @@ async function setup(t) {
         secrets,
         randomBytes,
         desktop: false,
+        // No real login item; tests that need one pass a stub.
+        loginItem: undefined,
       },
       clientCommands: {
         init: runInit,
