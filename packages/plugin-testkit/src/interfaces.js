@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { fillPaths } from "plexus-plugin-sdk";
 import { SESSION_IDENTITY_PREFIXES } from "./manifest.js";
 import { createAjv, firstError } from "./schemas.js";
 
@@ -247,6 +248,7 @@ function holds(/** @type {any} */ tree, /** @type {any} */ value) {
  *   fixtures: {http: {interactions: any[]}, exec: {calls: any[]}},
  *   root: string,
  *   pluginDir: string,
+ *   dataDir: string,
  *   timeouts: {call: number, settle: number},
  *   open: (opts: {replayDir?: string, exempt?: boolean, label: string}) => Promise<{proc: any, init: any}>,
  *   snapshot: (dir: string) => Record<string, string>,
@@ -1143,7 +1145,11 @@ async function integrationTests(ctx, proc, call, calls) {
       (x) =>
         x.type === "http" &&
         String(x.method).toUpperCase() === fixture.method.toUpperCase() &&
-        x.url === fixture.url &&
+        x.url ===
+          fillPaths(fixture.url, {
+            plugin_dir: ctx.pluginDir,
+            data_dir: ctx.dataDir,
+          }) &&
         holds(parseBody(x.body), e.content),
     );
     if (!made)
