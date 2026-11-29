@@ -21,6 +21,8 @@ After taking the server lock, the server compares the config folder's `format_ve
 | F ≠ U | Refuse to start; `doctor` reports it (check `format_version`). This means `state.db` was restored from a different version. |
 | No `plexus.yaml` | Refuse; the folders are not initialised. |
 
+A refusal fails start-up with error code `invalid` (CLI exit 5) and `details: {format_version: F, server_format_version: C, user_version: U}`.
+
 Migration runs only at server start. There is no separate migrate command.
 
 ### 1.3 Step format
