@@ -4,9 +4,6 @@
 
 /** The commands answered by `notImplemented`. */
 export const NOT_IMPLEMENTED = Object.freeze([
-  "mail.send",
-  "mail.read",
-  "mail.ack",
   "outbox.approveFromChat",
   "custom.propose",
   "config.propose",

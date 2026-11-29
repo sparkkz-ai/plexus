@@ -34,8 +34,8 @@ function liveSession(h, role, job, state = "live") {
   h.sessions.state.db
     .prepare(
       `INSERT INTO sessions (id, role, job, name, host, runtime, host_ref, report_to, credential,
-         token_sha256, state, created_at, started_at, last_seen_at)
-       VALUES (?, ?, ?, ?, 'host-fake', 'runtime-fake', ?, 'user', 'agent', ?, ?, ?, ?, ?)`,
+         token_sha256, state, created_at, started_at, last_seen_at, ended_at)
+       VALUES (?, ?, ?, ?, 'host-fake', 'runtime-fake', ?, 'user', 'agent', ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -48,6 +48,7 @@ function liveSession(h, role, job, state = "live") {
       at,
       at,
       at,
+      state === "ended" ? at : null,
     );
   return { id, token };
 }
@@ -377,8 +378,8 @@ test(
   OPTS,
   async (t) => {
     const h = await openSessionsHarness(t);
-    const ended = liveSession(h, "worker", "node22", "ended");
-    const lost = liveSession(h, "worker", "node22", "lost");
+    const ended = liveSession(h, "job_orchestrator", "node22", "ended");
+    const lost = liveSession(h, "job_orchestrator", "node22", "lost");
     for (const s of [ended, lost]) {
       refused(
         await h.call("mail.send", {
@@ -389,7 +390,7 @@ test(
         "conflict",
       );
     }
-    const live = liveSession(h, "worker", "node22");
+    const live = liveSession(h, "job_orchestrator", "node22");
     const ok = await h.ok("mail.send", {
       to: `session:${live.id}`,
       kind: "notice",
@@ -423,7 +424,7 @@ test(
   async (t) => {
     const h = await openSessionsHarness(t);
     const orch = await orchestrator(h);
-    const other = liveSession(h, "worker", "node22");
+    const other = liveSession(h, "job_orchestrator", "node22");
     refused(
       await h.call("mail.read", { box: `session:${other.id}` }, orch.token),
       "forbidden",

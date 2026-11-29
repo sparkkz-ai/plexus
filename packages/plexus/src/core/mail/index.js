@@ -1,0 +1,338 @@
+// Mailboxes (SE-3a): `mail.send`, `mail.read`, `mail.ack` (api
+// `commands/mail.md`; behaviour `mailbox.md`; data `state.md` messages and
+// acks). Deliveries and wake-ups are SE-3b's.
+
+import { resolveShortId } from "../ids/index.js";
+import { findJob } from "../jobs/read.js";
+import { CommandError } from "../registry/errors.js";
+import { encodeCursor } from "../registry/paging.js";
+import { isoWithOffset } from "../render/time.js";
+import { canReadBox } from "../sessions/leases/index.js";
+
+/**
+ * @typedef {import("../jobs/read.js").JobsDeps} MailDeps
+ * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../registry/credentials.js").Caller} Caller
+ * @typedef {import("node:sqlite").DatabaseSync} Db
+ */
+
+/** The commands `createMailCommands` answers. */
+export const MAIL_COMMANDS = Object.freeze([
+  "mail.send",
+  "mail.read",
+  "mail.ack",
+]);
+
+/** Kinds only the user sends. */
+const USER_KINDS = new Set(["chat", "request"]);
+
+/** Session states a `session:` box accepts messages in. */
+const OPEN = new Set(["starting", "live"]);
+
+/** @param {MailDeps} deps */
+const tz = (deps) => deps.settings?.().timezone ?? "system";
+
+/** @param {Db} db @param {string} box */
+const ackedSeq = (db, box) =>
+  Number(
+    /** @type {any} */ (
+      db.prepare("SELECT acked_seq FROM acks WHERE mailbox = ?").get(box)
+    )?.acked_seq ?? 0,
+  );
+
+/**
+ * Wraps a message body so it cannot close its envelope (API README 4.4).
+ * @param {string} id
+ * @param {string} text
+ */
+function wrap(id, text) {
+  const safe = text.replaceAll("</external", "<\\/external");
+  return `<external source="mail" id="${id}">${safe}</external>`;
+}
+
+/**
+ * The registry `Message` of a row.
+ * @param {Record<string, any>} row
+ * @param {{ acked: number, timezone: string, wrapped: boolean }} o
+ */
+function toMessage(row, o) {
+  const from = String(row.from_actor);
+  const external = o.wrapped && from !== "user" && from !== "server";
+  return {
+    id: row.id,
+    box: row.mailbox,
+    seq: Number(row.seq),
+    from,
+    kind: row.kind,
+    subject: row.subject ?? null,
+    body: external ? wrap(row.id, row.body) : row.body,
+    data: JSON.parse(row.data),
+    job: row.job ?? null,
+    run: row.run ?? null,
+    action: row.action_id ?? null,
+    session: row.session ?? null,
+    reply_to: row.reply_to ?? null,
+    created: isoWithOffset(Number(row.created_at), o.timezone),
+    acked: Number(row.seq) <= o.acked,
+    resolved_at:
+      row.resolved_at === null || row.resolved_at === undefined
+        ? null
+        : isoWithOffset(Number(row.resolved_at), o.timezone),
+  };
+}
+
+/**
+ * The box a read or ack names, after the box rule: an agent or reviewer may
+ * use its own session box or a role box whose lease it holds; the user any.
+ * @param {Db} db
+ * @param {Caller} caller
+ * @param {string | undefined} box
+ */
+function readableBox(db, caller, box) {
+  if (caller.credential === "user") return box ?? "user";
+  const target = box ?? `session:${caller.session}`;
+  if (caller.session === undefined || !canReadBox(db, caller.session, target)) {
+    throw new CommandError(
+      "forbidden",
+      `This session may not read mailbox ${target}.`,
+    );
+  }
+  return target;
+}
+
+/**
+ * The full id of a row of `table` named by a full or short id, or null.
+ * @param {Db} db
+ * @param {"messages" | "actions"} table
+ * @param {string} input
+ */
+function findId(db, table, input) {
+  const ids = db
+    .prepare(`SELECT id FROM ${table} WHERE upper(id) LIKE ?`)
+    .all(`%${input.slice(-8).toUpperCase()}`)
+    .map((r) => String(r.id));
+  return resolveShortId(input, ids);
+}
+
+/**
+ * @param {MailDeps} deps
+ * @param {string} job
+ */
+async function needJob(deps, job) {
+  if (!(await findJob(deps.dataDir, job))) {
+    throw new CommandError("not_found", `Job ${job} does not exist.`);
+  }
+}
+
+/**
+ * @param {MailDeps} deps
+ * @returns {Handler}
+ */
+function mailSend(deps) {
+  return async (args, ctx) => {
+    if (args.kind === "worker_done") {
+      throw new CommandError("forbidden", "Only the server sends worker_done.");
+    }
+    if (USER_KINDS.has(args.kind) && ctx.caller.credential !== "user") {
+      throw new CommandError(
+        "forbidden",
+        `Only the user sends ${args.kind} messages.`,
+      );
+    }
+    if (args.kind === "answer" && !args.reply_to) {
+      throw new CommandError("invalid", "An answer needs reply_to.", {
+        errors: [{ path: "/reply_to", message: "required for an answer" }],
+      });
+    }
+    const to = String(args.to);
+    const roleJob = "role:job_orchestrator:";
+    if (to.startsWith(roleJob)) await needJob(deps, to.slice(roleJob.length));
+    if (args.job) await needJob(deps, args.job);
+    const from = /** @type {string} */ (ctx.actor);
+    const timezone = tz(deps);
+    return ctx.write({
+      job: args.job,
+      rows(tx) {
+        const db = tx.db;
+        if (to.startsWith("session:")) {
+          const id = to.slice("session:".length);
+          const s = /** @type {any} */ (
+            db.prepare("SELECT state FROM sessions WHERE id = ?").get(id)
+          );
+          if (!s) {
+            throw new CommandError(
+              "not_found",
+              `Session ${id} does not exist.`,
+            );
+          }
+          if (!OPEN.has(s.state)) {
+            throw new CommandError(
+              "conflict",
+              `Session ${id} is ${s.state}; it no longer receives messages.`,
+              { state: s.state },
+            );
+          }
+        }
+        /** @type {string | null} */
+        let replyTo = null;
+        if (args.reply_to) {
+          replyTo = findId(db, "messages", args.reply_to);
+          if (!replyTo) {
+            throw new CommandError(
+              "not_found",
+              `Message ${args.reply_to} does not exist.`,
+            );
+          }
+        }
+        const action = args.action
+          ? (findId(db, "actions", args.action) ?? args.action)
+          : null;
+        const id = tx.nextId();
+        const seq = db
+          .prepare(
+            `INSERT INTO messages (id, mailbox, kind, from_actor, job, run, action_id, subject, body, reply_to, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            id,
+            to,
+            args.kind,
+            from,
+            args.job ?? null,
+            args.run ?? null,
+            action,
+            args.subject ?? null,
+            args.body,
+            replyTo,
+            tx.nowMs,
+          ).lastInsertRowid;
+        if (args.kind === "answer") {
+          db.prepare(
+            `UPDATE messages SET resolved_at = ?
+             WHERE id = ? AND kind = 'request' AND resolved_at IS NULL`,
+          ).run(tx.nowMs, replyTo);
+        }
+        const row = /** @type {any} */ (
+          db.prepare("SELECT * FROM messages WHERE seq = ?").get(seq)
+        );
+        return {
+          result: toMessage(row, {
+            acked: ackedSeq(db, to),
+            timezone,
+            wrapped: false,
+          }),
+          events: [
+            {
+              type: "message.created",
+              actor: from,
+              job: args.job ?? null,
+              data: { message_id: id, mailbox: to, kind: args.kind },
+            },
+          ],
+        };
+      },
+    });
+  };
+}
+
+/**
+ * @param {MailDeps} deps
+ * @returns {Handler}
+ */
+function mailRead(deps) {
+  return (args, ctx) => {
+    const db = deps.state.db;
+    const box = readableBox(db, ctx.caller, args.box);
+    const acked = ackedSeq(db, box);
+    const page = ctx.page ?? { limit: 50, after: null };
+    const after = Math.max(
+      Number(page.after?.[0] ?? 0),
+      args.include_acked ? 0 : acked,
+    );
+    const rows = /** @type {any[]} */ (
+      db
+        .prepare(
+          "SELECT * FROM messages WHERE mailbox = ? AND seq > ? ORDER BY seq LIMIT ?",
+        )
+        .all(box, after, page.limit + 1)
+    );
+    const items = rows.slice(0, page.limit).map((row) =>
+      toMessage(row, {
+        acked,
+        timezone: tz(deps),
+        wrapped: ctx.caller.credential !== "user",
+      }),
+    );
+    const last = items.at(-1);
+    return {
+      items,
+      next_cursor:
+        rows.length > page.limit && last
+          ? encodeCursor("mail.read", [last.seq])
+          : null,
+    };
+  };
+}
+
+/**
+ * @param {MailDeps} deps
+ * @returns {Handler}
+ */
+function mailAck(deps) {
+  return async (args, ctx) => {
+    const db = deps.state.db;
+    const box = readableBox(db, ctx.caller, args.box);
+    const top = Number(
+      /** @type {any} */ (
+        db
+          .prepare("SELECT MAX(seq) AS n FROM messages WHERE mailbox = ?")
+          .get(box)
+      )?.n ?? 0,
+    );
+    if (args.upto > top) {
+      throw new CommandError(
+        "invalid",
+        `Mailbox ${box} has no message ${args.upto}; its last is ${top}.`,
+        { errors: [{ path: "/upto", message: `must be at most ${top}` }] },
+      );
+    }
+    const current = ackedSeq(db, box);
+    if (args.upto <= current) return { box, acked_seq: current };
+    const actor = /** @type {string} */ (ctx.actor);
+    return ctx.write({
+      rows(tx) {
+        tx.db
+          .prepare(
+            `INSERT INTO acks (mailbox, acked_seq, acked_at, acked_by) VALUES (?, ?, ?, ?)
+             ON CONFLICT (mailbox) DO UPDATE SET acked_seq = MAX(acked_seq, excluded.acked_seq),
+               acked_at = excluded.acked_at, acked_by = excluded.acked_by`,
+          )
+          .run(box, args.upto, tx.nowMs, actor);
+        const acked = ackedSeq(tx.db, box);
+        return {
+          result: { box, acked_seq: acked },
+          events: [
+            {
+              type: "message.acked",
+              actor,
+              data: { mailbox: box, acked_seq: acked },
+            },
+          ],
+        };
+      },
+    });
+  };
+}
+
+/**
+ * The handlers of `mail.send`, `mail.read` and `mail.ack`.
+ * @param {MailDeps} deps
+ * @returns {Record<string, Handler>}
+ */
+export function createMailCommands(deps) {
+  return {
+    "mail.send": mailSend(deps),
+    "mail.read": mailRead(deps),
+    "mail.ack": mailAck(deps),
+  };
+}
