@@ -4,6 +4,7 @@
 import { AUTH_COMMANDS } from "../auth/index.js";
 import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
+import { createOutboxHandlers, OUTBOX_COMMANDS } from "../outbox/index.js";
 import { createRunHandlers, RUN_COMMANDS } from "../runs/index.js";
 import {
   createScheduleCommands,
@@ -61,6 +62,7 @@ export const IMPLEMENTED = Object.freeze([
   ...AUTH_COMMANDS,
   ...SCHEDULE_COMMANDS,
   ...RUN_COMMANDS,
+  ...OUTBOX_COMMANDS,
 ]);
 
 /**
@@ -133,6 +135,9 @@ export function registryList(loaded, version) {
  * @param {{ list(): unknown, run(args: { id: string }): unknown }} [options.scheduler]
  *   The scheduler the `schedule.*` commands use (`createScheduler`). Without
  *   it they answer like stubs.
+ * @param {import("../outbox/index.js").OutboxDeps} [options.outbox] The
+ *   state, plugins and config the outbox commands use. Without it they
+ *   answer like stubs.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -198,5 +203,8 @@ export function createHandlers(options) {
   );
   if (options.auth) Object.assign(table, options.auth);
   else for (const name of AUTH_COMMANDS) table[name] = notImplemented(name);
+  if (options.outbox)
+    Object.assign(table, createOutboxHandlers(options.outbox));
+  else for (const name of OUTBOX_COMMANDS) table[name] = notImplemented(name);
   return table;
 }
