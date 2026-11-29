@@ -1285,6 +1285,13 @@ runtime-claude-code:
                 - plexus
             effect: deny
           note: folder form denies only servers named in ~/.claude.json
+        - rule:
+            action:
+              mcp: "*"
+              except:
+                - plexus
+            effect: deny
+          note: asked, not denied
     - role: worker
       data_dir: C:\Users\alice\plexus-data
       config_dir: C:\Users\alice\plexus-config\

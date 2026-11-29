@@ -1,6 +1,7 @@
 // RC-1: runtime-claude-code model, launch and permissions (plugin/runtime.md
 // 1 to 4 and 6), called on the plugin object without a process.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,7 @@ import {
   claudeRoot,
   createPlugin,
 } from "../../../plugins/runtime-claude-code/src/plugin.js";
+import { createTempFolders } from "../../helpers/folders.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HOME = path.join(HERE, "home");
@@ -489,5 +491,138 @@ describe("runtime-claude-code permissions", () => {
         else assert.equal(u, undefined);
       }
     }
+  });
+});
+
+// RC-2: SCR-036 (1) and (3), SCR-037 and the permission-file drift check
+// (plugin/runtime.md 4.2, 4.3 and 6).
+describe("runtime-claude-code permissions, MCP sources and drift", () => {
+  /** @param {any} result */
+  const folderJson = (result) => JSON.parse(result.folder[0].content);
+
+  test("plan:RC-2-9 the folder form with an MCP deny turns off project MCP servers", async () => {
+    const p = await plugin({ home: HOME });
+    for (const role of ROLES) {
+      const r = await p.permissions(params(role));
+      const doc = folderJson(r);
+      const denied = !role.includes("orchestrator");
+      if (denied) assert.equal(doc.enableAllProjectMcpServers, false, role);
+      else assert.ok(!("enableAllProjectMcpServers" in doc), role);
+      // Only the folder form carries it; the launch form uses strict MCP.
+      const launch = JSON.parse(r.launch.files[0].content);
+      assert.ok(!("enableAllProjectMcpServers" in launch), role);
+      // Servers come from ~/.claude.json only, never from a .mcp.json.
+      assert.deepEqual(
+        doc.permissions.deny.filter((/** @type {string} */ x) =>
+          x.startsWith("mcp__"),
+        ),
+        denied ? ["mcp__kit-home", "mcp__kit-project"] : [],
+        role,
+      );
+    }
+  });
+
+  test("plan:RC-2-10 poll: allow_mcp servers are loaded in the launch form and not denied in the folder form", async () => {
+    const p = await plugin({ home: HOME });
+    const r = await p.permissions(
+      params("poll", {
+        allow_mcp: [
+          { server: "kit-project", tools: ["get_issue"] },
+          { server: "kit-home", tools: ["search"] },
+        ],
+      }),
+    );
+    assert.equal(r.ok, true);
+    const mcp = r.launch.files.find(
+      (/** @type {any} */ f) => f.name === "mcp.json",
+    );
+    assert.deepEqual(JSON.parse(mcp.content), {
+      mcpServers: {
+        plexus: { command: "plexus", args: ["mcp"] },
+        "kit-project": { command: "kit-project" },
+        "kit-home": { command: "kit-home" },
+      },
+    });
+    assert.ok(r.launch.argv.includes("--strict-mcp-config"));
+    const doc = folderJson(r);
+    assert.deepEqual(
+      doc.permissions.deny.filter((/** @type {string} */ x) =>
+        x.startsWith("mcp__"),
+      ),
+      [],
+    );
+    assert.equal(doc.enableAllProjectMcpServers, false);
+    for (const s of [settings(r), doc.permissions]) {
+      assert.ok(s.allow.includes("mcp__kit-project__get_issue"));
+      assert.ok(s.allow.includes("mcp__kit-home__search"));
+    }
+    // Other roles get no exception from allow_mcp.
+    const w = await p.permissions(
+      params("worker", {
+        allow_mcp: [{ server: "kit-home", tools: ["search"] }],
+      }),
+    );
+    assert.ok(folderSettings(w).deny.includes("mcp__kit-home"));
+  });
+
+  test("plan:RC-2-11 poll: an allow_mcp server missing from ~/.claude.json is listed in unmapped", async () => {
+    const p = await plugin({ home: HOME });
+    const policy = v1Policy("poll");
+    const r = await p.permissions(
+      params("poll", {
+        policy,
+        allow_mcp: [{ server: "linear", tools: ["get_issue"] }],
+      }),
+    );
+    const mcp = r.launch.files.find(
+      (/** @type {any} */ f) => f.name === "mcp.json",
+    );
+    assert.deepEqual(Object.keys(JSON.parse(mcp.content).mcpServers), [
+      "plexus",
+    ]);
+    const deny = policy.find((/** @type {any} */ x) => x.action.mcp === "*");
+    assert.ok(
+      r.unmapped.some(
+        (/** @type {any} */ u) =>
+          JSON.stringify(u.rule) === JSON.stringify(deny) &&
+          u.note.includes("linear"),
+      ),
+      JSON.stringify(r.unmapped),
+    );
+  });
+
+  test("plan:RC-2-12 reviewer: the MCP deny is listed as asked, not denied", async () => {
+    const p = await plugin();
+    for (const role of ROLES) {
+      const policy = v1Policy(role);
+      const r = await p.permissions(params(role, { policy }));
+      const deny = policy.find((/** @type {any} */ x) => x.action.mcp === "*");
+      const notes = r.unmapped
+        .filter(
+          (/** @type {any} */ u) =>
+            JSON.stringify(u.rule) === JSON.stringify(deny),
+        )
+        .map((/** @type {any} */ u) => u.note);
+      assert.equal(notes.includes("asked, not denied"), role === "reviewer");
+    }
+  });
+
+  test("plan:RC-2-13 drift: the result changes only when its inputs or ~/.claude.json change", async (t) => {
+    const { rootDir } = await createTempFolders(t);
+    const home = path.join(rootDir, "home");
+    fs.mkdirSync(home);
+    const write = (/** @type {any} */ doc) =>
+      fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify(doc));
+    write({ mcpServers: { one: { command: "one" } } });
+    const p = await plugin({ home });
+    const written = JSON.stringify(await p.permissions(params("worker")));
+    assert.equal(
+      JSON.stringify(await p.permissions(params("worker"))),
+      written,
+    );
+    write({ mcpServers: { one: { command: "one" }, two: { command: "two" } } });
+    const now = await p.permissions(params("worker"));
+    assert.notEqual(JSON.stringify(now), written);
+    assert.ok(folderSettings(now).deny.includes("mcp__two"));
   });
 });
