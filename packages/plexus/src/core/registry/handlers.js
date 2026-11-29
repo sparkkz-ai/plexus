@@ -25,6 +25,7 @@ import {
   createLeaseCommands,
   LEASE_COMMANDS,
 } from "../sessions/leases/index.js";
+import { createStorageHandlers, STORAGE_COMMANDS } from "../storage/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { CommandError } from "./errors.js";
 import { NOT_IMPLEMENTED } from "./stubs.js";
@@ -82,6 +83,7 @@ export const IMPLEMENTED = Object.freeze([
   ...SERVER_COMMANDS,
   ...CONFIG_COMMANDS,
   ...LEASE_COMMANDS,
+  ...STORAGE_COMMANDS,
 ]);
 
 /**
@@ -256,5 +258,7 @@ export function createHandlers(options) {
   } else {
     for (const name of CONFIG_COMMANDS) table[name] = notImplemented(name);
   }
+  if (options.jobs) Object.assign(table, createStorageHandlers(options.jobs));
+  else for (const name of STORAGE_COMMANDS) table[name] = notImplemented(name);
   return table;
 }

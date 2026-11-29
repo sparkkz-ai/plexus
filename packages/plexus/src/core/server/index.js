@@ -41,6 +41,7 @@ import {
   secretAccount,
 } from "../secrets/index.js";
 import { createSessionReconciler } from "../sessions/index.js";
+import { storageJobs } from "../storage/index.js";
 import { createDocumentStore } from "../store/documents/index.js";
 import {
   FORMAT_VERSION,
@@ -451,6 +452,7 @@ export async function startServer(options) {
       jobs: {
         "core:archive": archiveJob(jobsDeps),
         "core:sessions-reconcile": reconciler.job,
+        ...storageJobs(jobsDeps),
       },
       declared: () => [
         ...(supervisor?.ids() ?? [])

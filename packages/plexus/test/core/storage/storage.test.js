@@ -263,6 +263,7 @@ test(
     await h.put(".plexus/logs/server-new.log", "x");
     await h.put(".plexus/cache/old.tmp", "x");
     await age(h, ".plexus/logs/server-old.log", 91);
+    await age(h, ".plexus/logs/server-new.log", 1);
     await age(h, ".plexus/cache/old.tmp", 31);
 
     const deleted = await runRetention(h.deps, h.w.wp, LIMITS);
