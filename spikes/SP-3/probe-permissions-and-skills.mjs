@@ -389,10 +389,24 @@ export async function runPermissionsAndSkillsProbe() {
         uninstalledCleanly:
           uninstallRes.exitCode === 0 &&
           removeMktRes.exitCode === 0 &&
-          listAfterUninstall.length === 0,
+          !listAfterUninstall.some((entry) => String(entry.id).startsWith('plexus@')),
+        uninstall: {
+          exitCode: uninstallRes.exitCode,
+          stdout: uninstallRes.stdout.trim(),
+          stderr: uninstallRes.stderr.trim(),
+        },
+        marketplaceRemove: {
+          exitCode: removeMktRes.exitCode,
+          stdout: removeMktRes.stdout.trim(),
+          stderr: removeMktRes.stderr.trim(),
+        },
+        // Claude Code 2.1.332 also lists built-in plugins (`<name>@builtin`) in `plugin list --json`.
+        pluginIdsAfterUninstall: listAfterUninstall.map((entry) => entry.id),
         repeatUninstallExitCodeWhenAbsent: repeatUninstallWhenAbsent.exitCode,
+        repeatUninstallStderrWhenAbsent: repeatUninstallWhenAbsent.stderr.trim(),
       },
       cleanupVerified,
+      lingeringProcessesAfterCleanup: sb.lingeringAfterCleanup(),
     };
   } catch (err) {
     await sb.cleanup();

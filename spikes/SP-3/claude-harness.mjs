@@ -208,7 +208,9 @@ export function sendWakeToSessionSocket(socketPath, peerToken, text) {
  * @param {string} binPath
  */
 export function createIsolatedClaudeSandbox(prefix, binPath) {
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  // Resolve symlinks: on macOS `os.tmpdir()` is `/var/folders/...` -> `/private/var/folders/...`,
+  // and Claude Code keys workspace trust and rule paths on the real path.
+  const tmpRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   const homeDir = path.join(tmpRoot, 'home');
   const cfgDir = path.join(homeDir, '.claude');
   fs.mkdirSync(cfgDir, { recursive: true });
@@ -228,6 +230,23 @@ export function createIsolatedClaudeSandbox(prefix, binPath) {
   baseEnv.CLAUDE_CONFIG_DIR = cfgDir;
   baseEnv.ANTHROPIC_API_KEY = 'sk-ant-mock-sp3-local';
   baseEnv.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1';
+
+  // Interactive (`--bg`) sessions use `ANTHROPIC_API_KEY` only when its last 20 characters are in
+  // `customApiKeyResponses.approved` (the "Use custom API key" answer); `-p` runs use it regardless.
+  fs.writeFileSync(
+    path.join(cfgDir, '.claude.json'),
+    JSON.stringify(
+      {
+        customApiKeyResponses: {
+          approved: [baseEnv.ANTHROPIC_API_KEY.trim().slice(-20)],
+          rejected: [],
+        },
+      },
+      null,
+      2,
+    ),
+    'utf8',
+  );
 
   /**
    * Pre-seeds workspace trust in the isolated `.claude.json` for `trustedDirs`.
@@ -297,8 +316,49 @@ export function createIsolatedClaudeSandbox(prefix, binPath) {
     });
   }
 
+  /**
+   * Lists processes started for this sandbox: their command line names the sandbox's temp root
+   * (the daemon's `--spawned-by` cwd) or its daemon folder (`/tmp/cc-daemon-<uid>/<hash>/`, the
+   * spare `bg-pty-host`/`bg-spare` processes). POSIX only; returns [] on Windows.
+   * @param {string[]} markers
+   * @returns {Array<{ pid: number, command: string }>}
+   */
+  function listSandboxProcesses(markers) {
+    if (process.platform === 'win32' || markers.length === 0) return [];
+    let out = '';
+    try {
+      out = cp.execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' });
+    } catch {
+      return [];
+    }
+    const found = [];
+    for (const line of out.split('\n')) {
+      const m = /^\s*(\d+)\s+(.*)$/.exec(line);
+      if (!m || Number(m[1]) === process.pid) continue;
+      if (markers.some((marker) => m[2].includes(marker))) {
+        found.push({ pid: Number(m[1]), command: m[2] });
+      }
+    }
+    return found;
+  }
+
+  /** @type {Array<{ pid: number, command: string }>} */
+  let lingeringAfterCleanup = [];
+
   async function cleanup() {
     const pidsToTerminate = new Set();
+    const markers = [tmpRoot];
+    try {
+      const daemonLog = path.join(cfgDir, 'daemon.log');
+      if (fs.existsSync(daemonLog)) {
+        const m = /control socket bound at (\S+)[\\/]control\.sock/.exec(
+          fs.readFileSync(daemonLog, 'utf8'),
+        );
+        if (m) markers.push(m[1]);
+      }
+    } catch {
+      // ignore
+    }
     try {
       const sessionsDir = path.join(cfgDir, 'sessions');
       if (fs.existsSync(sessionsDir)) {
@@ -345,8 +405,24 @@ export function createIsolatedClaudeSandbox(prefix, binPath) {
     }
 
     await new Promise((r) => setTimeout(r, 500));
+    // Orphaned spare hosts exit on their own within a few seconds; terminate any that do not.
+    let lingering = listSandboxProcesses(markers);
+    for (let i = 0; i < 30 && lingering.length > 0; i++) {
+      if (i === 20) {
+        for (const p of lingering) {
+          try {
+            process.kill(p.pid);
+          } catch {
+            // already exited
+          }
+        }
+      }
+      await new Promise((r) => setTimeout(r, 500));
+      lingering = listSandboxProcesses(markers);
+    }
+    lingeringAfterCleanup = lingering;
     fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    return !fs.existsSync(tmpRoot);
+    return !fs.existsSync(tmpRoot) && lingering.length === 0;
   }
 
   return {
@@ -358,6 +434,7 @@ export function createIsolatedClaudeSandbox(prefix, binPath) {
     execSyncClaude,
     execAsyncClaude,
     cleanup,
+    lingeringAfterCleanup: () => lingeringAfterCleanup,
   };
 }
 

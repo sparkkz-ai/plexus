@@ -33,14 +33,14 @@ function readPeerToken(cfgDir, rec) {
   const exactKeyPath = path.join(sessionsDir, exactKeyName);
   if (fs.existsSync(exactKeyPath)) {
     const data = JSON.parse(fs.readFileSync(exactKeyPath, 'utf8'));
-    return { keyFilename: exactKeyName, peerToken: data.peerToken };
+    return { keyFilename: exactKeyName, peerToken: data.peerToken, derivedExactly: true };
   }
   const fallback = fs
     .readdirSync(sessionsDir)
     .find((f) => f.startsWith(`${rec.pid}.`) && f.endsWith('.key'));
-  if (!fallback) return { keyFilename: null, peerToken: undefined };
+  if (!fallback) return { keyFilename: null, peerToken: undefined, derivedExactly: false };
   const data = JSON.parse(fs.readFileSync(path.join(sessionsDir, fallback), 'utf8'));
-  return { keyFilename: fallback, peerToken: data.peerToken };
+  return { keyFilename: fallback, peerToken: data.peerToken, derivedExactly: false };
 }
 
 export async function runBgAndSessionsProbe() {
@@ -160,9 +160,16 @@ export async function runBgAndSessionsProbe() {
       }
     }
 
+    if (!idleSessionRec) {
+      throw new Error(
+        `No idle session record for job ${JSON.stringify(jobId)}: spawn exit ${wtSpawn.exitCode}, ` +
+          `stdout ${JSON.stringify(wtSpawn.stdout.trim())}, stderr ${JSON.stringify(wtSpawn.stderr.trim())}`,
+      );
+    }
+
     // 4. Wake idle session over `messagingSocketPath` (`sessions/<pid>.json` + `<pid>.<sha256>.key`)
     const turnsBeforeIdleWake = api.mainTurns.length;
-    const { keyFilename, peerToken } = readPeerToken(sb.cfgDir, idleSessionRec);
+    const { keyFilename, peerToken, derivedExactly } = readPeerToken(sb.cfgDir, idleSessionRec);
     await sendWakeToSessionSocket(
       idleSessionRec.messagingSocketPath,
       peerToken,
@@ -244,6 +251,12 @@ export async function runBgAndSessionsProbe() {
       if (busyRec?.messagingSocketPath) break;
       await new Promise((r) => setTimeout(r, 150));
     }
+    if (!busyRec) {
+      throw new Error(
+        `No session record for busy job ${JSON.stringify(busyJobId)}: spawn exit ${busySpawn.exitCode}, ` +
+          `stderr ${JSON.stringify(busySpawn.stderr.trim())}`,
+      );
+    }
     const turnsBeforeBusyQueue = api.mainTurns.length;
     const busyAuth = readPeerToken(sb.cfgDir, busyRec);
     await sendWakeToSessionSocket(
@@ -281,6 +294,7 @@ export async function runBgAndSessionsProbe() {
         exitCode: wtSpawn.exitCode,
         jobId,
         rawStdout: wtSpawn.stdout.trim(),
+        rawStderr: wtSpawn.stderr.trim(),
       },
       agentsJsonStates: {
         whileRunningStatus: runningEntry?.status || null,
@@ -291,11 +305,13 @@ export async function runBgAndSessionsProbe() {
       socketWakeIdle: {
         wokeAndRanNextTurn,
         socketKind: process.platform === 'win32' ? 'named-pipe' : 'unix-domain-socket',
-        socketPattern:
-          process.platform === 'win32'
-            ? '\\\\.\\pipe\\LOCAL\\cc-msg-<32hex>'
-            : '/tmp/cc-socks-<uid>/<pid>.sock (or $XDG_RUNTIME_DIR/cc-socks/<pid>.sock)',
+        observedSocketPath: idleSessionRec.messagingSocketPath,
+        observedSocketPattern: idleSessionRec.messagingSocketPath
+          .split(String(idleSessionRec.pid))
+          .join('<pid>')
+          .replace(/cc-msg-[0-9a-f]{32}/, 'cc-msg-<32hex>'),
         keyFilename,
+        keyFilenameDerivedFromSocketPath: derivedExactly,
       },
       socketQueueWhileBusyManual: {
         queuedAndRanNextTurn,
@@ -314,6 +330,7 @@ export async function runBgAndSessionsProbe() {
         gitWorktreeRemoveWithoutForceOk,
       },
       cleanupVerified,
+      lingeringProcessesAfterCleanup: sb.lingeringAfterCleanup(),
     };
   } catch (err) {
     if (releaseHeldTurn) releaseHeldTurn();
