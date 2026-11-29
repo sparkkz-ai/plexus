@@ -149,7 +149,7 @@ describe("IG-1b describe", () => {
     const plugin = createPlugin({ now: () => 0 });
     assert.equal(plugin.describe.capabilities.poll, true);
     assert.equal(plugin.describe.capabilities.refs, true);
-    assert.equal(plugin.describe.capabilities.actions, false);
+    assert.equal(plugin.describe.capabilities.actions, true);
     assert.equal(plugin.describe.timeouts?.poll, 120000);
   });
 });

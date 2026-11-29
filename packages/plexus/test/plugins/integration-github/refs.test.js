@@ -627,7 +627,7 @@ test("IG-1b describe declares refs and poll, with pr and issue kinds", () => {
   assert.deepEqual(d.capabilities, {
     refs: true,
     poll: true,
-    actions: false,
+    actions: true,
     ref_kinds: ["pr", "issue"],
   });
 });

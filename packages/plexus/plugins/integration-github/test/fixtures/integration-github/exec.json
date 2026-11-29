@@ -1,0 +1,124 @@
+{
+  "calls": [
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/w/app-node22",
+        "rev-parse",
+        "--abbrev-ref",
+        "HEAD"
+      ],
+      "exit": 0,
+      "stdout": "feature/node22\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["git", "-C", "/w/app-node22", "rev-parse", "HEAD"],
+      "exit": 0,
+      "stdout": "3f9c2a1e5b7d6c4f8a3b2c1d0e9f8a7b6c5d4e3f\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["git", "-C", "/w/app-node22", "remote", "-v"],
+      "exit": 0,
+      "stdout": "origin\thttps://github.com/example-org/app.git (fetch)\norigin\thttps://github.com/example-org/app.git (push)\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/w/app-node22",
+        "merge-base",
+        "--is-ancestor",
+        "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90",
+        "3f9c2a1e5b7d6c4f8a3b2c1d0e9f8a7b6c5d4e3f"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/w/app-node22",
+        "rev-parse",
+        "--abbrev-ref",
+        "HEAD"
+      ],
+      "exit": 0,
+      "stdout": "feature/node22\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["git", "-C", "/w/app-node22", "rev-parse", "HEAD"],
+      "exit": 0,
+      "stdout": "3f9c2a1e5b7d6c4f8a3b2c1d0e9f8a7b6c5d4e3f\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["git", "-C", "/w/app-node22", "remote", "-v"],
+      "exit": 0,
+      "stdout": "origin\thttps://github.com/example-org/app.git (fetch)\norigin\thttps://github.com/example-org/app.git (push)\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/w/app-node22",
+        "merge-base",
+        "--is-ancestor",
+        "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90",
+        "3f9c2a1e5b7d6c4f8a3b2c1d0e9f8a7b6c5d4e3f"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/w/app-node22",
+        "rev-list",
+        "--count",
+        "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90..3f9c2a1e5b7d6c4f8a3b2c1d0e9f8a7b6c5d4e3f"
+      ],
+      "exit": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/w/app-node22",
+        "log",
+        "--oneline",
+        "-n",
+        "50",
+        "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90..3f9c2a1e5b7d6c4f8a3b2c1d0e9f8a7b6c5d4e3f"
+      ],
+      "exit": 0,
+      "stdout": "3f9c2a1 Use Node 22 in CI\n77ab01c Bump engines to Node 22\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "-C",
+        "/w/app-node22",
+        "diff",
+        "--name-only",
+        "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90",
+        "3f9c2a1e5b7d6c4f8a3b2c1d0e9f8a7b6c5d4e3f"
+      ],
+      "exit": 0,
+      "stdout": ".github/workflows/ci.yml\npackage.json\n",
+      "stderr": ""
+    }
+  ]
+}

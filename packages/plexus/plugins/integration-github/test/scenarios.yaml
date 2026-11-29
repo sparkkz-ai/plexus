@@ -31,3 +31,53 @@ integration-github:
                 role: tracked,
               }
     - { fixture: limited, cursor: "$previous" }
+  actions.valid:
+    - action: comment
+      target: { repo: example-org/app, number: 412 }
+      content: "Rebased."
+    - action: review
+      target: { repo: example-org/tools, number: 5, event: APPROVE }
+      content: "Looks good."
+    - action: pr.create
+      target: { repo: example-org/app, head: feature/node22, base: main }
+      content: "# Use Node 22\n\nMoves CI to Node 22."
+    - action: push
+      target:
+        {
+          repo: example-org/app,
+          branch: feature/node22,
+          worktree: /w/app-node22,
+        }
+      content: ""
+  actions.invalid:
+    - action: comment
+      target: { repo: example-org/app }
+      content: "x"
+      field: /target/number
+    - action: review
+      target: { repo: example-org/tools, number: 5, event: MERGE }
+      content: "x"
+      field: /target/event
+    - action: pr.create
+      target: { repo: example-org/app, head: feature/node22, base: main }
+      content: "No title line"
+      field: /content
+    - action: push
+      target: { repo: example-org/app, branch: feature/node22, worktree: w/app }
+      content: ""
+      field: /target/worktree
+  actions.send:
+    - action: comment
+      target: { repo: example-org/app, number: 412 }
+      content: "Rebased."
+      request: 40
+    - action: review
+      target:
+        {
+          repo: example-org/tools,
+          number: 5,
+          event: APPROVE,
+          head_sha: "5a5b5c5d5e5f50515253545556575859505a5b5c",
+        }
+      content: "Looks good."
+      request: 41

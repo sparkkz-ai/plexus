@@ -824,6 +824,290 @@
         }
       },
       "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/412"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "number": 412,
+          "state": "open",
+          "locked": false,
+          "title": "Move CI to Node 22",
+          "html_url": "https://github.com/example-org/app/pull/412",
+          "pull_request": {
+            "url": "https://api.github.com/repos/example-org/app/pulls/412"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/412"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "number": 412,
+          "state": "open",
+          "locked": false,
+          "title": "Move CI to Node 22",
+          "html_url": "https://github.com/example-org/app/pull/412",
+          "pull_request": {
+            "url": "https://api.github.com/repos/example-org/app/pulls/412"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tools/pulls/5"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "number": 5,
+          "state": "open",
+          "title": "Add lint rule",
+          "html_url": "https://github.com/example-org/tools/pull/5",
+          "head": {
+            "sha": "5a5b5c5d5e5f50515253545556575859505a5b5c",
+            "ref": "lint-rule"
+          },
+          "base": {
+            "ref": "main"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tools/pulls/5"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "number": 5,
+          "state": "open",
+          "title": "Add lint rule",
+          "html_url": "https://github.com/example-org/tools/pull/5",
+          "head": {
+            "sha": "5a5b5c5d5e5f50515253545556575859505a5b5c",
+            "ref": "lint-rule"
+          },
+          "base": {
+            "ref": "main"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/branches/feature%2Fnode22"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "feature/node22",
+          "commit": {
+            "sha": "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/branches/feature%2Fnode22"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "feature/node22",
+          "commit": {
+            "sha": "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/branches/feature%2Fnode22"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "feature/node22",
+          "commit": {
+            "sha": "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/branches/feature%2Fnode22"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "feature/node22",
+          "commit": {
+            "sha": "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/branches/feature%2Fnode22"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "feature/node22",
+          "commit": {
+            "sha": "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/pulls?state=open&head=example-org%3Afeature%2Fnode22"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": []
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/pulls?state=open&head=example-org%3Afeature%2Fnode22"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": []
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "full_name": "example-org/app",
+          "default_branch": "main"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "full_name": "example-org/app",
+          "default_branch": "main"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/example-org/app/issues/412/comments",
+        "body": {
+          "body": "Rebased."
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": 90001,
+          "html_url": "https://github.com/example-org/app/pull/412#issuecomment-90001",
+          "body": "Rebased."
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/example-org/tools/pulls/5/reviews",
+        "body": {
+          "body": "Looks good.",
+          "event": "APPROVE",
+          "commit_id": "5a5b5c5d5e5f50515253545556575859505a5b5c"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": 70001,
+          "state": "APPROVED",
+          "html_url": "https://github.com/example-org/tools/pull/5#pullrequestreview-70001"
+        }
+      }
     }
   ]
 }
