@@ -690,10 +690,10 @@ function sessionConfirm(deps) {
  * @param {Record<string, any>} args
  */
 function registerUsage(args) {
-  if (args.role === "reviewer" || args.role === "poll") {
+  if (args.role === "reviewer") {
     throw new CommandError(
       "usage",
-      `Only the server starts ${args.role} sessions.`,
+      "Only the server starts reviewer sessions.",
     );
   }
   if (
@@ -765,6 +765,9 @@ function sessionRegister(deps) {
         "forbidden",
         "The caller presents a session token; it is already registered.",
       );
+    }
+    if (args.role === "poll") {
+      throw new CommandError("usage", "Only the server starts poll sessions.");
     }
     if (args.job) await jobPlace(deps, args.job);
     if (args.run) await runOf(deps, args.job, args.run);
