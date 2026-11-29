@@ -85,7 +85,7 @@ Secret `github_token`. Config: `{repos: [owner/name], me: <login>, api_url?, all
 
 **refs.** `parse` recognises `https://github.com/<o>/<r>/pull/<n>`, `…/issues/<n>` and `<o>/<r>#<n>`; ids are `<o>/<r>#<n>`, kind `pr` or `issue`. `get` maps PR state: draft or open without review → `open`; open with reviews or checks running → `active`; merged or closed → `closed`, `state_label` `merged` or `closed`. `attention` is "review requested" when the user is a requested reviewer, "changes requested" or "CI failed" on the user's own PRs.
 
-**poll.** Cursor `{"since": <ISO time>}`. Calls the search API for PRs with `review-requested:<me>`, `author:<me>` and `assignee:<me>` updated since `since` minus 2 minutes, plus each tracked ref. Items: key `<o>/<r>#<n>`, kind `pr` or `issue`, event types `opened`, `review_requested`, `commented`, `reviewed`, `checks_failed`, `merged`, `closed`. Sets: `review_requested`, `assigned`.
+**poll.** Cursor `{"since": <ISO time>}`. Reads the open members of the sets `review_requested` (`review-requested:<me>`) and `assigned` (issues and PRs with `assignee:<me>`) in full on every poll, with no time filter, as PL5 requires. Reads `author:<me>` PRs updated since `since` minus 2 minutes, plus each tracked ref. Events come only from things updated since `since` minus 2 minutes. Searches are limited to the configured `repos`; tracked refs are read wherever they are. Items: key `<o>/<r>#<n>`, kind `pr` or `issue`, event types `opened`, `review_requested`, `commented`, `reviewed`, `checks_failed`, `merged`, `closed`. Sets: `review_requested`, `assigned`.
 
 **actions.**
 
