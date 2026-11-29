@@ -1,0 +1,68 @@
+// Overdue mail (behaviour `mailbox.md` "Overdue"): an unacknowledged message
+// in a session or role box older than `delivery.overdue_after`. Computed on
+// read, never stored.
+
+import { parseDuration } from "../scheduler/index.js";
+
+/** @typedef {import("node:sqlite").DatabaseSync} Db */
+
+/** `delivery.overdue_after` default (data config.md section 3). */
+export const OVERDUE_AFTER = "15m";
+
+/**
+ * `delivery.overdue_after` in milliseconds.
+ * @param {Record<string, any> | undefined} settings
+ */
+export function overdueMs(settings) {
+  return parseDuration(settings?.delivery?.overdue_after ?? OVERDUE_AFTER);
+}
+
+/** Unacknowledged messages outside the `user` box. */
+const UNACKED = `FROM messages m
+  WHERE m.mailbox <> 'user'
+    AND m.seq > COALESCE((SELECT acked_seq FROM acks a WHERE a.mailbox = m.mailbox), 0)`;
+
+/**
+ * The boxes with an overdue message, oldest first, with how many messages
+ * in each are overdue.
+ * @param {Db} db
+ * @param {number} nowMs
+ * @param {number} afterMs
+ * @returns {{ box: string, count: number }[]}
+ */
+export function overdueBoxes(db, nowMs, afterMs) {
+  return db
+    .prepare(
+      `SELECT m.mailbox AS box, COUNT(*) AS count ${UNACKED} AND m.created_at <= ?
+       GROUP BY m.mailbox ORDER BY MIN(m.created_at), m.mailbox`,
+    )
+    .all(nowMs - afterMs)
+    .map((r) => ({ box: String(r.box), count: Number(r.count) }));
+}
+
+/**
+ * The `/health` `deliveries` counts: unacknowledged messages, those whose
+ * last wake failed, and those overdue.
+ * @param {Db} db
+ * @param {number} nowMs
+ * @param {number} afterMs
+ * @returns {{ failed: number, unacked: number, overdue: number }}
+ */
+export function deliveryCounts(db, nowMs, afterMs) {
+  const row = /** @type {any} */ (
+    db
+      .prepare(
+        `SELECT COUNT(*) AS unacked,
+           COALESCE(SUM(m.created_at <= ?), 0) AS overdue,
+           COALESCE(SUM((SELECT d.outcome FROM deliveries d WHERE d.message_id = m.id
+             ORDER BY d.attempt DESC LIMIT 1) = 'failed'), 0) AS failed
+         ${UNACKED}`,
+      )
+      .get(nowMs - afterMs)
+  );
+  return {
+    failed: Number(row.failed),
+    unacked: Number(row.unacked),
+    overdue: Number(row.overdue),
+  };
+}

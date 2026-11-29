@@ -2,6 +2,7 @@
 // status (api `commands/jobs.md`, ux `board.md`).
 
 import { buildColumns, buildJobCard } from "../cards/index.js";
+import { overdueBoxes, overdueMs } from "../mail/overdue.js";
 import { isoWithOffset } from "../render/time.js";
 import {
   jobStats,
@@ -70,8 +71,8 @@ function openActions(deps) {
 }
 
 /**
- * Needs-you items derived from state on each call. `failed_delivery` and
- * `plugin` come from the delivery and plugin lanes and are not derived yet.
+ * Needs-you items derived from state on each call. `plugin` comes from the
+ * plugin lane and is not derived yet.
  * @param {JobsDeps} deps
  * @param {ReturnType<typeof openActions>} actions
  * @param {{ last: string | null, warn: boolean }} backup
@@ -105,6 +106,18 @@ function needsYou(deps, actions, backup, storage) {
       id: String(m.id),
       text: oneLine(m.subject || m.body),
       command: "mail.ack",
+    });
+  }
+  for (const o of overdueBoxes(
+    db,
+    deps.clock.nowMs(),
+    overdueMs(settingsOf(deps)),
+  )) {
+    items.push({
+      kind: "failed_delivery",
+      id: o.box,
+      text: `${o.count} overdue unread messages in ${o.box}`,
+      command: null,
     });
   }
   for (const a of actions) {
