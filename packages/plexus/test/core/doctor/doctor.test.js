@@ -445,9 +445,9 @@ test("plan:OP-3a-4 store: git repositories, .gitignore lines, state.db", async (
   );
 });
 
-test(
+skipOn(
+  ["win32"],
   "plan:OP-3a-5 store: a symbolic link that leaves its folder warns",
-  skipOn(["win32"]),
   async (t) => {
     const f = await install(t);
     await fs.symlink(f.rootDir, path.join(f.dataDir, "jobs", JOB_ID, "out"));
@@ -475,9 +475,9 @@ test("plan:OP-3a-6 secrets: agent file token and user credential", async (t) => 
   assert.equal(of(r, "secrets")[0].severity, "error");
 });
 
-test(
+onlyOn(
+  ["darwin", "linux"],
   "plan:OP-3a-7 secrets: an agent file token that is not owner-only",
-  onlyOn(["darwin", "linux"]),
   async (t) => {
     const f = await install(t);
     await fs.chmod(path.join(f.dataDir, ".plexus", "agent.token"), 0o644);
@@ -545,6 +545,7 @@ test("plan:OP-3a-11 doctor.run in the server: live findings, no git_uncommitted,
   const f = await install(t);
   assert.ok(!NOT_IMPLEMENTED.includes("doctor.run"));
   await fs.appendFile(path.join(f.configDir, "plexus.yaml"), "# note\n");
+  /** @type {import("../../../src/core/doctor/checks.js").Finding} */
   const live = {
     check: "plugin_protocol",
     severity: "error",

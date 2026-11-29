@@ -12,5 +12,4 @@ export const NOT_IMPLEMENTED = Object.freeze([
   "config.listProposals",
   "backup.create",
   "storage.compactHistory",
-  "doctor.run",
 ]);

@@ -6,6 +6,7 @@ import {
   CONFIG_COMMANDS,
   createConfigCommands,
 } from "../config/commands/index.js";
+import { createDoctorCommands } from "../doctor/index.js";
 import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
 import { createDelivery } from "../mail/delivery.js";
@@ -87,6 +88,7 @@ export const IMPLEMENTED = Object.freeze([
   ...LEASE_COMMANDS,
   ...STORAGE_COMMANDS,
   ...MAIL_COMMANDS,
+  "doctor.run",
 ]);
 
 /**
@@ -272,5 +274,15 @@ export function createHandlers(options) {
     Object.assign(table, createDelivery(options.sessions).wrap(table));
   }
   if (options.review) Object.assign(table, options.review.wrap(table));
+  table["doctor.run"] = options.server
+    ? createDoctorCommands({
+        dataDir: options.server.dataDir,
+        configDir: options.server.configDir,
+        env: options.config?.env,
+        platform: options.server.platform,
+        secrets: options.secrets?.store,
+        supervisor: /** @type {any} */ (options.supervisor),
+      })["doctor.run"]
+    : notImplemented("doctor.run");
   return table;
 }
