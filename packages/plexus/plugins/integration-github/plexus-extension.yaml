@@ -1,6 +1,6 @@
 id: integration-github
 version: 0.1.0
-description: GitHub pull requests and issues - refs
+description: GitHub pull requests and issues - refs and poll
 requires: { plexus: ">=0.1.0 <2" }
 plugins:
   - id: integration-github
