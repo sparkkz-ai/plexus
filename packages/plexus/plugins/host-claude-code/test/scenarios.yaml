@@ -1,0 +1,58 @@
+# Session records are in test/sessions/; commands in
+# test/fixtures/host-claude-code/exec.json (recorded shapes from SP-3).
+host-claude-code:
+  spawn:
+    - session: 01KCC00000000000000000000S1
+      role: worker
+      name: node22-3
+      prompt: Run `plexus role worker`, then do the brief.
+      placement: { kind: folder, path: /w/app-node22 }
+      runtime:
+        name: claude-code
+        agent: claude
+        model: sonnet
+        argv:
+          - claude
+          - --bg
+          - --name
+          - node22-3
+          - --model
+          - sonnet
+          - --settings
+          - /d/.plexus/permissions/runtime-claude-code/worker/settings.json
+          - --
+          - Run `plexus role worker`, then do the brief.
+        env: { DISABLE_AUTOUPDATER: "1" }
+      env: { PLEXUS_TOKEN: pxa_kit_token_1 }
+      keep_open: false
+    - session: 01KCC00000000000000000000S2
+      role: reviewer
+      name: review-7f3a
+      prompt: Review the action.
+      placement: { kind: folder, path: /w/review-7f3a }
+      runtime:
+        name: claude-code
+        agent: claude
+        model: haiku
+        argv:
+          - claude
+          - --bg
+          - --name
+          - review-7f3a
+          - --model
+          - haiku
+          - --settings
+          - /d/.plexus/permissions/runtime-claude-code/reviewer/settings.json
+          - --
+          - Review the action.
+      env: { PLEXUS_TOKEN: pxr_kit_token_2 }
+      keep_open: false
+  whoami:
+    - env: {}
+      pids: [52000, 41002, 1]
+      ref:
+        {
+          host: claude-code,
+          id: b1be932e-cc04-4612-b4cd-b0a9bbf5d4c2,
+          name: plexus,
+        }

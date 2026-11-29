@@ -1,0 +1,16 @@
+{
+  "pid": 41001,
+  "sessionId": "5092f015-5951-448b-9944-85031f5cb38a",
+  "cwd": "/w/app-node22",
+  "startedAt": 1795921813574,
+  "procStart": "134403940853876538",
+  "version": "2.1.332",
+  "peerProtocol": 1,
+  "kind": "bg",
+  "entrypoint": "cli",
+  "messagingSocketPath": "/tmp/cc-socks/41001.sock",
+  "name": "node22-3",
+  "jobId": "5092f015",
+  "status": "busy",
+  "updatedAt": 1795921813600
+}
