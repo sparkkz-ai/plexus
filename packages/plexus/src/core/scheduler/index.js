@@ -358,6 +358,11 @@ export function createPlanner({
    * @param {number} now
    */
   function recompute(slot, now) {
+    // History later than now (a backward jump, or persisted state ahead of the clock)
+    // would push next-due times into the future by up to the jump.
+    if (slot.lastStartedAt !== null && slot.lastStartedAt > now)
+      slot.lastStartedAt = now;
+    if (slot.lastDueAt !== null && slot.lastDueAt > now) slot.lastDueAt = now;
     /** @type {number | null} */
     let due;
     if (slot.intervalMs !== null) {
