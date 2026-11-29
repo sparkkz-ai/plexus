@@ -106,6 +106,10 @@ export function runFake(def) {
     callsFd = fs.openSync(path.join(state.pluginDir, CALLS_FILE), "a");
     for (const line of pending.splice(0)) fs.writeSync(callsFd, line);
   };
+  // Only declared secrets are redacted, so spawn and whoami params keep
+  // env.PLEXUS_TOKEN in plain text. That is allowed for this test fake only
+  // (SCR-024); a real host plugin must never write a session token to disk or
+  // logs (host.md §2.1, plugin README §3.7).
   /** @param {string} method @param {any} params */
   const record = (method, params) => {
     const line = `${JSON.stringify({

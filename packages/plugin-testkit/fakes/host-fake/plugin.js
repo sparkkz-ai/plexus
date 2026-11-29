@@ -60,9 +60,15 @@ runFake({
             });
           }
           branches.add(key);
+          // The folder is not created; with `run: true` the process would
+          // exit at once. v1 tests use `folder` placements.
           cwd = path.join(placement.root, p.name);
           ref.worktree = cwd;
         }
+        // calls.jsonl records spawn and whoami params with env.PLEXUS_TOKEN
+        // in plain text. That is allowed for this test fake only (SCR-024); a
+        // real host plugin must never write a session token to disk or logs
+        // (host.md §2.1, plugin README §3.7).
         /** @type {Record<string, string>} */
         const env = { ...(p.runtime.env ?? {}), ...p.env };
         /** @type {Session} */
@@ -131,6 +137,7 @@ runFake({
     },
     whoami: {
       params: "host.schema.json#/$defs/whoamiParams",
+      // Matches by env only: ctx.exec does not expose the child's pid.
       run(p) {
         const wanted = Object.entries(p.env);
         if (wanted.length === 0) return notFound({ id: "(empty env)" });
