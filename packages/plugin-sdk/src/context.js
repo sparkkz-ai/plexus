@@ -9,6 +9,18 @@ import {
 } from "./replay.js";
 
 /**
+ * Reports a replayed call to the contract kit, which installs this private
+ * hook in plugins it runs; nothing happens outside the kit.
+ * @param {Record<string, unknown>} event
+ */
+function reportToKit(event) {
+  const monitor = /** @type {any} */ (globalThis)[
+    Symbol.for("plexus.testkit.monitor")
+  ];
+  if (typeof monitor === "function") monitor(event);
+}
+
+/**
  * Creates the execution context (`ctx = { log, http, exec }`) passed to plugin methods.
  *
  * @param {any} [initParams]
@@ -65,6 +77,14 @@ export function createContext(initParams = {}, options = {}) {
     // 1. Replay mode
     if (httpReplay) {
       const matched = httpReplay.match(method, urlStr, fetchOptions.body);
+      reportToKit({
+        type: "http",
+        method,
+        url: urlStr,
+        body: fetchOptions.body,
+        status: matched ? (matched.response?.status ?? 200) : undefined,
+        replayed: Boolean(matched),
+      });
       if (!matched) {
         throw new Error(`Unmatched HTTP fixture: ${method} ${urlStr}`);
       }
@@ -177,6 +197,13 @@ export function createContext(initParams = {}, options = {}) {
     // 1. Replay mode
     if (execReplay) {
       const matched = execReplay.match(argv);
+      reportToKit({
+        type: "exec",
+        argv: [...argv],
+        env: { ...process.env, ...execOptions.env },
+        cwd: execOptions.cwd,
+        replayed: Boolean(matched),
+      });
       if (!matched) {
         throw new Error(`Unmatched exec fixture: ${argv.join(" ")}`);
       }

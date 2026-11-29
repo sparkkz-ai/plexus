@@ -1,5 +1,10 @@
 export { loadFixtures, loadTestInputs } from "./inputs.js";
 export {
+  INTERFACE_TEST_IDS,
+  scenarioParams,
+  v1Policy,
+} from "./interfaces.js";
+export {
   KIT_VERSION,
   MANIFEST_FILE,
   SESSION_IDENTITY_PREFIXES,

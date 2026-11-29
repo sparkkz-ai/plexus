@@ -1,7 +1,8 @@
 // Preloaded into entry.node plugins with `--import` while the kit runs them.
 // It reports, as JSON lines on file descriptor 3, every HTTP request, every
-// command, every write inside the data folder and every read of its .plexus/
-// (contract-tests.md P2, A4, A5). In replay mode requests and commands are
+// command, every file write and every read of the data folder's .plexus/
+// (contract-tests.md P2, A4, A5, H4, R6), and the calls plexus-plugin-sdk
+// replays from fixtures (marked `replayed`). In replay mode requests and commands are
 // refused, so a contract run never reaches the network or runs a command.
 
 import childProcess from "node:child_process";
@@ -56,6 +57,7 @@ function checkWrite(p) {
   if (!abs) return;
   if (dataDirs.some((d) => inside(abs, d)))
     report({ type: "write_data", path: abs });
+  else report({ type: "write", path: abs });
 }
 
 /** @param {unknown} flags */
@@ -209,10 +211,17 @@ for (const name of [
       name === "exec" || name === "execSync"
         ? [String(file)]
         : [String(file), ...(Array.isArray(rest) ? rest.map(String) : [])];
-    report({ type: "exec", argv });
+    const options = args
+      .slice(1)
+      .find((a) => a && typeof a === "object" && !Array.isArray(a));
+    report({ type: "exec", argv, env: options?.env ?? process.env });
     if (block) throw refused("command");
     return original.apply(this, args);
   };
 }
+
+// plexus-plugin-sdk reports the calls it replays from fixtures here; the
+// key and the event shape are private to the kit and the SDK.
+/** @type {any} */ (globalThis)[Symbol.for("plexus.testkit.monitor")] = report;
 
 syncBuiltinESMExports();
