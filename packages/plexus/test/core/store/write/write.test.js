@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 import { appendEvent } from "../../../../src/core/events/index.js";
 import { RECOVER_SUBJECT } from "../../../../src/core/git/index.js";
 import { FLUSH_DELAY_MS } from "../../../../src/core/store/write.js";
 import { commitFile } from "../../../helpers/index.js";
+import { skipOn } from "../../../helpers/platform.js";
 import {
   BRIEF,
   CARD,
@@ -12,6 +14,7 @@ import {
   example,
   logCommand,
   openWriteHarness,
+  TEST_TIMEOUT_MS,
 } from "./harness.js";
 
 const JOURNAL = "journal/2027-03-03.md";
@@ -86,7 +89,7 @@ function briefCommand(h, rel, extra = {}) {
   };
 }
 
-test("plan:DS-7-command-step", async (t) => {
+test("plan:DS-7-command-step", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   const before = await h.subjects();
 
@@ -126,7 +129,7 @@ test("plan:DS-7-command-step", async (t) => {
   assert.deepEqual(h.logged, []);
 });
 
-test("plan:DS-7-inject-validate", async (t) => {
+test("plan:DS-7-inject-validate", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   const refusal = Object.assign(new Error("stale"), { code: "conflict" });
   let wrote = false;
@@ -147,7 +150,7 @@ test("plan:DS-7-inject-validate", async (t) => {
   await assertUntouched(h);
 });
 
-test("plan:DS-7-inject-plugins", async (t) => {
+test("plan:DS-7-inject-plugins", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   /** @type {string[]} */
   const order = [];
@@ -172,7 +175,7 @@ test("plan:DS-7-inject-plugins", async (t) => {
   await assertUntouched(h);
 });
 
-test("plan:DS-7-inject-documents", async (t) => {
+test("plan:DS-7-inject-documents", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   await assert.rejects(
     h.wp.run(
@@ -191,7 +194,7 @@ test("plan:DS-7-inject-documents", async (t) => {
   assert.equal(await h.read("jobs/node22/charter.md"), null);
 });
 
-test("plan:DS-7-inject-sqlite", async (t) => {
+test("plan:DS-7-inject-sqlite", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   await assert.rejects(
     h.wp.run(
@@ -209,7 +212,9 @@ test("plan:DS-7-inject-sqlite", async (t) => {
   await assertUntouched(h);
 });
 
-test("plan:DS-7-inject-sqlite-event", async (t) => {
+test("plan:DS-7-inject-sqlite-event", {
+  timeout: TEST_TIMEOUT_MS,
+}, async (t) => {
   const h = await openWriteHarness(t);
   await assert.rejects(
     h.wp.run(
@@ -224,7 +229,7 @@ test("plan:DS-7-inject-sqlite-event", async (t) => {
   await assertUntouched(h);
 });
 
-test("plan:DS-7-inject-render", async (t) => {
+test("plan:DS-7-inject-render", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   // A folder where the journal day file belongs: the journal renderer fails.
   // An empty folder is not an outside write git could commit.
@@ -249,7 +254,7 @@ test("plan:DS-7-inject-render", async (t) => {
   assert.equal(await h.status(), "");
 });
 
-test("plan:DS-7-inject-commit", async (t) => {
+test("plan:DS-7-inject-commit", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   const before = await h.subjects();
   h.inject.failCommits = 1;
@@ -278,7 +283,9 @@ test("plan:DS-7-inject-commit", async (t) => {
   assert.equal(h.all("SELECT * FROM events WHERE rendered = 0").length, 0);
 });
 
-test("plan:DS-7-close-after-failed-commit", async (t) => {
+test("plan:DS-7-close-after-failed-commit", {
+  timeout: TEST_TIMEOUT_MS,
+}, async (t) => {
   const h = await openWriteHarness(t);
   h.inject.failCommits = 1;
   await h.wp.run(logCommand(h, "hello"));
@@ -289,7 +296,7 @@ test("plan:DS-7-close-after-failed-commit", async (t) => {
   assert.equal(await h.status(), "");
 });
 
-test("plan:DS-7-batch-deferred", async (t) => {
+test("plan:DS-7-batch-deferred", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   const a = await h.wp.run(logCommand(h, "one"));
   const b = await h.wp.run(logCommand(h, "two"));
@@ -321,7 +328,9 @@ test("plan:DS-7-batch-deferred", async (t) => {
   assert.equal(await h.status(), "");
 });
 
-test("plan:DS-7-batch-separate-commits", async (t) => {
+test("plan:DS-7-batch-separate-commits", {
+  timeout: TEST_TIMEOUT_MS,
+}, async (t) => {
   const h = await openWriteHarness(t);
   await h.wp.run(briefCommand(h, BRIEF));
   await h.wp.run(briefCommand(h, BRIEF8));
@@ -331,7 +340,7 @@ test("plan:DS-7-batch-separate-commits", async (t) => {
   assert.equal(await h.status(), "");
 });
 
-test("plan:DS-7-batch-serialised", async (t) => {
+test("plan:DS-7-batch-serialised", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   await h.wp.run(logCommand(h, "first"));
   /** @type {string[]} */
@@ -341,6 +350,8 @@ test("plan:DS-7-batch-serialised", async (t) => {
   const gate = new Promise((r) => {
     release = () => r(undefined);
   });
+  // `a` holds the lock until released; release it whatever happens below,
+  // so a failed assertion cannot leave `a`, `b` and `flushed` pending.
   const a = h.wp.run(
     briefCommand(h, BRIEF, {
       check: () => order.push("A1"),
@@ -356,20 +367,26 @@ test("plan:DS-7-batch-serialised", async (t) => {
       },
     }),
   );
-  // Wait until A is inside step 3, holding the lock.
-  for (let i = 0; i < 10000 && !order.includes("A3"); i++) await ticks(1);
-  const b = h.wp.run(
-    briefCommand(h, BRIEF8, {
-      check: () => order.push("B1"),
-    }),
-  );
-  const flushed = h.wp.flush().then(() => order.push("flush"));
-  await ticks();
-  assert.deepEqual(order, ["A1", "A3"]);
-  const before = await h.subjects();
-  assert.equal(before.length, 3);
-
-  release();
+  /** @type {Promise<unknown>} */
+  let b = Promise.resolve();
+  /** @type {Promise<unknown>} */
+  let flushed = Promise.resolve();
+  try {
+    // Wait until A is inside step 3, holding the lock.
+    for (let i = 0; i < 10000 && !order.includes("A3"); i++) await ticks(1);
+    b = h.wp.run(
+      briefCommand(h, BRIEF8, {
+        check: () => order.push("B1"),
+      }),
+    );
+    flushed = h.wp.flush().then(() => order.push("flush"));
+    await ticks();
+    assert.deepEqual(order, ["A1", "A3"]);
+    const before = await h.subjects();
+    assert.equal(before.length, 3);
+  } finally {
+    release();
+  }
   await Promise.all([a, b, flushed]);
   assert.deepEqual(order, ["A1", "A3", "A4", "B1", "flush"]);
   const subjects = await h.subjects();
@@ -387,7 +404,9 @@ test("plan:DS-7-batch-serialised", async (t) => {
   assert.equal(await h.status(), "");
 });
 
-test("plan:DS-7-setsection-no-create", async (t) => {
+test("plan:DS-7-setsection-no-create", {
+  timeout: TEST_TIMEOUT_MS,
+}, async (t) => {
   const h = await openWriteHarness(t);
   await assert.rejects(
     h.wp.run(
@@ -408,7 +427,7 @@ test("plan:DS-7-setsection-no-create", async (t) => {
   await assertUntouched(h);
 });
 
-test("behaviour:SRV-04", async (t) => {
+test("behaviour:SRV-04", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   // A crash after step 3 of the command step: the document is written, no row.
   await h.store.setSection(h.abs(CARD), "Job card", "Where I am", "Crashed.");
@@ -419,7 +438,7 @@ test("behaviour:SRV-04", async (t) => {
   assert.equal(await h.status(), "");
 });
 
-test("behaviour:SRV-06", async (t) => {
+test("behaviour:SRV-06", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   await h.state.writeTransaction((tx) => {
     appendEvent(tx, {
@@ -452,7 +471,7 @@ test("behaviour:SRV-06", async (t) => {
   assert.equal((await h.subjects()).length, commits);
 });
 
-test("behaviour:SRV-11", async (t) => {
+test("behaviour:SRV-11", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openWriteHarness(t);
   const temp = "jobs/node22/.job.md.plexus-tmp-0123abcd";
   await h.put(temp, "---\ntype: ta");
@@ -465,7 +484,9 @@ test("behaviour:SRV-11", async (t) => {
   assert.equal(await h.status(), "");
 });
 
-test("plan:DS-7-gitignore-before-recover", async (t) => {
+test("plan:DS-7-gitignore-before-recover", {
+  timeout: TEST_TIMEOUT_MS,
+}, async (t) => {
   const h = await openWriteHarness(t);
   const data = /** @type {string} */ (await h.read(".gitignore"));
   await commitFile(
@@ -503,7 +524,9 @@ test("plan:DS-7-gitignore-before-recover", async (t) => {
   assert.equal(await h.read(".plexus/agent.token"), "secret\n");
 });
 
-test("plan:DS-7-attachments-ignored", async (t) => {
+test("plan:DS-7-attachments-ignored", {
+  timeout: TEST_TIMEOUT_MS,
+}, async (t) => {
   const h = await openWriteHarness(t);
   const attachment = "jobs/node22/runs/3/attachments/log.txt";
   await h.put(attachment, "big log\n");
@@ -517,3 +540,79 @@ test("plan:DS-7-attachments-ignored", async (t) => {
   assert.equal(await h.read(attachment), "big log\n");
   assert.equal(await h.status(), "");
 });
+
+test("plan:DS-7-batch-same-file", { timeout: TEST_TIMEOUT_MS }, async (t) => {
+  const h = await openWriteHarness(t);
+  await h.wp.run(logCommand(h, "one"));
+  await h.wp.run(logCommand(h, "two"));
+  await h.fire();
+  assert.deepEqual((await h.subjects()).slice(0, 2), [
+    "plexus: node22: job.log two",
+    "plexus: node22: job.log one",
+  ]);
+  // Command one's commit holds none of command two's step 3 change.
+  const cardThen = await h.gitOut(h.dataDir, ["show", `HEAD~1:${CARD}`]);
+  assert.equal(count(cardThen, "Logged: two"), 0);
+  assert.equal(count(cardThen, "Logged: one"), 1);
+  const diff = await h.gitOut(h.dataDir, ["show", "--format=", "HEAD"]);
+  assert.equal(count(diff, "+Logged: two"), 1);
+  assert.equal(await h.status(), "");
+});
+
+test("plan:DS-7-batch-shared-path-only", {
+  timeout: TEST_TIMEOUT_MS,
+}, async (t) => {
+  const h = await openWriteHarness(t);
+  const before = await h.subjects();
+  /** @param {string} text */
+  const writeBrief = (text) =>
+    briefCommand(h, BRIEF, {
+      detail: text,
+      /** @param {any} docs */
+      documents: (docs) =>
+        docs.write(h.abs(BRIEF), `## Goal\n\n${text}\n`, "Brief"),
+    });
+  await h.wp.run(writeBrief("A"));
+  await h.wp.run(writeBrief("B"));
+  await h.fire();
+  const subjects = await h.subjects();
+  assert.equal(subjects.length, before.length + 2);
+  assert.deepEqual(subjects.slice(0, 2), [
+    "plexus: node22: job.setSection B",
+    "plexus: node22: job.setSection A",
+  ]);
+  assert.equal(
+    await h.gitOut(h.dataDir, ["show", `HEAD~1:${BRIEF}`]),
+    "## Goal\n\nA\n",
+  );
+  assert.equal(
+    await h.gitOut(h.dataDir, ["show", `HEAD:${BRIEF}`]),
+    "## Goal\n\nB\n",
+  );
+  const message = await h.gitOut(h.dataDir, ["log", "-1", "--format=%B"]);
+  assert.match(message, /^Plexus-Command: job\.setSection$/m);
+  assert.equal(await h.status(), "");
+});
+
+skipOn(
+  ["win32"],
+  "plan:DS-7-gitignore-symlink-skipped",
+  { timeout: TEST_TIMEOUT_MS },
+  async (/** @type {import("node:test").TestContext} */ t) => {
+    const h = await openWriteHarness(t);
+    const outside = path.join(path.dirname(h.dataDir), "secret.txt");
+    await fs.writeFile(outside, "TOPSECRET\n");
+    await fs.rm(h.abs(".gitignore"));
+    await fs.symlink(outside, h.abs(".gitignore"));
+
+    const result = await h.restart({ crashed: true });
+    assert.ok(!result.gitignore.includes("data"));
+    assert.equal(await fs.readFile(outside, "utf8"), "TOPSECRET\n");
+    assert.ok((await fs.lstat(h.abs(".gitignore"))).isSymbolicLink());
+    assert.ok(h.logged.some((l) => /\.gitignore/.test(l.message)));
+    const committed = await h
+      .gitOut(h.dataDir, ["show", "HEAD:.gitignore"])
+      .catch(() => "");
+    assert.equal(count(committed, "TOPSECRET"), 0);
+  },
+);

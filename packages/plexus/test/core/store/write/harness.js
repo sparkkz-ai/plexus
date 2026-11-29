@@ -12,7 +12,6 @@ import {
   createIdGenerator,
   createTempFolders,
   initGitRepo,
-  runGit,
 } from "../../../helpers/index.js";
 
 const EXAMPLES = path.resolve(
@@ -26,6 +25,11 @@ export function example(rel) {
 }
 
 export const CARD = "jobs/node22/job.md";
+
+/** Bounds every write path test, so a stuck wait fails instead of hanging. */
+export const TEST_TIMEOUT_MS = 60000;
+const HOOK_TIMEOUT_MS = 30000;
+const GIT_TIMEOUT_MS = 30000;
 export const BRIEF = "jobs/node22/runs/9/brief.md";
 
 /**
@@ -61,7 +65,30 @@ export const BRIEF = "jobs/node22/runs/9/brief.md";
  * @returns {Promise<WriteHarness>}
  */
 export async function openWriteHarness(t) {
-  const { rootDir, dataDir, configDir } = await createTempFolders(t);
+  // Not given `t`: the database must close before the folder is removed.
+  // `t.after` hooks run in the order added, and on Windows deleting the open
+  // state.db fails and `fs.rm` retries at every folder level for minutes.
+  const { rootDir, dataDir, configDir, cleanup } = await createTempFolders();
+  const clock = createClock("2027-03-03T10:02:00.000Z");
+  /** @type {WriteHarness} */
+  const h = /** @type {any} */ ({
+    dataDir,
+    configDir,
+    clock,
+    timers: [],
+    logged: [],
+    inject: { failCommits: 0 },
+  });
+  t.after(
+    async () => {
+      try {
+        if (h.state && !h.state.closed) await h.state.close();
+      } finally {
+        await cleanup();
+      }
+    },
+    { timeout: HOOK_TIMEOUT_MS },
+  );
   for (const dir of [dataDir, configDir]) await initGitRepo(dir);
   const seed = [
     [dataDir, ".gitignore", "gitignore.txt"],
@@ -76,27 +103,15 @@ export async function openWriteHarness(t) {
   const globalConfig = path.join(rootDir, "empty-gitconfig");
   await fs.writeFile(globalConfig, "");
 
-  const clock = createClock("2027-03-03T10:02:00.000Z");
   const idGenerator = createIdGenerator({ clock });
   const dbPath = path.join(dataDir, ".plexus", "state.db");
 
-  /** @type {WriteHarness} */
-  const h = /** @type {any} */ ({
-    dataDir,
-    configDir,
-    clock,
-    timers: [],
-    logged: [],
-    inject: { failCommits: 0 },
-  });
-
-  /** @type {import("../../../../src/core/git/index.js").ExecGit} */
-  const execGit = (args, opts) => {
-    if (args.includes("commit") && h.inject.failCommits > 0) {
-      h.inject.failCommits -= 1;
-      return Promise.reject(new Error("injected commit failure"));
-    }
-    return new Promise((resolve, reject) => {
+  /**
+   * Git with stdin closed and a time limit, so no child can wait forever.
+   * @type {import("../../../../src/core/git/index.js").ExecGit}
+   */
+  const spawnGit = (args, opts) =>
+    new Promise((resolve, reject) => {
       const child = execFile(
         "git",
         args,
@@ -105,6 +120,7 @@ export async function openWriteHarness(t) {
           env: opts.env,
           encoding: opts.buffer ? "buffer" : "utf8",
           maxBuffer: 64 * 1024 * 1024,
+          timeout: GIT_TIMEOUT_MS,
           windowsHide: true,
         },
         (err, stdout, stderr) => {
@@ -115,7 +131,24 @@ export async function openWriteHarness(t) {
       child.stdin?.on("error", () => {});
       child.stdin?.end(opts.input ?? "");
     });
+  /** @type {import("../../../../src/core/git/index.js").ExecGit} */
+  const execGit = (args, opts) => {
+    if (args.includes("commit") && h.inject.failCommits > 0) {
+      h.inject.failCommits -= 1;
+      return Promise.reject(new Error("injected commit failure"));
+    }
+    return spawnGit(args, opts);
   };
+  /** @type {NodeJS.ProcessEnv} */
+  const readEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!/^GIT_/i.test(key)) readEnv[key] = value;
+  }
+  Object.assign(readEnv, {
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: globalConfig,
+    GIT_TERMINAL_PROMPT: "0",
+  });
 
   const open = () => {
     h.state = openStateDb({ dbPath, clock, idGenerator });
@@ -166,7 +199,13 @@ export async function openWriteHarness(t) {
     await fs.writeFile(h.abs(rel, dir), text);
   };
   h.all = (sql, ...args) => h.state.db.prepare(sql).all(...args);
-  h.gitOut = async (dir, args) => (await runGit(dir, args)).stdout;
+  h.gitOut = async (dir, args) =>
+    String(
+      await spawnGit(["-c", "core.autocrlf=false", ...args], {
+        cwd: dir,
+        env: readEnv,
+      }),
+    );
   h.subjects = async (dir = dataDir) =>
     (await h.gitOut(dir, ["log", "--format=%s"])).split("\n").filter(Boolean);
   h.status = async (dir = dataDir) =>
@@ -182,9 +221,6 @@ export async function openWriteHarness(t) {
     return h.wp.startup({ crashed: opts.crashed ?? false });
   };
 
-  t.after(async () => {
-    if (!h.state.closed) await h.state.close();
-  });
   return h;
 }
 

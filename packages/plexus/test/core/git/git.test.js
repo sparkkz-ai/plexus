@@ -543,7 +543,7 @@ test("data:commit-serialised", async (t) => {
   assert.equal(stdout, "");
 });
 
-test("plan:DS-7-git-exact", async (t) => {
+test("plan:DS-7-git-exact", { timeout: 60000 }, async (t) => {
   const { dataDir, git } = await setup(t);
   const a = "jobs/node22/runs/1/brief.md";
   const b = "jobs/node22/runs/2/brief.md";
@@ -581,7 +581,7 @@ test("plan:DS-7-git-exact", async (t) => {
   assert.equal(stdout, "");
 });
 
-test("plan:DS-7-git-default-unchanged", async (t) => {
+test("plan:DS-7-git-default-unchanged", { timeout: 60000 }, async (t) => {
   const { dataDir, git } = await setup(t);
   const a = "jobs/node22/runs/1/brief.md";
   const b = "jobs/node22/runs/2/brief.md";
