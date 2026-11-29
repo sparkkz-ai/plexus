@@ -116,35 +116,47 @@ async function viaHttp(port, name) {
 const COMMANDS = [
   ["registry.list", ["registry", "list"]],
   ["plugin.list", ["plugin", "list"]],
+  ["job.list", ["job", "list"]],
+  ["inbox.list", ["inbox", "list"]],
 ];
 
 for (const [command, argv] of COMMANDS) {
-  test(`integration:I1-fronts ${command} gives equal results through CLI, MCP and HTTP`, {
-    timeout: TEST_TIMEOUT_MS,
-  }, async (t) => {
-    const h = await openServerHarness(t);
-    const server = await h.start({
-      credentials: createTestCredentialSource({
-        tokens: new Map([[AGENT, { credential: "agent" }]]),
-      }),
-    });
-    const home = path.join(h.rootDir, "home");
-    const env = {
-      PLEXUS_DATA: h.dataDir,
-      PLEXUS_TOKEN: AGENT,
-      XDG_CACHE_HOME: path.join(h.rootDir, "cache"),
-      LOCALAPPDATA: path.join(h.rootDir, "cache"),
-    };
+  test(
+    `integration:I1-fronts ${command} gives equal results through CLI, MCP and HTTP`,
+    {
+      timeout: TEST_TIMEOUT_MS,
+    },
+    async (t) => {
+      const h = await openServerHarness(t);
+      const server = await h.start({
+        credentials: createTestCredentialSource({
+          tokens: new Map([[AGENT, { credential: "agent" }]]),
+        }),
+      });
+      const home = path.join(h.rootDir, "home");
+      const env = {
+        PLEXUS_DATA: h.dataDir,
+        PLEXUS_TOKEN: AGENT,
+        XDG_CACHE_HOME: path.join(h.rootDir, "cache"),
+        LOCALAPPDATA: path.join(h.rootDir, "cache"),
+      };
 
-    const http = await viaHttp(server.port, command);
-    const cli = await viaCli(argv, env, home);
-    const mcp = await viaMcp(command, {}, env, home);
+      const http = await viaHttp(server.port, command);
+      const cli = await viaCli(argv, env, home);
+      const mcp = await viaMcp(command, {}, env, home);
 
-    assert.equal(cli.ok, true);
-    assert.deepEqual(cli.result, http.result);
-    assert.deepEqual(mcp, http.result);
-    if (command === "registry.list") {
-      assert.ok(http.result.commands.length > 0);
-    }
-  });
+      assert.equal(cli.ok, true);
+      assert.deepEqual(cli.result, http.result);
+      assert.deepEqual(mcp, http.result);
+      if (command === "registry.list") {
+        assert.ok(http.result.commands.length > 0);
+      }
+      if (command === "job.list") {
+        assert.deepEqual(
+          http.result.items.map((/** @type {any} */ j) => j.id),
+          ["node22"],
+        );
+      }
+    },
+  );
 }
