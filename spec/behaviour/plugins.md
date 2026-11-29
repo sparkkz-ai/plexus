@@ -6,8 +6,8 @@ The plugin specification owns plugin supervision: launch, environment, the state
 
 | Command | Effect | Rule |
 |---|---|---|
-| `plugin.enable {id}` | user | Validates the plugin config and runs the start sequence. Re-enables a `disabled` plugin. |
-| `plugin.disable {id}` | user | Stops the plugin; refused `conflict` for the selected host or runtime plugin. |
+| `plugin.enable {id}` | user | Validates the plugin config and runs the start sequence. Re-enables a `disabled` plugin. Adds the id back to `plugins:` in `plexus.yaml` when `plugin.disable` removed it, and commits it. |
+| `plugin.disable {id}` | user | Stops the plugin and removes its id from `plugins:` in `plexus.yaml`, and commits it, so it stays disabled after a server restart; refused `conflict` for the selected host or runtime plugin. A plugin disabled after crashes is not removed from `plugins:`. |
 | `plugin.restart {id}` | user | Clears the crash count and runs the start sequence for a plugin that is not `disabled`; a disabled plugin is refused `conflict`. |
 | `plugin.list` | read | Each plugin with its state and reason. |
 

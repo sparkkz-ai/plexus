@@ -43,7 +43,7 @@ Layer labels, as `doctor` and start-up errors print them: `core`, `package <pack
 | `migrations` | list of step ids | required | Ids of applied steps in order. The server appends to it. |
 | `host` | name | required | Plugin `host-<host>` must be in `plugins`. |
 | `runtime` | name | required | Plugin `runtime-<runtime>` must be in `plugins`. |
-| `plugins` | list of plugin ids | required | Enabled plugins. Each must be bundled with the core or provided by an installed package. |
+| `plugins` | list of plugin ids | required | Enabled plugins. Each must be bundled with the core or provided by an installed package. `plugin.disable` removes an id; `plugin.enable` adds it back. |
 | `packages` | list | `[]` | Package ids in install order, as a bare id or `{id, source, version}`. Adding a package writes the object form, so a restore can reinstall. |
 | `send_policy` | map outlet → policy | `{}` | Outlet key is an integration name. See below. |
 | `send_policy.<outlet>.mode` | `ask` \| `review` \| `auto` | `ask` | |
