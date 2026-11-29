@@ -1286,8 +1286,15 @@
      "$ref": "#/$defs/ActionState"
     },
     "policy": {
-     "$ref": "#/$defs/Mode",
-     "description": "The mode fixed at submit."
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Mode"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "The mode fixed at submit; null for an action that has never been submitted."
     },
     "chat_approval": {
      "type": "boolean"
@@ -3928,6 +3935,10 @@
     {
      "code": "conflict",
      "when": "The job is done or archived"
+    },
+    {
+     "code": "invalid",
+     "when": "The brief breaks the brief format (documents.md 6.1): no Goal section, front matter outside the brief schema, or over the size limit"
     }
    ],
    "idempotent": "no",
@@ -6093,6 +6104,10 @@
      "when": "target or content fails the action's schema, or the plugin's validate returns ok: false; details.reason holds its reason"
     },
     {
+     "code": "conflict",
+     "when": "The plugin's validate returns conflict (the external state does not allow the action); details.reason holds its reason"
+    },
+    {
      "code": "unavailable",
      "when": "The integration plugin is not enabled or timed out"
     }
@@ -6242,6 +6257,10 @@
     {
      "code": "conflict",
      "when": "The action is not in draft"
+    },
+    {
+     "code": "invalid",
+     "when": "The plugin's validate returns ok: false, or a normalised target that differs from the stored one; the action stays in draft and details.reason holds its reason"
     },
     {
      "code": "unavailable",
