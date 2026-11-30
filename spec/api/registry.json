@@ -2366,7 +2366,24 @@
       "type": "array",
       "items": {
        "type": "object",
-       "description": "A dashboard contribution of an enabled package, as the plugin specification defines it."
+       "description": "A dashboard contribution of an enabled package: the manifest contribution object, as the plugin specification defines it, plus package and, for a cardRenderer, url. Entries are listed lowest layer first, so on equal specificity the later entry wins.",
+       "properties": {
+        "package": {
+         "type": "string",
+         "description": "The package id."
+        },
+        "url": {
+         "type": "string",
+         "description": "For a cardRenderer: /ext/<package>/<module>."
+        },
+        "disabled": {
+         "type": "boolean",
+         "description": "true for an action whose command may not be bound (plugin specification M10). The page drops it."
+        }
+       },
+       "required": [
+        "package"
+       ]
       }
      }
     },
