@@ -66,6 +66,7 @@ export async function createBrowserHost(browser, o = {}) {
     setPermissionRequestHandler(fn) {
       permission = fn;
     },
+    setPermissionCheckHandler() {},
   };
   /** @type {Seen[]} */
   const seen = [];

@@ -48,7 +48,7 @@ const TITLES = {
  * @property {() => void} show
  * @property {() => void} close
  * @property {() => boolean} isDestroyed
- * @property {(event: "closed", fn: () => void) => unknown} on
+ * @property {(event: "closed" | "page-title-updated", fn: (e?: any) => void) => unknown} on
  * @property {any} webContents
  *
  * @typedef {object} Host The Electron side.
@@ -157,6 +157,7 @@ export function createWindows(d) {
         /** @type {(ok: boolean) => void} */ callback,
       ) => callback(false),
     );
+    session.setPermissionCheckHandler(() => false);
   };
 
   /**
@@ -197,6 +198,7 @@ export function createWindows(d) {
     win.on("closed", () => {
       if (open.get(key) === win) open.delete(key);
     });
+    win.on("page-title-updated", (/** @type {any} */ e) => e.preventDefault());
     const wc = win.webContents;
     hook(wc.session);
     /** @param {any} event @param {string} [url] */
