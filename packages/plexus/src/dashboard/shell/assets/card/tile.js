@@ -18,11 +18,25 @@ function chip(card, text) {
     (/** @type {any} */ r) => String(r.id) === text,
   );
   const draw = ref && rendererFor(`ref:${ref.system}/${ref.kind}`)?.chip;
-  if (draw) {
-    const out = callRenderer(draw, { ...card, refs: [ref] });
-    if ("node" in out) return out.node;
-  }
-  return h("span", { class: "px-chip" }, text);
+  const core = h("span", { class: "px-chip" }, text);
+  if (!draw) return core;
+  const out = callRenderer(draw, { ...card, refs: [ref] });
+  if ("node" in out) return out.node;
+  const both = document.createDocumentFragment();
+  both.append(core, errorMarker(out.error));
+  return both;
+}
+
+/**
+ * The `⚠` shown next to core content whose package renderer failed.
+ * @param {string} error
+ */
+function errorMarker(error) {
+  return h(
+    "span",
+    { class: "px-tile-error", title: `Renderer error: ${error}` },
+    "⚠",
+  );
 }
 
 /**
@@ -77,12 +91,5 @@ export function tileContent(card, nowMs) {
   if (!tile) return coreTile(card, nowMs);
   const out = callRenderer(tile, card);
   if ("node" in out) return [out.node];
-  return [
-    ...coreTile(card, nowMs),
-    h(
-      "span",
-      { class: "px-tile-error", title: `Renderer error: ${out.error}` },
-      "⚠",
-    ),
-  ];
+  return [...coreTile(card, nowMs), errorMarker(out.error)];
 }
