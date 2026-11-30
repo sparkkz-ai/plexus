@@ -172,7 +172,14 @@ test("behaviour:AC-07", OPTS, async (t) => {
 test("behaviour:AC-08", OPTS, async (t) => {
   const h = await openOutboxHarness(t);
   orchestrator(h);
-  h.plexus.send_policy.github = { mode: "review", chat_approval: true };
+  h.plexus.reviewers = {
+    "code-reviewer": { skill: "review-outward", tier: "deep" },
+  };
+  h.plexus.send_policy.github = {
+    mode: "review",
+    reviewer: "code-reviewer",
+    chat_approval: true,
+  };
   const s = await submitted(h);
   assert.equal(s.policy, "review");
   const before = h.rev();

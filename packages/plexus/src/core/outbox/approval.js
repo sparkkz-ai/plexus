@@ -3,6 +3,7 @@
 // the drafter box.
 
 import { CommandError } from "../registry/errors.js";
+import { holderOf } from "../sessions/leases/index.js";
 
 /**
  * @typedef {import("./view.js").ActionRow} ActionRow
@@ -46,6 +47,70 @@ export function checkDecider(row, caller, mode) {
     "forbidden",
     `This credential may not decide action ${row.id}.`,
   );
+}
+
+/** The longest `words` chat approval accepts (actions.md "Chat approval"). */
+export const CHAT_WORDS_MAX = 500;
+
+/**
+ * Step 2 for `outbox.approveFromChat` (actions.md "Chat approval"): the
+ * caller's session holds the orchestrator lease or the job orchestrator
+ * lease for the action's job, the outlet has `chat_approval` on now, the
+ * effective mode is ask, and `words` is 1 to 500 characters.
+ * @param {import("node:sqlite").DatabaseSync} db
+ * @param {ActionRow} row
+ * @param {Caller} caller
+ * @param {{ chatApproval: boolean, mode: string, words: string }} now
+ */
+export function checkChatApprover(db, row, caller, now) {
+  const session = caller.credential === "agent" ? caller.session : undefined;
+  const holds =
+    session !== undefined &&
+    (holderOf(db, "orchestrator") === session ||
+      (row.job !== null &&
+        holderOf(db, `job_orchestrator:${row.job}`) === session));
+  if (!holds) {
+    throw new CommandError(
+      "forbidden",
+      "Only a session holding the orchestrator lease, or the job orchestrator lease for the action's job, may approve from chat.",
+    );
+  }
+  if (!now.chatApproval) {
+    throw new CommandError(
+      "forbidden",
+      `Outlet ${row.integration} does not allow chat approval; the user approves action ${row.id} in the dashboard or tray.`,
+    );
+  }
+  if (now.mode !== "ask") {
+    throw new CommandError(
+      "conflict",
+      `Action ${row.id} is under mode ${now.mode}; chat approval needs ask.`,
+    );
+  }
+  if (now.words.length < 1 || now.words.length > CHAT_WORDS_MAX) {
+    throw new CommandError(
+      "forbidden",
+      `The user's words must be 1 to ${CHAT_WORDS_MAX} characters.`,
+    );
+  }
+}
+
+/**
+ * The approval record of a chat approval.
+ * @param {ActionRow} row
+ * @param {Caller} caller
+ * @param {number} at
+ * @param {string} words
+ */
+export function chatApprovalOf(row, caller, at, words) {
+  return {
+    by: "user",
+    via: "chat",
+    session: caller.session,
+    words,
+    at,
+    content_sha256: row.content_sha256,
+  };
 }
 
 /**
