@@ -1,7 +1,13 @@
 {
   "name": "@sparkkz-ai/plexus",
   "version": "0.1.0",
+  "description": "A local work assistant for people who run coding agents",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sparkkz-ai/plexus.git",
+    "directory": "packages/plexus"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -9,10 +15,23 @@
   "bin": {
     "plexus": "./bin/plexus.js"
   },
+  "files": [
+    "bin/",
+    "src/",
+    "content/",
+    "migrations/",
+    "plugins/",
+    "!plugins/*/test/"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "dependencies": {
     "ajv": "8.17.1",
     "ajv-formats": "3.0.1",
     "markdown-it": "14.3.3",
+    "plexus-plugin-sdk": "0.1.0",
     "yaml": "2.6.1"
   }
 }
