@@ -95,6 +95,7 @@ export async function listContributions(folders) {
       ) {
         continue;
       }
+      /** @type {Record<string, any>} */
       const entry = {
         ...Object.fromEntries(keys.filter((k) => k in c).map((k) => [k, c[k]])),
         package: p.id,
