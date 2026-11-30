@@ -245,6 +245,7 @@ test("ux:UX-settings-03 Add package previews plugins, secrets, renderers, enviro
   await page
     .getByTestId("toasts")
     .getByText(/example_token/)
+    .first()
     .waitFor();
   await page
     .getByRole("cell", { name: "example-team-pack", exact: true })

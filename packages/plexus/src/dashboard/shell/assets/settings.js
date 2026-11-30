@@ -2,8 +2,11 @@
 // on the left (a select on phones) and the open tab. Tabs that later items
 // build show a placeholder until they call `registerSettingsTab`.
 
+import { appearanceTab } from "./appearance.js";
+import { boardSettingsTab } from "./board-settings.js";
 import { credentialsTab } from "./credentials.js";
 import { h } from "./dom.js";
+import { pluginsTab } from "./plugins.js";
 import { policyTab } from "./policy.js";
 import { SETTINGS_TABS } from "./routes.js";
 
@@ -29,6 +32,9 @@ const TITLES = /** @type {Record<string, string>} */ ({
 const tabs = new Map([
   ["policy", policyTab],
   ["credentials", credentialsTab],
+  ["plugins", pluginsTab],
+  ["board", boardSettingsTab],
+  ["appearance", appearanceTab],
 ]);
 
 /**
