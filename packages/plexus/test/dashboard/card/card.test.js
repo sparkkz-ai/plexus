@@ -1,0 +1,172 @@
+// Unit tests for the card's pure helpers (plan DB-3; ux/board.md section 3):
+// tile rows, renderer matching, popup sections and file zones.
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  ageShort,
+  matchRenderer,
+  popupSections,
+  runFiles,
+  tileRows,
+  zoneOf,
+} from "../../../src/dashboard/shell/assets/card/model.js";
+
+const NOW = Date.parse("2027-03-03T12:00:00Z");
+
+/**
+ * @param {Record<string, any>} [extra]
+ */
+const card = (extra = {}) => ({
+  kind: "job:task",
+  id: "job:node22",
+  title: "Upgrade the build to Node 22",
+  tile: "",
+  status: "active",
+  outcome: null,
+  waiting_on: null,
+  labels: [],
+  refs: [],
+  pending: false,
+  attention: null,
+  rank: null,
+  ext: {},
+  updated: "2027-03-03T09:00:00Z",
+  ...extra,
+});
+
+test("plan:DB-3-1 tile rows: attention and pending in row 1, waiting text, chips capped at 4 then +n, id, age and outcome mark", () => {
+  const rows = tileRows(
+    card({
+      kind: "job:review",
+      status: "waiting",
+      waiting_on: "CI runner image",
+      labels: ["project:build", "ci"],
+      pending: true,
+      attention: "Approve: Open the PR",
+      refs: [
+        { system: "github", kind: "issue", id: "o/a#1", role: "related" },
+        { system: "github", kind: "pr", id: "o/a#412", role: "primary" },
+        { system: "github", kind: "issue", id: "o/a#2", role: "related" },
+        { system: "github", kind: "issue", id: "o/a#3", role: "related" },
+      ],
+    }),
+    NOW,
+  );
+  assert.equal(rows.attention, "Approve: Open the PR");
+  assert.equal(rows.pending, true);
+  assert.equal(rows.text, "Waiting on CI runner image");
+  assert.deepEqual(rows.chips, ["build", "review", "o/a#412", "o/a#1", "+2"]);
+  assert.equal(rows.id, "node22");
+  assert.equal(rows.age, "3h");
+  assert.equal(rows.mark, null);
+
+  const done = tileRows(
+    card({ status: "done", outcome: "cancelled", tile: "Shipped" }),
+    NOW,
+  );
+  assert.equal(done.text, "Shipped");
+  assert.deepEqual(done.chips, []);
+  assert.equal(done.mark, "✕");
+  assert.equal(
+    tileRows(card({ status: "done", outcome: "completed" }), NOW).mark,
+    "✓",
+  );
+  assert.equal(tileRows(card(), NOW).text, null);
+  assert.equal(
+    tileRows(card({ id: "inbox:01JQ9D0000000000000000000A" }), NOW).id,
+    "0000000A",
+  );
+});
+
+test("plan:DB-3-2 ageShort gives minutes, hours and days", () => {
+  assert.equal(ageShort("2027-03-03T11:59:30Z", NOW), "now");
+  assert.equal(ageShort("2027-03-03T11:55:00Z", NOW), "5m");
+  assert.equal(ageShort("2027-03-01T12:00:00Z", NOW), "2d");
+});
+
+test("plan:DB-3-3 a renderer kind matches by the plugin grammar, most specific first", () => {
+  assert.equal(matchRenderer("job:review", ["review"]), "review");
+  assert.equal(matchRenderer("job:review", ["job:review"]), "job:review");
+  assert.equal(matchRenderer("job:task", ["review"]), null);
+  assert.equal(
+    matchRenderer("inbox:github/pr", ["inbox:github", "inbox:github/pr"]),
+    "inbox:github/pr",
+  );
+  assert.equal(
+    matchRenderer("inbox:github/pr", ["inbox:github"]),
+    "inbox:github",
+  );
+  assert.equal(matchRenderer("inbox:githubx", ["inbox:github"]), null);
+  assert.equal(matchRenderer("action:github", ["review"]), null);
+});
+
+test("plan:DB-3-4 popup sections keep the card's order, hide empty ones but Where I am and Next steps, and mark what can be edited", () => {
+  const long = "x".repeat(20005);
+  const log = Array.from({ length: 12 }, (_, i) => `- entry ${i + 1}`).join(
+    "\n",
+  );
+  const sections = popupSections({
+    sections: {
+      Card: "One line",
+      Summary: long,
+      "Where I am": "",
+      Decisions: "- 2027-03-02 Keep Node 20",
+      Empty: "  ",
+      Sessions: "- worker",
+      Log: log,
+    },
+  });
+  assert.deepEqual(
+    sections.map((s) => [s.name, s.edit]),
+    [
+      ["Card", "line"],
+      ["Summary", "section"],
+      ["Where I am", "section"],
+      ["Decisions", "decide"],
+      ["Sessions", null],
+      ["Log", null],
+      ["Next steps", "section"],
+    ],
+  );
+  const summary = sections[1];
+  assert.equal(summary.text.length, 20000);
+  assert.equal(summary.cut, true);
+  assert.equal(sections[2].text, "");
+  assert.equal(sections[2].cut, false);
+  const lines = sections[5].text.split("\n");
+  assert.deepEqual(
+    [lines.length, lines[0], lines[9]],
+    [10, "- entry 3", "- entry 12"],
+  );
+});
+
+test("plan:DB-3-5 file zones: config folder, server-owned files and workspace files; attachments have no zone", () => {
+  assert.equal(zoneOf("plexus.yaml", "config"), "config");
+  assert.equal(zoneOf("config/board.yaml", "config"), "config");
+  assert.equal(zoneOf("jobs/node22/job.md"), "server");
+  assert.equal(zoneOf("jobs/node22/history.md"), "server");
+  assert.equal(zoneOf("jobs/node22/runs/3/brief.md"), "server");
+  assert.equal(zoneOf("STATE.md", "data"), "server");
+  assert.equal(zoneOf("jobs/node22/notes/ci-images.md"), "workspace");
+  assert.equal(zoneOf("jobs/node22/runs/3/work/src/a.js"), "workspace");
+  assert.equal(zoneOf("jobs/node22/runs/3/attachments/shot.png"), null);
+});
+
+test("plan:DB-3-6 run files list work paths with a path and attachment names without one", () => {
+  assert.deepEqual(
+    runFiles("node22", {
+      run: "3",
+      work: ["build.log"],
+      attachments: ["shot.png"],
+    }),
+    [
+      {
+        name: "build.log",
+        path: "jobs/node22/runs/3/work/build.log",
+        zone: "workspace",
+      },
+      { name: "shot.png", path: null, zone: null },
+    ],
+  );
+});
