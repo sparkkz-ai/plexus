@@ -244,7 +244,7 @@ test("ux:UX-inbox-outbox-03 Dismiss calls inbox.dismiss with no confirm, and Und
   await row.getByRole("button", { name: "Dismiss" }).click();
   await waitFor(async () => dismiss.calls.length === 1, "inbox.dismiss");
   assert.deepEqual(dismiss.calls[0], { id: ITEM_ID });
-  assert.equal(await page.locator('[role="dialog"]').count(), 0);
+  assert.equal(await page.locator(".px-overlay").count(), 0);
   assert.deepEqual(dialogs, []);
 
   const undo = page.getByTestId("toasts").getByRole("button", { name: "Undo" });

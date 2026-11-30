@@ -28,7 +28,8 @@ export function mountToasts(container) {
 
 /**
  * @param {string} text
- * @param {{ error?: boolean }} [options]
+ * @param {{ error?: boolean, action?: { label: string, run: () => void } }} [options]
+ *   `action`: a button (such as Undo) that runs once and closes the toast.
  */
 export function showToast(text, options = {}) {
   if (!root) return;
@@ -37,6 +38,19 @@ export function showToast(text, options = {}) {
     "div",
     { class: error ? "px-toast px-toast-error" : "px-toast", "data-toast": "" },
     h("span", { "data-toast-text": "" }, text),
+    options.action &&
+      h(
+        "button",
+        {
+          type: "button",
+          class: "px-toast-action",
+          onclick: () => {
+            toast.remove();
+            options.action?.run();
+          },
+        },
+        options.action.label,
+      ),
     h(
       "button",
       {

@@ -6,6 +6,7 @@
 import { ApiError } from "./api.js";
 import { labelEditor } from "./board/labels.js";
 import { h } from "./dom.js";
+import { inboxDetailView } from "./inbox.js";
 
 export { boardView } from "./board.js";
 
@@ -50,6 +51,9 @@ export const cardView = {
   title: "Card",
   overlay: true,
   mount(el, route, ctx) {
+    if (route.param.startsWith("inbox:")) {
+      return inboxDetailView.mount(el, route, ctx);
+    }
     const slug = route.param.startsWith("job:") ? route.param.slice(4) : null;
     const body = h("div");
     el.append(h("h2", { id: "px-popup-title" }, route.param), body);
