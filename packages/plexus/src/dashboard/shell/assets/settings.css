@@ -1,0 +1,80 @@
+/* Settings (ux/settings.md section 1) and command links (README.md 2.1). */
+.px-settings {
+  display: flex;
+  gap: 24px;
+  padding: 12px 16px;
+}
+.px-settings-tabs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 180px;
+}
+.px-settings-tabs a {
+  display: block;
+  padding: 6px 8px;
+}
+.px-settings-tabs a[aria-current="page"] {
+  font-weight: 600;
+  border-left: 3px solid var(--px-accent);
+}
+.px-settings-select {
+  display: none;
+}
+.px-settings-main {
+  flex: 1;
+  min-width: 0;
+}
+.px-outlet,
+.px-reviewers {
+  padding: 8px 0 16px;
+  border-bottom: 1px solid var(--px-line);
+}
+.px-outlet-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.px-trust {
+  margin: 2px 0 8px;
+  font-size: 0.9em;
+  color: var(--px-muted);
+}
+.px-warn-text {
+  color: var(--px-warn);
+}
+.px-settings table {
+  border-collapse: collapse;
+}
+.px-settings th,
+.px-settings td {
+  text-align: left;
+  padding: 4px 12px 4px 0;
+  vertical-align: top;
+}
+.px-cmd {
+  max-width: 720px;
+  padding: 12px 16px;
+}
+.px-cmd label {
+  display: block;
+  margin: 8px 0 2px;
+}
+.px-cmd input:not([type="checkbox"]),
+.px-cmd select,
+.px-cmd textarea {
+  width: 100%;
+}
+@media (max-width: 640px) {
+  .px-settings {
+    flex-direction: column;
+  }
+  .px-settings-tabs {
+    display: none;
+  }
+  .px-settings-select {
+    display: block;
+    margin-bottom: 8px;
+  }
+}
