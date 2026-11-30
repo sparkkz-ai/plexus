@@ -456,10 +456,15 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
   assert.deepEqual(sent[1].args, fromMenu);
 
   // Move to Waiting prompts as the drop does.
-  await (await menu("b"))
-    .getByRole("menuitem", { name: "Move to Waiting" })
-    .click();
+  // A board redraw after the drop can close the menu; reopen until the
+  // prompt shows.
   const ask = page.getByRole("dialog", { name: "Waiting on" });
+  await waitFor(async () => {
+    await (await menu("b"))
+      .getByRole("menuitem", { name: "Move to Waiting" })
+      .click();
+    return ask.isVisible();
+  }, "the Waiting on prompt");
   await ask.getByRole("textbox", { name: "Waiting on" }).fill("Review");
   await ask.getByRole("button", { name: "Move" }).click();
   await waitFor(() => sent.length === 3, "job.move to Waiting");
