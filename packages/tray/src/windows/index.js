@@ -48,7 +48,7 @@ const TITLES = {
  * @property {() => void} show
  * @property {() => void} close
  * @property {() => boolean} isDestroyed
- * @property {(event: "closed", fn: () => void) => unknown} on
+ * @property {(event: "closed" | "page-title-updated", fn: (e?: any) => void) => unknown} on
  * @property {any} webContents
  *
  * @typedef {object} Host The Electron side.
