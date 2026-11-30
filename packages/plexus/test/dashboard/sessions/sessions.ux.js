@@ -169,10 +169,7 @@ test("ux:UX-sessions-chat-03 Release on a live worker confirms the worktree is k
   for (const id of [ORCH, JOBO]) {
     const row = rows.filter({ has: page.locator(`[title="${id}"]`) });
     assert.equal(await row.count(), 1);
-    assert.equal(
-      await row.getByRole("button", { name: "Release" }).count(),
-      0,
-    );
+    assert.equal(await row.getByRole("button", { name: "Release" }).count(), 0);
   }
 
   const row = rows.filter({ has: page.locator(`[title="${WORKER}"]`) });

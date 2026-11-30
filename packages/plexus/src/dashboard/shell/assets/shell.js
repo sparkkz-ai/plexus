@@ -16,6 +16,7 @@ import { createLive } from "./live.js";
 import { outboxView } from "./outbox.js";
 import { parseRoute } from "./routes.js";
 import { createScreen } from "./screen.js";
+import { sessionsView } from "./sessions.js";
 import { applyTheme } from "./theme.js";
 import { throttle } from "./timing.js";
 import { mountToasts, showToast } from "./toasts.js";
@@ -40,6 +41,7 @@ const views = new Map([
   ["action", actionView],
   ["inbox", inboxView],
   ["outbox", outboxView],
+  ["sessions", sessionsView],
 ]);
 const TITLES = /** @type {Record<string, string>} */ ({
   inbox: "Inbox",

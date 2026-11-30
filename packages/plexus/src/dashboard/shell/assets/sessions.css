@@ -1,0 +1,48 @@
+/* The Sessions view (ux/sessions-chat.md section 1). */
+.px-sessions {
+  padding: 12px 16px;
+}
+.px-sessions-head {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.px-sessions-warn {
+  color: var(--px-warn);
+}
+.px-sessions-danger {
+  color: var(--px-danger);
+}
+.px-roles {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.px-roles li {
+  padding: 4px 0;
+  border-top: 1px solid var(--px-line);
+}
+.px-role-name {
+  display: inline-block;
+  min-width: 240px;
+  font-weight: 600;
+}
+.px-sessions .px-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.px-sessions .px-table th,
+.px-sessions .px-table td {
+  padding: 4px 8px;
+  text-align: left;
+  border-top: 1px solid var(--px-line);
+}
+.px-sessions .px-copy {
+  font-size: 12px;
+}
+.px-run-doc pre {
+  white-space: pre-wrap;
+  padding: 8px;
+  border: 1px solid var(--px-line);
+}
