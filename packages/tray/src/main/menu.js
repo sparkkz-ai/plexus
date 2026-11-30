@@ -35,9 +35,10 @@ const COPIED = "Sign-in link copied. It works once, for 60 seconds.";
  * @property {() => void} quit Quits the tray app; the server keeps running.
  * @property {(notice: import("./tray.js").Notice) => void} notify
  * @property {(line: string) => void} log
- * @property {{ approval(id: string): void, proposal(id: string): void }} [windows]
- *   The approval and proposal windows (TR-2). Without them, those entries
- *   open the dashboard at the item's route.
+ * @property {{ approval(id: string): unknown, proposal(id: string): unknown, app?(): unknown }} [windows]
+ *   The approval and proposal windows and the app window (TR-2). Without
+ *   them, those entries open the dashboard at the item's route and Open in
+ *   app window is disabled.
  */
 
 /** @param {NeedsYouItem} item */
@@ -95,6 +96,12 @@ export function createMenu(d) {
         label: "Open dashboard",
         enabled: running,
         accelerator: "CmdOrCtrl+D",
+      },
+      {
+        type: "normal",
+        id: "app",
+        label: "Open in app window",
+        enabled: running && typeof d.windows?.app === "function",
       },
       {
         type: "normal",
@@ -181,6 +188,9 @@ export function createMenu(d) {
     switch (id) {
       case "dashboard":
         await openDashboard();
+        return;
+      case "app":
+        d.windows?.app?.();
         return;
       case "copy":
         d.copy(await pairingLink());
