@@ -449,8 +449,10 @@ test(
   },
 );
 
+// Refused `usage`, not `forbidden`: the registry lists no `forbidden` for
+// config.propose and step 4 lets every listed caller through (api R2).
 test(
-  "plan:LY-3a-2 the user credential cannot propose: usage",
+  "plan:LY-3a-2 the user credential cannot propose: forbidden",
   OPTS,
   async (t) => {
     const h = await openProposalsHarness(t);
