@@ -349,13 +349,14 @@ test("ux:UX-board-09 adding a second project label asks to confirm, then one job
   await input.press("Enter");
   await waitFor(() => sent.length === 2, "the second job.setFields");
   assert.deepEqual(sent[1].add_labels, ["ci"]);
-  await input.fill("Bad Label");
-  await input.press("Enter");
-  await popup.locator("[data-label-error]").waitFor();
-  assert.notEqual(
-    String(await popup.locator("[data-label-error]").textContent()).trim(),
-    "",
-  );
+  // The popup redraws when the second call returns, so retry until the
+  // message shows rather than racing that redraw.
+  const message = popup.locator("[data-label-error]");
+  await waitFor(async () => {
+    await input.fill("Bad Label");
+    await input.press("Enter");
+    return String(await message.textContent()).trim() !== "";
+  }, "the invalid label message");
 });
 
 test("ux:UX-board-10 New job: the id follows the title until edited, a taken id shows conflict under the field, Create opens the popup", {
