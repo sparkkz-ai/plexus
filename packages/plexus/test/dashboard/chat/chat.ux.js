@@ -1,0 +1,252 @@
+// The chat panel's acceptance scenarios (ux/sessions-chat.md section 3,
+// UX-sessions-chat-05 to 10, plan DB-6b), run by `npm run test:ux` through
+// the DB-0 harness.
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { waitFor } from "../../core/server/harness.js";
+import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
+
+const WORKER = "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D";
+const QUESTION = "01JQA1000000000000000000QQ";
+const NOTICE = "01JQA2000000000000000000NN";
+
+/**
+ * A full `Message` as `mail.read` returns it.
+ * @param {Record<string, unknown>} fields
+ */
+function message(fields) {
+  return {
+    id: QUESTION,
+    box: "user",
+    seq: 1,
+    from: `session:${WORKER}`,
+    kind: "question",
+    subject: null,
+    body: "Should the runner image pin 22.4 or track 22.x?",
+    data: {},
+    job: "node22",
+    run: "4",
+    action: null,
+    session: null,
+    reply_to: null,
+    created: "2026-01-01T10:41:00Z",
+    resolved_at: null,
+    acked: false,
+    ...fields,
+  };
+}
+
+/**
+ * A `mail.read` handler: `user` box items, and none in other boxes.
+ * @param {any[]} items
+ */
+function userBox(items) {
+  return async (/** @type {any} */ args) => ({
+    items: args.box === "user" ? items : [],
+    next_cursor: null,
+  });
+}
+
+/**
+ * Opens the chat panel with the header's Chat button.
+ * @param {import("@playwright/test").Page} page
+ */
+async function openChat(page) {
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const panel = page.getByTestId("chat-panel");
+  await panel.waitFor();
+  return panel;
+}
+
+test("ux:UX-sessions-chat-05 Ctrl+Enter sends to, kind chat and body without from; Enter adds a line", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page } = ux;
+  /** @type {any[]} */
+  const sent = [];
+  page.on("request", (req) => {
+    if (req.url().endsWith("/api/cmd/mail.send")) {
+      sent.push(JSON.parse(req.postData() ?? "{}"));
+    }
+  });
+  const panel = await openChat(page);
+  const box = panel.getByRole("textbox", { name: "Message the orchestrator" });
+  await box.click();
+  await page.keyboard.type("Start a worker");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("on node22");
+  assert.equal(sent.length, 0, "Enter does not send");
+  assert.equal(await box.inputValue(), "Start a worker\non node22");
+  await page.keyboard.press("Control+Enter");
+  await waitFor(() => sent.length === 1, "mail.send to be called");
+  assert.deepEqual(sent[0], {
+    to: "role:orchestrator",
+    kind: "chat",
+    body: "Start a worker\non node22",
+  });
+  assert.equal("from" in sent[0], false);
+  await panel
+    .getByTestId("chat-message")
+    .filter({ hasText: "Start a worker" })
+    .waitFor();
+  assert.equal(await box.inputValue(), "");
+});
+
+test("ux:UX-sessions-chat-06 a sent message shows waiting until its seq is acknowledged, then read", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page } = ux;
+  const panel = await openChat(page);
+  await panel
+    .getByRole("textbox", { name: "Message the orchestrator" })
+    .fill("Check node22");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+  const sent = panel
+    .getByTestId("chat-message")
+    .filter({ hasText: "Check node22" });
+  await sent.getByText("◌ waiting").waitFor();
+
+  const read = await ux.call("mail.read", {
+    box: "role:orchestrator",
+    include_acked: true,
+  });
+  const seq = read.body.result.items.at(-1).seq;
+  const acked = await ux.call("mail.ack", {
+    box: "role:orchestrator",
+    upto: seq,
+  });
+  assert.equal(acked.body.ok, true);
+  await sent.getByText("✓ read").waitFor();
+  assert.equal(await sent.getByText("◌ waiting").count(), 0);
+});
+
+test("ux:UX-sessions-chat-07 replying to a question answers with reply_to and acknowledges the user box to it; opening acknowledges nothing", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @type {any[]} */
+  const sends = [];
+  /** @type {any[]} */
+  const acks = [];
+  const question = message({ seq: 7 });
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "mail.read": userBox([question]),
+        "mail.send": async (/** @type {any} */ args) => {
+          sends.push(args);
+          return message({
+            id: "01JQA3000000000000000000AA",
+            box: `session:${WORKER}`,
+            seq: 1,
+            from: "user",
+            kind: "answer",
+            body: args.body,
+            reply_to: args.reply_to,
+          });
+        },
+        "mail.ack": async (/** @type {any} */ args) => {
+          acks.push(args);
+          return { box: args.box ?? "user", acked_seq: args.upto };
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page } = ux;
+  const panel = await openChat(page);
+  const item = panel.getByTestId("chat-question");
+  await item
+    .getByText("Should the runner image pin 22.4 or track 22.x?")
+    .waitFor();
+  await item.getByText("node22 run 4").waitFor();
+  await item.getByText(WORKER.slice(-8)).waitFor();
+  assert.equal(acks.length, 0, "opening the panel acknowledges nothing");
+
+  await item.getByRole("button", { name: "Reply…" }).click();
+  await item.getByRole("textbox", { name: "Reply" }).fill("Track 22.x");
+  await item.getByRole("button", { name: "Send", exact: true }).click();
+  await waitFor(() => acks.length === 1, "mail.ack to be called");
+  assert.deepEqual(sends, [
+    {
+      to: `session:${WORKER}`,
+      kind: "answer",
+      reply_to: QUESTION,
+      body: "Track 22.x",
+    },
+  ]);
+  assert.deepEqual(acks, [{ box: "user", upto: 7 }]);
+});
+
+test("ux:UX-sessions-chat-08 agent text with raw HTML is shown as text, not rendered", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const body =
+    '<img src="x" onerror="window.__pwned=1"><b>bold</b> and **strong** for job:node22';
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "mail.read": userBox([
+          message({ id: NOTICE, kind: "notice", body, job: null, run: null }),
+        ]),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page } = ux;
+  const panel = await openChat(page);
+  const item = panel.getByTestId("chat-message");
+  await item
+    .getByText('<img src="x" onerror="window.__pwned=1"><b>bold</b>')
+    .waitFor();
+  assert.equal(await item.locator("img").count(), 0);
+  assert.equal(await item.locator("b").count(), 0);
+  assert.equal(await item.locator("strong").textContent(), "strong");
+  assert.equal(
+    await item.getByRole("link", { name: "job:node22" }).getAttribute("href"),
+    "#/card/job:node22",
+  );
+  assert.equal(
+    await page.evaluate(() => /** @type {any} */ (window).__pwned),
+    undefined,
+  );
+});
+
+test("ux:UX-sessions-chat-09 with no orchestrator lease holder the header says messages wait and Send stays enabled", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const panel = await openChat(ux.page);
+  await panel
+    .getByText("Orchestrator not running. Messages wait in its mailbox.")
+    .waitFor();
+  assert.equal(
+    await panel.getByRole("button", { name: "Send", exact: true }).isEnabled(),
+    true,
+  );
+});
+
+test("ux:UX-sessions-chat-10 a draft survives a reload", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page } = ux;
+  let panel = await openChat(page);
+  await panel
+    .getByRole("textbox", { name: "Message the orchestrator" })
+    .fill("Half a thought");
+  await page.reload();
+  // The shell builds the header and the panel together.
+  await page.getByRole("button", { name: "Chat", exact: true }).waitFor();
+  panel = page.getByTestId("chat-panel");
+  if (!(await panel.isVisible())) panel = await openChat(page);
+  const box = panel.getByRole("textbox", { name: "Message the orchestrator" });
+  await box.waitFor();
+  assert.equal(await box.inputValue(), "Half a thought");
+});
