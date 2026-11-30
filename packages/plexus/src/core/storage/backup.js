@@ -97,7 +97,10 @@ export async function fileSha256(file) {
  */
 function within(root, dir) {
   const rel = path.relative(path.resolve(root), path.resolve(dir));
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  return (
+    rel === "" ||
+    (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
+  );
 }
 
 /**

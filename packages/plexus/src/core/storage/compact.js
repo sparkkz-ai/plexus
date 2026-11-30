@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { jcsSha256 } from "../jcs/index.js";
 import { CommandError } from "../registry/errors.js";
+import { withRetry } from "./backup.js";
 import { createGitRun } from "./git-run.js";
 
 /** @typedef {import("./backup.js").StorageDeps} StorageDeps */
@@ -231,7 +232,7 @@ async function rewrite(git, dir, specs, touching, heads) {
     map.set(sha, next);
     changed++;
   }
-  await fs.rm(indexFile, { force: true });
+  await withRetry(() => fs.rm(indexFile, { force: true }));
   for (const line of heads) {
     const [old, ref] = line.split(" ");
     const next = map.get(old) ?? old;
@@ -290,6 +291,14 @@ export function createCompaction(deps) {
     let rewritten = 0;
     try {
       await deps.writePath.flush();
+      // The flush may have committed queued writes since the dry run.
+      const heads = lines(
+        await git(dir, [
+          "for-each-ref",
+          "--format=%(objectname) %(refname)",
+          "refs/heads",
+        ]),
+      );
       await git(dir, ["update-ref", PRE_COMPACT, "HEAD"]);
       try {
         rewritten = await rewrite(
@@ -297,10 +306,10 @@ export function createCompaction(deps) {
           dir,
           dry.specs,
           new Set(dry.touching),
-          dry.heads,
+          heads,
         );
       } catch (err) {
-        for (const line of dry.heads) {
+        for (const line of heads) {
           const [old, ref] = line.split(" ");
           await git(dir, ["update-ref", ref, old]).catch(() => {});
         }

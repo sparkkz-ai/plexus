@@ -461,7 +461,12 @@ export async function startServer(options) {
     recovery.reconcile ??= reconciler.hook;
     /** @type {ReturnType<typeof createReview> | null} */
     let review = null;
+    // History compaction (OP-1b): maintenance refuses writes and pauses the
+    // scheduler.
+    const maintenance = createMaintenance();
+    maintenance.guard(writePath);
     const ownScheduler = createScheduler({
+      paused: () => maintenance.active,
       jobs: {
         "core:archive": archiveJob(jobsDeps),
         "core:sessions-reconcile": reconciler.job,
@@ -628,9 +633,6 @@ export async function startServer(options) {
       plexusVersion: version,
       log,
     });
-    // Backup and history compaction (OP-1b); maintenance refuses writes.
-    const maintenance = createMaintenance();
-    maintenance.guard(writePath);
     const table = createHandlers({
       storage: {
         ...jobsDeps,

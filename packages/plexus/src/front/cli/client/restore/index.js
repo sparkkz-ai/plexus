@@ -182,7 +182,8 @@ async function restoreInto(d, backup, data, config) {
     );
   }
 
-  // A revoked token's hash is replaced by one no token has.
+  // A revoked token's hash is replaced by one no token has; dashboard
+  // cookies issued before the backup end too.
   const sqlite = new DatabaseSync(db);
   try {
     const update = sqlite.prepare(
@@ -196,6 +197,7 @@ async function restoreInto(d, backup, data, config) {
     for (const row of rows) {
       update.run(sha256Hex(`revoked:${row.token_sha256}`), row.id);
     }
+    sqlite.exec("DELETE FROM browser_sessions");
   } finally {
     sqlite.close();
   }
