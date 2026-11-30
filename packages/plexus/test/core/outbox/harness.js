@@ -138,6 +138,10 @@ export function fakePlugins() {
  * @property {(input?: Record<string, unknown>, who?: Who) => Promise<any>} draft
  *   A valid comment draft; `input` overrides its arguments.
  * @property {{ message: string, error: unknown }[]} logged
+ * @property {Map<string, any>} tokens Bearer token to identity; tests may add.
+ * @property {Map<string, { state: string }>} sessions Session standings.
+ * @property {(name: string, input: unknown, token: string) => Promise<any>} callToken
+ *   Calls with a bearer token from `tokens`.
  */
 
 /**
@@ -154,23 +158,25 @@ export async function openOutboxHarness(t) {
   const idGen = createIdGenerator({ clock: w.clock, seed: 7000000 });
   const agentSession = idGen.next();
   const reviewerSession = idGen.next();
+  const tokens = new Map([
+    [TOKENS.user, { credential: "user" }],
+    [
+      TOKENS.agent,
+      { credential: "agent", session: agentSession, role: "worker" },
+    ],
+    [
+      TOKENS.reviewer,
+      { credential: "reviewer", session: reviewerSession, role: "reviewer" },
+    ],
+  ]);
+  const sessions = new Map([
+    [agentSession, { state: "live" }],
+    [reviewerSession, { state: "live" }],
+  ]);
   const credentials = createTestCredentialSource({
-    tokens: new Map([
-      [TOKENS.user, { credential: "user" }],
-      [
-        TOKENS.agent,
-        { credential: "agent", session: agentSession, role: "worker" },
-      ],
-      [
-        TOKENS.reviewer,
-        { credential: "reviewer", session: reviewerSession, role: "reviewer" },
-      ],
-    ]),
+    tokens: /** @type {Map<string, any>} */ (tokens),
     cookies: new Map([[COOKIE, { credential: "user", browser: "b1" }]]),
-    sessions: new Map([
-      [agentSession, { state: "live" }],
-      [reviewerSession, { state: "live" }],
-    ]),
+    sessions,
   });
   /** @type {string[]} */
   const skills = ["review-outward"];
@@ -227,6 +233,10 @@ export async function openOutboxHarness(t) {
     reviewerSession,
     skills,
     logged,
+    tokens,
+    sessions,
+    callToken: (name, input, token) =>
+      invoke(name, input, { transport: "http", token }),
     call(name, input, who = "user") {
       if (who === "dashboard") {
         return invoke(name, input, { transport: "http", cookie: COOKIE });

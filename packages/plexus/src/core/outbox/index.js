@@ -1,7 +1,8 @@
 // The outbox commands (api `commands/outbox.md` and `commands/approvals.md`,
 // behaviour `actions.md`): `outbox.catalog`, `outbox.draft`, `outbox.edit`,
 // `outbox.submit`, `outbox.discard`, `outbox.list`, `outbox.show`,
-// `outbox.approve`, `outbox.reject` and `outbox.retry`. An approval is
+// `outbox.approve`, `outbox.reject`, `outbox.retry` and
+// `outbox.approveFromChat`. An approval is
 // committed in `sending`, then sent through `send/` in the same call. The
 // review flow is OB-3's.
 
@@ -14,6 +15,8 @@ import { paginate } from "../registry/paging.js";
 import { snapshotPath } from "../render/snapshot.js";
 import {
   approvalOf,
+  chatApprovalOf,
+  checkChatApprover,
   checkDecider,
   effectiveMode,
   noticeDrafter,
@@ -65,6 +68,7 @@ export const OUTBOX_COMMANDS = Object.freeze([
   "outbox.approve",
   "outbox.reject",
   "outbox.retry",
+  "outbox.approveFromChat",
 ]);
 
 /** `outbox.list` states when none are given: the outbox. */
@@ -199,13 +203,15 @@ export function createOutboxHandlers(deps) {
   }
 
   /**
-   * Steps 1 to 5 of `outbox.approve` and `outbox.retry`, then the send.
-   * `found` runs steps 1 and 2.
+   * Steps 1 to 5 of `outbox.approve`, `outbox.retry` and
+   * `outbox.approveFromChat`, then the send. `found` runs steps 1 and 2;
+   * `record` builds the approval when it is not a user or reviewer one.
    * @param {{ id: string, content_sha256: string, note?: string }} args
    * @param {HandlerContext} ctx
    * @param {(db: import("node:sqlite").DatabaseSync) => ActionRow} found
+   * @param {(row: ActionRow, at: number) => Record<string, unknown>} [record]
    */
-  async function approveAndSend(args, ctx, found) {
+  async function approveAndSend(args, ctx, found, record) {
     const actor = actorOf(ctx);
     const committed = await ctx.write({
       actor,
@@ -249,7 +255,9 @@ export function createOutboxHandlers(deps) {
             ),
           );
         } else {
-          const approval = approvalOf(row, ctx.caller, tx.nowMs, args.note);
+          const approval = record
+            ? record(row, tx.nowMs)
+            : approvalOf(row, ctx.caller, tx.nowMs, args.note);
           events.push(
             transition(
               tx,
@@ -557,6 +565,29 @@ export function createOutboxHandlers(deps) {
 
     "outbox.approve"(args, ctx) {
       return approveAndSend(args, ctx, (db) => decidable(db, args.id, ctx));
+    },
+
+    "outbox.approveFromChat"(args, ctx) {
+      return approveAndSend(
+        args,
+        ctx,
+        (db) => {
+          const row = findAction(db, args.id);
+          if (row.state !== "submitted") throw stateConflict(row);
+          const config = plexus();
+          checkChatApprover(db, row, ctx.caller, {
+            chatApproval:
+              sendPolicyFor(config, row.integration).chat_approval === true,
+            mode: effectiveMode(
+              row.policy,
+              sendModeFor(config, row.integration, row.action),
+            ),
+            words: args.words,
+          });
+          return row;
+        },
+        (row, at) => chatApprovalOf(row, ctx.caller, at, args.words),
+      );
     },
 
     "outbox.retry"(args, ctx) {

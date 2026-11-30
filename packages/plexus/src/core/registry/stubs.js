@@ -4,7 +4,6 @@
 
 /** The commands answered by `notImplemented`. */
 export const NOT_IMPLEMENTED = Object.freeze([
-  "outbox.approveFromChat",
   "config.applyProposal",
   "config.rejectProposal",
 ]);
