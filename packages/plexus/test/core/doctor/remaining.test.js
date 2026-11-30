@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
-import test from "node:test";
+import nodeTest from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   CHECK_IDS,
@@ -28,6 +28,11 @@ import {
   initGitRepo,
 } from "../../helpers/index.js";
 import { fakeDef, setup, sleep, waitFor } from "../supervisor/harness.js";
+
+// A hang fails its own test instead of the whole file.
+const TEST_TIMEOUT_MS = 60000;
+/** @param {string} name @param {(t: import("node:test").TestContext) => void | Promise<void>} fn */
+const test = (name, fn) => nodeTest(name, { timeout: TEST_TIMEOUT_MS }, fn);
 
 const NOW = Date.parse("2027-03-10T09:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -472,72 +477,81 @@ test("plan:OP-3b-6 overlays: target changed since its base; an overlay whose tar
 test("plan:OP-3b-7 delivery: overdue messages with counts per mailbox, from doctor.run", async (t) => {
   const f = await install(t);
   const state = openStateDb({ dbPath: stateDbPath(f.dataDir), clock: f.clock });
-  t.after(() => state.close());
-  const insert = state.db.prepare(
-    "INSERT INTO messages (id, mailbox, kind, from_actor, created_at) VALUES (?, ?, 'chat', 'user', ?)",
-  );
-  insert.run(id26(1), "role:orchestrator", NOW - 60 * 60 * 1000);
-  insert.run(id26(2), "role:orchestrator", NOW - 30 * 60 * 1000);
-  insert.run(id26(3), "session:abc", NOW - 20 * 60 * 1000);
-  insert.run(id26(4), "session:abc", NOW - 60 * 1000);
-  insert.run(id26(5), "user", NOW - 60 * 60 * 1000);
-  const { "doctor.run": handler } = createDoctorCommands({
-    dataDir: f.dataDir,
-    configDir: f.configDir,
-    env: {},
-    platform: process.platform,
-    secrets: f.secrets,
-    state,
-    clock: f.clock,
-  });
-  const r = /** @type {any} */ (
-    await handler({ only: ["delivery"] }, /** @type {any} */ ({}))
-  );
-  const found = of(r, "delivery");
-  assert.equal(found.length, 1);
-  assert.equal(found[0].severity, "warn");
-  assert.match(found[0].message, /role:orchestrator\D+2/);
-  assert.match(found[0].message, /session:abc\D+1/);
-  assert.doesNotMatch(found[0].message, /user/);
-  assert.equal(found[0].fix, "Open the dashboard header");
+  // Closed before the temporary folders are removed (Windows).
+  try {
+    const insert = state.db.prepare(
+      "INSERT INTO messages (id, mailbox, kind, from_actor, created_at) VALUES (?, ?, 'chat', 'user', ?)",
+    );
+    insert.run(id26(1), "role:orchestrator", NOW - 60 * 60 * 1000);
+    insert.run(id26(2), "role:orchestrator", NOW - 30 * 60 * 1000);
+    insert.run(id26(3), "session:abc", NOW - 20 * 60 * 1000);
+    insert.run(id26(4), "session:abc", NOW - 60 * 1000);
+    insert.run(id26(5), "user", NOW - 60 * 60 * 1000);
+    const { "doctor.run": handler } = createDoctorCommands({
+      dataDir: f.dataDir,
+      configDir: f.configDir,
+      env: {},
+      platform: process.platform,
+      secrets: f.secrets,
+      state,
+      clock: f.clock,
+    });
+    const r = /** @type {any} */ (
+      await handler({ only: ["delivery"] }, /** @type {any} */ ({}))
+    );
+    const found = of(r, "delivery");
+    assert.equal(found.length, 1);
+    assert.equal(found[0].severity, "warn");
+    assert.match(found[0].message, /role:orchestrator\D+2/);
+    assert.match(found[0].message, /session:abc\D+1/);
+    assert.doesNotMatch(found[0].message, /user/);
+    assert.equal(found[0].fix, "Open the dashboard header");
 
-  state.db.exec(
-    "INSERT INTO acks (mailbox, acked_seq) VALUES ('role:orchestrator', 99), ('session:abc', 99)",
-  );
-  const none = /** @type {any} */ (
-    await handler({ only: ["delivery"] }, /** @type {any} */ ({}))
-  );
-  assert.deepEqual(none.findings, []);
+    state.db.exec(
+      "INSERT INTO acks (mailbox, acked_seq) VALUES ('role:orchestrator', 99), ('session:abc', 99)",
+    );
+    const none = /** @type {any} */ (
+      await handler({ only: ["delivery"] }, /** @type {any} */ ({}))
+    );
+    assert.deepEqual(none.findings, []);
+  } finally {
+    await state.close();
+  }
 });
 
 test("plan:OP-3b-8 schedules: an entry whose last 3 runs exited failed or timeout", async (t) => {
   const f = await install(t);
   const state = openStateDb({ dbPath: stateDbPath(f.dataDir), clock: f.clock });
-  t.after(() => state.close());
-  const insert = state.db.prepare(
-    "INSERT INTO events (id, ts, type, actor, data) VALUES (?, ?, 'schedule.run', ?, ?)",
-  );
-  let n = 0;
-  /** @param {string} entry @param {string} exit */
-  const ran = (entry, exit) => {
-    n += 1;
-    insert.run(
-      id26(n),
-      NOW - 1000 + n,
-      `schedule:${entry}`,
-      JSON.stringify({ entry, exit, duration_ms: 5 }),
+  // Closed before the temporary folders are removed (Windows).
+  try {
+    const insert = state.db.prepare(
+      "INSERT INTO events (id, ts, type, actor, data) VALUES (?, ?, 'schedule.run', ?, ?)",
     );
-  };
-  for (const exit of ["ok", "failed", "timeout", "skipped", "failed"]) {
-    ran("poll:integration-github", exit);
+    let n = 0;
+    /** @param {string} entry @param {string} exit */
+    const ran = (entry, exit) => {
+      n += 1;
+      insert.run(
+        id26(n),
+        NOW - 1000 + n,
+        `schedule:${entry}`,
+        JSON.stringify({ entry, exit, duration_ms: 5 }),
+      );
+    };
+    for (const exit of ["ok", "failed", "timeout", "skipped", "failed"]) {
+      ran("poll:integration-github", exit);
+    }
+    for (const exit of ["failed", "failed", "ok"])
+      ran("core:size-report", exit);
+    const r = await f.run({ live: { db: state.db }, only: ["schedules"] });
+    const found = of(r, "schedules");
+    assert.equal(found.length, 1);
+    assert.equal(found[0].severity, "warn");
+    assert.match(found[0].message, /poll:integration-github/);
+    assert.equal(found[0].fix, "plexus doctor --check schedules --json");
+  } finally {
+    await state.close();
   }
-  for (const exit of ["failed", "failed", "ok"]) ran("core:size-report", exit);
-  const r = await f.run({ live: { db: state.db }, only: ["schedules"] });
-  const found = of(r, "schedules");
-  assert.equal(found.length, 1);
-  assert.equal(found[0].severity, "warn");
-  assert.match(found[0].message, /poll:integration-github/);
-  assert.equal(found[0].fix, "plexus doctor --check schedules --json");
 });
 
 test("plan:OP-3b-9 backup: no backup yet, and a recent one", async (t) => {

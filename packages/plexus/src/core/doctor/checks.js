@@ -46,6 +46,8 @@ import { GITIGNORE_LINES } from "../store/write.js";
 
 const run = promisify(nodeExecFile);
 
+const GIT_TIMEOUT_MS = 30000;
+
 /**
  * Runs git read-only: no index refresh (`--no-optional-locks`).
  * @param {string[]} args
@@ -55,6 +57,8 @@ export async function readGit(args, cwd) {
   const { stdout } = await run("git", ["--no-optional-locks", ...args], {
     cwd,
     windowsHide: true,
+    // A git that never exits fails its check instead of blocking the doctor.
+    timeout: GIT_TIMEOUT_MS,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
     maxBuffer: 16 * 1024 * 1024,
   });
