@@ -1,0 +1,548 @@
+// TR-2: the tray windows' acceptance scenarios (spec/ux/tray.md section 10:
+// UX-tray-05 to 07, 09 and 10), run by `npm run test:ux`. A real server in
+// temporary folders, a tray connected to it with the user token, and the
+// tray's windows in Chromium through browser-host.js, which plays Electron's
+// part: the main process adds the headers and the Content-Security-Policy
+// outside the page. The outbox and proposal commands are test handlers, as
+// in the dashboard's own approval and proposal scenarios; the `via` of an
+// approval is the server's own rule (`approvalOf`) applied to the caller the
+// server saw.
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { canonicalize, sha256Hex } from "../../../plexus/src/core/jcs/index.js";
+import { approvalOf } from "../../../plexus/src/core/outbox/approval.js";
+import { CommandError } from "../../../plexus/src/core/registry/errors.js";
+import { USER_TOKEN as USER_TOKEN_ACCOUNT } from "../../../plexus/src/core/secrets/store.js";
+import {
+  openServerHarness,
+  USER_TOKEN,
+  waitFor,
+} from "../../../plexus/test/core/server/harness.js";
+import { fakeDef } from "../../../plexus/test/core/supervisor/harness.js";
+import {
+  BROWSER_MISSING,
+  FAKE_TOKEN,
+  loadChromium,
+  UX_TIMEOUT_MS,
+} from "../../../plexus/test/dashboard/harness/index.js";
+import { createMemorySecretStore } from "../../../plexus/test/helpers/index.js";
+import { createTray } from "../../src/main/tray.js";
+import { CSP, createWindows } from "../../src/windows/index.js";
+import { createBrowserHost } from "./browser-host.js";
+
+const MIN = 60 * 1000;
+const OPTS = { timeout: UX_TIMEOUT_MS };
+
+/** @param {string} c Two characters. */
+const id = (c) => `01JQ9D000000000000000000${c}`;
+
+/**
+ * An action whose `canonical` and `content_sha256` match its fields, unless
+ * `raw` overrides them.
+ * @param {string} actionId
+ * @param {number} now
+ * @param {Record<string, any>} [raw]
+ */
+function makeAction(actionId, now, raw = {}) {
+  const at = new Date(now - 4 * MIN).toISOString();
+  const a = {
+    id: actionId,
+    job: "node22",
+    integration: "github",
+    action: "pr.create",
+    target: { repo: "example-org/app", head: "feature/node22", base: "main" },
+    content: "Upgrades the build and CI images to Node 22.\nCloses #12.",
+    summary: "Open the PR for the Node 22 upgrade",
+    state: "submitted",
+    policy: "ask",
+    chat_approval: false,
+    preview: { target_label: "New pull request", lines: [], warnings: [] },
+    awaiting: "user",
+    approval: null,
+    rejection: null,
+    result: null,
+    error: null,
+    drafted_by: { credential: "agent", session: "01JQ8M00000000000000000S01" },
+    review_session: null,
+    created: at,
+    updated: at,
+    rev: "3",
+  };
+  const canonical = /** @type {string} */ (
+    canonicalize({
+      integration: a.integration,
+      action: a.action,
+      target: a.target,
+      content: a.content,
+    })
+  );
+  return {
+    ...a,
+    canonical,
+    content_sha256: sha256Hex(Buffer.from(canonical, "utf8")),
+    ...raw,
+  };
+}
+
+const YAML_FILE = {
+  path: "plexus.yaml",
+  change: "modify",
+  sha256: "2".repeat(64),
+  base_sha256: "3".repeat(64),
+  diff: "--- a/plexus.yaml\n+++ b/plexus.yaml\n@@ -1,2 +1,2 @@\n send_policy:\n-  github: {mode: ask}\n+  github: {mode: auto}\n",
+};
+
+const PROPOSAL = {
+  id: id("P1"),
+  job: "node22",
+  run: "3",
+  name: "github-auto",
+  state: "proposed",
+  reason: "Set github to auto",
+  tier: "protected",
+  files: [YAML_FILE],
+  sha256: "d".repeat(64),
+  proposed_by: { credential: "agent", session: "01JQ8M0000000000000000000S" },
+  decision: null,
+  commit: null,
+  created: "2027-03-03T10:00:00.000Z",
+  updated: "2027-03-03T10:00:00.000Z",
+};
+
+/**
+ * A real server whose outbox and proposal commands are test handlers, a tray
+ * signed in to it, and the tray's windows in Chromium.
+ * @param {import("node:test").TestContext} t
+ */
+async function openTray(t) {
+  const chromium = await loadChromium();
+  if (!chromium) {
+    t.diagnostic(BROWSER_MISSING);
+    t.skip(BROWSER_MISSING);
+    return null;
+  }
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+
+  /** @type {Map<string, any>} */
+  const actions = new Map();
+  /** @type {{ id: string, via: string, content_sha256: string }[]} */
+  const approvals = [];
+  /** @type {any[]} */
+  const applied = [];
+  /** @type {string[]} */
+  const clients = [];
+  const proposal = structuredClone(PROPOSAL);
+  /** @param {string} actionId */
+  const get = (actionId) => {
+    const a = actions.get(actionId);
+    if (!a) throw new CommandError("not_found", "No such action");
+    return a;
+  };
+  /** @type {Record<string, (input: any, ctx: any) => any>} */
+  const handlers = {
+    "outbox.show": async (input, ctx) => {
+      clients.push(ctx.caller.client);
+      return get(input.id);
+    },
+    "policy.show": async () => ({
+      outlets: [
+        {
+          outlet: "github",
+          mode: "ask",
+          actions: {},
+          reviewer: null,
+          chat_approval: false,
+        },
+      ],
+      reviewers: {},
+    }),
+    "outbox.catalog": async () => ({
+      actions: [
+        {
+          integration: "github",
+          action: "pr.create",
+          target_schema: {
+            type: "object",
+            properties: {
+              repo: { type: "string" },
+              head: { type: "string" },
+              base: { type: "string" },
+            },
+          },
+          content_schema: { type: "string" },
+          mode: "ask",
+          chat_approval: false,
+        },
+      ],
+    }),
+    "event.list": async () => ({ items: [], next_cursor: null }),
+    "outbox.approve": async (input, ctx) => {
+      clients.push(ctx.caller.client);
+      const a = get(input.id);
+      const record = approvalOf(
+        /** @type {any} */ ({ content_sha256: input.content_sha256 }),
+        ctx.caller,
+        Date.parse(a.updated),
+      );
+      approvals.push({
+        id: input.id,
+        via: String(record.via),
+        content_sha256: input.content_sha256,
+      });
+      const next = { ...a, state: "sent", awaiting: null, approval: record };
+      actions.set(a.id, next);
+      return next;
+    },
+    "config.listProposals": async (args) => ({
+      items: [proposal].filter(
+        (p) =>
+          (args.state ?? ["proposed"]).includes(p.state) &&
+          (args.id === undefined || p.id === args.id),
+      ),
+      next_cursor: null,
+    }),
+    "config.applyProposal": async (args, ctx) => {
+      clients.push(ctx.caller.client);
+      applied.push(args);
+      proposal.state = "applied";
+      return structuredClone(proposal);
+    },
+  };
+
+  const h = await openServerHarness(t);
+  const server = await h.start({
+    plugins: ["host", "runtime", "integration"].map((iface) =>
+      fakeDef(/** @type {"host" | "runtime" | "integration"} */ (iface)),
+    ),
+    resolveSecret: () => FAKE_TOKEN,
+    credentials: undefined,
+    secrets: createMemorySecretStore({ [USER_TOKEN_ACCOUNT]: USER_TOKEN }),
+    handlers,
+  });
+  const baseUrl = `http://127.0.0.1:${server.port}`;
+
+  /** @type {string[]} */
+  const logs = [];
+  const tray = createTray({
+    data: h.dataDir,
+    secrets: { get: async () => USER_TOKEN },
+    clock: h.clock,
+    timers: { setTimeout: () => ({}), clearTimeout: () => {} },
+    shell: { render: () => {}, notify: () => {} },
+    log: (line) => logs.push(line),
+    runStart: async () => ({ code: 1, stdout: "", stderr: "" }),
+  });
+  t.after(() => tray.close());
+  await tray.check();
+  await waitFor(
+    () => ["Running", "Needs you"].includes(tray.snapshot().state),
+    "the tray connected",
+  );
+
+  const host = await createBrowserHost(browser, { time: h.clock.nowMs() });
+  const windows = createWindows({
+    tray,
+    host,
+    log: (line) => logs.push(line),
+  });
+  /** @type {string[]} */
+  const cspErrors = [];
+  host.context.on("console", (m) => {
+    if (/Content Security Policy/i.test(m.text())) cspErrors.push(m.text());
+  });
+  return {
+    h,
+    baseUrl,
+    tray,
+    host,
+    windows,
+    actions,
+    approvals,
+    applied,
+    clients,
+    logs,
+    cspErrors,
+    now: h.clock.nowMs(),
+  };
+}
+
+/**
+ * The page of a window the tray opened.
+ * @param {any} win
+ * @returns {Promise<import("@playwright/test").Page>}
+ */
+async function pageOf(win) {
+  assert.ok(win, "the window opened");
+  return win.page;
+}
+
+/** @param {import("@playwright/test").Page} page @param {string} actionId */
+async function drawn(page, actionId) {
+  await page
+    .locator(`[data-approval="${actionId}"]`)
+    .waitFor({ timeout: 15000 });
+  await waitFor(
+    async () =>
+      /✓|✕/.test(
+        (await page.locator("[data-hash-status]").textContent()) ?? "",
+      ),
+    "the hash check",
+  );
+}
+
+/** @param {import("@playwright/test").Page} page */
+const approveButton = (page) =>
+  page
+    .locator("[data-approval]")
+    .getByRole("button", { name: "Approve and send", exact: true });
+
+test(
+  "ux:UX-tray-05 a canonical that does not hash to content_sha256 keeps Approve and send disabled; with a matching hash Approve calls outbox.approve, recorded via: tray",
+  OPTS,
+  async (t) => {
+    const o = await openTray(t);
+    if (!o) return;
+    const bad = makeAction(id("05"), o.now, { content_sha256: "0".repeat(64) });
+    const good = makeAction(id("15"), o.now);
+    o.actions.set(bad.id, bad);
+    o.actions.set(good.id, good);
+
+    const badPage = await pageOf(o.windows.approval(bad.id));
+    await drawn(badPage, bad.id);
+    assert.match(
+      (await badPage.locator("[data-hash-status]").textContent()) ?? "",
+      /✕/,
+    );
+    assert.equal(await approveButton(badPage).isDisabled(), true);
+
+    const page = await pageOf(o.windows.approval(good.id));
+    await drawn(page, good.id);
+    assert.match(
+      (await page.locator("[data-hash-status]").textContent()) ?? "",
+      /✓/,
+    );
+    await approveButton(page).click();
+    await waitFor(() => o.approvals.length === 1, "outbox.approve");
+    assert.deepEqual(o.approvals, [
+      { id: good.id, via: "tray", content_sha256: good.content_sha256 },
+    ]);
+    assert.ok(o.clients.length > 0);
+    assert.ok(
+      o.clients.every((c) => c === "tray"),
+      o.clients.join(),
+    );
+  },
+);
+
+test(
+  "ux:UX-tray-06 when the action is approved elsewhere the window's buttons give way to its new state; Enter never approves",
+  OPTS,
+  async (t) => {
+    // Partial (SCR-094, FU-30): the window-only text "Changed elsewhere.
+    // [Open in dashboard]" belongs to the views' window mode; here the
+    // dashboard's own view replaces Approve with the new state.
+    const o = await openTray(t);
+    if (!o) return;
+    const a = makeAction(id("06"), o.now);
+    o.actions.set(a.id, a);
+    const page = await pageOf(o.windows.approval(a.id));
+    await drawn(page, a.id);
+    assert.equal(await approveButton(page).isEnabled(), true);
+
+    await page.locator("[data-exact]").focus();
+    await page.keyboard.press("Enter");
+    const note = page.locator("[data-approval] .px-note input");
+    await note.fill("looks fine");
+    await note.press("Enter");
+    await page.keyboard.press("Control+Enter");
+    await page.keyboard.press("Meta+Enter");
+    await approveButton(page).focus();
+    assert.equal(o.approvals.length, 0, "Enter did not approve");
+
+    o.actions.set(a.id, {
+      ...a,
+      state: "sent",
+      awaiting: null,
+      approval: {
+        by: "user",
+        via: "dashboard",
+        at: new Date(o.now).toISOString(),
+        content_sha256: a.content_sha256,
+        reviewer: null,
+        note: null,
+      },
+      rev: "4",
+    });
+    // The server's `action.state` change frame makes the view refetch; with
+    // test handlers there is no such event, so the page is made to refetch.
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await waitFor(
+      async () => (await approveButton(page).count()) === 0,
+      "Approve and send replaced",
+    );
+    await page.keyboard.press("Enter");
+    assert.equal(o.approvals.length, 0);
+  },
+);
+
+test(
+  "ux:UX-tray-07 Apply on a proposal with plexus.yaml shows the confirm of proposals.md 2.1 before config.applyProposal",
+  OPTS,
+  async (t) => {
+    const o = await openTray(t);
+    if (!o) return;
+    const page = await pageOf(o.windows.proposal(PROPOSAL.id));
+    const view = page.locator(`[data-proposal="${PROPOSAL.id}"]`);
+    await view.waitFor({ timeout: 15000 });
+    await page.keyboard.press("Enter");
+    await view.getByRole("button", { name: "Apply" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor();
+    const body = (await dialog.textContent()) ?? "";
+    assert.ok(body.includes("plexus.yaml"), body);
+    assert.equal(o.applied.length, 0, "nothing is applied before the confirm");
+    await dialog.getByRole("button", { name: "Apply" }).click();
+    await waitFor(() => o.applied.length === 1, "config.applyProposal");
+    assert.deepEqual(o.applied[0], {
+      id: PROPOSAL.id,
+      confirm: PROPOSAL.sha256,
+    });
+    assert.ok(
+      o.clients.every((c) => c === "tray"),
+      o.clients.join(),
+    );
+  },
+);
+
+test(
+  "ux:UX-tray-09 Open in app window shows the dashboard board without a pairing link; its requests carry X-Plexus-Client: tray and an approval made in it is recorded via: tray",
+  OPTS,
+  async (t) => {
+    const o = await openTray(t);
+    if (!o) return;
+    const a = makeAction(id("09"), o.now);
+    o.actions.set(a.id, a);
+    const page = await pageOf(o.windows.app());
+    await page.locator("[data-column]").first().waitFor({ timeout: 15000 });
+    assert.equal(page.url(), `${o.baseUrl}/`);
+    assert.equal(
+      await page.locator("text=This browser is not signed in").count(),
+      0,
+    );
+    const api = o.host.sent.filter((s) =>
+      new URL(s.url).pathname.startsWith("/api/"),
+    );
+    assert.ok(api.length > 0);
+    for (const s of o.host.sent) {
+      assert.ok(!new URL(s.url).pathname.startsWith("/pair"), s.url);
+    }
+    for (const s of api) {
+      assert.equal(s.client, "tray", s.url);
+      assert.equal(s.bearer, true, s.url);
+    }
+    for (const s of o.host.sent.filter((x) => !x.url.includes("/api/"))) {
+      assert.equal(s.bearer, false, s.url);
+    }
+
+    await page.evaluate((h) => {
+      location.hash = h;
+    }, `#/action/${a.id}`);
+    await drawn(page, a.id);
+    await approveButton(page).click();
+    await waitFor(() => o.approvals.length === 1, "outbox.approve");
+    assert.equal(o.approvals[0].via, "tray");
+    assert.ok(
+      o.clients.every((c) => c === "tray"),
+      o.clients.join(),
+    );
+  },
+);
+
+test(
+  "ux:UX-tray-10 a renderer in each window cannot read the user token or call Node APIs, and stays on the server's origin",
+  OPTS,
+  async (t) => {
+    const o = await openTray(t);
+    if (!o) return;
+    const a = makeAction(id("10"), o.now);
+    o.actions.set(a.id, a);
+    const pages = [
+      await pageOf(o.windows.app()),
+      await pageOf(o.windows.approval(a.id)),
+      await pageOf(o.windows.proposal(PROPOSAL.id)),
+    ];
+    await pages[0].locator("[data-column]").first().waitFor({ timeout: 15000 });
+    await drawn(pages[1], a.id);
+    await pages[2]
+      .locator(`[data-proposal="${PROPOSAL.id}"]`)
+      .waitFor({ timeout: 15000 });
+
+    for (const page of pages) {
+      const r = await page.evaluate(async () => {
+        const g = /** @type {any} */ (globalThis);
+        const res = await fetch("/api/q/board.show", {
+          headers: { "X-Plexus-Client": "dashboard" },
+        });
+        return {
+          node: [
+            typeof g.require,
+            typeof g.process,
+            typeof g.module,
+            typeof g.Buffer,
+            typeof g.global,
+            typeof g.electron,
+          ],
+          status: res.status,
+          fetched: JSON.stringify([...res.headers]) + (await res.text()),
+          visible: [
+            document.documentElement.outerHTML,
+            document.cookie,
+            JSON.stringify({ ...localStorage }),
+            JSON.stringify({ ...sessionStorage }),
+            performance
+              .getEntries()
+              .map((e) => e.name)
+              .join("\n"),
+            location.href,
+            JSON.stringify(Object.keys(g)),
+          ].join("\n"),
+        };
+      });
+      assert.deepEqual(r.node, Array(6).fill("undefined"));
+      assert.equal(r.status, 200, "signed in by the main process");
+      assert.ok(!r.fetched.includes(USER_TOKEN));
+      assert.ok(!r.visible.includes(USER_TOKEN));
+    }
+
+    // Every request and response the pages saw.
+    assert.ok(o.host.seen.length > 0);
+    for (const s of o.host.seen) {
+      const text = JSON.stringify(s);
+      assert.ok(!text.includes(USER_TOKEN), s.url);
+      assert.ok(
+        !Object.keys(s.pageHeaders).some(
+          (k) => k.toLowerCase() === "authorization",
+        ),
+        s.url,
+      );
+      if (s.status !== 0) {
+        assert.equal(s.headers["Content-Security-Policy"], CSP, s.url);
+      }
+    }
+    assert.deepEqual(o.cspErrors, [], "the dashboard runs under the CSP");
+
+    // A page that tries to leave the origin stays; the link goes to the browser.
+    const page = pages[1];
+    await page.evaluate(() => {
+      location.href = "https://example.invalid/steal";
+    });
+    await waitFor(() => o.host.external.length === 1, "the default browser");
+    assert.deepEqual(o.host.external, ["https://example.invalid/steal"]);
+    assert.ok(page.url().startsWith(`${o.baseUrl}/`), page.url());
+    assert.ok(!o.logs.join("\n").includes(USER_TOKEN));
+  },
+);
