@@ -107,7 +107,8 @@ const OPEN_FLAGS =
   (constants.O_NONBLOCK ?? 0);
 
 /**
- * Reads `file` only when it is a regular file of at most `max` bytes.
+ * Reads `file` only when it is a regular file with one link and at most
+ * `max` bytes.
  * @param {string} file
  * @param {number} [max]
  * @returns {Promise<Buffer | "large" | null>} Null when it is missing, a
@@ -126,7 +127,9 @@ async function readRegular(file, max = MAX_FILE_BYTES) {
   }
   try {
     const stat = await fh.stat();
-    if (!stat.isFile()) return null;
+    // A second name for a file (a hard link) could be one the agent may not
+    // read, such as .plexus/agent.token.
+    if (!stat.isFile() || stat.nlink > 1) return null;
     if (stat.size > max) return "large";
     return await fh.readFile();
   } finally {
@@ -325,7 +328,7 @@ export function createProposalCommands(deps) {
       if (f.bytes === null) {
         fail(
           "allowed paths",
-          "only regular files may be proposed, not symbolic links or special files",
+          "only regular files with one link may be proposed, not symbolic links, hard links or special files",
         );
         continue;
       }
