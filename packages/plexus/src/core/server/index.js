@@ -157,6 +157,8 @@ export const SHUTDOWN_LIMITS = Object.freeze({
  * @property {number} [pid]
  * @property {number} [port] Overrides `server.port`; 0 picks a free port.
  * @property {string} [version] Plexus version.
+ * @property {() => string} [installedVersion] Test seam: the installed
+ *   package's version, for doctor `version_mismatch`.
  * @property {Record<string, any>} [settings] Effective settings, if loaded.
  * @property {boolean} [breakLock] `plexus start --break-lock` (L5).
  * @property {(pid: number) => boolean} [isAlive]
@@ -686,6 +688,7 @@ export async function startServer(options) {
         emit: relay.emit,
       }),
       version,
+      installedVersion: options.installedVersion,
       auth: auth.commands,
       server: {
         stop: close,

@@ -122,6 +122,13 @@ const PACKAGE_VERSION = JSON.parse(
  * @property {DoctorOptions} o
  */
 
+/** The version in the installed `package.json`, read each call. */
+function installedVersion() {
+  return JSON.parse(
+    readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+  ).version;
+}
+
 /**
  * The checks after `node`, by id. `server` is the CLI's: it adds the
  * finding when it finds no server. `lock` and `port` are about a server
@@ -289,7 +296,9 @@ export function createOfflineDoctor(o) {
  *   server's database.
  * @param {{ nowMs(): number }} [o.clock]
  * @param {string} [o.cacheDir] `<OS cache dir>/plexus`.
- * @param {string} [o.version] The server's version.
+ * @param {() => string} [o.installedVersion] The installed package's
+ *   version, read when a check runs: after an upgrade it is newer than the
+ *   running server's (D17). Default: `package.json` on disk.
  * @returns {Record<string, import("../registry/handlers.js").Handler>}
  */
 export function createDoctorCommands(o) {
@@ -305,7 +314,7 @@ export function createDoctorCommands(o) {
         only: args.only,
         strict: args.strict,
         now: o.clock ? () => /** @type {any} */ (o.clock).nowMs() : undefined,
-        version: o.version,
+        version: (o.installedVersion ?? installedVersion)(),
         live: {
           findings: () => supervisor?.doctorFindings?.() ?? [],
           db: o.state?.db,
