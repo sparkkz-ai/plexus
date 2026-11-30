@@ -13,6 +13,10 @@ import { createDelivery } from "../mail/delivery.js";
 import { createMailCommands, MAIL_COMMANDS } from "../mail/index.js";
 import { createOutboxHandlers, OUTBOX_COMMANDS } from "../outbox/index.js";
 import { createPolicyHandlers, POLICY_COMMANDS } from "../policy/index.js";
+import {
+  createProposalCommands,
+  PROPOSAL_COMMANDS,
+} from "../proposals/index.js";
 import { createRunHandlers, RUN_COMMANDS } from "../runs/index.js";
 import {
   createScheduleCommands,
@@ -88,6 +92,7 @@ export const IMPLEMENTED = Object.freeze([
   ...LEASE_COMMANDS,
   ...STORAGE_COMMANDS,
   ...MAIL_COMMANDS,
+  ...PROPOSAL_COMMANDS,
   "doctor.run",
 ]);
 
@@ -270,6 +275,24 @@ export function createHandlers(options) {
   else for (const name of STORAGE_COMMANDS) table[name] = notImplemented(name);
   if (options.jobs) Object.assign(table, createMailCommands(options.jobs));
   else for (const name of MAIL_COMMANDS) table[name] = notImplemented(name);
+  if (options.jobs && options.config) {
+    const list = /** @type {any} */ (options.packages["package.list"]);
+    Object.assign(
+      table,
+      createProposalCommands({
+        ...options.jobs,
+        configDir: options.config.configDir,
+        plexus: options.config.plexus,
+        layers: options.config.layers,
+        packageIds: async () =>
+          list
+            ? (await list({})).packages.map((/** @type {any} */ p) => p.id)
+            : [],
+      }),
+    );
+  } else {
+    for (const name of PROPOSAL_COMMANDS) table[name] = notImplemented(name);
+  }
   if (options.jobs && options.sessions) {
     Object.assign(table, createDelivery(options.sessions).wrap(table));
   }

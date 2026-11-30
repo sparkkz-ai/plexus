@@ -450,7 +450,7 @@ test(
 );
 
 test(
-  "plan:LY-3a-2 the user credential cannot propose: forbidden",
+  "plan:LY-3a-2 the user credential cannot propose: usage",
   OPTS,
   async (t) => {
     const h = await openProposalsHarness(t);
@@ -462,7 +462,7 @@ test(
         job: "node22",
         run: "3",
       }),
-      "forbidden",
+      "usage",
     );
     assert.equal(h.proposals().length, 0);
   },
@@ -720,5 +720,21 @@ test(
       /** @type {any} */ ({ page: { limit: 50, after: null } }),
     );
     assert.deepEqual(res, { items: [], next_cursor: null });
+  },
+);
+
+test(
+  "plan:LY-3a-11 config.propose: the user and the session-less agent file token are refused usage; a session token passes",
+  OPTS,
+  async (t) => {
+    const h = await openProposalsHarness(t);
+    await h.put(`${runDir("3", "rn")}/custom/skills/rn/SKILL.md`, SKILL);
+    const input = { name: "rn", reason: "Add rn", job: "node22", run: "3" };
+    refused(await h.call("config.propose", input), "usage");
+    refused(await h.call("config.propose", input, h.tokens.file), "usage");
+    assert.equal(h.proposals().length, 0);
+    const s = worker(h);
+    const p = await h.ok("config.propose", input, s.token);
+    assert.equal(p.state, "proposed");
   },
 );
