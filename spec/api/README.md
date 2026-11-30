@@ -120,7 +120,9 @@ A plugin result `{ok: false, code, reason}` maps to an API error code by the rul
 | `outward` | No | No | No | The send itself. No registry command has this effect; only the server's send path runs it. |
 | `client` | — | — | — | Commands that run in the local shell without the server (`cli.md` section 6) |
 
-One exception exists. `outbox.approveFromChat` has `callers: ["agent"]`: only the agent credential with a session token may call it, only from a session that holds the orchestrator or a job orchestrator lease, and only where the outlet has `chat_approval: true` for the action.
+Two exceptions exist. `outbox.approveFromChat` has `callers: ["agent"]`: only the agent credential with a session token may call it, only from a session that holds the orchestrator or a job orchestrator lease, and only where the outlet has `chat_approval: true` for the action.
+
+A second exception: `config.propose` has `callers: ["agent"]`, because a proposal belongs to an agent session and the user can edit config files directly.
 
 The user credential reaches the server only from the dashboard (browser cookie) and the tray app (user token). No CLI or MCP path presents it. The CLI form of a `user` command prints a dashboard link instead of calling the server (`cli.md` section 3).
 
@@ -292,7 +294,7 @@ Paginated commands take `limit` (1–500, default 50) and `cursor`, and return `
 | Class | Meaning | Client rule |
 |---|---|---|
 | `yes` | Repeating the call with the same input leaves the same state and returns an equal result (except times and `rev`). | May retry. |
-| `keyed` | The input carries a natural key (`job.create` id, `inbox.add` source and key, `package.add` id and version, `config.propose` id). A repeat finds the existing entity: `conflict` for `job.create`, an update for `inbox.add`, the existing package for `package.add`, a replacement while `proposed` for `config.propose`. | May retry. |
+| `keyed` | The input carries a natural key (`job.create` id, `inbox.add` source and key, `package.add` id and version, `config.propose` id). A repeat finds the existing entity: `conflict` for `job.create` and `config.propose`, an update for `inbox.add`, the existing package for `package.add`. | May retry. |
 | `no` | A repeat makes a second change (a second run, a second message, a second send attempt). | Must not retry automatically. After a transport error, read the state first. |
 
 The CLI and MCP server never retry. The dashboard and tray retry only `read` and `yes` commands.

@@ -7884,8 +7884,7 @@
    "summary": "Propose config folder changes that the caller wrote in its workspace under work/proposals/<name>/.",
    "effect": "local",
    "callers": [
-    "agent",
-    "user"
+    "agent"
    ],
    "transport": [
     "cli",

@@ -17,7 +17,7 @@ for (const c of reg.commands) {
   for (const t of c.transport) if (!cs.properties.transport.items.enum.includes(t)) bad.push(`${c.name}: transport ${t}`);
   for (const k of c.callers) if (!cs.properties.callers.items.enum.includes(k)) bad.push(`${c.name}: caller ${k}`);
   const want = reg.effects[c.effect];
-  const exception = c.name === 'outbox.approveFromChat';
+  const exception = c.name === 'outbox.approveFromChat' || c.name === 'config.propose';
   if (!exception && JSON.stringify(c.callers) !== JSON.stringify(want)) bad.push(`${c.name}: callers ${c.callers} differ from effect ${c.effect}`);
   if (c.effect === 'client' && JSON.stringify(c.transport) !== '["cli"]') bad.push(`${c.name}: client must be cli only`);
   if (c.args.additionalProperties !== false) bad.push(`${c.name}: args additionalProperties`);
