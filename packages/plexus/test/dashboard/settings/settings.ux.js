@@ -1,0 +1,260 @@
+// Settings > Send policy, Credentials and command links: acceptance
+// scenarios UX-settings-01, 02, 04, 05 and UX-README-04 (plan DB-7a), run by
+// `npm run test:ux` through the DB-0 harness.
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { USER_TOKEN, waitFor } from "../../core/server/harness.js";
+import { FAKE_TOKEN, openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
+
+const OUTLET = "integration-fake";
+const AUTO_TRUST = "The drafting agent, within the integration's target schema";
+
+/**
+ * Fake `policy.show`, `policy.set` and `outbox.catalog` over one outlet;
+ * `calls` collects the `policy.set` arguments.
+ * @param {Record<string, unknown>} [fields] The outlet's starting policy.
+ * @param {Record<string, { skill: string, tier: string }>} [reviewers]
+ */
+function policyServer(fields = {}, reviewers = {}) {
+  /** @type {any[]} */
+  const calls = [];
+  const state = {
+    outlets: [
+      {
+        outlet: OUTLET,
+        mode: "ask",
+        actions: {},
+        reviewer: null,
+        chat_approval: false,
+        ...fields,
+      },
+    ],
+    reviewers: { ...reviewers },
+  };
+  const handlers = {
+    "policy.show": async () => structuredClone(state),
+    "policy.set": async (/** @type {any} */ args) => {
+      calls.push(args);
+      /** @type {any} */
+      const o = state.outlets[0];
+      for (const key of ["mode", "reviewer", "chat_approval"]) {
+        if (key in args) o[key] = args[key];
+      }
+      for (const [name, mode] of Object.entries(args.actions ?? {})) {
+        if (mode === null) delete o.actions[name];
+        else o.actions[name] = mode;
+      }
+      return structuredClone(state);
+    },
+    "outbox.catalog": async () => ({
+      actions: [
+        {
+          integration: OUTLET,
+          action: "comment",
+          target_schema: {},
+          content_schema: {},
+          mode: state.outlets[0].mode,
+          chat_approval: false,
+        },
+      ],
+    }),
+  };
+  return { calls, handlers };
+}
+
+/**
+ * Fake `secret.list` and `secret.set`; `calls` collects `secret.set` args.
+ */
+function secretServer() {
+  /** @type {any[]} */
+  const calls = [];
+  let present = false;
+  const handlers = {
+    "secret.list": async () => ({
+      secrets: [
+        {
+          name: "github_token",
+          declared_by: [OUTLET],
+          present,
+          backend: "keychain",
+        },
+      ],
+    }),
+    "secret.set": async (/** @type {any} */ args) => {
+      calls.push(args);
+      present = true;
+      return { name: args.name, present: true };
+    },
+  };
+  return { calls, handlers };
+}
+
+test("ux:UX-settings-01 moving an outlet from ask to auto confirms with the trust text before policy.set; a move towards ask needs no confirm", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = policyServer();
+  const ux = await openPairedPage(t, { server: { handlers: fake.handlers } });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/policy`);
+  const outlet = page.getByRole("region", { name: `Outlet ${OUTLET}` });
+  const mode = outlet.getByLabel("Mode", { exact: true });
+  await mode.selectOption("auto");
+  // The trust text shows under the control when selected.
+  await outlet.getByText(AUTO_TRUST).first().waitFor();
+  await outlet.getByRole("button", { name: "Save" }).click();
+
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  const text = (await dialog.textContent()) ?? "";
+  assert.ok(text.includes(AUTO_TRUST), text);
+  assert.ok(text.includes(`Outlet ${OUTLET}`), text);
+  assert.equal(fake.calls.length, 0, "nothing is sent before the confirm");
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await waitFor(() => fake.calls.length === 1, "policy.set");
+  assert.deepEqual(fake.calls[0], {
+    outlet: OUTLET,
+    mode: "auto",
+    actions: {},
+    reviewer: null,
+    chat_approval: false,
+  });
+
+  // Back towards ask: saved at once, no confirm.
+  await mode.selectOption("ask");
+  await outlet.getByRole("button", { name: "Save" }).click();
+  await waitFor(() => fake.calls.length === 2, "second policy.set");
+  assert.equal(fake.calls[1].mode, "ask");
+  assert.equal(await page.getByRole("dialog").count(), 0);
+});
+
+test("ux:UX-settings-02 review with no reviewer shows Choose a reviewer and Save stays disabled", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = policyServer(
+    {},
+    { "code-reviewer": { skill: "review-outward", tier: "deep" } },
+  );
+  const ux = await openPairedPage(t, { server: { handlers: fake.handlers } });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/policy`);
+  const outlet = page.getByRole("region", { name: `Outlet ${OUTLET}` });
+  const save = outlet.getByRole("button", { name: "Save" });
+  const hint = outlet.getByText("Choose a reviewer");
+
+  await outlet.getByLabel("Mode", { exact: true }).selectOption("review");
+  await hint.waitFor();
+  assert.equal(await save.isDisabled(), true);
+
+  await outlet.getByLabel("Reviewer").selectOption("code-reviewer");
+  await hint.waitFor({ state: "detached" });
+  assert.equal(await save.isDisabled(), false);
+
+  // The same for an action override.
+  await outlet.getByLabel("Reviewer").selectOption("");
+  await outlet.getByLabel("Mode", { exact: true }).selectOption("ask");
+  await outlet.getByLabel("Mode for comment").selectOption("review");
+  await hint.waitFor();
+  assert.equal(await save.isDisabled(), true);
+  assert.equal(fake.calls.length, 0);
+});
+
+test("ux:UX-settings-04 the Credentials tab shows no token and offers no copy; a secret value is cleared after secret.set returns", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = secretServer();
+  const ux = await openPairedPage(t, { server: { handlers: fake.handlers } });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/credentials`);
+  const tab = page.getByTestId("screen");
+  await tab.getByText("github_token").first().waitFor();
+  await tab.getByRole("button", { name: "Rotate user token" }).waitFor();
+
+  const html = await page.content();
+  for (const secret of [USER_TOKEN, FAKE_TOKEN, "pxa_", "pxu_"]) {
+    assert.equal(html.includes(secret), false, `page holds ${secret}`);
+  }
+  assert.equal(await tab.getByRole("button", { name: /copy/i }).count(), 0);
+
+  const field = tab.getByLabel("Value for github_token");
+  assert.equal(await field.getAttribute("type"), "password");
+  await field.fill("s3cret-value");
+  await tab.getByRole("button", { name: "Set github_token" }).click();
+  await waitFor(() => fake.calls.length === 1, "secret.set");
+  assert.deepEqual(fake.calls[0], {
+    name: "github_token",
+    value: "s3cret-value",
+  });
+  await waitFor(
+    async () => (await field.inputValue()) === "",
+    "the value cleared",
+  );
+  const values = await page.evaluate(() =>
+    [...document.querySelectorAll("input")].map((i) => i.value),
+  );
+  assert.equal(values.includes("s3cret-value"), false);
+});
+
+test("ux:UX-settings-05 Rotate user token warns that every browser is signed out, then this page shows the signed-out modal", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/credentials`);
+  await page.getByRole("button", { name: "Rotate user token" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByText(
+      "This signs out every browser, including this one. The tray app reads the new token from the secret store.",
+    )
+    .waitFor();
+  await dialog.getByRole("button", { name: "Rotate" }).click();
+
+  await page.getByText("You have been signed out").waitFor();
+  await page.getByText("plexus open").first().waitFor();
+  assert.equal(new URL(page.url()).pathname, "/");
+  const after = await ux.call("board.show");
+  assert.equal(after.status, 401);
+});
+
+test("ux:UX-README-04 a command link asks for the secret value and runs nothing until Run; a link for a non-user command is refused", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = secretServer();
+  const ux = await openPairedPage(t, { server: { handlers: fake.handlers } });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/cmd/secret.set?name=github_token`);
+  const screen = page.getByTestId("screen");
+  await screen
+    .getByText("Store a secret value in the OS secret store.")
+    .waitFor();
+  await screen.getByText("secret.set", { exact: true }).waitFor();
+  assert.equal(await screen.getByLabel("name").inputValue(), "github_token");
+  const value = screen.getByLabel("value");
+  assert.equal(await value.getAttribute("type"), "password");
+  assert.equal(await value.inputValue(), "");
+  // A round trip after the form is drawn: still nothing has run.
+  await ux.call("board.show");
+  assert.equal(fake.calls.length, 0);
+
+  await value.fill("v-123");
+  await screen.getByRole("button", { name: "Run" }).click();
+  await waitFor(() => fake.calls.length === 1, "secret.set");
+  assert.deepEqual(fake.calls[0], { name: "github_token", value: "v-123" });
+  await screen.getByRole("link", { name: /Credentials/ }).waitFor();
+  assert.equal(
+    await page.evaluate(() =>
+      [...document.querySelectorAll("input")].some((i) => i.value === "v-123"),
+    ),
+    false,
+  );
+
+  await page.goto(`${baseUrl}/#/cmd/job.list`);
+  await screen.getByText("This command does not need a link.").waitFor();
+  assert.equal(await screen.getByRole("button", { name: "Run" }).count(), 0);
+});

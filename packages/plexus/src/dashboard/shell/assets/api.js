@@ -34,10 +34,20 @@ export class NetworkError extends Error {
 }
 
 let leaving = false;
+let staying = false;
+
+/**
+ * While on, a 401 does not leave the page: the page is signing itself out
+ * and shows the signed-out modal instead (settings.md 1.3).
+ * @param {boolean} on
+ */
+export function stayOnSignOut(on) {
+  staying = on;
+}
 
 /** Goes to the sign-in screen once (a cookie that no longer works). */
 export function toSignIn() {
-  if (leaving) return;
+  if (leaving || staying) return;
   leaving = true;
   location.assign("/signin");
 }

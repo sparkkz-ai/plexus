@@ -6,6 +6,7 @@
 import { mountAnnouncer } from "./announce.js";
 import * as api from "./api.js";
 import { createChat } from "./chat/chat.js";
+import { cmdView } from "./cmd.js";
 import { saveEdit as saveWithConflicts } from "./conflict.js";
 import { closeTop, openDialog, trapFocus } from "./dialog.js";
 import { h } from "./dom.js";
@@ -18,6 +19,7 @@ import { outboxView } from "./outbox.js";
 import { parseRoute } from "./routes.js";
 import { createScreen } from "./screen.js";
 import { sessionsView } from "./sessions.js";
+import { settingsView } from "./settings.js";
 import { applyTheme } from "./theme.js";
 import { throttle } from "./timing.js";
 import { mountToasts, showToast } from "./toasts.js";
@@ -43,6 +45,8 @@ const views = new Map([
   ["inbox", inboxView],
   ["outbox", outboxView],
   ["sessions", sessionsView],
+  ["settings", settingsView],
+  ["cmd", cmdView],
 ]);
 const TITLES = /** @type {Record<string, string>} */ ({
   inbox: "Inbox",
