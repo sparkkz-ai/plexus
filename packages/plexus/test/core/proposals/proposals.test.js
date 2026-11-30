@@ -873,3 +873,37 @@ skipOn(
     assert.match(bad.error.details.errors[0].message, /line \d+, column \d+/);
   },
 );
+
+test(
+  "plan:LY-3a-15 a hard link to a secret file is invalid and the secret never appears in propose or listProposals",
+  OPTS,
+  async (t) => {
+    const h = await openProposalsHarness(t);
+    const s = worker(h);
+    const secret = await h.put(".plexus/secret-hl", "pxa_SECRET_TOKEN\n");
+    const linked = path.join(
+      h.w.dataDir,
+      ...runDir("3", "hl").split("/"),
+      "config",
+      "profile.md",
+    );
+    await fs.mkdir(path.dirname(linked), { recursive: true });
+    await fs.link(secret, linked);
+    const res = await propose(h, s, "hl");
+    refused(res, "invalid");
+    assert.deepEqual(errorPaths(res), ["config/profile.md"]);
+    assert.equal(JSON.stringify(res).includes("pxa_SECRET"), false);
+    const file = await s.put("prof", "config/profile.md", "# Me\n");
+    const p = await h.ok(
+      "config.propose",
+      { name: "prof", reason: "Me" },
+      s.token,
+    );
+    assert.equal(JSON.stringify(p).includes("pxa_SECRET"), false);
+    await fs.rm(file);
+    await fs.link(secret, file);
+    const list = await h.ok("config.listProposals", {}, s.token);
+    assert.equal(list.items.length, 1);
+    assert.equal(JSON.stringify(list).includes("pxa_SECRET"), false);
+  },
+);
