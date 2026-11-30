@@ -5,6 +5,8 @@
 // `job.move` fails (`moves.js`, `keys.js`, `write.js`, `dialog.js`).
 
 import { announce } from "./announce.js";
+import { boardMenu, dropReason, planDrop } from "./board/drops.js";
+import { confirmDialog } from "./board/labels.js";
 import {
   boardArgs,
   boardLabels,
@@ -17,14 +19,17 @@ import {
 import { openNewJob } from "./board/new-job.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
+import { acceptForm } from "./inbox.js";
 import { tileAction } from "./keys.js";
-import { MOVABLE, menuMoves, planMove, stepTarget } from "./moves.js";
+import { stepTarget } from "./moves.js";
+import { showToast } from "./toasts.js";
 import { inFlight } from "./write.js";
 
 /**
  * @typedef {import("./moves.js").Column} Column
  * @typedef {import("./moves.js").Target} Target
  * @typedef {import("./api.js").Reply} Reply
+ * @typedef {import("./board/drops.js").WorkColumn} WorkColumn
  */
 
 const EMPTY_BOARD =
@@ -64,6 +69,10 @@ export const boardView = {
     let focusId = null;
     /** @type {string | null} */
     let dragging = null;
+    /** @type {WorkColumn[]} */
+    let work = [];
+    /** @type {Reply | null} */
+    let held = null;
 
     const switcher = h("nav", {
       class: "px-switcher",
@@ -114,12 +123,20 @@ export const boardView = {
       inbox = inboxCards(items, reminders, Date.now());
     }
 
+    async function loadWork() {
+      work = await ctx.api
+        .read("config.show", { key: "board.columns" })
+        .then((r) => r.result.values["board.columns"]?.value ?? [])
+        .catch(() => []);
+    }
+
     async function load() {
       const [reply] = await Promise.all([
         serverFiltered()
           ? ctx.api.read("board.show", boardArgs(filters))
           : ctx.board(),
         loadInbox(),
+        loadWork(),
       ]);
       last = withInbox(reply);
       return last;
@@ -230,49 +247,205 @@ export const boardView = {
       drawBar();
     }
 
+    /**
+     * Drops a card on a column (board.md section 1.4): asks what the column
+     * needs, shows the move at once, and puts it back if `job.move` fails.
+     */
     const move = inFlight(
       async (/** @type {string} */ cardId, /** @type {Target} */ target) => {
-        const plan = last && planMove(columns(), cardId, target);
-        if (!last || !plan) return;
+        const plan = last && planDrop(columns(), work, cardId, target);
+        if (!last || !plan || "refused" in plan) return;
+        if ("accept" in plan) {
+          const card = columns()
+            .flatMap((c) => c.cards)
+            .find((c) => c.id === cardId);
+          const { item, status, labels } = plan.accept;
+          acceptForm(
+            ctx,
+            { id: item, title: card?.title ?? "" },
+            {
+              labels,
+              done: async (result) => {
+                if (status !== "todo") {
+                  await ctx.run(
+                    "job.move",
+                    { id: result.job.id, status },
+                    { thing: result.job.id },
+                  );
+                }
+                await loadInbox();
+                await ctx.board().catch(() => {});
+              },
+            },
+          );
+          return;
+        }
+        const id = slug(cardId);
+        const args = { ...plan.args };
+        if (plan.prompt === "waiting") {
+          const waitingOn = await askWaiting();
+          if (waitingOn === null) return;
+          args.waiting_on = waitingOn;
+        } else if (plan.prompt === "done") {
+          const outcome = await askOutcome(id);
+          if (outcome === null) return;
+          args.outcome = outcome;
+        }
         const before = last;
         last = { ...last, result: { ...last.result, columns: plan.columns } };
         screen.apply(last);
-        const result = await ctx.run("job.move", plan.args, {
-          thing: slug(cardId),
-        });
+        const result = await ctx.run("job.move", args, { thing: id });
         if (result === undefined) {
           last = before;
           screen.apply(before);
           return;
         }
-        await ctx.board().catch(() => {});
-        announce(
-          `Moved ${slug(cardId)} to ${plan.column}, position ${plan.position} of ${plan.total}`,
-        );
+        // Not awaited, so the next move need not wait for the board.
+        void ctx
+          .board()
+          .catch(() => {})
+          .then(() => {
+            const landed = columns().find((c) =>
+              c.cards.some((x) => x.id === cardId),
+            );
+            if (landed && landed.id !== target.column) {
+              showToast(`${id} is in ${landed.title}`);
+            }
+            announce(
+              `Moved ${id} to ${plan.column}, position ${plan.position} of ${plan.total}`,
+            );
+          });
       },
     );
+
+    /** The "Waiting on" prompt; null on Cancel. */
+    function askWaiting() {
+      return new Promise((resolve) => {
+        /** @type {string | null} */
+        let answer = null;
+        const input = /** @type {HTMLInputElement} */ (
+          h("input", { type: "text", "aria-label": "Waiting on" })
+        );
+        const ok = () => {
+          if (!input.value.trim()) return;
+          answer = input.value.trim();
+          dialog.close();
+        };
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") ok();
+        });
+        const dialog = openDialog({
+          title: "Waiting on",
+          onClose: () => resolve(answer),
+          content: [
+            input,
+            h(
+              "div",
+              { class: "px-actions" },
+              h("button", { type: "button", onclick: ok }, "Move"),
+              h(
+                "button",
+                { type: "button", onclick: () => dialog.close() },
+                "Cancel",
+              ),
+            ),
+          ],
+        });
+      });
+    }
+
+    /**
+     * The Done dialog: the outcome, with a confirm for Cancelled; null on
+     * Cancel.
+     * @param {string} id
+     * @returns {Promise<string | null>}
+     */
+    async function askOutcome(id) {
+      const name = `px-outcome-${id}`;
+      /** @param {string} value @param {string} text */
+      const radio = (value, text) =>
+        h(
+          "label",
+          {},
+          h("input", {
+            type: "radio",
+            name,
+            value,
+            checked: value === "completed",
+          }),
+          ` ${text}`,
+        );
+      /** @type {string | null} */
+      const outcome = await new Promise((resolve) => {
+        /** @type {string | null} */
+        let answer = null;
+        const dialog = openDialog({
+          title: `Move ${id} to Done`,
+          onClose: () => resolve(answer),
+          content: [
+            h(
+              "fieldset",
+              {},
+              h("legend", {}, "Outcome"),
+              radio("completed", "Completed"),
+              radio("cancelled", "Cancelled"),
+            ),
+            h(
+              "div",
+              { class: "px-actions" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  onclick: () => {
+                    answer =
+                      /** @type {HTMLInputElement | null} */ (
+                        dialog.el.querySelector(`input[name="${name}"]:checked`)
+                      )?.value ?? "completed";
+                    dialog.close();
+                  },
+                },
+                "Move",
+              ),
+              h(
+                "button",
+                { type: "button", onclick: () => dialog.close() },
+                "Cancel",
+              ),
+            ),
+          ],
+        });
+      });
+      if (outcome !== "cancelled") return outcome;
+      const sure = await confirmDialog(
+        `Mark ${id} as cancelled?`,
+        "Mark cancelled",
+      );
+      return sure ? outcome : null;
+    }
 
     /** @param {string} cardId @param {HTMLElement} opener */
     function openMenu(cardId, opener) {
       opener.focus();
-      const items = menuMoves(columns(), cardId).map(({ label, target }) =>
-        h(
-          "button",
-          {
-            type: "button",
-            role: "menuitem",
-            "data-px-write": "",
-            onclick: async () => {
-              if (move.busy()) return;
-              for (const b of menu.querySelectorAll("button")) {
-                /** @type {HTMLButtonElement} */ (b).disabled = true;
-              }
-              await move(cardId, target);
-              dialog.close();
+      const items = boardMenu(columns(), work, cardId).map(
+        ({ label, target }) =>
+          h(
+            "button",
+            {
+              type: "button",
+              role: "menuitem",
+              "data-px-write": "",
+              onclick: async () => {
+                if (move.busy()) return;
+                for (const b of menu.querySelectorAll("button")) {
+                  /** @type {HTMLButtonElement} */ (b).disabled = true;
+                }
+                await move(cardId, target);
+                dialog.close();
+              },
             },
-          },
-          label,
-        ),
+            label,
+          ),
       );
       const menu = h(
         "div",
@@ -369,7 +542,10 @@ export const boardView = {
         "li",
         {
           "data-card": c.id,
-          draggable: narrow() || offline() ? "false" : "true",
+          draggable:
+            narrow() || offline() || !/^(job|inbox):/.test(c.id)
+              ? "false"
+              : "true",
           ondragstart: (/** @type {DragEvent} */ e) => {
             if (narrow() || offline()) {
               e.preventDefault();
@@ -377,9 +553,12 @@ export const boardView = {
             }
             dragging = c.id;
             e.dataTransfer?.setData("text/plain", c.id);
+            markDrops(c.id);
           },
           ondragend: () => {
             dragging = null;
+            markDrops(null);
+            release();
           },
         },
         h(
@@ -427,6 +606,22 @@ export const boardView = {
       return li;
     };
 
+    /**
+     * While a card is dragged, marks each column as taking it or not, with
+     * the reason as its tooltip; null clears the marks.
+     * @param {string | null} cardId
+     */
+    function markDrops(cardId) {
+      for (const el of body.querySelectorAll("[data-column]")) {
+        const id = String(el.getAttribute("data-column"));
+        const reason = cardId && dropReason(columns(), work, cardId, id);
+        el.toggleAttribute("title", Boolean(reason));
+        if (reason) el.setAttribute("title", reason);
+        if (cardId) el.setAttribute("data-drop", reason ? "no" : "ok");
+        else el.removeAttribute("data-drop");
+      }
+    }
+
     /** @param {Column} col */
     const column = (col) => {
       const count = col.cards.length;
@@ -444,17 +639,21 @@ export const boardView = {
           "data-column": col.id,
           "data-current": col.id === current ? "" : null,
           ondragover: (/** @type {DragEvent} */ e) => {
-            if (dragging && MOVABLE.includes(col.id)) e.preventDefault();
+            if (dragging && !dropReason(columns(), work, dragging, col.id))
+              e.preventDefault();
           },
           ondrop: (/** @type {DragEvent} */ e) => {
             e.preventDefault();
             const id = dragging;
             dragging = null;
+            markDrops(null);
             if (!id) return;
             const over = /** @type {HTMLElement} */ (e.target).closest(
               "[data-card]",
             );
-            const others = col.cards.filter((x) => x.id !== id);
+            release();
+            const cards = columns().find((x) => x.id === col.id)?.cards ?? [];
+            const others = cards.filter((x) => x.id !== id);
             const at = over
               ? others.findIndex((x) => x.id === over.getAttribute("data-card"))
               : -1;
@@ -548,6 +747,11 @@ export const boardView = {
     });
     /** @param {Reply} reply */
     const apply = (reply) => {
+      // Redrawing would remove the dragged tile and end the drag.
+      if (dragging) {
+        held = reply;
+        return;
+      }
       seenLabels(reply);
       if (serverFiltered()) {
         void screen.refetch();
@@ -556,6 +760,12 @@ export const boardView = {
       last = withInbox(reply);
       screen.apply(last);
     };
+    /** Applies a board that came in during a drag. */
+    function release() {
+      const reply = held;
+      held = null;
+      if (reply) apply(reply);
+    }
     const off = ctx.onBoard(apply);
     const media = window.matchMedia(NARROW);
     const resize = () => {
@@ -575,12 +785,12 @@ export const boardView = {
           void loadInbox().then(() => {
             if (last) {
               const cols = last.result.columns.slice(1);
-              screen.apply(
-                withInbox({
-                  ...last,
-                  result: { ...last.result, columns: cols },
-                }),
-              );
+              const reply = {
+                ...last,
+                result: { ...last.result, columns: cols },
+              };
+              if (dragging) held = held ?? reply;
+              else screen.apply(withInbox(reply));
             }
           });
         }
