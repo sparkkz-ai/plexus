@@ -203,9 +203,20 @@ async function main() {
     // Exit 9 means doctor ran and reported a failing check, which a fresh
     // machine without a host or runtime installed is expected to have.
     const doctor = runMain(install.main, ["doctor", "--json"], env);
-    show("plexus doctor", doctor);
-    const reply = JSON.parse(doctor.stdout || "null");
+    /** @type {any} */
+    let reply = null;
+    try {
+      reply = JSON.parse(doctor.stdout);
+    } catch {}
     const findings = reply?.result?.findings;
+    if (Array.isArray(findings)) {
+      process.stdout.write(`--- plexus doctor: exit ${doctor.status}\n`);
+      for (const f of findings) {
+        if (f.severity !== "info") {
+          process.stdout.write(`${f.severity} ${f.check}: ${f.message}\n`);
+        }
+      }
+    } else show("plexus doctor", doctor);
     if (
       (doctor.status !== 0 && doctor.status !== 9) ||
       reply?.ok !== true ||

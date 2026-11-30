@@ -153,6 +153,37 @@ jobs:
       - run: npm ci
       - run: npm run test:contract
 
+  # PK-5: pack the package, install the tarball and run plexus --version,
+  # init --yes and doctor. Pull requests run Linux and Windows; main runs all
+  # three.
+  package:
+    name: package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+      - run: npm ci
+      # Linux: init stores the user token through secret-tool, which needs a
+      # Secret Service on a session bus.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gnome-keyring libsecret-tools dbus-x11
+      - if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          dbus-run-session -- bash -c 'printf "" | gnome-keyring-daemon --unlock --components=secrets > /dev/null; node packages/plexus/test/ci/pack-smoke.js'
+      - if: runner.os != 'Linux'
+        run: node packages/plexus/test/ci/pack-smoke.js
+
   ux:
     name: ux
     runs-on: ubuntu-latest
