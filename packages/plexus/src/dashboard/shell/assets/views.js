@@ -1,10 +1,9 @@
-// The shell's own views: the Board (board.js), the card popup and the approval view as
-// first, minimal versions, and a placeholder for every other route. The
-// board, inbox, outbox, sessions and settings items replace them by calling
+// The shell's own views: the Board (board.js), the card popup
+// (card/popup.js), the approval view as a first, minimal version, and a
+// placeholder for every other route. The board, inbox, outbox, sessions and settings items replace them by calling
 // `registerView` with the same route name.
 
-import { ApiError } from "./api.js";
-import { labelEditor } from "./board/labels.js";
+import { jobPopup } from "./card/popup.js";
 import { h } from "./dom.js";
 import { inboxDetailView } from "./inbox.js";
 
@@ -43,7 +42,7 @@ const notFound = () => [
   h("a", { href: "#/board" }, "Back to the Board"),
 ];
 
-/** @param {ApiError} err */
+/** @param {import("./api.js").ApiError} err */
 const missing = (err) => (err.code === "not_found" ? notFound() : null);
 
 /** @type {View} */
@@ -54,38 +53,14 @@ export const cardView = {
     if (route.param.startsWith("inbox:")) {
       return inboxDetailView.mount(el, route, ctx);
     }
-    const slug = route.param.startsWith("job:") ? route.param.slice(4) : null;
-    const body = h("div");
-    el.append(h("h2", { id: "px-popup-title" }, route.param), body);
-    const screen = ctx.screen({
-      container: body,
-      load: () =>
-        slug
-          ? ctx.api.read("job.show", { id: slug })
-          : Promise.reject(
-              new ApiError({ code: "not_found", message: "Not found" }, 404),
-            ),
-      render: (job) => [
-        h("p", {}, job.title ?? slug),
-        labelEditor(job, ctx, () => void screen.refetch()),
-      ],
-      failed: missing,
-    });
-    void screen.refetch();
-    return {
-      refetch: () => void screen.refetch(),
-      events(events) {
-        if (
-          events.some(
-            (e) =>
-              e.job === slug &&
-              (e.type.startsWith("job.") || e.type === "doc.external_edit"),
-          )
-        ) {
-          void screen.refetch();
-        }
-      },
-    };
+    if (route.param.startsWith("job:")) {
+      return jobPopup(el, route.param.slice(4), ctx, missing);
+    }
+    el.append(
+      h("h2", { id: "px-popup-title" }, route.param),
+      h("div", { "data-state": "error" }, ...notFound()),
+    );
+    return { refetch: () => {} };
   },
 };
 

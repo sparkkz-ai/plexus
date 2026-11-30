@@ -5,18 +5,19 @@
 // `job.move` fails (`moves.js`, `keys.js`, `write.js`, `dialog.js`).
 
 import { announce } from "./announce.js";
+import { askOutcome, askWaiting } from "./board/ask.js";
 import { boardMenu, dropReason, planDrop } from "./board/drops.js";
-import { confirmDialog } from "./board/labels.js";
 import {
   boardArgs,
   boardLabels,
   filterHash,
   inboxCards,
-  projectOf,
   readFilters,
   shownColumns,
 } from "./board/model.js";
 import { openNewJob } from "./board/new-job.js";
+import { onRenderers } from "./card/renderers.js";
+import { tileContent } from "./card/tile.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { acceptForm } from "./inbox.js";
@@ -35,13 +36,6 @@ import { inFlight } from "./write.js";
 const EMPTY_BOARD =
   "No jobs yet. Create one with + in To do, or accept an item from the inbox.";
 const NARROW = "(max-width: 639px)";
-const STATUS_TEXT = /** @type {Record<string, string>} */ ({
-  todo: "To do",
-  active: "Active",
-  waiting: "Waiting",
-  parked: "Parked",
-  done: "Done",
-});
 
 /** @param {string} cardId */
 const slug = (cardId) => cardId.replace(/^job:/, "");
@@ -335,112 +329,6 @@ export const boardView = {
         });
     };
 
-    /** The "Waiting on" prompt; null on Cancel. */
-    function askWaiting() {
-      return new Promise((resolve) => {
-        /** @type {string | null} */
-        let answer = null;
-        const input = /** @type {HTMLInputElement} */ (
-          h("input", { type: "text", "aria-label": "Waiting on" })
-        );
-        const ok = () => {
-          if (!input.value.trim()) return;
-          answer = input.value.trim();
-          dialog.close();
-        };
-        input.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") ok();
-        });
-        const dialog = openDialog({
-          title: "Waiting on",
-          onClose: () => resolve(answer),
-          content: [
-            input,
-            h(
-              "div",
-              { class: "px-actions" },
-              h("button", { type: "button", onclick: ok }, "Move"),
-              h(
-                "button",
-                { type: "button", onclick: () => dialog.close() },
-                "Cancel",
-              ),
-            ),
-          ],
-        });
-      });
-    }
-
-    /**
-     * The Done dialog: the outcome, with a confirm for Cancelled; null on
-     * Cancel.
-     * @param {string} id
-     * @returns {Promise<string | null>}
-     */
-    async function askOutcome(id) {
-      const name = `px-outcome-${id}`;
-      /** @param {string} value @param {string} text */
-      const radio = (value, text) =>
-        h(
-          "label",
-          {},
-          h("input", {
-            type: "radio",
-            name,
-            value,
-            checked: value === "completed",
-          }),
-          ` ${text}`,
-        );
-      /** @type {string | null} */
-      const outcome = await new Promise((resolve) => {
-        /** @type {string | null} */
-        let answer = null;
-        const dialog = openDialog({
-          title: `Move ${id} to Done`,
-          onClose: () => resolve(answer),
-          content: [
-            h(
-              "fieldset",
-              {},
-              h("legend", {}, "Outcome"),
-              radio("completed", "Completed"),
-              radio("cancelled", "Cancelled"),
-            ),
-            h(
-              "div",
-              { class: "px-actions" },
-              h(
-                "button",
-                {
-                  type: "button",
-                  onclick: () => {
-                    answer =
-                      /** @type {HTMLInputElement | null} */ (
-                        dialog.el.querySelector(`input[name="${name}"]:checked`)
-                      )?.value ?? "completed";
-                    dialog.close();
-                  },
-                },
-                "Move",
-              ),
-              h(
-                "button",
-                { type: "button", onclick: () => dialog.close() },
-                "Cancel",
-              ),
-            ),
-          ],
-        });
-      });
-      if (outcome !== "cancelled") return outcome;
-      const sure = await confirmDialog(
-        `Mark ${id} as cancelled?`,
-        "Mark cancelled",
-      );
-      return sure ? outcome : null;
-    }
-
     /** @param {string} cardId @param {HTMLElement} opener */
     function openMenu(cardId, opener) {
       opener.focus();
@@ -549,16 +437,13 @@ export const boardView = {
 
     /** @param {any} c */
     const tile = (c) => {
-      const label = STATUS_TEXT[c.status] ?? c.status;
       const job = String(c.id).startsWith("job:");
-      const project = projectOf(c.labels ?? []);
-      const type = String(c.kind).startsWith("job:")
-        ? String(c.kind).slice(4)
-        : null;
       const li = h(
         "li",
         {
           "data-card": c.id,
+          "data-pending": c.pending ? "" : null,
+          "data-attention": c.attention ? "" : null,
           draggable:
             narrow() || offline() || !/^(job|inbox):/.test(c.id)
               ? "false"
@@ -587,23 +472,7 @@ export const boardView = {
               location.hash = `#/card/${encodeURIComponent(c.id).replace(/%3A/gi, ":")}`;
             },
           },
-          h("span", { class: "px-tile-title" }, c.title),
-          " ",
-          h("span", { class: "px-tile-status" }, label),
-          c.attention ? " " : null,
-          c.attention
-            ? h("span", { class: "px-tile-attention" }, c.attention)
-            : null,
-          project || (type && type !== "task")
-            ? h(
-                "span",
-                { class: "px-tile-chips" },
-                project ? h("span", { class: "px-chip" }, project) : null,
-                type && type !== "task"
-                  ? h("span", { class: "px-chip" }, type)
-                  : null,
-              )
-            : null,
+          ...tileContent(c, Date.now()),
         ),
         !job
           ? null
@@ -789,6 +658,7 @@ export const boardView = {
       if (last) screen.apply(last);
     };
     media.addEventListener("change", resize);
+    const offRenderers = onRenderers(resize);
     void screen.refetch();
     return {
       refetch: () => void screen.refetch(),
@@ -814,6 +684,7 @@ export const boardView = {
       },
       unmount: () => {
         off();
+        offRenderers();
         media.removeEventListener("change", resize);
       },
     };

@@ -1,0 +1,476 @@
+// The card's acceptance scenarios (ux/board.md section 3, UX-board-11 to 15,
+// plan DB-3): tile markers, popup section edits, Ask orchestrator, file links
+// with their zones, and package renderers inside the core's tile frame. Run
+// by `npm run test:ux` through the DB-0 harness.
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { createServerCommands } from "../../../src/core/server/commands/index.js";
+import { waitFor } from "../../core/server/harness.js";
+import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
+
+const UPDATED = "2027-03-03T10:00:00+00:00";
+const RENDERERS = "/assets/card/renderers.js";
+const FILES = "/assets/card/files.js";
+
+/**
+ * A job card model.
+ * @param {string} id
+ * @param {Record<string, any>} [extra]
+ */
+const card = (id, extra = {}) => ({
+  kind: "job:task",
+  id: `job:${id}`,
+  title: `Job ${id}`,
+  tile: "",
+  status: "todo",
+  outcome: null,
+  waiting_on: null,
+  labels: [],
+  refs: [],
+  pending: false,
+  attention: null,
+  rank: null,
+  ext: {},
+  updated: UPDATED,
+  ...extra,
+});
+
+/**
+ * A `board.show` handler with these cards in their status columns.
+ * @param {any[]} cards
+ */
+function boardWith(cards) {
+  const titles = /** @type {Record<string, string>} */ ({
+    todo: "To do",
+    active: "Active",
+    waiting: "Waiting",
+    parked: "Parked",
+    done: "Done",
+  });
+  return async () => ({
+    rev: 1,
+    columns: Object.entries(titles).map(([id, title]) => ({
+      id,
+      title,
+      kind: "status",
+      cards: cards.filter((c) => c.status === id),
+    })),
+    needs_you: [],
+    backup: { last: null, warn: false },
+    storage: { total: 0, warn: false },
+    contributions: [],
+  });
+}
+
+/**
+ * Collects the bodies of the page's calls to one command.
+ * @param {import("@playwright/test").Page} page
+ * @param {string} name
+ */
+function calls(page, name) {
+  /** @type {any[]} */
+  const seen = [];
+  page.on("request", (req) => {
+    if (req.url().endsWith(`/api/cmd/${name}`)) {
+      seen.push(JSON.parse(req.postData() ?? "{}"));
+    }
+  });
+  return seen;
+}
+
+test("ux:UX-board-11 a pending card has a dashed border and ⧗ Pending; a card with attention has the left border and the attention text in row 1", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "board.show": boardWith([
+          card("pend", { pending: true }),
+          card("attn", { attention: "Approve: Open the PR for Node 22" }),
+          card("plain"),
+        ]),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/board`);
+  const pend = page.locator('[data-card="job:pend"]');
+  const attn = page.locator('[data-card="job:attn"]');
+  const plain = page.locator('[data-card="job:plain"]');
+  await pend.waitFor();
+
+  const style = (
+    /** @type {import("@playwright/test").Locator} */ el,
+    /** @type {string} */ prop,
+  ) =>
+    el.evaluate((node, p) => getComputedStyle(node).getPropertyValue(p), prop);
+
+  assert.equal(await style(pend, "border-top-style"), "dashed");
+  assert.equal(await style(plain, "border-top-style"), "solid");
+  await pend.getByText("⧗ Pending").waitFor();
+  assert.equal(await plain.getByText("⧗ Pending").count(), 0);
+  assert.notEqual(
+    await style(pend.locator(".px-tile-title"), "color"),
+    await style(plain.locator(".px-tile-title"), "color"),
+    "a pending title is muted",
+  );
+
+  assert.equal(await style(attn, "border-left-width"), "3px");
+  assert.equal(await style(plain, "border-left-width"), "1px");
+  const warn = await page.evaluate(() =>
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--px-warn")
+      .trim(),
+  );
+  const probe = await page.evaluate((c) => {
+    const el = document.createElement("span");
+    el.style.color = c;
+    document.body.append(el);
+    const value = getComputedStyle(el).color;
+    el.remove();
+    return value;
+  }, warn);
+  assert.equal(await style(attn, "border-left-color"), probe);
+  const first = attn.locator(".px-tile > *").first();
+  assert.match(
+    String(await first.textContent()),
+    /Approve: Open the PR for Node 22/,
+  );
+  assert.equal(await plain.locator(".px-tile-attention").count(), 0);
+});
+
+test("ux:UX-board-12 a section edit saved with Ctrl+Enter carries expect_rev; Sessions and Log have no Edit", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  const shown = await ux.call("job.show", { id: "node22" });
+  assert.equal(shown.body.ok, true);
+  const rev = shown.body.result.rev;
+  const sent = calls(page, "job.setSection");
+
+  await page.goto(`${baseUrl}/#/card/job:node22`);
+  const popup = page.getByTestId("popup");
+  const where = popup.locator('[data-section="Where I am"]');
+  await where.getByText("Unit tests pass locally on Node 22.").waitFor();
+  for (const name of ["Sessions", "Log"]) {
+    const part = popup.locator(`[data-section="${name}"]`);
+    await part.waitFor();
+    assert.equal(
+      await part.getByRole("button", { name: "Edit" }).count(),
+      0,
+      `${name} has no Edit`,
+    );
+  }
+  assert.equal(
+    await popup
+      .locator('[data-section="Summary"]')
+      .getByRole("button", { name: "Edit" })
+      .count(),
+    1,
+  );
+
+  await where.getByRole("button", { name: "Edit" }).click();
+  const box = where.getByRole("textbox", { name: "Where I am" });
+  await box.fill("CI is green on the new runner image.");
+  await box.press("Control+Enter");
+  await where.getByText("CI is green on the new runner image.").waitFor();
+  assert.equal(await where.getByRole("textbox").count(), 0);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0], {
+    id: "node22",
+    section: "Where I am",
+    text: "CI is green on the new runner image.",
+    mode: "replace",
+    expect_rev: rev,
+  });
+});
+
+test("ux:UX-board-13 with no orchestrator lease the Ask dialog says the orchestrator is not running and Send still sends the request", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  const sent = calls(page, "mail.send");
+  await page.goto(`${baseUrl}/#/card/job:node22`);
+  const popup = page.getByTestId("popup");
+  await popup.getByRole("button", { name: "Ask orchestrator…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ask orchestrator" });
+  await dialog
+    .getByText(
+      "The orchestrator is not running. The request will wait in its mailbox.",
+    )
+    .waitFor();
+  await dialog
+    .getByRole("textbox", {
+      name: "What should the orchestrator do with this card?",
+    })
+    .fill("Create a follow-up job for the runner");
+  const send = dialog.getByRole("button", { name: "Send" });
+  assert.equal(await send.isEnabled(), true);
+  await send.click();
+  await waitFor(() => sent.length === 1, "mail.send to be called");
+  assert.deepEqual(sent[0], {
+    to: "role:orchestrator",
+    kind: "request",
+    subject: "job:node22",
+    body: "Create a follow-up job for the runner",
+    job: "node22",
+  });
+  await popup
+    .getByText(/⧗ Pending: "Create a follow-up job for the runner"/)
+    .waitFor();
+});
+
+test("ux:UX-board-14 file links show their zone chip, attachments have no link, and a link under .plexus/ is refused with the invalid message", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @type {any[]} */
+  const opened = [];
+  /** @type {any} */
+  let real = null;
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "job.show": async (/** @type {any} */ args) => ({
+          id: args.id,
+          type: "task",
+          status: "active",
+          outcome: null,
+          title: "Upgrade the build to Node 22",
+          labels: [],
+          refs: [],
+          waiting_on: null,
+          rank: "a0V",
+          created: UPDATED,
+          updated: UPDATED,
+          pending: 0,
+          archived: false,
+          rev: "7",
+          fields: {},
+          ext: {},
+          sections: {
+            Summary: "Move to Node 22.",
+            "Where I am": "",
+            "Next steps": "",
+            Log: "- 2027-03-02 09:14 created",
+          },
+          charter: null,
+          notes: ["ci-images.md"],
+          runs: [
+            {
+              job: args.id,
+              run: "3",
+              status: "done",
+              tier: "default",
+              session: null,
+              parent: null,
+              created: UPDATED,
+              started: UPDATED,
+              ended: UPDATED,
+            },
+          ],
+          sessions: [],
+          note: null,
+        }),
+        "run.show": async (/** @type {any} */ args) => ({
+          job: args.job,
+          run: args.run,
+          status: "done",
+          tier: "default",
+          session: null,
+          parent: null,
+          created: UPDATED,
+          started: UPDATED,
+          ended: UPDATED,
+          brief: "Do it.",
+          report: null,
+          attachments: ["screen.png"],
+          work: ["build.log"],
+        }),
+        "file.open": async (/** @type {any} */ args, /** @type {any} */ c) => {
+          opened.push(args);
+          return real(args, c);
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  real = createServerCommands({
+    stop: async () => {},
+    state: /** @type {any} */ ({}),
+    dataDir: ux.h.dataDir,
+    configDir: ux.h.configDir,
+    execFile: async () => {},
+  })["file.open"];
+  const notes = path.join(ux.h.dataDir, "jobs", "node22", "notes");
+  fs.mkdirSync(notes, { recursive: true });
+  fs.writeFileSync(path.join(notes, "ci-images.md"), "Runner images\n");
+
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/card/job:node22`);
+  const popup = page.getByTestId("popup");
+  /** @param {string} p */
+  const link = (p) => popup.locator(`[data-file="${p}"]`);
+  /** @param {string} p */
+  const zone = async (p) =>
+    String(await link(p).locator(".px-zone").textContent()).trim();
+
+  await link("jobs/node22/job.md").waitFor();
+  assert.equal(await zone("jobs/node22/job.md"), "server");
+  assert.equal(await zone("jobs/node22/history.md"), "server");
+  assert.equal(await zone("jobs/node22/notes/ci-images.md"), "workspace");
+
+  const run = popup.locator('[data-run="3"]');
+  await run.getByRole("button", { name: "Files" }).click();
+  await link("jobs/node22/runs/3/work/build.log").waitFor();
+  assert.equal(await zone("jobs/node22/runs/3/work/build.log"), "workspace");
+  await run.getByText("screen.png").waitFor();
+  assert.equal(
+    await run.locator('[data-file*="attachments"]').count(),
+    0,
+    "attachments have no link",
+  );
+  assert.equal(
+    await run
+      .locator("li", { hasText: "screen.png" })
+      .getByRole("button")
+      .count(),
+    0,
+  );
+
+  await link("jobs/node22/notes/ci-images.md")
+    .getByRole("button", { name: /Open/ })
+    .click();
+  await waitFor(() => opened.length === 1, "file.open to be called");
+  assert.deepEqual(opened[0], { path: "jobs/node22/notes/ci-images.md" });
+
+  // A config link and a link under .plexus/, as other screens build them.
+  await page.evaluate(async (url) => {
+    const files = await import(url);
+    const box = document.createElement("div");
+    box.id = "px-test-links";
+    box.append(
+      files.fileLink("config/board.yaml", { folder: "config" }),
+      files.fileLink(".plexus/state.db"),
+    );
+    document.querySelector('[data-testid="popup"]')?.append(box);
+  }, FILES);
+  const extra = page.locator("#px-test-links");
+  assert.equal(
+    String(
+      await extra
+        .locator('[data-file="config/board.yaml"] .px-zone')
+        .textContent(),
+    ).trim(),
+    "config",
+  );
+  await extra
+    .locator('[data-file=".plexus/state.db"]')
+    .getByRole("button", { name: /Open/ })
+    .click();
+  await page
+    .locator("[data-testid=toasts] [data-toast]")
+    .getByText("Could not save: .plexus/state.db is under .plexus/.")
+    .waitFor();
+  assert.equal(opened.length, 2);
+});
+
+test("ux:UX-board-15 a package renderer draws inside the core's tile frame, attention border, drag behaviour and ⋯ menu", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "board.show": boardWith([
+          card("node22", {
+            status: "active",
+            attention: "Approve: Open the PR",
+          }),
+          card("other", { kind: "job:review", status: "active" }),
+        ]),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/board`);
+  const tile = page.locator('[data-card="job:node22"]');
+  await tile.locator(".px-tile-title").waitFor();
+
+  await page.evaluate(async (url) => {
+    const r = await import(url);
+    r.registerRenderer("task", {
+      tile: (/** @type {any} */ model, /** @type {any} */ ui) =>
+        ui.h(
+          "div",
+          { class: "pkg-tile", onclick: "window.__pwned = 1" },
+          `PKG ${model.title}`,
+        ),
+    });
+  }, RENDERERS);
+
+  await tile.locator(".pkg-tile").waitFor();
+  assert.equal(await tile.locator(".pkg-tile").textContent(), "PKG Job node22");
+  assert.equal(
+    await tile.locator(".pkg-tile").getAttribute("onclick"),
+    null,
+    "ui.h refuses on* attributes",
+  );
+  assert.equal(await tile.locator(".px-tile-title").count(), 0);
+  assert.equal(await tile.locator(".px-tile .pkg-tile").count(), 1);
+  assert.equal(await tile.getAttribute("draggable"), "true");
+  assert.equal(
+    await tile.evaluate((el) => getComputedStyle(el).borderLeftWidth),
+    "3px",
+  );
+  // Another kind keeps the core tile.
+  await page.locator('[data-card="job:other"] .px-tile-title').waitFor();
+
+  await tile.getByRole("button", { name: "Move node22" }).click();
+  await page.getByRole("menu").waitFor();
+  await page.keyboard.press("Escape");
+  await tile.locator(".px-tile").click();
+  await page.getByTestId("popup").waitFor();
+  assert.match(page.url(), /#\/card\/job:node22$/);
+});
+
+test("plan:DB-3-7 a renderer that throws falls back to the core tile with a ⚠ marker", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t, {
+    server: { handlers: { "board.show": boardWith([card("node22")]) } },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  /** @type {string[]} */
+  const errors = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await page.goto(`${baseUrl}/#/board`);
+  const tile = page.locator('[data-card="job:node22"]');
+  await tile.locator(".px-tile-title").waitFor();
+  await page.evaluate(async (url) => {
+    const r = await import(url);
+    r.registerRenderer("job:task", {
+      tile: () => {
+        throw new Error("boom");
+      },
+    });
+  }, RENDERERS);
+  const marker = tile.locator('[title="Renderer error: boom"]');
+  await marker.waitFor();
+  assert.equal(await marker.textContent(), "⚠");
+  assert.equal(
+    await tile.locator(".px-tile-title").textContent(),
+    "Job node22",
+  );
+  assert.ok(errors.some((e) => e.includes("boom")));
+});
