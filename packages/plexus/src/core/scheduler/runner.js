@@ -117,6 +117,8 @@ export async function staleSchedules(ctx) {
  * @param {EntryDeclaration[] | ((ctx: HookContext) => EntryDeclaration[])} [options.declared]
  *   Plugin and package entries.
  * @param {Timers} [options.timers]
+ * @param {() => boolean} [options.paused] While true, ticks start nothing; due
+ *   entries run at the first tick after (history compaction, storage.md).
  */
 export function createScheduler(options = {}) {
   const jobs = options.jobs ?? {};
@@ -264,7 +266,7 @@ export function createScheduler(options = {}) {
   }
 
   function tick() {
-    if (stopped || !planner || !ctx) return;
+    if (stopped || !planner || !ctx || options.paused?.()) return;
     const now = ctx.clock.nowMs();
     const result = planner.tick();
     for (const s of result.skipped) recordSkip(s.id, s.reason);

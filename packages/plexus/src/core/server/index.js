@@ -43,7 +43,7 @@ import {
   secretAccount,
 } from "../secrets/index.js";
 import { createSessionReconciler } from "../sessions/index.js";
-import { storageJobs } from "../storage/index.js";
+import { createMaintenance, storageJobs } from "../storage/index.js";
 import { createDocumentStore } from "../store/documents/index.js";
 import {
   FORMAT_VERSION,
@@ -461,7 +461,12 @@ export async function startServer(options) {
     recovery.reconcile ??= reconciler.hook;
     /** @type {ReturnType<typeof createReview> | null} */
     let review = null;
+    // History compaction (OP-1b): maintenance refuses writes and pauses the
+    // scheduler.
+    const maintenance = createMaintenance();
+    maintenance.guard(writePath);
     const ownScheduler = createScheduler({
+      paused: () => maintenance.active,
       jobs: {
         "core:archive": archiveJob(jobsDeps),
         "core:sessions-reconcile": reconciler.job,
@@ -629,6 +634,16 @@ export async function startServer(options) {
       log,
     });
     const table = createHandlers({
+      storage: {
+        ...jobsDeps,
+        configDir,
+        git,
+        writePath,
+        maintenance,
+        plexusVersion: version,
+        gitEnv: options.gitEnv,
+        execGit: options.execGit,
+      },
       review,
       registry,
       supervisor,

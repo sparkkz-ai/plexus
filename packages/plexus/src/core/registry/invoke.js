@@ -92,7 +92,7 @@ export function createInvoke(options) {
    */
   function commandFailure(entry, err) {
     const e =
-      /** @type {{ code?: unknown, message?: unknown, details?: unknown }} */ (
+      /** @type {{ code?: unknown, message?: unknown, details?: unknown, maintenance?: unknown }} */ (
         err && typeof err === "object" ? err : {}
       );
     const ambiguous =
@@ -101,7 +101,9 @@ export function createInvoke(options) {
       Array.isArray(/** @type {any} */ (e.details)?.matches);
     const listed =
       isErrorCode(e.code) &&
-      (ambiguous ||
+      // Compaction's maintenance refusal (behaviour storage.md) covers every write command.
+      (e.maintenance === true ||
+        ambiguous ||
         COMMON_STEP6.has(e.code) ||
         entry.errors.some((x) => x.code === e.code));
     if (!listed || e.code === "internal") {

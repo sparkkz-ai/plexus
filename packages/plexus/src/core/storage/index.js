@@ -1,8 +1,37 @@
-// Storage: retention and the size report (OP-1a).
+// Storage: retention and the size report (OP-1a); backup and history
+// compaction (OP-1b).
 
 import { readPlexus } from "../server/assembly.js";
+import { createBackup } from "./backup.js";
+import { createCompaction } from "./compact.js";
 import { RETENTION_ENTRY, runRetention } from "./retention.js";
 import { runSizeReport, SIZE_REPORT_ENTRY } from "./size.js";
+
+export {
+  backupStamp,
+  fileSha256,
+  listFiles,
+  withRetry,
+} from "./backup.js";
+export { createGitRun } from "./git-run.js";
+export { createMaintenance, MAINTENANCE_MESSAGE } from "./maintenance.js";
+
+/** The commands `createBackupHandlers` answers. */
+export const BACKUP_COMMANDS = Object.freeze([
+  "backup.create",
+  "storage.compactHistory",
+]);
+
+/**
+ * The `backup.create` and `storage.compactHistory` handlers.
+ * @param {import("./backup.js").StorageDeps} deps
+ */
+export function createBackupHandlers(deps) {
+  return {
+    "backup.create": createBackup(deps),
+    "storage.compactHistory": createCompaction(deps),
+  };
+}
 
 export {
   attachmentFolders,

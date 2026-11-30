@@ -7,6 +7,4 @@ export const NOT_IMPLEMENTED = Object.freeze([
   "outbox.approveFromChat",
   "config.applyProposal",
   "config.rejectProposal",
-  "backup.create",
-  "storage.compactHistory",
 ]);

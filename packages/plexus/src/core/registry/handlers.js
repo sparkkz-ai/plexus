@@ -32,7 +32,12 @@ import {
   createLeaseCommands,
   LEASE_COMMANDS,
 } from "../sessions/leases/index.js";
-import { createStorageHandlers, STORAGE_COMMANDS } from "../storage/index.js";
+import {
+  BACKUP_COMMANDS,
+  createBackupHandlers,
+  createStorageHandlers,
+  STORAGE_COMMANDS,
+} from "../storage/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { CommandError } from "./errors.js";
 import { NOT_IMPLEMENTED } from "./stubs.js";
@@ -94,6 +99,7 @@ export const IMPLEMENTED = Object.freeze([
   ...MAIL_COMMANDS,
   ...PROPOSAL_COMMANDS,
   "doctor.run",
+  ...BACKUP_COMMANDS,
 ]);
 
 /**
@@ -183,6 +189,10 @@ export function registryList(loaded, version) {
  * @param {{ wrap(table: Record<string, Handler>): Record<string, Handler> }} [options.review]
  *   Review mode (`createReview`): wraps the outbox and policy handlers.
  *   Without it a review outlet's action waits for the user.
+ * @param {import("../storage/backup.js").StorageDeps} [options.storage]
+ *   What backup and history compaction use. Without it they answer like
+ *   stubs; with it, `options.storage.maintenance` refuses write commands
+ *   during a compaction.
  * @returns {Record<string, Handler>}
  */
 export function createHandlers(options) {
@@ -307,5 +317,12 @@ export function createHandlers(options) {
         supervisor: /** @type {any} */ (options.supervisor),
       })["doctor.run"]
     : notImplemented("doctor.run");
+  if (options.storage) {
+    Object.assign(table, createBackupHandlers(options.storage));
+    Object.assign(
+      table,
+      options.storage.maintenance.wrap(table, options.registry),
+    );
+  } else for (const name of BACKUP_COMMANDS) table[name] = notImplemented(name);
   return table;
 }
