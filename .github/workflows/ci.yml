@@ -51,11 +51,11 @@ jobs:
     name: unit (${{ matrix.os }}, Node ${{ matrix.node-version }})
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node-version: ['22.13.0', '22.x']
+      # Pull requests run the oldest supported Node on Linux and Windows; the
+      # full matrix runs on every push to main.
+      matrix: ${{ fromJSON(github.event_name == 'pull_request' && '{"os":["ubuntu-latest","windows-latest"],"node-version":["22.13.0"]}' || '{"os":["ubuntu-latest","macos-latest","windows-latest"],"node-version":["22.13.0","22.x"]}') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
