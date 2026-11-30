@@ -61,8 +61,12 @@ jobs:
       # legs finish at once. Every push to main runs all six.
       - id: gate
         shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          NODE_VERSION: ${{ matrix.node-version }}
+          RUNNER_OS_NAME: ${{ matrix.os }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ] && { [ "${{ matrix.node-version }}" != "22.13.0" ] || [ "${{ matrix.os }}" = "macos-latest" ]; }; then
+          if [ "$EVENT" = "pull_request" ] && { [ "$NODE_VERSION" != "22.13.0" ] || [ "$RUNNER_OS_NAME" = "macos-latest" ]; }; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
