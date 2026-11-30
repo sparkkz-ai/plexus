@@ -1,0 +1,5 @@
+/* Window mode (ux/tray.md sections 4 and 5): the view alone. */
+
+.px-window .px-top {
+  display: none;
+}

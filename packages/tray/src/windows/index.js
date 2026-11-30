@@ -231,13 +231,17 @@ export function createWindows(d) {
     app: () => show("app", "app", "/"),
     /** The approval window of one action (section 4). @param {string} id */
     approval: (id) =>
-      show(`approval:${id}`, "approval", `/#/action/${encodeURIComponent(id)}`),
+      show(
+        `approval:${id}`,
+        "approval",
+        `/#/action/${encodeURIComponent(id)}?window=1`,
+      ),
     /** The proposal window of one proposal (section 5). @param {string} id */
     proposal: (id) =>
       show(
         `proposal:${id}`,
         "proposal",
-        `/#/proposal/${encodeURIComponent(id)}`,
+        `/#/proposal/${encodeURIComponent(id)}?window=1`,
       ),
     closeAll() {
       for (const win of [...open.values()]) {
