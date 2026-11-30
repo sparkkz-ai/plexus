@@ -103,6 +103,10 @@ async function install(t) {
   await write(path.join(dataDir, "jobs", JOB_ID, "job.md"), JOB_MD);
   const clock = createClock("2027-03-03T09:00:00.000Z");
   const db = openStateDb({ dbPath: stateDbPath(dataDir), clock });
+  // A recent backup, so the clean install has no `backup` finding (OP-3b).
+  db.db
+    .prepare("INSERT INTO meta (key, value) VALUES ('last_backup_at', ?)")
+    .run(String(clock.nowMs()));
   await db.close();
   const token = path.join(dataDir, ".plexus", "agent.token");
   await write(token, `pxa_${"A".repeat(43)}\n`);
@@ -121,6 +125,7 @@ async function install(t) {
       platform: process.platform,
       nodeVersion: "22.13.0",
       secrets,
+      now: () => clock.nowMs(),
       ...over,
     });
   return { ...folders, write, run, secrets };

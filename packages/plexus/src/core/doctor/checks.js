@@ -41,9 +41,12 @@ import { GITIGNORE_LINES } from "../store/write.js";
  *   does not parse (`config` reports why).
  * @property {import("../server/assembly.js").InstalledPackage[]} packages
  * @property {(args: string[], cwd: string) => Promise<string>} git
+ * @property {number} now Epoch milliseconds when the run began.
  */
 
 const run = promisify(nodeExecFile);
+
+const GIT_TIMEOUT_MS = 30000;
 
 /**
  * Runs git read-only: no index refresh (`--no-optional-locks`).
@@ -54,6 +57,8 @@ export async function readGit(args, cwd) {
   const { stdout } = await run("git", ["--no-optional-locks", ...args], {
     cwd,
     windowsHide: true,
+    // A git that never exits fails its check instead of blocking the doctor.
+    timeout: GIT_TIMEOUT_MS,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
     maxBuffer: 16 * 1024 * 1024,
   });
@@ -137,7 +142,7 @@ export function checkNode(version) {
  * @param {(db: DatabaseSync) => T} fn
  * @returns {Promise<T | null>}
  */
-async function withStateCopy(dataDir, fn) {
+export async function withStateCopy(dataDir, fn) {
   const file = stateDbPath(dataDir);
   if (!(await exists(file))) return null;
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "px-doctor-"));
@@ -539,6 +544,8 @@ export async function checkConfig(c, settingsError) {
     if (!(err instanceof ConfigError)) throw err;
     const file = path.join(c.configDir, "plexus.yaml");
     const key = err.key ?? keyOf(err.message, LAYER_PLEXUS);
+    // `review_config` reports the reviewer rule.
+    if (key && /^send_policy\.[^.]+\.reviewer$/.test(key)) return out;
     out.push(
       finding(
         "config",
