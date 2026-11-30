@@ -57,20 +57,30 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      # Pull requests test Node 22.13.0 on Linux and Windows only; the other
-      # legs finish at once. Every push to main runs all six.
+      # Pull requests test Node 22.13.0 on Linux and Windows only, and skip the
+      # tests when the change is only Markdown or text files (the lint,
+      # check:spec, spec-frozen and dco jobs still run). Every push to main runs
+      # all six legs.
       - id: gate
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
           NODE_VERSION: ${{ matrix.node-version }}
           RUNNER_OS_NAME: ${{ matrix.os }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          if [ "$EVENT" = "pull_request" ] && { [ "$NODE_VERSION" != "22.13.0" ] || [ "$RUNNER_OS_NAME" = "macos-latest" ]; }; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
+          run=true
+          if [ "$EVENT" = "pull_request" ]; then
+            if [ "$NODE_VERSION" != "22.13.0" ] || [ "$RUNNER_OS_NAME" = "macos-latest" ]; then
+              run=false
+            else
+              other=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[].filename' | grep -v -E '\.(md|txt)$' | head -n 1 || true)
+              if [ -z "$other" ]; then run=false; fi
+            fi
           fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@v4
       - if: steps.gate.outputs.run == 'true'
