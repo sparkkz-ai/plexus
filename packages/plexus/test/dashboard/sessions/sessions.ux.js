@@ -1,0 +1,220 @@
+// The Sessions view's acceptance scenarios (ux/sessions-chat.md section 3,
+// UX-sessions-chat-01 to 04, plan DB-6a), run by `npm run test:ux` through
+// the DB-0 harness.
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { waitFor } from "../../core/server/harness.js";
+import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
+
+const ORCH = "01JQ7Y00000000000000000000";
+const JOBO = "01JQ8A00000000000000000000";
+const WORKER = "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D";
+
+/**
+ * A full `Session` as `session.list` returns it.
+ * @param {Record<string, unknown>} fields
+ */
+function session(fields) {
+  return {
+    id: WORKER,
+    role: "worker",
+    job: null,
+    run: null,
+    name: "s",
+    host: "host-fake",
+    host_ref: {},
+    cwd: null,
+    model: null,
+    tier: null,
+    state: "live",
+    parent: null,
+    report_to: "user",
+    done_at: null,
+    started: "2026-01-01T08:02:00Z",
+    ended: null,
+    runtime: null,
+    keep_open: false,
+    action: null,
+    lease: null,
+    unacked: 0,
+    delivery_overdue: false,
+    ...fields,
+  };
+}
+
+/**
+ * A `session.list` handler: lease holders for `{lease: true}`, else `rows`.
+ * @param {any[]} rows
+ * @param {any[]} leases
+ */
+function sessionList(rows, leases) {
+  return async (/** @type {any} */ args) => ({
+    items: args.lease ? leases : rows,
+    next_cursor: null,
+  });
+}
+
+/**
+ * True when the element's text colour is the token's colour.
+ * @param {import("@playwright/test").Locator} el
+ * @param {string} token
+ */
+function hasColour(el, token) {
+  return el.evaluate((node, name) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${name})`;
+    document.body.append(probe);
+    const want = getComputedStyle(probe).color;
+    probe.remove();
+    return getComputedStyle(node).color === want;
+  }, token);
+}
+
+test("ux:UX-sessions-chat-01 with no live sessions the view says none are running", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/sessions`);
+  await page
+    .getByTestId("screen")
+    .getByText(
+      "No agent sessions are running. Start the orchestrator in your agent host.",
+    )
+    .waitFor();
+});
+
+test("ux:UX-sessions-chat-02 a role with no live holder is in --px-warn; an overdue session in --px-danger", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const lost = session({
+    id: JOBO,
+    role: "job_orchestrator",
+    job: "node22",
+    lease: "job_orchestrator:node22",
+    state: "lost",
+  });
+  const worker = session({
+    job: "node22",
+    run: "4",
+    unacked: 1,
+    delivery_overdue: true,
+  });
+  const ux = await openPairedPage(t, {
+    server: { handlers: { "session.list": sessionList([worker], [lost]) } },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/sessions`);
+  const screen = page.getByTestId("screen");
+
+  const role = screen
+    .getByTestId("role-row")
+    .filter({ hasText: "job_orchestrator:node22" });
+  const holder = role.getByText("no live holder");
+  await holder.waitFor();
+  assert.equal(await hasColour(holder, "--px-warn"), true);
+  // The orchestrator has no holder at all.
+  await screen
+    .getByTestId("role-row")
+    .filter({ hasText: "orchestrator" })
+    .first()
+    .getByText("no live holder")
+    .waitFor();
+
+  const overdue = screen.getByText(
+    "a message is overdue (not acknowledged for 15 min)",
+  );
+  await overdue.waitFor();
+  assert.equal(await hasColour(overdue, "--px-danger"), true);
+});
+
+test("ux:UX-sessions-chat-03 Release on a live worker confirms the worktree is kept and calls session.release; coordinators have none", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const orch = session({
+    id: ORCH,
+    role: "orchestrator",
+    lease: "orchestrator",
+  });
+  const jobo = session({
+    id: JOBO,
+    role: "job_orchestrator",
+    job: "node22",
+    lease: "job_orchestrator:node22",
+  });
+  const worker = session({ job: "node22", run: "4" });
+  /** @type {any[]} */
+  const released = [];
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "session.list": sessionList([worker, jobo, orch], [orch, jobo]),
+        "session.release": async (/** @type {any} */ args) => {
+          released.push(args);
+          return { ...worker, state: "ended", ended: "2026-01-01T11:00:00Z" };
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/sessions`);
+  const rows = page.getByTestId("session-row");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 3);
+
+  for (const id of [ORCH, JOBO]) {
+    const row = rows.filter({ has: page.locator(`[title="${id}"]`) });
+    assert.equal(await row.count(), 1);
+    assert.equal(await row.getByRole("button", { name: "Release" }).count(), 0);
+  }
+
+  const row = rows.filter({ has: page.locator(`[title="${WORKER}"]`) });
+  await row.getByRole("button", { name: "Release" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByText(
+      `End session ${WORKER.slice(-8)} (worker, node22 run 4)? Its worktree is kept.`,
+    )
+    .waitFor();
+  assert.equal(released.length, 0);
+  await dialog.getByRole("button", { name: "End session" }).click();
+  await waitFor(() => released.length === 1, "session.release to be called");
+  assert.equal(released[0].session, WORKER);
+  assert.equal(released[0].children ?? "keep", "keep");
+});
+
+test("ux:UX-sessions-chat-04 a disabled host plugin is named above the table", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "plugin.list": async () => ({
+          plugins: [
+            {
+              id: "host-fake",
+              interface: "host",
+              package: "fake",
+              version: "1.0.0",
+              protocol: 1,
+              state: "disabled",
+              crashes_10m: 0,
+              last_error: null,
+            },
+          ],
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/sessions`);
+  await page
+    .getByTestId("screen")
+    .getByText("Host plugin host-fake is disabled. See Settings > Plugins.")
+    .waitFor();
+});
