@@ -58,13 +58,31 @@ export function createHeader(container, actions) {
   const bannerSlot = h("div");
   banners.append(versionSlot, bannerSlot);
 
+  const menu = h(
+    "button",
+    {
+      type: "button",
+      class: "px-menu-button",
+      "aria-label": "Menu",
+      "aria-expanded": "false",
+      "aria-controls": "px-tabs",
+      onclick: () => toggleMenu(),
+    },
+    "☰",
+  );
   const header = h(
     "header",
     { class: "px-header" },
     h("a", { class: "px-logo", href: "#/board" }, "▣ Plexus"),
+    menu,
     h(
       "nav",
-      { class: "px-tabs", "aria-label": "Screens" },
+      {
+        class: "px-tabs",
+        id: "px-tabs",
+        "aria-label": "Screens",
+        onclick: () => toggleMenu(false),
+      },
       h("a", { href: "#/board" }, "Board"),
       h("a", { href: "#/inbox" }, "Inbox", inboxCount),
       h("a", { href: "#/outbox" }, "Outbox", outboxCount),
@@ -86,6 +104,12 @@ export function createHeader(container, actions) {
     hidden: true,
   });
   container.append(header, banners, drawer);
+
+  /** On phones the tabs are in the menu (ux/README.md section 11). @param {boolean} [open] */
+  function toggleMenu(open = !header.hasAttribute("data-menu-open")) {
+    header.toggleAttribute("data-menu-open", open);
+    menu.setAttribute("aria-expanded", String(open));
+  }
 
   function renderDrawer() {
     const close = h(
@@ -223,5 +247,7 @@ export function createHeader(container, actions) {
       );
     },
     closeDrawer: () => toggleDrawer(false),
+    openDrawer: () => toggleDrawer(true),
+    drawerOpen: () => !drawer.hidden,
   };
 }

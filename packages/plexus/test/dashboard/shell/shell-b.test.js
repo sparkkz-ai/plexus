@@ -123,7 +123,7 @@ test("plan:DB-1b-2 the theme preference maps to data-theme: System sets none", (
   assert.equal(themeAttr("purple"), null);
 });
 
-/** @param {string} key @param {Partial<import("../../../src/dashboard/shell/assets/keys.js").Key>} [more] */
+/** @param {string} k @param {Partial<import("../../../src/dashboard/shell/assets/keys.js").Key>} [more] */
 const key = (k, more = {}) => ({
   key: k,
   altKey: false,

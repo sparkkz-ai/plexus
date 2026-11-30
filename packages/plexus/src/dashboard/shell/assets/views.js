@@ -1,10 +1,12 @@
-// The shell's own views: the Board, the card popup and the approval view as
+// The shell's own views: the Board (board.js), the card popup and the approval view as
 // first, minimal versions, and a placeholder for every other route. The
 // board, inbox, outbox, sessions and settings items replace them by calling
 // `registerView` with the same route name.
 
 import { ApiError } from "./api.js";
 import { h } from "./dom.js";
+
+export { boardView } from "./board.js";
 
 /**
  * @typedef {import("./routes.js").Route} Route
@@ -31,9 +33,6 @@ import { h } from "./dom.js";
  * @property {(el: HTMLElement, route: Route, ctx: ViewContext) => Mounted} mount
  */
 
-const EMPTY_BOARD =
-  "No jobs yet. Create one with + in To do, or accept an item from the inbox.";
-
 /** "Not found" with a link back to the Board (ux/README.md section 2). */
 const notFound = () => [
   h("p", {}, "Not found"),
@@ -42,58 +41,6 @@ const notFound = () => [
 
 /** @param {ApiError} err */
 const missing = (err) => (err.code === "not_found" ? notFound() : null);
-
-/** @type {View} */
-export const boardView = {
-  title: "Board",
-  mount(el, _route, ctx) {
-    const body = h("div");
-    el.append(
-      h(
-        "section",
-        { class: "px-board", "data-testid": "board", "aria-label": "Board" },
-        body,
-      ),
-    );
-    const screen = ctx.screen({
-      container: body,
-      load: ctx.board,
-      isEmpty: (r) =>
-        (r.columns ?? []).every(
-          (/** @type {any} */ c) => (c.cards ?? []).length === 0,
-        ),
-      emptyText: EMPTY_BOARD,
-      render: (r) =>
-        r.columns.map((/** @type {any} */ col) =>
-          h(
-            "section",
-            { class: "px-column", "aria-label": col.title },
-            h("h2", {}, col.title),
-            col.cards.length > 0
-              ? h(
-                  "ul",
-                  {},
-                  col.cards.map((/** @type {any} */ card) =>
-                    h(
-                      "li",
-                      {},
-                      h(
-                        "a",
-                        { href: `#/card/${encodeURIComponent(card.id)}` },
-                        card.title,
-                      ),
-                    ),
-                  ),
-                )
-              : h("p", { class: "px-muted" }, "Nothing here"),
-          ),
-        ),
-    });
-    const off = ctx.onBoard((reply) => screen.apply(reply));
-    void screen.refetch();
-    return { refetch: () => void screen.refetch(), unmount: off };
-  },
-};
 
 /** @type {View} */
 export const cardView = {

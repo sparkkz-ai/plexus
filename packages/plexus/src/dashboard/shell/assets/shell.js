@@ -3,14 +3,18 @@
 // stale-revision conflicts. A view registers itself for a route with
 // `registerView`; the module boots once the document has loaded.
 
+import { mountAnnouncer } from "./announce.js";
 import * as api from "./api.js";
 import { saveEdit as saveWithConflicts } from "./conflict.js";
+import { closeTop, openDialog, trapFocus } from "./dialog.js";
 import { h } from "./dom.js";
 import { errorText } from "./errors.js";
 import { createHeader } from "./header.js";
+import { globalAction, isTextField, SHORTCUTS } from "./keys.js";
 import { createLive } from "./live.js";
 import { parseRoute } from "./routes.js";
 import { createScreen } from "./screen.js";
+import { applyTheme } from "./theme.js";
 import { throttle } from "./timing.js";
 import { mountToasts, showToast } from "./toasts.js";
 import { actionView, boardView, cardView, placeholderView } from "./views.js";
@@ -21,6 +25,7 @@ import { actionView, boardView, cardView, placeholderView } from "./views.js";
  * @typedef {import("./api.js").Reply} Reply
  */
 
+export { setTheme } from "./theme.js";
 export { api, showToast };
 
 const OFFLINE_TIP = "Plexus server is not reachable";
@@ -48,7 +53,7 @@ let header = null;
 let main = null;
 /** @type {{ key: string, mounted: Mounted } | null} */
 let current = null;
-/** @type {{ el: HTMLElement, mounted: Mounted } | null} */
+/** @type {{ el: HTMLElement, mounted: Mounted, opener: HTMLElement | null } | null} */
 let overlay = null;
 let mainHash = "#/board";
 let offline = false;
@@ -204,9 +209,11 @@ function mountMain(route, hash) {
 
 function closeOverlay() {
   if (!overlay) return;
+  const { opener } = overlay;
   overlay.mounted.unmount?.();
   overlay.el.remove();
   overlay = null;
+  if (opener?.isConnected) opener.focus();
 }
 
 /**
@@ -240,8 +247,11 @@ function openOverlay(view, route) {
     content,
   );
   const el = h("div", { class: "px-overlay" }, dialog);
+  trapFocus(dialog);
+  const opener = /** @type {HTMLElement | null} */ (document.activeElement);
   document.body.append(el);
-  overlay = { el, mounted: view.mount(content, route, context) };
+  overlay = { el, mounted: view.mount(content, route, context), opener };
+  /** @type {HTMLElement} */ (dialog.querySelector(".px-close")).focus();
 }
 
 function render() {
@@ -293,11 +303,46 @@ function seenApi(value) {
   else if (value !== pageApi) header?.versionBanner();
 }
 
+/**
+ * Runs a page-wide shortcut (ux/README.md section 12.1).
+ * @param {string | null} action
+ * @param {ReturnType<typeof createHeader>} hdr
+ */
+function shortcut(action, hdr) {
+  if (!action) return;
+  if (action.startsWith("go:")) {
+    location.hash = `#/${action.slice(3)}`;
+  } else if (action === "filter") {
+    /** @type {HTMLElement | null} */ (
+      document.querySelector("[data-px-filter]")
+    )?.focus();
+  } else if (action === "needs-you") {
+    hdr.openDrawer();
+  } else if (action === "help") {
+    openDialog({
+      title: "Keyboard shortcuts",
+      content: [
+        h(
+          "dl",
+          { class: "px-keys" },
+          SHORTCUTS.flatMap(([keys, what]) => [
+            h("dt", {}, h("kbd", {}, keys)),
+            h("dd", {}, what),
+          ]),
+        ),
+      ],
+    });
+  }
+  // `chat` toggles the chat panel, which the chat item (DB-6) builds.
+}
+
 function boot() {
+  applyTheme();
   const top = h("div", { class: "px-top" });
   main = h("main", { class: "px-screen", "data-testid": "screen" });
   document.body.replaceChildren(top, main);
   mountToasts(document.body);
+  mountAnnouncer(document.body);
   const hdr = createHeader(top, { run: (command) => run(command) });
   header = hdr;
   boardListeners.add((reply) => hdr.board(reply.result));
@@ -309,10 +354,26 @@ function boot() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refetchOpen();
   });
+  /** @type {string | null} */
+  let pending = null;
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    hdr.closeDrawer();
-    if (overlay) location.hash = mainHash;
+    if (e.key === "Escape") {
+      if (closeTop()) return;
+      if (hdr.drawerOpen()) hdr.closeDrawer();
+      else if (overlay) location.hash = mainHash;
+      return;
+    }
+    if (e.defaultPrevented) return;
+    const step = globalAction(pending, {
+      key: e.key,
+      altKey: e.altKey,
+      ctrlKey: e.ctrlKey,
+      metaKey: e.metaKey,
+      inText: isTextField(e.target),
+    });
+    pending = step.pending;
+    if (step.action) e.preventDefault();
+    shortcut(step.action, hdr);
   });
 
   render();

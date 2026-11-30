@@ -1,19 +1,5 @@
-/* The page shell's layout. Colour tokens are the light values of
-   ux/README.md section 13; DB-1b adds the themes and tokens.css. */
-:root {
-  --px-bg: #ffffff;
-  --px-surface: #f5f7f8;
-  --px-card: #ffffff;
-  --px-ink: #15181b;
-  --px-muted: #5b6468;
-  --px-line: #d8dee0;
-  --px-accent: #0b5d63;
-  --px-ok: #1d6b35;
-  --px-warn: #8a5a00;
-  --px-danger: #a3261b;
-  --px-info: #2a4f8f;
-  --px-focus: #0b5d63;
-}
+/* The page shell's layout. Colours come from tokens.css
+   (ux/README.md section 13). */
 * {
   box-sizing: border-box;
 }
@@ -135,14 +121,85 @@ a {
 html[data-px-offline] .px-screen {
   opacity: 0.6;
 }
-.px-board {
+.px-board-body > [data-state="ready"] {
   display: flex;
   gap: 12px;
+  overflow-x: auto;
 }
 .px-column {
   min-width: 220px;
   padding: 8px;
   background: var(--px-surface);
+}
+.px-column h2 {
+  font-size: 15px;
+  margin: 4px 0 8px;
+}
+.px-column ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 24px;
+}
+.px-column li {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+  background: var(--px-card);
+  border: 1px solid var(--px-line);
+}
+.px-tile,
+.px-tile-menu {
+  font: inherit;
+  color: var(--px-ink);
+  background: none;
+  border: 0;
+  min-height: 32px;
+  cursor: pointer;
+}
+.px-tile {
+  flex: 1;
+  text-align: left;
+  padding: 6px 8px;
+}
+.px-tile-status {
+  color: var(--px-muted);
+}
+.px-tile-attention {
+  color: var(--px-warn);
+}
+.px-tile-menu {
+  min-width: 32px;
+}
+.px-switcher,
+.px-menu-button {
+  display: none;
+}
+.px-menu [role="menu"] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.px-menu [role="menuitem"] {
+  font: inherit;
+  text-align: left;
+  min-height: 32px;
+  padding: 4px 8px;
+  color: var(--px-ink);
+  background: var(--px-surface);
+  border: 1px solid var(--px-line);
+  cursor: pointer;
+}
+.px-menu {
+  width: min(320px, 100vw);
+}
+.px-keys {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+}
+.px-keys dd {
+  margin: 0;
 }
 .px-muted,
 .px-empty {
@@ -200,6 +257,7 @@ html[data-px-offline] .px-screen {
   z-index: 40;
 }
 .px-toast {
+  animation: px-in 0.15s ease-out;
   display: flex;
   gap: 8px;
   align-items: center;
@@ -216,4 +274,118 @@ html[data-px-offline] .px-screen {
   border: 0;
   cursor: pointer;
   color: inherit;
+}
+@keyframes px-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.px-close {
+  min-width: 24px;
+  min-height: 24px;
+  color: var(--px-ink);
+}
+
+/* Phones (ux/README.md section 11). */
+@media (max-width: 639px) {
+  .px-header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 4px 8px;
+  }
+  .px-menu-button {
+    display: inline-block;
+    font: inherit;
+    font-size: 18px;
+    background: none;
+    border: 0;
+    color: var(--px-ink);
+    cursor: pointer;
+  }
+  .px-tabs {
+    display: none;
+    order: 10;
+    width: 100%;
+    flex-direction: column;
+    gap: 0;
+  }
+  .px-header[data-menu-open] .px-tabs {
+    display: flex;
+  }
+  .px-header a,
+  .px-header button,
+  .px-tile,
+  .px-tile-menu,
+  .px-switcher button,
+  .px-menu [role="menuitem"],
+  .px-close {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .px-header-end {
+    gap: 4px;
+  }
+  .px-screen {
+    padding: 8px;
+  }
+  .px-switcher {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    margin-bottom: 8px;
+  }
+  .px-switcher button {
+    font: inherit;
+    color: var(--px-ink);
+    background: var(--px-surface);
+    border: 1px solid var(--px-line);
+  }
+  .px-switcher button[aria-pressed="true"] {
+    border-color: var(--px-accent);
+    font-weight: 600;
+  }
+  .px-board-body > [data-state="ready"] {
+    display: block;
+  }
+  .px-column {
+    display: none;
+    min-width: 0;
+  }
+  .px-column[data-current] {
+    display: block;
+  }
+  .px-dialog {
+    width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+  }
+  .px-drawer {
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+  .px-toasts {
+    left: 8px;
+    right: 8px;
+  }
+  .px-conflict-texts {
+    flex-direction: column;
+  }
+}
+
+/* Animations are removed for reduced motion (ux/README.md section 12.2). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion overrides every rule */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion overrides every rule */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion overrides every rule */
+    scroll-behavior: auto !important;
+  }
 }
