@@ -23,7 +23,7 @@ config_schema: config.schema.json
 secrets: [{name: statuspage_token, description: "Read-only API token"}]
 ```
 
-**3. Write the config schema** (data/layers.md 4). `config.schema.json`:
+**3. Write the config schema** (plugin/layers.md 4). `config.schema.json`:
 
 ```json
 {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object",

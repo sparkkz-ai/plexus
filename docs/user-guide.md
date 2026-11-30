@@ -61,6 +61,16 @@ An agent finishes a run by writing a report (`plexus run report`). You read it o
 
 An agent never posts to GitHub or elsewhere itself. It drafts an action in the outbox, and you approve it.
 
+An agent drafts like this:
+
+```sh
+plexus outbox draft --integration github --action comment \
+  --target '{"repo":"example-org/app","number":412}' \
+  --content "Rebased on main; CI is green." --summary "Tell reviewers the PR is rebased"
+```
+
+You list and read drafts with:
+
 ```sh
 plexus outbox list
 plexus outbox show <id>

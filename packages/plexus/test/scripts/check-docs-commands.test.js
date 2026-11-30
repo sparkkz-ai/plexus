@@ -16,14 +16,20 @@ function withDocs(files, fn) {
     }
     return fn(dir);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    fs.rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
   }
 }
 
 test("plan:OS-6-1 a command the registry lacks, in a fenced block or a code span, fails the check", () => {
   withDocs(
     {
-      "a.md": "Run `plexus job explode` now.\n\n```sh\nplexus backup --dir /x\nplexus mail shout\n```\n",
+      "a.md":
+        "Run `plexus job explode` now.\n\n```sh\nplexus backup --dir /x\nplexus mail shout\n```\n",
     },
     (dir) => {
       const r = checkDocs({ docsDir: dir });
@@ -43,7 +49,7 @@ test("plan:OS-6-2 registry commands, fixed flags, client commands and global fla
     "```sh",
     "plexus init --yes",
     "plexus --json job list",
-    "plexus job move node22 waiting --waiting-on \"CI\"",
+    'plexus job move node22 waiting --waiting-on "CI"',
     "plexus compact --history --path a",
     "plexus role worker",
     "plexus doctor --check",
@@ -65,12 +71,16 @@ test("plan:OS-6-2 registry commands, fixed flags, client commands and global fla
 
 test("plan:OS-6-3 the CLI exits 1 on a bad command and 0 on a good one", () => {
   withDocs({ "bad.md": "`plexus job explode`\n" }, (dir) => {
-    const bad = spawnSync(process.execPath, [SCRIPT, dir], { encoding: "utf8" });
+    const bad = spawnSync(process.execPath, [SCRIPT, dir], {
+      encoding: "utf8",
+    });
     assert.equal(bad.status, 1);
     assert.match(bad.stderr, /plexus job explode/);
   });
   withDocs({ "good.md": "`plexus job list`\n" }, (dir) => {
-    const good = spawnSync(process.execPath, [SCRIPT, dir], { encoding: "utf8" });
+    const good = spawnSync(process.execPath, [SCRIPT, dir], {
+      encoding: "utf8",
+    });
     assert.equal(good.status, 0);
   });
 });
@@ -82,13 +92,30 @@ test("plan:OS-6-4 the three guides exist, hold only registry commands, and name 
   const user = read("user-guide.md");
   const ops = read("operations-guide.md");
   const author = read("plugin-author-guide.md");
-  for (const c of ["plexus init", "plexus start", "plexus open", "plexus job create", "plexus outbox draft", "plexus doctor"]) {
+  for (const c of [
+    "plexus init",
+    "plexus start",
+    "plexus open",
+    "plexus job create",
+    "plexus outbox draft",
+    "plexus doctor",
+  ]) {
     assert.ok(user.includes(c), `user guide names ${c}`);
   }
-  for (const c of ["plexus backup", "plexus restore", "plexus restart", "plexus uninstall", "npm i -g"]) {
+  for (const c of [
+    "plexus backup",
+    "plexus restore",
+    "plexus restart",
+    "plexus uninstall",
+    "npm i -g",
+  ]) {
     assert.ok(ops.includes(c), `operations guide names ${c}`);
   }
-  for (const c of ["plexus-plugin-testkit", "plexus package add", "plexus-extension.yaml"]) {
+  for (const c of [
+    "plexus-plugin-testkit",
+    "plexus package add",
+    "plexus-extension.yaml",
+  ]) {
     assert.ok(author.includes(c), `plugin author guide names ${c}`);
   }
 });

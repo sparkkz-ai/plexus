@@ -51,10 +51,15 @@ function commandsIn(line) {
  */
 export function checkDocs(options = {}) {
   const docsDir = options.docsDir ?? path.join(ROOT, "docs");
-  const forms = cliForms(options.registryPath ?? path.join(ROOT, "spec", "api", "registry.json"));
+  const forms = cliForms(
+    options.registryPath ?? path.join(ROOT, "spec", "api", "registry.json"),
+  );
   const errors = [];
   let checked = 0;
-  const files = fs.readdirSync(docsDir).filter((f) => f.endsWith(".md")).sort();
+  const files = fs
+    .readdirSync(docsDir)
+    .filter((f) => f.endsWith(".md"))
+    .sort();
   for (const file of files) {
     const text = fs.readFileSync(path.join(docsDir, file), "utf8");
     for (const line of codeLines(text)) {
@@ -62,15 +67,22 @@ export function checkDocs(options = {}) {
         checked++;
         const tokens = all.filter((t) => !FLAGS.has(t));
         const bareFlag = tokens.length === 0 && all.length > 0;
-        const known = bareFlag || forms.some((f) => f.every((w, i) => tokens[i] === w));
-        if (!known) errors.push(`${file}: plexus ${all.join(" ")}`.trimEnd() + " is not in the registry");
+        const known =
+          bareFlag || forms.some((f) => f.every((w, i) => tokens[i] === w));
+        if (!known)
+          errors.push(
+            `${file}: plexus ${all.join(" ")} is not in the registry`,
+          );
       }
     }
   }
   return { ok: errors.length === 0, errors, checked };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   const result = checkDocs({ docsDir: process.argv[2] });
   if (!result.ok) {
     for (const e of result.errors) console.error(e);
