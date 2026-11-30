@@ -195,6 +195,7 @@ export function boardShow(deps) {
           {
             id: job.id,
             document: job.doc,
+            rev: job.rev,
             updated: updatedOf(deps, job, lastEvent.get(job.id)),
             pending: pending.get(job.id) ?? 0,
           },

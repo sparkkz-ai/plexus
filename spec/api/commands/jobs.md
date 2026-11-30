@@ -31,7 +31,7 @@ Status columns are todo, active, waiting, parked, done, in that order. Work colu
 Example:
 
 ```json
-{ "input": { "label": "project:build" }, "output": { "rev": 812, "columns": [ { "id": "waiting", "title": "Waiting", "kind": "status", "cards": [ { "kind": "job:task", "id": "job:node22", "title": "Upgrade the build to Node 22", "tile": "Waiting on the CI runner image", "status": "waiting", "labels": [ "project:build" ], "refs": [], "pending": false, "attention": null, "rank": "a0V", "ext": {}, "outcome": null, "waiting_on": "CI runner image", "updated": "2027-03-03T10:40:00+00:00" } ] } ], "needs_you": [ { "kind": "approval", "id": "01JQ9C4RXT2M8B5K7Q3W1Z6Y0D", "text": "github pr.create: Open the PR for the Node 22 upgrade", "command": "outbox.approve" } ], "backup": { "last": null, "warn": true }, "storage": { "total": 442000000, "warn": false }, "contributions": [] } }
+{ "input": { "label": "project:build" }, "output": { "rev": 812, "columns": [ { "id": "waiting", "title": "Waiting", "kind": "status", "cards": [ { "kind": "job:task", "id": "job:node22", "title": "Upgrade the build to Node 22", "tile": "Waiting on the CI runner image", "status": "waiting", "labels": [ "project:build" ], "refs": [], "pending": false, "attention": null, "rank": "a0V", "rev": "3f9a1c0b7d2e4a61", "ext": {}, "outcome": null, "waiting_on": "CI runner image", "updated": "2027-03-03T10:40:00+00:00" } ] } ], "needs_you": [ { "kind": "approval", "id": "01JQ9C4RXT2M8B5K7Q3W1Z6Y0D", "text": "github pr.create: Open the PR for the Node 22 upgrade", "command": "outbox.approve" } ], "backup": { "last": null, "warn": true }, "storage": { "total": 442000000, "warn": false }, "contributions": [] } }
 ```
 
 ## job.list

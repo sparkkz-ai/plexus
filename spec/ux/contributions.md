@@ -6,7 +6,7 @@ Contributions only draw. A renderer receives a card model and returns DOM nodes;
 
 ## 1. Loading
 
-1. On load, the page reads `contributions` from `board.show`: the resolved list of enabled packages' `dashboard` entries, with each module's URL. Entries of a disabled or removed package are absent.
+1. On load, the page reads `contributions` from `board.show`: the resolved list of enabled packages' `dashboard` entries. Each entry is the manifest contribution object plus `package` (the package id) and, for a `cardRenderer`, `url` (`/ext/<package>/<module>`). The server lists entries lowest layer first, so on equal specificity the later entry wins. Entries of a disabled or removed package are absent.
 2. For each `cardRenderer`, the page imports its module (`/ext/<package id>/<module path>`) with dynamic `import()`. Imports run in parallel; the board renders with core renderers first and re-renders cards when their module arrives.
 3. A module that fails to import is skipped. The page logs the error to the console, and Settings > Plugins shows "Renderer <module> from <package> failed to load: <message>".
 4. The server serves `/ext/` and `/custom/ui/tokens.css` as the API spec's `http.md` section 1 says, which also gives the order in which the page links the token sheets.
@@ -111,7 +111,7 @@ An action may bind only a command that meets both rules:
 - its effect is `read` or `local`, and
 - `user` is among its callers.
 
-The server checks both when it loads a package's manifest and at `package.add`, and refuses a manifest that fails. A command of effect `user`, `review`, `outward` or `client` can never be bound; that excludes approving, rejecting, retrying, send policy, secrets, packages, plugins, authentication, config changes and applying proposals. The core draws the approval view and the proposal view, with their buttons.
+The server checks both when it loads a package's manifest and at `package.add` (plugin specification README M10, `dashboard.md` section 3). It does not refuse the manifest: an action that fails is reported with `disabled: true` and the package installs. The page drops disabled actions. A command of effect `user`, `review`, `outward` or `client` can never be bound; that excludes approving, rejecting, retrying, send policy, secrets, packages, plugins, authentication, config changes and applying proposals. The core draws the approval view and the proposal view, with their buttons.
 
 ### 3.4 Worked example
 
@@ -129,5 +129,5 @@ UX-contributions-02. Given a `tile` that throws, returns a non-`Node` or takes o
 UX-contributions-03. Given the `ui` argument, then it has only `h`, `token` and `link`, and `ui.h` refuses attributes starting with `on`.
 UX-contributions-04. Given a renderer for `action:github`, then it replaces the tile only; the approval view is the core's.
 UX-contributions-05. Given an `action` whose `$from` pointer resolves to nothing, then the item is disabled with "Not available for this card".
-UX-contributions-06. Given a manifest whose `action` binds a command of effect `user`, `review`, `outward` or `client`, then `package.add` refuses it.
+UX-contributions-06. Given a manifest whose `action` binds a command of effect `user`, `review`, `outward` or `client`, then `package.add` installs the package, the action is reported with `disabled: true`, and the page does not show it.
 UX-contributions-07. Given the Re-review example, then the dialog asks for the text and `run.create` is called with `job` from the card id.

@@ -159,6 +159,7 @@ The server builds one card model per job in `board.show`. The schema is `schemas
 | `pending` | boolean | A request about this card has no answer yet |
 | `attention` | string or null | Why the card needs the user |
 | `rank` | string or null | Job rank, never shown |
+| `rev` | string or null | Job revision, sent as `expect_rev` when reordering (README section 10); null for other cards |
 | `ext` | object | `ext.<plugin-id>.*` fields; unknown to the core |
 | `updated` | timestamp | When the card's source last changed |
 

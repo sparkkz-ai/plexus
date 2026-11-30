@@ -152,6 +152,7 @@ test("ux:card-model-example-0 job node22 with a pending approval", () => {
     "Waiting on the CI runner image",
   );
   input.updated = "2027-03-03T10:40:00+00:00";
+  input.rev = "3f9a1c0b7d2e4a61";
   const actions = [
     action({ state: "draft", awaiting: null, summary: "Comment on #398" }),
     action(),
@@ -203,6 +204,7 @@ test("ux:card-model-example-2 board.show example card", () => {
     "Waiting on the CI runner image\nsecond line is not the tile",
   );
   input.updated = "2027-03-03T10:40:00+00:00";
+  input.rev = "3f9a1c0b7d2e4a61";
   const card = buildJobCard(input);
   assert.deepEqual(card, boardShowCard);
   assertBothSchemas(card);
@@ -219,6 +221,7 @@ test("plan:DS-8-1 job card: done job, type kind, pending count, ext and refs", (
     ext: "{integration-github: {checks: 3}}",
   });
   input.pending = 2;
+  input.rev = "0123456789abcdef";
   const card = buildJobCard(input);
   assert.equal(card.kind, "job:review");
   assert.equal(card.id, "job:ship-it");
@@ -234,6 +237,7 @@ test("plan:DS-8-1 job card: done job, type kind, pending count, ext and refs", (
   assert.equal(card.pending, true);
   assert.equal(card.attention, null);
   assert.equal(card.rank, "V");
+  assert.equal(card.rev, "0123456789abcdef");
   assert.deepEqual(card.ext, { "integration-github": { checks: 3 } });
   assert.equal(card.updated, "2027-03-03T10:00:00+00:00");
   assertBothSchemas(card);
@@ -261,6 +265,7 @@ test("plan:DS-8-2 inbox card: kind from source, null summary gives empty tile", 
   assert.equal(card.tile, "");
   assert.equal(card.status, "dismissed");
   assert.equal(card.rank, null);
+  assert.equal(card.rev, null);
   assert.equal(card.pending, false);
   assert.equal(card.attention, null);
   assert.equal(card.updated, "2027-03-03T09:30:00+00:00");
@@ -282,6 +287,7 @@ test("plan:DS-8-3 action card: tile, state and approval attention", () => {
     pending: false,
     attention: "Approve: Open the PR for the Node 22 upgrade",
     rank: null,
+    rev: null,
     ext: {},
     updated: "2027-03-03T10:35:00+00:00",
   });
@@ -315,6 +321,7 @@ test("plan:DS-8-4 reminder card: text, due time, no status", () => {
     pending: false,
     attention: null,
     rank: null,
+    rev: null,
     ext: {},
     updated: "2027-03-05T09:00:00+00:00",
   });

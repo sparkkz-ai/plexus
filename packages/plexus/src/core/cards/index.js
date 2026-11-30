@@ -23,6 +23,7 @@ import { compileCustomSchema, validate } from "../schemas/index.js";
  * @property {boolean} pending
  * @property {string | null} attention
  * @property {string | null} rank
+ * @property {string | null} rev
  * @property {Record<string, unknown>} ext
  * @property {string} updated
  *
@@ -30,6 +31,7 @@ import { compileCustomSchema, validate } from "../schemas/index.js";
  * @property {string} id Job id.
  * @property {import("../store/documents/parse.js").ParsedDocument} document Parsed `job.md`.
  * @property {string} updated Timestamp of the job's last change.
+ * @property {string | null} [rev] The job's document revision.
  * @property {number} [pending] Unresolved request messages linked to the job.
  *
  * @typedef {object} ActionView Registry `$defs/Action` (fields used here).
@@ -160,6 +162,7 @@ export function buildJobCard(job, context = {}) {
       ? CARD_TEXT.approve(approvals[0].summary)
       : null,
     rank: fm.rank ?? null,
+    rev: job.rev ?? null,
     ext: structuredClone(fm.ext ?? {}),
     updated: job.updated,
   };
@@ -184,6 +187,7 @@ export function buildInboxCard(item) {
     pending: false,
     attention: null,
     rank: null,
+    rev: null,
     ext: {},
     updated: item.updated,
   };
@@ -208,6 +212,7 @@ export function buildActionCard(action) {
     pending: false,
     attention: needsApproval(action) ? CARD_TEXT.approve(action.summary) : null,
     rank: null,
+    rev: null,
     ext: {},
     updated: action.updated,
   };
@@ -232,6 +237,7 @@ export function buildReminderCard(reminder) {
     pending: false,
     attention: null,
     rank: null,
+    rev: null,
     ext: {},
     updated: reminder.at,
   };
