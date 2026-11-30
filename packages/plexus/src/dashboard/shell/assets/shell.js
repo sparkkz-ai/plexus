@@ -18,6 +18,7 @@ import { inboxView } from "./inbox.js";
 import { globalAction, isTextField, SHORTCUTS } from "./keys.js";
 import { createLive } from "./live.js";
 import { outboxView } from "./outbox.js";
+import { proposalView } from "./proposals.js";
 import { parseRoute } from "./routes.js";
 import { createScreen } from "./screen.js";
 import { sessionsView } from "./sessions.js";
@@ -49,6 +50,7 @@ const views = new Map([
   ["sessions", sessionsView],
   ["settings", settingsView],
   ["cmd", cmdView],
+  ["proposal", proposalView],
 ]);
 const TITLES = /** @type {Record<string, string>} */ ({
   inbox: "Inbox",
