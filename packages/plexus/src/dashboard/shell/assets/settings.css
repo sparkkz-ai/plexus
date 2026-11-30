@@ -78,3 +78,48 @@
     margin-bottom: 8px;
   }
 }
+.px-plan {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 8px 0;
+}
+.px-plan-part h3 {
+  font-size: 14px;
+  margin: 10px 0 2px;
+}
+.px-plan-part ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.px-plugin-detail td {
+  padding-top: 0;
+  font-size: 0.9em;
+}
+.px-board-settings {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.px-board-editor {
+  flex: 1 1 320px;
+}
+.px-board-editor textarea {
+  width: 100%;
+  font-family: monospace;
+}
+.px-board-preview {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.px-board-preview .px-column {
+  min-width: 120px;
+}
+.px-board-preview h3 {
+  font-size: 14px;
+  margin: 4px 0;
+}
+.px-theme label {
+  display: block;
+  margin: 4px 0;
+}
