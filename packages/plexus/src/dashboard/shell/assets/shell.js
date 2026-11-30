@@ -139,20 +139,34 @@ export function saveEdit(options) {
 const boardListeners = new Set();
 /** @type {Promise<Reply> | null} */
 let boardInFlight = null;
+/** @type {Promise<Reply> | null} */
+let boardNext = null;
 
-/** `board.show`, shared by the header and the open screen. */
+/**
+ * `board.show`, shared by the header and the open screen. A call while one
+ * is in flight gets the next fetch, which starts when that one ends, so a
+ * board fetched after a write never predates it.
+ * @returns {Promise<Reply>}
+ */
 function fetchBoard() {
-  if (!boardInFlight) {
-    boardInFlight = api
-      .read("board.show")
-      .then((reply) => {
-        for (const listener of boardListeners) listener(reply);
-        return reply;
-      })
-      .finally(() => {
-        boardInFlight = null;
+  if (boardInFlight) {
+    boardNext ??= boardInFlight
+      .catch(() => {})
+      .then(() => {
+        boardNext = null;
+        return fetchBoard();
       });
+    return boardNext;
   }
+  boardInFlight = api
+    .read("board.show")
+    .then((reply) => {
+      for (const listener of boardListeners) listener(reply);
+      return reply;
+    })
+    .finally(() => {
+      boardInFlight = null;
+    });
   return boardInFlight;
 }
 

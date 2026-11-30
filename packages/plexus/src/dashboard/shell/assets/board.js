@@ -247,76 +247,93 @@ export const boardView = {
       drawBar();
     }
 
+    /** @type {Map<string, ReturnType<typeof inFlight>>} */
+    const moving = new Map();
     /**
      * Drops a card on a column (board.md section 1.4): asks what the column
      * needs, shows the move at once, and puts it back if `job.move` fails.
+     * The in-flight rule is per card, so another card can move meanwhile.
+     * @param {string} cardId
+     * @param {Target} target
      */
-    const move = inFlight(
-      async (/** @type {string} */ cardId, /** @type {Target} */ target) => {
-        const plan = last && planDrop(columns(), work, cardId, target);
-        if (!last || !plan || "refused" in plan) return;
-        if ("accept" in plan) {
-          const card = columns()
-            .flatMap((c) => c.cards)
-            .find((c) => c.id === cardId);
-          const { item, status, labels } = plan.accept;
-          acceptForm(
-            ctx,
-            { id: item, title: card?.title ?? "" },
-            {
-              labels,
-              done: async (result) => {
-                if (status !== "todo") {
-                  await ctx.run(
-                    "job.move",
-                    { id: result.job.id, status },
-                    { thing: result.job.id },
-                  );
-                }
-                await loadInbox();
-                await ctx.board().catch(() => {});
-              },
+    const move = (cardId, target) => {
+      let guarded = moving.get(cardId);
+      if (!guarded) {
+        guarded = inFlight(moveCard);
+        moving.set(cardId, guarded);
+      }
+      return guarded(cardId, target);
+    };
+    /** @param {string} cardId */
+    const moveBusy = (cardId) => moving.get(cardId)?.busy() ?? false;
+
+    const moveCard = async (
+      /** @type {string} */ cardId,
+      /** @type {Target} */ target,
+    ) => {
+      const plan = last && planDrop(columns(), work, cardId, target);
+      if (!last || !plan || "refused" in plan) return;
+      if ("accept" in plan) {
+        const card = columns()
+          .flatMap((c) => c.cards)
+          .find((c) => c.id === cardId);
+        const { item, status, labels } = plan.accept;
+        acceptForm(
+          ctx,
+          { id: item, title: card?.title ?? "" },
+          {
+            labels,
+            done: async (result) => {
+              if (status !== "todo") {
+                await ctx.run(
+                  "job.move",
+                  { id: result.job.id, status },
+                  { thing: result.job.id },
+                );
+              }
+              await loadInbox();
+              await ctx.board().catch(() => {});
             },
+          },
+        );
+        return;
+      }
+      const id = slug(cardId);
+      const args = { ...plan.args };
+      if (plan.prompt === "waiting") {
+        const waitingOn = await askWaiting();
+        if (waitingOn === null) return;
+        args.waiting_on = waitingOn;
+      } else if (plan.prompt === "done") {
+        const outcome = await askOutcome(id);
+        if (outcome === null) return;
+        args.outcome = outcome;
+      }
+      const before = last;
+      last = { ...last, result: { ...last.result, columns: plan.columns } };
+      screen.apply(last);
+      const result = await ctx.run("job.move", args, { thing: id });
+      if (result === undefined) {
+        last = before;
+        screen.apply(before);
+        return;
+      }
+      // Not awaited, so the next move need not wait for the board.
+      void ctx
+        .board()
+        .catch(() => {})
+        .then(() => {
+          const landed = columns().find((c) =>
+            c.cards.some((x) => x.id === cardId),
           );
-          return;
-        }
-        const id = slug(cardId);
-        const args = { ...plan.args };
-        if (plan.prompt === "waiting") {
-          const waitingOn = await askWaiting();
-          if (waitingOn === null) return;
-          args.waiting_on = waitingOn;
-        } else if (plan.prompt === "done") {
-          const outcome = await askOutcome(id);
-          if (outcome === null) return;
-          args.outcome = outcome;
-        }
-        const before = last;
-        last = { ...last, result: { ...last.result, columns: plan.columns } };
-        screen.apply(last);
-        const result = await ctx.run("job.move", args, { thing: id });
-        if (result === undefined) {
-          last = before;
-          screen.apply(before);
-          return;
-        }
-        // Not awaited, so the next move need not wait for the board.
-        void ctx
-          .board()
-          .catch(() => {})
-          .then(() => {
-            const landed = columns().find((c) =>
-              c.cards.some((x) => x.id === cardId),
-            );
-            if (landed && landed.id !== target.column) {
-              showToast(`${id} is in ${landed.title}`);
-            }
-            announce(
-              `Moved ${id} to ${plan.column}, position ${plan.position} of ${plan.total}`,
-            );
-          });
-      },
-    );
+          if (landed && landed.id !== target.column) {
+            showToast(`${id} is in ${landed.title}`);
+          }
+          announce(
+            `Moved ${id} to ${plan.column}, position ${plan.position} of ${plan.total}`,
+          );
+        });
+    };
 
     /** The "Waiting on" prompt; null on Cancel. */
     function askWaiting() {
@@ -436,7 +453,7 @@ export const boardView = {
               role: "menuitem",
               "data-px-write": "",
               onclick: async () => {
-                if (move.busy()) return;
+                if (moveBusy(cardId)) return;
                 for (const b of menu.querySelectorAll("button")) {
                   /** @type {HTMLButtonElement} */ (b).disabled = true;
                 }
