@@ -82,7 +82,7 @@ async function openPoll(t, o = {}) {
       signal: new AbortController().signal,
       startedAt: w.clock.nowMs(),
       writePath: w.wp,
-      ctx: /** @type {any} */ ({}),
+      ctx: /** @type {any} */ ({ state: w.state }),
     });
   }
   /** @param {string} sql @param {any[]} args @returns {any[]} */
