@@ -10,6 +10,12 @@ import { actionProblem, MANIFEST_FILE } from "./validate.js";
 
 /** Package id (plugin README 1). */
 const PACKAGE_ID = /^[a-z0-9][a-z0-9-]{1,62}$/;
+/** Module name of a `cardRenderer` (manifest schema). */
+const MODULE = /^ui\/[A-Za-z0-9._/-]+\.m?js$/;
+const KEYS = {
+  cardRenderer: ["type", "kind", "module"],
+  action: ["type", "kind", "label", "command", "params", "confirm"],
+};
 const TOKENS = "ui/tokens.css";
 const OPEN_FLAGS =
   constants.O_RDONLY |
@@ -79,7 +85,21 @@ export async function listContributions(folders) {
   for (const p of await installed(folders)) {
     for (const c of p.dashboard) {
       if (!c || typeof c !== "object") continue;
-      const entry = { ...c, package: p.id };
+      const keys = Object.hasOwn(KEYS, c.type) ? KEYS[c.type] : null;
+      if (!keys) continue;
+      if (
+        c.type === "cardRenderer" &&
+        (typeof c.module !== "string" ||
+          !MODULE.test(c.module) ||
+          c.module.includes(".."))
+      ) {
+        continue;
+      }
+      /** @type {Record<string, any>} */
+      const entry = {
+        ...Object.fromEntries(keys.filter((k) => k in c).map((k) => [k, c[k]])),
+        package: p.id,
+      };
       if (c.type === "cardRenderer") entry.url = `/ext/${p.id}/${c.module}`;
       if (actionProblem(c)) entry.disabled = true;
       out.push(entry);

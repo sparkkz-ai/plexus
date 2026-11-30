@@ -216,3 +216,50 @@ test("plan:FU-25-7 readExtFile refuses a module that is a hard link", async (t) 
   await fs.link(module, path.join(rootDir, "second-name.js"));
   assert.equal(await readExtFile(dirs, "alpha", "ui/review-card.js"), null);
 });
+
+test("plan:FU-29-1 unknown keys in a contribution entry are not emitted", async (t) => {
+  const folders = await createTempFolders(t);
+  const { dataDir, configDir } = folders;
+  await writeFiles(dataDir, {
+    ".plexus/packages/alpha/plexus-extension.yaml": manifest("alpha", [
+      "  - {type: cardRenderer, kind: review, module: ui/a.js, url: 'https://evil.example/x.js', extra: 1}",
+      "  - {type: action, kind: review, label: Go, command: job.move, url: 'https://evil.example/x.js', module: ui/a.js}",
+    ]),
+  });
+  await writePackages(configDir, ["alpha"]);
+  assert.deepEqual(await listContributions({ dataDir, configDir }), [
+    {
+      type: "cardRenderer",
+      kind: "review",
+      module: "ui/a.js",
+      package: "alpha",
+      url: "/ext/alpha/ui/a.js",
+    },
+    {
+      type: "action",
+      kind: "review",
+      label: "Go",
+      command: "job.move",
+      package: "alpha",
+    },
+  ]);
+});
+
+test("plan:FU-29-2 a cardRenderer with an invalid module name is skipped", async (t) => {
+  const folders = await createTempFolders(t);
+  const { dataDir, configDir } = folders;
+  await writeFiles(dataDir, {
+    ".plexus/packages/alpha/plexus-extension.yaml": manifest("alpha", [
+      "  - {type: cardRenderer, kind: review, module: ui/../../../assets/x.js}",
+      "  - {type: cardRenderer, kind: review, module: {a: 1}}",
+      "  - {type: cardRenderer, kind: review, module: other/x.js}",
+      "  - {type: cardRenderer, kind: review, module: ui/ok.js}",
+    ]),
+  });
+  await writePackages(configDir, ["alpha"]);
+  const list = await listContributions({ dataDir, configDir });
+  assert.deepEqual(
+    list.map((c) => c.url),
+    ["/ext/alpha/ui/ok.js"],
+  );
+});
