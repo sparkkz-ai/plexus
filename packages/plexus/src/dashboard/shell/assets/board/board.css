@@ -1,0 +1,114 @@
+/* The board (ux/board.md section 1): filter bar, column headers, chips,
+   the label editor and the New job form. */
+.px-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.px-filters input,
+.px-filters select,
+.px-toggle,
+.px-new-job,
+.px-labels input,
+.px-new-job-form input,
+.px-field input,
+.px-field select {
+  font: inherit;
+  color: var(--px-ink);
+  background: var(--px-card);
+  border: 1px solid var(--px-line);
+  min-height: 32px;
+  max-width: 100%;
+}
+.px-toggle[aria-pressed="true"] {
+  border-color: var(--px-accent);
+  outline: 1px solid var(--px-accent);
+}
+.px-column {
+  width: 280px;
+  flex: 0 0 280px;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.px-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.px-count {
+  color: var(--px-muted);
+  font-weight: normal;
+}
+.px-new-job {
+  min-width: 32px;
+  cursor: pointer;
+}
+.px-tile-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.px-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border: 1px solid var(--px-line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.px-chip button {
+  font: inherit;
+  color: var(--px-ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  min-width: 24px;
+  min-height: 24px;
+}
+.px-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.px-label-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.px-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.px-field label {
+  min-width: 48px;
+}
+.px-field-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--px-danger);
+}
+.px-field-error:empty {
+  display: none;
+}
+.px-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+@media (max-width: 639px) {
+  .px-column {
+    width: auto;
+    flex: 1 1 auto;
+    max-height: none;
+  }
+}
