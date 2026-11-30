@@ -22,6 +22,7 @@ import { clockText, timeText } from "./time.js";
  * @property {"user" | "reviewer" | null} awaiting
  * @property {{ by: string, note: string } | null} rejection
  * @property {{ code: string, reason: string } | null} error
+ * @property {{ via: string } | null} [approval]
  * @property {string} updated
  */
 
@@ -72,6 +73,9 @@ export function indicator(a, reviewer) {
   if (a.state === "sending") return "◌ Sending…";
   if (a.state === "failed" && a.error) {
     return `✕ ${a.error.code}: ${a.error.reason}`;
+  }
+  if (a.state === "sent" && a.approval?.via === "auto") {
+    return "Sent without approval (auto)";
   }
   return null;
 }

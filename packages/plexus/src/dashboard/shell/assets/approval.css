@@ -1,0 +1,104 @@
+/* The approval view (ux/inbox-outbox.md section 3). */
+
+.px-action {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.px-action-head h1 {
+  margin: 0 0 0.25rem;
+}
+
+.px-part {
+  border-top: 1px solid var(--px-line);
+  padding: 0.5rem 0;
+}
+
+.px-part h2 {
+  font-size: 1rem;
+  margin: 0.25rem 0;
+}
+
+.px-target {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.px-target > div {
+  display: contents;
+}
+
+.px-target dt {
+  color: var(--px-muted);
+}
+
+.px-target dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.px-exact-scroll {
+  max-height: 32rem;
+  overflow: auto;
+  border: 1px solid var(--px-line);
+  background: var(--px-surface);
+}
+
+.px-exact {
+  margin: 0;
+  padding: 0.5rem;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.px-ln {
+  display: inline-block;
+  min-width: 3ch;
+  margin-right: 1ch;
+  text-align: right;
+  color: var(--px-muted);
+  user-select: none;
+}
+
+.px-ok {
+  color: var(--px-ok);
+}
+
+.px-warn {
+  color: var(--px-warn);
+}
+
+.px-danger {
+  color: var(--px-danger);
+}
+
+.px-quote {
+  margin: 0.5rem 0;
+  padding: 0.25rem 0.75rem;
+  border-left: 3px solid var(--px-warn);
+  white-space: pre-wrap;
+}
+
+.px-note input {
+  width: 100%;
+}
+
+.px-edit-action textarea,
+.px-edit-action input[type="text"] {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+
+.px-edit-content {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.px-action button,
+.px-edit-action button {
+  min-width: 24px;
+  min-height: 24px;
+}

@@ -7,6 +7,7 @@ import { mountAnnouncer } from "./announce.js";
 import * as api from "./api.js";
 import { createChat } from "./chat/chat.js";
 import { cmdView } from "./cmd.js";
+import { approvalView } from "./approval.js";
 import { saveEdit as saveWithConflicts } from "./conflict.js";
 import { closeTop, openDialog, trapFocus } from "./dialog.js";
 import { h } from "./dom.js";
@@ -23,7 +24,7 @@ import { settingsView } from "./settings.js";
 import { applyTheme } from "./theme.js";
 import { throttle } from "./timing.js";
 import { mountToasts, showToast } from "./toasts.js";
-import { actionView, boardView, cardView, placeholderView } from "./views.js";
+import { boardView, cardView, placeholderView } from "./views.js";
 
 /**
  * @typedef {import("./views.js").View} View
@@ -41,7 +42,7 @@ const BOARD_EVERY_MS = 1000;
 const views = new Map([
   ["board", boardView],
   ["card", cardView],
-  ["action", actionView],
+  ["action", approvalView],
   ["inbox", inboxView],
   ["outbox", outboxView],
   ["sessions", sessionsView],
