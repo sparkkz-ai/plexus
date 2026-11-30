@@ -26,24 +26,58 @@ const MORE_LIMIT = 10;
 
 const ITEM_SCHEMA = "integration#/$defs/pollItem";
 
+/** `pollResult` limits. */
+const MAX_ITEMS = 500;
+const MAX_CURSOR = 65536;
+const MAX_SET_KEYS = 2000;
+
 /**
- * `sets` as `{name, keys}` pairs. The plugin schema sends a map of name to
- * keys; behaviour `intake.md` writes a list of `{name, keys}`; both are read.
+ * `sets` as `{name, keys}` pairs, or null when its shape or size is not
+ * allowed. The plugin schema sends a map of name to keys; behaviour
+ * `intake.md` writes a list of `{name, keys}`; both are read.
  * @param {unknown} sets
- * @returns {{ name: string, keys: string[] }[]}
+ * @returns {{ name: string, keys: string[] }[] | null}
  */
 function setsOf(sets) {
+  if (sets === undefined) return [];
+  /** @type {{ name: unknown, keys: unknown }[]} */
+  let pairs;
   if (Array.isArray(sets)) {
-    return sets.filter(
-      (s) => typeof s?.name === "string" && Array.isArray(s.keys),
-    );
+    pairs = sets.map((s) => ({ name: s?.name, keys: s?.keys }));
+  } else if (sets && typeof sets === "object") {
+    pairs = Object.entries(sets).map(([name, keys]) => ({ name, keys }));
+  } else return null;
+  const ok = pairs.every(
+    (p) =>
+      typeof p.name === "string" &&
+      Array.isArray(p.keys) &&
+      p.keys.length <= MAX_SET_KEYS &&
+      p.keys.every((k) => typeof k === "string"),
+  );
+  return ok ? /** @type {{ name: string, keys: string[] }[]} */ (pairs) : null;
+}
+
+/**
+ * Why a poll result's envelope breaks `pollResult` (plugin
+ * `integration.md` section 3), or null. Items are checked one by one later.
+ * @param {Record<string, any>} res
+ */
+function envelopeProblem(res) {
+  if (!Array.isArray(res.items)) return "items is not an array";
+  if (res.items.length > MAX_ITEMS) {
+    return `${res.items.length} items, more than ${MAX_ITEMS}`;
   }
-  if (sets && typeof sets === "object") {
-    return Object.entries(sets)
-      .filter(([, keys]) => Array.isArray(keys))
-      .map(([name, keys]) => ({ name, keys }));
+  if (typeof res.cursor !== "string") return "cursor is not a string";
+  if (res.cursor.length > MAX_CURSOR) {
+    return `cursor longer than ${MAX_CURSOR} characters`;
   }
-  return [];
+  if (res.more !== undefined && typeof res.more !== "boolean") {
+    return "more is not a boolean";
+  }
+  if (setsOf(res.sets) === null) {
+    return `sets must map names to at most ${MAX_SET_KEYS} string keys`;
+  }
+  return null;
 }
 
 /**
@@ -144,9 +178,8 @@ export function pollJob(deps, pluginId) {
         `${pluginId} poll failed: ${res?.code ?? "invalid"}: ${res?.reason ?? ""}`.trim(),
       );
     }
-    if (!Array.isArray(res.items) || typeof res.cursor !== "string") {
-      throw new Error(`${pluginId} poll returned no items or cursor`);
-    }
+    const problem = envelopeProblem(res);
+    if (problem) throw new Error(`${pluginId} poll result invalid: ${problem}`);
     /** @type {any[]} */
     const items = [];
     for (const item of res.items) {
@@ -160,7 +193,9 @@ export function pollJob(deps, pluginId) {
         );
       }
     }
-    const sets = setsOf(res.sets);
+    const sets = /** @type {{ name: string, keys: string[] }[]} */ (
+      setsOf(res.sets)
+    );
     await run.writePath.run({
       command: "schedule.run",
       schedule: source,

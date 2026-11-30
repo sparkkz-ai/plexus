@@ -443,3 +443,31 @@ test(
     assert.ok(!String(notice.subject ?? "").includes(text));
   },
 );
+
+test(
+  "plan:SC-2-5 a poll result over the pollResult limits fails the run and stores nothing",
+  OPTS,
+  async (t) => {
+    const p = await openPoll(t);
+    p.answers.push(result([item("a#1")], "c41"));
+    await p.poll();
+    const before = p.all("SELECT * FROM intake_items ORDER BY id");
+    const eventsBefore = p.events().length;
+    const many = Array.from({ length: 501 }, (_, i) => item(`b#${i}`));
+    const bad = [
+      result(many, "c42"),
+      result([item("a#2")], "x".repeat(65537)),
+      result([item("a#2")], "c42", {
+        sets: { S: Array.from({ length: 2001 }, (_, i) => `b#${i}`) },
+      }),
+      result([item("a#2")], "c42", { sets: { S: [1, 2] } }),
+    ];
+    for (const answer of bad) {
+      p.answers.push(answer);
+      await assert.rejects(p.poll(), /poll result invalid/);
+      assert.equal(p.cursor(), "c41");
+      assert.deepEqual(p.all("SELECT * FROM intake_items ORDER BY id"), before);
+      assert.equal(p.events().length, eventsBefore);
+    }
+  },
+);
