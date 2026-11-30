@@ -1,10 +1,20 @@
-// The shell's minimal Board (ux/README.md sections 6, 11, 12): columns of
-// tiles with drag and drop, a Move menu and keyboard moves, shown
-// optimistically and put back when `job.move` fails. The board item
-// (DB-2) replaces this view with `registerView("board", ...)` and can reuse
-// `moves.js`, `keys.js`, `write.js`, `dialog.js` and `announce.js`.
+// The Board (ux/board.md section 1; ux/README.md sections 6, 11, 12): the
+// Inbox column, the work columns and the status columns with their counts,
+// filters kept in the hash, and the New job form. Tiles move by drag and
+// drop, a Move menu and keys, shown optimistically and put back when
+// `job.move` fails (`moves.js`, `keys.js`, `write.js`, `dialog.js`).
 
 import { announce } from "./announce.js";
+import {
+  boardArgs,
+  boardLabels,
+  filterHash,
+  inboxCards,
+  projectOf,
+  readFilters,
+  shownColumns,
+} from "./board/model.js";
+import { openNewJob } from "./board/new-job.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { tileAction } from "./keys.js";
@@ -32,13 +42,22 @@ const STATUS_TEXT = /** @type {Record<string, string>} */ ({
 const slug = (cardId) => cardId.replace(/^job:/, "");
 const narrow = () => window.matchMedia(NARROW).matches;
 const offline = () => document.documentElement.hasAttribute("data-px-offline");
+/** @param {any[]} cols */
+const hasCards = (cols) => cols.some((c) => (c.cards ?? []).length > 0);
 
 /** @type {import("./views.js").View} */
 export const boardView = {
   title: "Board",
-  mount(el, _route, ctx) {
+  mount(el, route, ctx) {
     /** @type {Reply | null} */
     let last = null;
+    let filters = readFilters(route.query);
+    /** @type {any[]} */
+    let inbox = [];
+    /** @type {string[]} */
+    let labels = [];
+    /** @type {string[]} */
+    let types = [];
     /** @type {string | null} */
     let current = null;
     /** @type {string | null} */
@@ -51,16 +70,165 @@ export const boardView = {
       "aria-label": "Columns",
     });
     const body = h("div", { class: "px-board-body" });
+    const bar = h("div", { class: "px-filters", role: "search" });
     const section = h(
       "section",
       { class: "px-board", "data-testid": "board", "aria-label": "Board" },
+      bar,
       switcher,
       body,
     );
     el.append(section);
 
     /** @returns {Column[]} */
-    const columns = () => last?.result?.columns ?? [];
+    const columns = () => shownColumns(last?.result?.columns ?? [], filters);
+    const serverFiltered = () => Object.keys(boardArgs(filters)).length > 0;
+
+    /**
+     * A `board.show` reply with the Inbox column in front.
+     * @param {Reply} reply
+     * @returns {Reply}
+     */
+    const withInbox = (reply) => ({
+      ...reply,
+      result: {
+        ...reply.result,
+        columns: [
+          { id: "inbox", title: "Inbox", kind: "inbox", cards: inbox },
+          ...(reply.result?.columns ?? []),
+        ],
+      },
+    });
+
+    async function loadInbox() {
+      const [items, reminders] = await Promise.all([
+        ctx.api
+          .read("inbox.list", { status: ["new"], limit: 500 })
+          .then((r) => r.result.items)
+          .catch(() => []),
+        ctx.api
+          .read("reminder.list", { limit: 500 })
+          .then((r) => r.result.items)
+          .catch(() => []),
+      ]);
+      inbox = inboxCards(items, reminders, Date.now());
+    }
+
+    async function load() {
+      const [reply] = await Promise.all([
+        serverFiltered()
+          ? ctx.api.read("board.show", boardArgs(filters))
+          : ctx.board(),
+        loadInbox(),
+      ]);
+      last = withInbox(reply);
+      return last;
+    }
+
+    /**
+     * Applies a change of filters: the hash, then the board.
+     * @param {Partial<import("./board/model.js").Filters>} change
+     */
+    function setFilters(change) {
+      const server = JSON.stringify(boardArgs(filters));
+      filters = { ...filters, ...change };
+      ctx.replaceHash(filterHash(filters));
+      drawBar();
+      if (JSON.stringify(boardArgs(filters)) !== server) {
+        void screen.refetch();
+      } else if (last) {
+        screen.apply(last);
+      }
+    }
+
+    /**
+     * @param {string} name
+     * @param {string} any
+     * @param {string[]} values
+     * @param {string} value
+     * @param {(v: string) => void} change
+     */
+    const select = (name, any, values, value, change) =>
+      h(
+        "select",
+        {
+          "aria-label": name,
+          onchange: (/** @type {Event} */ e) =>
+            change(/** @type {HTMLSelectElement} */ (e.target).value),
+        },
+        h("option", { value: "" }, any),
+        [...new Set([...values, ...(value ? [value] : [])])].map((v) =>
+          h("option", { value: v, selected: v === value }, v),
+        ),
+      );
+
+    /**
+     * @param {string} text
+     * @param {boolean} on
+     * @param {() => void} toggle
+     */
+    const toggleButton = (text, on, toggle) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: "px-toggle",
+          "aria-pressed": on ? "true" : "false",
+          onclick: toggle,
+        },
+        text,
+      );
+
+    const text = /** @type {HTMLInputElement} */ (
+      h("input", {
+        type: "search",
+        "aria-label": "Filter",
+        placeholder: "Filter",
+        "data-px-filter": "",
+        value: filters.q,
+        oninput: () => setFilters({ q: text.value }),
+        onkeydown: (/** @type {KeyboardEvent} */ e) => {
+          if (e.key !== "Escape" || text.value === "") return;
+          e.stopPropagation();
+          text.value = "";
+          setFilters({ q: "" });
+        },
+      })
+    );
+
+    function drawBar() {
+      bar.replaceChildren(
+        text,
+        select("Label", "Any label", labels, filters.label, (v) =>
+          setFilters({ label: v }),
+        ),
+        select("Type", "Any type", types, filters.type, (v) =>
+          setFilters({ type: v }),
+        ),
+        toggleButton("⚑ Needs you", filters.needs, () =>
+          setFilters({ needs: !filters.needs }),
+        ),
+        toggleButton("⧗ Pending", filters.pending, () =>
+          setFilters({ pending: !filters.pending }),
+        ),
+      );
+    }
+    drawBar();
+    ctx.api
+      .read("jobType.list")
+      .then((r) => {
+        types = r.result.types.map((/** @type {any} */ t) => t.name);
+        drawBar();
+      })
+      .catch(() => {});
+
+    /** @param {Reply} reply */
+    function seenLabels(reply) {
+      const next = boardLabels(reply.result?.columns ?? []);
+      if (JSON.stringify(next) === JSON.stringify(labels)) return;
+      labels = next;
+      drawBar();
+    }
 
     const move = inFlight(
       async (/** @type {string} */ cardId, /** @type {Target} */ target) => {
@@ -192,6 +360,11 @@ export const boardView = {
     /** @param {any} c */
     const tile = (c) => {
       const label = STATUS_TEXT[c.status] ?? c.status;
+      const job = String(c.id).startsWith("job:");
+      const project = projectOf(c.labels ?? []);
+      const type = String(c.kind).startsWith("job:")
+        ? String(c.kind).slice(4)
+        : null;
       const li = h(
         "li",
         {
@@ -225,29 +398,41 @@ export const boardView = {
           c.attention
             ? h("span", { class: "px-tile-attention" }, c.attention)
             : null,
+          project || (type && type !== "task")
+            ? h(
+                "span",
+                { class: "px-tile-chips" },
+                project ? h("span", { class: "px-chip" }, project) : null,
+                type && type !== "task"
+                  ? h("span", { class: "px-chip" }, type)
+                  : null,
+              )
+            : null,
         ),
-        h(
-          "button",
-          {
-            type: "button",
-            class: "px-tile-menu",
-            "aria-label": `Move ${slug(c.id)}`,
-            "data-px-write": "",
-            onclick: (/** @type {Event} */ e) =>
-              openMenu(c.id, /** @type {HTMLElement} */ (e.currentTarget)),
-          },
-          "⋯",
-        ),
+        !job
+          ? null
+          : h(
+              "button",
+              {
+                type: "button",
+                class: "px-tile-menu",
+                "aria-label": `Move ${slug(c.id)}`,
+                "data-px-write": "",
+                onclick: (/** @type {Event} */ e) =>
+                  openMenu(c.id, /** @type {HTMLElement} */ (e.currentTarget)),
+              },
+              "⋯",
+            ),
       );
       return li;
     };
 
     /** @param {Column} col */
     const column = (col) => {
+      const count = col.cards.length;
       const list = h(
         "ul",
         {
-          "data-column": col.id,
           "aria-label": `${col.title}, ${col.cards.length} ${col.cards.length === 1 ? "card" : "cards"}`,
         },
         col.cards.map(tile),
@@ -256,6 +441,7 @@ export const boardView = {
         "section",
         {
           class: "px-column",
+          "data-column": col.id,
           "data-current": col.id === current ? "" : null,
           ondragover: (/** @type {DragEvent} */ e) => {
             if (dragging && MOVABLE.includes(col.id)) e.preventDefault();
@@ -278,7 +464,31 @@ export const boardView = {
             });
           },
         },
-        h("h2", {}, col.title),
+        h(
+          "header",
+          { class: "px-column-head" },
+          h(
+            "h2",
+            {},
+            col.title,
+            " ",
+            h("span", { class: "px-count" }, String(count)),
+          ),
+          col.id === "todo"
+            ? h(
+                "button",
+                {
+                  type: "button",
+                  class: "px-new-job",
+                  "aria-label": "New job",
+                  title: "New job",
+                  "data-px-write": "",
+                  onclick: () => openNewJob(ctx),
+                },
+                "+",
+              )
+            : null,
+        ),
         list,
         col.cards.length === 0
           ? h("p", { class: "px-muted" }, "Nothing here")
@@ -307,16 +517,20 @@ export const boardView = {
 
     const screen = ctx.screen({
       container: body,
-      load: ctx.board,
+      load,
       isEmpty: (r) =>
-        (r.columns ?? []).every(
-          (/** @type {any} */ c) => (c.cards ?? []).length === 0,
-        ),
+        !serverFiltered() &&
+        !filters.needs &&
+        !filters.pending &&
+        !hasCards(r.columns ?? []),
       emptyText: EMPTY_BOARD,
       render: (r) => {
         /** @type {Column[]} */
-        const cols = r.columns ?? [];
-        if (!cols.some((c) => c.id === current)) current = cols[0]?.id ?? null;
+        const cols = shownColumns(r.columns ?? [], filters);
+        if (!cols.some((c) => c.id === current)) {
+          current =
+            (cols.find((c) => c.cards.length > 0) ?? cols[0])?.id ?? null;
+        }
         queueMicrotask(() => {
           renderSwitcher();
           const active = document.activeElement;
@@ -334,8 +548,13 @@ export const boardView = {
     });
     /** @param {Reply} reply */
     const apply = (reply) => {
-      last = reply;
-      screen.apply(reply);
+      seenLabels(reply);
+      if (serverFiltered()) {
+        void screen.refetch();
+        return;
+      }
+      last = withInbox(reply);
+      screen.apply(last);
     };
     const off = ctx.onBoard(apply);
     const media = window.matchMedia(NARROW);
@@ -346,6 +565,26 @@ export const boardView = {
     void screen.refetch();
     return {
       refetch: () => void screen.refetch(),
+      events(events) {
+        if (
+          events.some(
+            (e) =>
+              e.type.startsWith("inbox.") || e.type.startsWith("reminder."),
+          )
+        ) {
+          void loadInbox().then(() => {
+            if (last) {
+              const cols = last.result.columns.slice(1);
+              screen.apply(
+                withInbox({
+                  ...last,
+                  result: { ...last.result, columns: cols },
+                }),
+              );
+            }
+          });
+        }
+      },
       unmount: () => {
         off();
         media.removeEventListener("change", resize);

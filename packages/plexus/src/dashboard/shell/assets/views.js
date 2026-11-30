@@ -4,6 +4,7 @@
 // `registerView` with the same route name.
 
 import { ApiError } from "./api.js";
+import { labelEditor } from "./board/labels.js";
 import { h } from "./dom.js";
 
 export { boardView } from "./board.js";
@@ -20,6 +21,8 @@ export { boardView } from "./board.js";
  *   new `board.show` result; returns the unsubscribe function.
  * @property {(name: string, args?: Record<string, unknown>, options?: { thing?: string, read?: boolean }) => Promise<any>} run
  *   Runs a command and shows a failure as a toast.
+ * @property {(hash: string) => void} replaceHash Replaces the open screen's
+ *   hash (such as the board's filters) without mounting the screen again.
  *
  * @typedef {object} Mounted
  * @property {() => void} refetch Fetch the screen's data again.
@@ -58,7 +61,10 @@ export const cardView = {
           : Promise.reject(
               new ApiError({ code: "not_found", message: "Not found" }, 404),
             ),
-      render: (job) => [h("p", {}, job.title ?? slug)],
+      render: (job) => [
+        h("p", {}, job.title ?? slug),
+        labelEditor(job, ctx, () => void screen.refetch()),
+      ],
       failed: missing,
     });
     void screen.refetch();

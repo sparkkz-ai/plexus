@@ -1,0 +1,189 @@
+// Pure helpers for the board (ux/board.md sections 1 and 2): job ids from
+// titles, the filters and the hash, the filters the page applies itself,
+// the inbox column's cards, and label changes.
+
+/**
+ * @typedef {{ q: string, label: string, type: string, needs: boolean, pending: boolean }} Filters
+ * @typedef {Record<string, any>} Card A card model.
+ * @typedef {{ id: string, title: string, kind?: string, cards: Card[] }} Column
+ */
+
+const ID_MAX = 40;
+const DAY_MS = 86_400_000;
+const PROJECT = "project:";
+
+/**
+ * The job id the New job form suggests for a title (section 1.7).
+ * @param {string} title
+ */
+export function jobIdFromTitle(title) {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, ID_MAX)
+    .replace(/-+$/, "");
+}
+
+/**
+ * The filters of a `#/board` query (section 1.5).
+ * @param {Record<string, string>} query
+ * @returns {Filters}
+ */
+export function readFilters(query) {
+  return {
+    q: query.q ?? "",
+    label: query.label ?? "",
+    type: query.type ?? "",
+    needs: query.needs === "1",
+    pending: query.pending === "1",
+  };
+}
+
+/**
+ * The hash that holds these filters.
+ * @param {Filters} f
+ */
+export function filterHash(f) {
+  const query = new URLSearchParams();
+  if (f.q) query.set("q", f.q);
+  if (f.label) query.set("label", f.label);
+  if (f.type) query.set("type", f.type);
+  if (f.needs) query.set("needs", "1");
+  if (f.pending) query.set("pending", "1");
+  const text = query.toString().replace(/%3A/gi, ":");
+  return text ? `#/board?${text}` : "#/board";
+}
+
+/**
+ * The `board.show` args for these filters.
+ * @param {Filters} f
+ */
+export function boardArgs(f) {
+  /** @type {Record<string, string>} */
+  const args = {};
+  if (f.q) args.text = f.q;
+  if (f.label) args.label = f.label;
+  if (f.type) args.type = f.type;
+  return args;
+}
+
+/**
+ * The columns with the filters the page applies: Needs you and Pending on
+ * every card, and text, label and type on the inbox, which `board.show`
+ * does not return.
+ * @template {{ id: string, cards: any[] }} C
+ * @param {C[]} columns
+ * @param {Filters} f
+ * @returns {C[]}
+ */
+export function shownColumns(columns, f) {
+  const text = f.q.toLowerCase();
+  /** @param {Card} c */
+  const keep = (c) =>
+    (!f.needs || c.attention != null) && (!f.pending || c.pending === true);
+  /** @param {Card} c */
+  const keepInbox = (c) =>
+    !f.label &&
+    !f.type &&
+    (!text ||
+      String(c.title).toLowerCase().includes(text) ||
+      String(c.tile ?? "")
+        .toLowerCase()
+        .includes(text));
+  return columns.map((col) => ({
+    ...col,
+    cards: col.cards.filter(
+      (c) => keep(c) && (col.id !== "inbox" || keepInbox(c)),
+    ),
+  }));
+}
+
+/** @param {string} updated @returns {Card} */
+const baseCard = (updated) => ({
+  status: null,
+  outcome: null,
+  waiting_on: null,
+  labels: [],
+  refs: [],
+  pending: false,
+  attention: null,
+  rank: null,
+  ext: {},
+  updated,
+});
+
+/**
+ * The Inbox column's cards (sections 1.2 and 2): reminders not linked to a
+ * job and due within 24 hours, by `at`, then new inbox items, newest first.
+ * @param {any[]} items `inbox.list` items with status `new`.
+ * @param {any[]} reminders `reminder.list` items not done.
+ * @param {number} nowMs
+ * @returns {Card[]}
+ */
+export function inboxCards(items, reminders, nowMs) {
+  const due = reminders
+    .filter((r) => r.job == null && Date.parse(r.at) <= nowMs + DAY_MS)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .map((r) => ({
+      ...baseCard(r.at),
+      kind: "reminder",
+      id: `reminder:${r.id}`,
+      title: r.text,
+      tile: r.at,
+    }));
+  const fresh = [...items]
+    .sort((a, b) => Date.parse(b.received) - Date.parse(a.received))
+    .map((i) => ({
+      ...baseCard(i.updated),
+      kind: `inbox:${i.source}`,
+      id: `inbox:${i.id}`,
+      title: i.title,
+      tile: i.summary ?? "",
+      status: i.status,
+      refs: i.refs ?? [],
+    }));
+  return [...due, ...fresh];
+}
+
+/**
+ * The project name of a label list, without the prefix; null for none.
+ * @param {string[]} labels
+ */
+export function projectOf(labels) {
+  const p = labels.find((l) => l.startsWith(PROJECT));
+  return p ? p.slice(PROJECT.length) : null;
+}
+
+/**
+ * Every label on the board, sorted.
+ * @param {Column[]} columns
+ */
+export function boardLabels(columns) {
+  /** @type {Set<string>} */
+  const set = new Set();
+  for (const col of columns) {
+    for (const c of col.cards) for (const l of c.labels ?? []) set.add(l);
+  }
+  return [...set].sort();
+}
+
+/**
+ * The `job.setFields` label change that adds a label (section 1.6). A
+ * second project replaces the first; `replaces` names it so the page can
+ * ask first. Null when there is nothing to add.
+ * @param {string[]} labels
+ * @param {string} label
+ */
+export function labelChange(labels, label) {
+  const add = label.trim();
+  if (!add || labels.includes(add)) return null;
+  const old = add.startsWith(PROJECT)
+    ? labels.filter((l) => l.startsWith(PROJECT))
+    : [];
+  return {
+    add_labels: [add],
+    remove_labels: old,
+    replaces: old.length > 0 ? projectOf(old) : null,
+  };
+}

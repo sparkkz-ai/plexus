@@ -171,7 +171,17 @@ const context = {
     return () => boardListeners.delete(listener);
   },
   run,
+  replaceHash(hash) {
+    history.replaceState(null, "", hash);
+    mainHash = hash;
+    if (current) current.key = keyOf(parseRoute(hash));
+  },
 };
+
+/** @param {import("./routes.js").Route} route */
+function keyOf(route) {
+  return `${route.name}/${route.param}?${JSON.stringify(route.query)}`;
+}
 
 function refetchOpen() {
   current?.mounted.refetch();
