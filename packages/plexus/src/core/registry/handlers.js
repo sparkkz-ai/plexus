@@ -158,6 +158,7 @@ export function registryList(loaded, version) {
  *   command's transaction.
  * @param {(pluginId: string) => boolean} [options.isSelected]
  * @param {string} [options.version] Plexus version for `registry.list`.
+ * @param {() => string} [options.installedVersion] For doctor `version_mismatch`.
  * @param {import("../jobs/index.js").JobsDeps} [options.jobs] The store,
  *   state and settings the job commands use. Without it they answer like
  *   stubs, as no data folder is open. The run commands use it too.
@@ -325,7 +326,7 @@ export function createHandlers(options) {
         state: options.jobs?.state,
         clock: options.jobs?.clock,
         cacheDir: /** @type {any} */ (options.jobs)?.cacheDir,
-        version: options.version,
+        installedVersion: options.installedVersion,
       })["doctor.run"]
     : notImplemented("doctor.run");
   if (options.storage) {

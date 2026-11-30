@@ -262,7 +262,7 @@ export async function runCli(argv, overrides = {}) {
   }
   if (server.health.version !== d.version && !globals.quiet) {
     d.stderr.write(
-      `plexus: warning: server version ${server.health.version} differs from client version ${d.version}\n`,
+      `Plexus ${d.version} is installed but the server runs ${server.health.version}. Run: plexus restart\n`,
     );
   }
 
