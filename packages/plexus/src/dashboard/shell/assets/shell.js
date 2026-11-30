@@ -23,6 +23,7 @@ import { parseRoute } from "./routes.js";
 import { createScreen } from "./screen.js";
 import { sessionsView } from "./sessions.js";
 import { settingsView } from "./settings.js";
+import { maybeOpenSetup, setupView } from "./setup.js";
 import { applyTheme } from "./theme.js";
 import { throttle } from "./timing.js";
 import { mountToasts, showToast } from "./toasts.js";
@@ -51,6 +52,7 @@ const views = new Map([
   ["settings", settingsView],
   ["cmd", cmdView],
   ["proposal", proposalView],
+  ["setup", setupView],
 ]);
 const TITLES = /** @type {Record<string, string>} */ ({
   inbox: "Inbox",
@@ -427,6 +429,7 @@ function boot() {
   });
 
   render();
+  void maybeOpenSetup(context);
   panel.restore();
   refreshBoard();
   void refreshCounts();

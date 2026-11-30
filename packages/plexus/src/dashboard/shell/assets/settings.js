@@ -3,14 +3,17 @@
 // build show a placeholder until they call `registerSettingsTab`.
 
 import { appearanceTab } from "./appearance.js";
+import { backupTab } from "./backup.js";
 import { boardSettingsTab } from "./board-settings.js";
 import { loadErrorList } from "./contributions.js";
 import { credentialsTab } from "./credentials.js";
+import { doctorTab } from "./doctor.js";
 import { h } from "./dom.js";
 import { pluginsTab } from "./plugins.js";
 import { policyTab } from "./policy.js";
 import { proposalsTab } from "./proposals.js";
 import { SETTINGS_TABS } from "./routes.js";
+import { storageTab } from "./storage.js";
 
 /**
  * @typedef {import("./views.js").ViewContext} ViewContext
@@ -38,6 +41,9 @@ const tabs = new Map([
   ["board", boardSettingsTab],
   ["proposals", proposalsTab],
   ["appearance", appearanceTab],
+  ["storage", storageTab],
+  ["backup", backupTab],
+  ["doctor", doctorTab],
 ]);
 
 /**
