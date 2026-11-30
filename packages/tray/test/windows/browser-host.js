@@ -78,80 +78,100 @@ export async function createBrowserHost(browser, o = {}) {
   /** @type {Promise<unknown>[]} */
   const pending = [];
 
+  let closed = false;
+  context.on("close", () => {
+    closed = true;
+  });
+  /** @type {string[]} */
+  const errors = [];
+
+  /** @param {import("@playwright/test").Route} route */
+  const handle = async (route) => {
+    const req = route.request();
+    const url = req.url();
+    if (!/^https?:/.test(url)) return route.continue();
+    const page = req.frame().page();
+    const w = pages.get(page);
+    if (w && req.isNavigationRequest() && req.frame() === page.mainFrame()) {
+      if (url === w.allow) {
+        w.allow = null;
+      } else {
+        let prevented = false;
+        const e = {
+          url,
+          preventDefault() {
+            prevented = true;
+          },
+        };
+        for (const fn of w.navigate) fn(e, url);
+        if (prevented) return route.abort();
+      }
+    }
+    const pageHeaders = req.headers();
+    /** @type {any} */
+    const out = await ask(before, {
+      url,
+      method: req.method(),
+      resourceType: req.resourceType(),
+      requestHeaders: { ...pageHeaders },
+    });
+    if (out.cancel) return route.abort();
+    const headers = out.requestHeaders ?? pageHeaders;
+    /** @param {string} name */
+    const value = (name) =>
+      Object.entries(headers).find(([k]) => k.toLowerCase() === name)?.[1];
+    sent.push({
+      url,
+      client: value("x-plexus-client"),
+      bearer: /^Bearer /.test(value("authorization") ?? ""),
+    });
+    if ((pageHeaders.accept ?? "").includes("text/event-stream")) {
+      // A stream never ends, so it cannot be fetched and fulfilled; the
+      // headers still go on it from outside the page.
+      seen.push({ url, pageHeaders, status: 0, headers: {}, body: "" });
+      return route.continue({ headers });
+    }
+    const response = await route.fetch({ headers, maxRedirects: 0 });
+    /** @type {Record<string, string[]>} */
+    const raw = {};
+    for (const { name, value } of response.headersArray()) {
+      add(raw, name, value);
+    }
+    /** @type {any} */
+    const got = await ask(received, {
+      url,
+      method: req.method(),
+      statusCode: response.status(),
+      responseHeaders: raw,
+    });
+    /** @type {Record<string, string>} */
+    const flat = {};
+    for (const [name, values] of Object.entries(got.responseHeaders ?? raw)) {
+      flat[name] = values.join(", ");
+    }
+    const body = await response.body();
+    seen.push({
+      url,
+      pageHeaders,
+      status: response.status(),
+      headers: flat,
+      body: body.toString("utf8"),
+    });
+    await route.fulfill({ status: response.status(), headers: flat, body });
+  };
+
+  // A request still in flight when the browser closes at the end of a test
+  // fails; that is not the test's failure.
   await context.route(
     () => true,
     async (route) => {
-      const req = route.request();
-      const url = req.url();
-      if (!/^https?:/.test(url)) return route.continue();
-      const page = req.frame().page();
-      const w = pages.get(page);
-      if (w && req.isNavigationRequest() && req.frame() === page.mainFrame()) {
-        if (url === w.allow) {
-          w.allow = null;
-        } else {
-          let prevented = false;
-          const e = {
-            url,
-            preventDefault() {
-              prevented = true;
-            },
-          };
-          for (const fn of w.navigate) fn(e, url);
-          if (prevented) return route.abort();
-        }
+      try {
+        await handle(route);
+      } catch (err) {
+        if (closed) return;
+        errors.push(String(err));
+        await route.abort().catch(() => {});
       }
-      const pageHeaders = req.headers();
-      /** @type {any} */
-      const out = await ask(before, {
-        url,
-        method: req.method(),
-        resourceType: req.resourceType(),
-        requestHeaders: { ...pageHeaders },
-      });
-      if (out.cancel) return route.abort();
-      const headers = out.requestHeaders ?? pageHeaders;
-      /** @param {string} name */
-      const value = (name) =>
-        Object.entries(headers).find(([k]) => k.toLowerCase() === name)?.[1];
-      sent.push({
-        url,
-        client: value("x-plexus-client"),
-        bearer: /^Bearer /.test(value("authorization") ?? ""),
-      });
-      if ((pageHeaders.accept ?? "").includes("text/event-stream")) {
-        // A stream never ends, so it cannot be fetched and fulfilled; the
-        // headers still go on it from outside the page.
-        seen.push({ url, pageHeaders, status: 0, headers: {}, body: "" });
-        return route.continue({ headers });
-      }
-      const response = await route.fetch({ headers, maxRedirects: 0 });
-      /** @type {Record<string, string[]>} */
-      const raw = {};
-      for (const { name, value } of response.headersArray()) {
-        add(raw, name, value);
-      }
-      /** @type {any} */
-      const got = await ask(received, {
-        url,
-        method: req.method(),
-        statusCode: response.status(),
-        responseHeaders: raw,
-      });
-      /** @type {Record<string, string>} */
-      const flat = {};
-      for (const [name, values] of Object.entries(got.responseHeaders ?? raw)) {
-        flat[name] = values.join(", ");
-      }
-      const body = await response.body();
-      seen.push({
-        url,
-        pageHeaders,
-        status: response.status(),
-        headers: flat,
-        body: body.toString("utf8"),
-      });
-      await route.fulfill({ status: response.status(), headers: flat, body });
     },
   );
 
@@ -207,6 +227,7 @@ export async function createBrowserHost(browser, o = {}) {
 
   return {
     context,
+    errors,
     seen,
     sent,
     external,
@@ -217,6 +238,7 @@ export async function createBrowserHost(browser, o = {}) {
       external.push(url);
     },
     async close() {
+      closed = true;
       await Promise.all(pending);
       await context.close();
     },

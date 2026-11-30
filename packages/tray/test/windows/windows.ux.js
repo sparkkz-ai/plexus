@@ -301,6 +301,7 @@ async function boardShown(o, page) {
         `Page text: ${text.slice(0, 500)}`,
         `Responses not 200: ${failed.join(" | ") || "none"}`,
         `Console: ${o.consoleLines.join(" | ") || "none"}`,
+        `Host errors: ${o.host.errors.join(" | ") || "none"}`,
       ].join("\n"),
     );
   }
@@ -572,6 +573,7 @@ test(
       }
     }
     assert.deepEqual(o.cspErrors, [], "the dashboard runs under the CSP");
+    assert.deepEqual(o.host.errors, [], "every request was served");
 
     // A page that tries to leave the origin stays; the link goes to the browser.
     const page = pages[1];
