@@ -382,6 +382,10 @@ export function createTray(d) {
     render();
   };
 
+  /** @returns {string | null} */
+  const origin = () =>
+    port === null || !token ? null : `http://127.0.0.1:${port}`;
+
   return {
     snapshot,
     check,
@@ -407,6 +411,31 @@ export function createTray(d) {
     async call(name, input = {}) {
       const r = await request("POST", `/api/cmd/${name}`, input);
       return { status: r.status, json: r.json };
+    },
+    /** The discovered server's loopback origin while signed in, else null. */
+    origin,
+    /**
+     * The headers for a window's request (ux/tray.md section 9, constraint
+     * 1): only for `/api/*` on the discovered server's origin, else null.
+     * For the windows module's request hook; never given to a page.
+     * @param {string} url
+     * @returns {Record<string, string> | null}
+     */
+    authHeaders(url) {
+      const o = origin();
+      if (!o) return null;
+      let u;
+      try {
+        u = new URL(url);
+      } catch {
+        return null;
+      }
+      if (u.origin !== o || !u.pathname.startsWith("/api/")) return null;
+      return { Authorization: `Bearer ${token}`, "X-Plexus-Client": "tray" };
+    },
+    /** A window got a 401 from the server: Not signed in. */
+    notSignedIn() {
+      if (token) unauthorized();
     },
     /** Checks now and then every `CHECK_INTERVAL_MS` until `close()`. */
     watch() {
