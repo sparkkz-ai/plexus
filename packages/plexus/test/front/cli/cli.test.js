@@ -613,7 +613,9 @@ test("plan:RG-2-14 client-only commands run without the server", async (t) => {
   assert.deepEqual(seen, [{ yes: true, data: "/tmp/px" }]);
 
   // Not built yet: named, `internal`.
-  const stub = await s.run(["restore", "/tmp/px-backup"]);
+  const stub = await s.run(["restore", "/tmp/px-backup"], {
+    clientCommands: {},
+  });
   assert.equal(stub.code, 1);
   assert.match(stub.stderr, /^plexus: internal: .*restore/);
 });

@@ -7,12 +7,19 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { CommandError } from "../../../src/core/registry/errors.js";
+import {
+  createInvoke,
+  createTestCredentialSource,
+} from "../../../src/core/registry/index.js";
+import { LOADED } from "../registry/harness.js";
 import {
   DAY_MS,
   folderBytes,
   noise,
   OPTS,
   openStorageHarness,
+  USER,
 } from "./backup-harness.js";
 
 const ATTACHMENT = "jobs/node22/runs/1/attachments/screen.txt";
@@ -391,5 +398,43 @@ test(
       (await h.call("job.log", { id: "node22", text: "after" })).ok,
       true,
     );
+  },
+);
+
+test(
+  "plan:OP-1b-7 maintenance refuses a write command with conflict; other unlisted codes stay internal",
+  OPTS,
+  async (t) => {
+    const h = await openStorageHarness(t);
+    h.maintenance.active = true;
+    const refused = await h.call("job.log", { id: "node22", text: "x" });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.error.code, "conflict");
+    assert.equal(refused.error.message, "maintenance in progress");
+    assert.equal((await h.call("job.list", {})).ok, true);
+    h.maintenance.active = false;
+
+    const invoke = createInvoke({
+      registry: LOADED,
+      credentials: createTestCredentialSource({
+        tokens: new Map([[USER, { credential: "user" }]]),
+      }),
+      handlers: {
+        "job.log": () => {
+          throw new CommandError("conflict", "not listed for job.log");
+        },
+      },
+      state: h.w.state,
+      writePath: h.w.wp,
+      ids: () => "01JQ9C4RXT2M8B5K7Q3W1Z6Y99",
+      log: () => {},
+    });
+    const plain = await invoke(
+      "job.log",
+      { id: "node22", text: "x" },
+      { transport: "http", token: USER },
+    );
+    assert.equal(plain.ok, false);
+    assert.equal(plain.error.code, "internal");
   },
 );

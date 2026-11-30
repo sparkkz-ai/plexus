@@ -9,7 +9,11 @@ export function createMaintenance() {
   const m = {
     active: false,
     check() {
-      if (m.active) throw new CommandError("conflict", MAINTENANCE_MESSAGE);
+      if (!m.active) return;
+      // `maintenance` lets invoke return `conflict` for any write command.
+      throw Object.assign(new CommandError("conflict", MAINTENANCE_MESSAGE), {
+        maintenance: true,
+      });
     },
     /**
      * Makes `writePath.run` refuse while maintenance is on, so scheduler
