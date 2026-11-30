@@ -5,6 +5,7 @@
 // paths, their schemas and the layer rules, and records their hashes. It
 // never writes the config folder here: applying is LY-3b.
 
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
@@ -37,7 +38,8 @@ import { unifiedDiff } from "./diff.js";
  *   package ids, for `custom.propose`.
  *
  * @typedef {{ path: string, rule: string, message: string }} ProposalError
- * @typedef {{ path: string, bytes: Buffer | null, link: boolean }} FoundFile
+ * @typedef {{ path: string, bytes: Buffer | null, large: boolean }} FoundFile
+ *   `bytes` is null for anything but a regular file at most MAX_FILE_BYTES.
  * @typedef {{ path: string, sha256: string, base_sha256: string | null }} StoredFile
  */
 
@@ -95,9 +97,47 @@ async function readOrNull(file) {
   }
 }
 
+// The agent writes the proposal folder: a file there may be swapped for a
+// symbolic link or a FIFO at any time. O_NOFOLLOW refuses a link in the last
+// component and O_NONBLOCK keeps a FIFO from blocking the open; neither flag
+// exists on Windows, where junctions are not files and FIFOs are not on disk.
+const OPEN_FLAGS =
+  constants.O_RDONLY |
+  (constants.O_NOFOLLOW ?? 0) |
+  (constants.O_NONBLOCK ?? 0);
+
+/**
+ * Reads `file` only when it is a regular file of at most `max` bytes.
+ * @param {string} file
+ * @param {number} [max]
+ * @returns {Promise<Buffer | "large" | null>} Null when it is missing, a
+ *   link or not a regular file; "large" when it is over `max`.
+ */
+async function readRegular(file, max = MAX_FILE_BYTES) {
+  let fh;
+  try {
+    fh = await fs.open(file, OPEN_FLAGS);
+  } catch (e) {
+    const code = /** @type {any} */ (e)?.code;
+    if (isMissing(e) || ["ELOOP", "EISDIR", "ENXIO", "EMLINK"].includes(code)) {
+      return null;
+    }
+    throw e;
+  }
+  try {
+    const stat = await fh.stat();
+    if (!stat.isFile()) return null;
+    if (stat.size > max) return "large";
+    return await fh.readFile();
+  } finally {
+    await fh.close();
+  }
+}
+
 /**
  * Every entry under `dir`, by path relative to it with "/", in path order.
- * Symbolic links are listed and not followed.
+ * Only regular files are read; anything else that is not a folder (a
+ * symbolic link, a FIFO, a socket, a device) is listed with `bytes` null.
  * @param {string} dir
  * @param {string} [prefix]
  * @returns {Promise<FoundFile[]>}
@@ -109,10 +149,16 @@ async function walk(dir, prefix = "") {
   for (const entry of entries) {
     const rel = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
     const abs = path.join(dir, entry.name);
-    if (entry.isSymbolicLink())
-      out.push({ path: rel, bytes: null, link: true });
-    else if (entry.isDirectory()) out.push(...(await walk(abs, rel)));
-    else out.push({ path: rel, bytes: await fs.readFile(abs), link: false });
+    if (entry.isDirectory()) {
+      out.push(...(await walk(abs, rel)));
+      continue;
+    }
+    const bytes = entry.isFile() ? await readRegular(abs) : null;
+    out.push({
+      path: rel,
+      bytes: bytes === "large" ? null : bytes,
+      large: bytes === "large",
+    });
   }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
@@ -259,12 +305,15 @@ export function createProposalCommands(deps) {
         fail("allowed paths", "this path may not be proposed");
         continue;
       }
-      if (f.link || f.bytes === null) {
-        fail("allowed paths", "a symbolic link may not be proposed");
+      if (f.large) {
+        fail("size", `larger than ${MAX_FILE_BYTES} bytes`);
         continue;
       }
-      if (f.bytes.length > MAX_FILE_BYTES) {
-        fail("size", `larger than ${MAX_FILE_BYTES} bytes`);
+      if (f.bytes === null) {
+        fail(
+          "allowed paths",
+          "only regular files may be proposed, not symbolic links or special files",
+        );
         continue;
       }
       const text = asText(f.bytes);
@@ -329,6 +378,29 @@ export function createProposalCommands(deps) {
   }
 
   /**
+   * A proposed file's bytes, when it is a regular file whose real path is
+   * its place in the proposal folder and whose hash is the recorded one.
+   * @param {string} dataDir The data folder's real path.
+   * @param {string} folder The row's `path`.
+   * @param {StoredFile} f
+   * @returns {Promise<Buffer | null>}
+   */
+  async function proposedBytes(dataDir, folder, f) {
+    const file = path.join(dataDir, ...folder.split("/"), ...f.path.split("/"));
+    let real;
+    try {
+      real = await fs.realpath(file);
+    } catch (e) {
+      if (isMissing(e) || /** @type {any} */ (e)?.code === "ELOOP") return null;
+      throw e;
+    }
+    if (real !== file) return null;
+    const bytes = await readRegular(file);
+    if (!Buffer.isBuffer(bytes) || sha256Hex(bytes) !== f.sha256) return null;
+    return bytes;
+  }
+
+  /**
    * The Proposal of a `proposals` row, with each file's diff against the
    * config file now.
    * @param {Record<string, any>} row
@@ -336,23 +408,24 @@ export function createProposalCommands(deps) {
   async function view(row) {
     /** @type {StoredFile[]} */
     const stored = JSON.parse(row.files);
-    const folder = path.join(deps.dataDir, ...String(row.path).split("/"));
+    const dataDir = await fs.realpath(deps.dataDir);
     const files = [];
     for (const f of stored) {
-      const proposed = await readOrNull(
-        path.join(folder, ...f.path.split("/")),
-      );
       const current = await readOrNull(configFile(f.path));
+      const currentText = current === null ? null : current.toString("utf8");
+      // The proposed side is shown only while the file is the one proposed,
+      // reached with no symbolic link below the data folder; otherwise the
+      // diff is just its headers, as the proposal can no longer be applied.
+      const proposed = await proposedBytes(dataDir, row.path, f);
       files.push({
         path: f.path,
         change: f.base_sha256 === null ? "add" : "modify",
         sha256: f.sha256,
         base_sha256: f.base_sha256,
-        diff: unifiedDiff(
-          f.path,
-          current === null ? null : current.toString("utf8"),
-          proposed === null ? "" : proposed.toString("utf8"),
-        ),
+        diff:
+          proposed === null
+            ? unifiedDiff(f.path, currentText, currentText ?? "")
+            : unifiedDiff(f.path, currentText, proposed.toString("utf8")),
       });
     }
     const tz = timezone();
