@@ -429,6 +429,87 @@ test(
 );
 
 test(
+  "ux:UX-tray-06 the approval window loads window mode: Changed elsewhere with Open in dashboard after a change, the too-long text, and it closes on success",
+  OPTS,
+  async (t) => {
+    const o = await openTray(t);
+    if (!o) return;
+    await o.host.context.addInitScript(() => {
+      /** @type {any} */ (window).__closed = 0;
+      window.close = () => {
+        /** @type {any} */ (window).__closed += 1;
+      };
+    });
+    const a = makeAction(id("6A"), o.now);
+    o.actions.set(a.id, a);
+    const page = await pageOf(o.windows.approval(a.id));
+    await drawn(page, a.id);
+    assert.match(page.url(), /#\/action\/[^?]+\?window=1$/);
+    const open = page.getByRole("button", {
+      name: "Open in dashboard",
+      exact: true,
+    });
+    assert.equal(await open.count(), 1);
+
+    o.actions.set(a.id, { ...a, state: "sent", awaiting: null, rev: "4" });
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await page.getByText("Changed elsewhere.").waitFor();
+    assert.equal(await approveButton(page).count(), 0);
+    assert.equal(await open.count(), 1);
+
+    const b = makeAction(id("6B"), o.now);
+    o.actions.set(b.id, b);
+    const second = await pageOf(o.windows.approval(b.id));
+    await drawn(second, b.id);
+    await approveButton(second).click();
+    await waitFor(
+      async () =>
+        (await second.evaluate(() => /** @type {any} */ (window).__closed)) ===
+        1,
+      "the window closing",
+    );
+
+    const long = makeAction(id("6C"), o.now, {
+      content: "x".repeat(200001),
+    });
+    o.actions.set(long.id, long);
+    const third = await pageOf(o.windows.approval(long.id));
+    await third.getByText("This action is too long to review here.").waitFor();
+  },
+);
+
+test(
+  "ux:UX-tray-06 the proposal window loads window mode and closes on Apply",
+  OPTS,
+  async (t) => {
+    const o = await openTray(t);
+    if (!o) return;
+    await o.host.context.addInitScript(() => {
+      /** @type {any} */ (window).__closed = 0;
+      window.close = () => {
+        /** @type {any} */ (window).__closed += 1;
+      };
+    });
+    const page = await pageOf(o.windows.proposal(PROPOSAL.id));
+    assert.match(page.url(), /#\/proposal\/[^?]+\?window=1$/);
+    await page.getByRole("button", { name: "Open in dashboard" }).waitFor();
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Apply", exact: true })
+      .click();
+    await waitFor(
+      async () =>
+        (await page.evaluate(() => /** @type {any} */ (window).__closed)) === 1,
+      "the window closing",
+    );
+    assert.equal(o.applied.length, 1);
+  },
+);
+
+test(
   "ux:UX-tray-07 Apply on a proposal with plexus.yaml shows the confirm of proposals.md 2.1 before config.applyProposal",
   OPTS,
   async (t) => {
