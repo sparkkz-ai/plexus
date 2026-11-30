@@ -1,0 +1,50 @@
+/* The core colour tokens (ux/README.md section 13). The page follows the
+   system theme; `data-theme` on <html> overrides it. Package and user
+   `tokens.css` sheets are linked after this one and override it. */
+:root {
+  color-scheme: light;
+  --px-bg: #ffffff;
+  --px-surface: #f5f7f8;
+  --px-card: #ffffff;
+  --px-ink: #15181b;
+  --px-muted: #5b6468;
+  --px-line: #d8dee0;
+  --px-accent: #0b5d63;
+  --px-ok: #1d6b35;
+  --px-warn: #8a5a00;
+  --px-danger: #a3261b;
+  --px-info: #2a4f8f;
+  --px-focus: #0b5d63;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --px-bg: #0f1416;
+    --px-surface: #172024;
+    --px-card: #1d282c;
+    --px-ink: #e4eaeb;
+    --px-muted: #9ba7aa;
+    --px-line: #2c3a3e;
+    --px-accent: #5fb9bf;
+    --px-ok: #6cc48a;
+    --px-warn: #e0b252;
+    --px-danger: #f08a7f;
+    --px-info: #8fb0e8;
+    --px-focus: #5fb9bf;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --px-bg: #0f1416;
+  --px-surface: #172024;
+  --px-card: #1d282c;
+  --px-ink: #e4eaeb;
+  --px-muted: #9ba7aa;
+  --px-line: #2c3a3e;
+  --px-accent: #5fb9bf;
+  --px-ok: #6cc48a;
+  --px-warn: #e0b252;
+  --px-danger: #f08a7f;
+  --px-info: #8fb0e8;
+  --px-focus: #5fb9bf;
+}
