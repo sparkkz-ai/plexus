@@ -20,7 +20,11 @@ import { createDelivery } from "../mail/delivery.js";
 import { migrate as runMigrations } from "../migrations/index.js";
 import { interruptedSends } from "../outbox/index.js";
 import { createReview } from "../outbox/review/index.js";
-import { createPackageCommands } from "../packages/index.js";
+import {
+  createPackageCommands,
+  listContributions,
+  readExtFile,
+} from "../packages/index.js";
 import { createPermissions } from "../permissions/index.js";
 import {
   createEventRelay,
@@ -443,6 +447,9 @@ export async function startServer(options) {
       listJobTypes: layers.listJobTypes,
       log,
     };
+    // FU-25: board.show contributions and `/ext/` read the folders per call.
+    /** @type {any} */ (jobsDeps).contributions = () =>
+      listContributions({ dataDir, configDir });
     const reconciler = createSessionReconciler(
       /** @type {any} */ ({
         ...jobsDeps,
@@ -783,6 +790,7 @@ export async function startServer(options) {
       log,
       events: stream,
       pairing: auth.pairing,
+      ext: (pkg, file) => readExtFile({ dataDir, configDir }, pkg, file),
     });
     const listener = http.createServer((req, res) => {
       enter();

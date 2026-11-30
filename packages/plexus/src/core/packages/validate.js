@@ -65,6 +65,26 @@ async function readOptional(file) {
 }
 
 /** @param {any} s */
+/**
+ * Why M10 disables a dashboard contribution, or null when it does not: an
+ * `action` must bind a registry command of effect `read` or `local` that
+ * `user` may call.
+ * @param {any} c
+ * @returns {string | null}
+ */
+export function actionProblem(c) {
+  if (c?.type !== "action") return null;
+  const cmd = REGISTRY.commands.find(
+    (/** @type {any} */ x) => x.name === c.command,
+  );
+  if (!cmd) return `${c.command} is not a registry command`;
+  const callers = cmd.callers ?? REGISTRY.effects[cmd.effect] ?? [];
+  if (!["read", "local"].includes(cmd.effect) || !callers.includes("user")) {
+    return `${c.command} has effect ${cmd.effect}; an action needs read or local with caller user`;
+  }
+  return null;
+}
+
 export const secretName = (s) => (typeof s === "string" ? s : s.name);
 
 /**
@@ -315,28 +335,8 @@ export async function validateManifest(pkgDir, options) {
 
   // M10: action contributions bind read or local commands callable by user.
   (manifest.dashboard ?? []).forEach((/** @type {any} */ c, i) => {
-    if (c.type !== "action") return;
-    const cmd = REGISTRY.commands.find(
-      (/** @type {any} */ x) => x.name === c.command,
-    );
-    const callers = cmd
-      ? (cmd.callers ?? REGISTRY.effects[cmd.effect] ?? [])
-      : [];
-    if (!cmd) {
-      add("M10", `${c.command} is not a registry command`, `/dashboard/${i}`, {
-        disabled: true,
-      });
-    } else if (
-      !["read", "local"].includes(cmd.effect) ||
-      !callers.includes("user")
-    ) {
-      add(
-        "M10",
-        `${c.command} has effect ${cmd.effect}; an action needs read or local with caller user`,
-        `/dashboard/${i}`,
-        { disabled: true },
-      );
-    }
+    const reason = actionProblem(c);
+    if (reason) add("M10", reason, `/dashboard/${i}`, { disabled: true });
   });
 
   // M11: protected only in the core manifest.

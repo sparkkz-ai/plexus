@@ -176,7 +176,9 @@ function meta(deps, key) {
 }
 
 /**
- * @param {JobsDeps} deps
+ * @param {JobsDeps & { contributions?: () => Promise<Record<string, any>[]> }} deps
+ *   `contributions` lists the installed packages' dashboard contributions
+ *   (SCR-091); none when absent.
  * @returns {Handler}
  */
 export function boardShow(deps) {
@@ -232,7 +234,7 @@ export function boardShow(deps) {
       needs_you: needsYou(deps, actions, backup, storage),
       backup,
       storage,
-      contributions: [],
+      contributions: (await deps.contributions?.()) ?? [],
     };
   };
 }
