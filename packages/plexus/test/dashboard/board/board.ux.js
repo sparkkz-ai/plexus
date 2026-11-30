@@ -1,0 +1,420 @@
+// The board's acceptance scenarios, first part (ux/board.md section 4, plan
+// DB-2a): columns and their order, work columns, filters in the hash, the
+// project label and the New job form. Run by `npm run test:ux`.
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { sleep, waitFor } from "../../core/server/harness.js";
+import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
+
+/** The work columns of ux/board.md section 1.3. */
+const WORK_COLUMNS = [
+  {
+    id: "reviews",
+    title: "Reviews",
+    match: { type: ["review"], status: ["todo", "active"] },
+  },
+  {
+    id: "build",
+    title: "Build work",
+    match: { status: ["active"], labels_all: ["project:build"] },
+  },
+];
+
+/**
+ * Calls a command and fails the test unless it succeeds.
+ * @param {import("../harness/index.js").PairedPage} ux
+ * @param {string} name
+ * @param {Record<string, any>} [args]
+ */
+async function ok(ux, name, args = {}) {
+  const { status, body } = await ux.call(name, args);
+  assert.equal(body?.ok, true, `${name}: ${status} ${JSON.stringify(body)}`);
+  return body.result;
+}
+
+/**
+ * The column headers, as "<title> <count>".
+ * @param {import("@playwright/test").Page} page
+ */
+const headers = (page) =>
+  page
+    .locator(".px-column h2")
+    .evaluateAll((els) =>
+      els.map((el) => String(el.textContent).replace(/\s+/g, " ").trim()),
+    );
+
+/**
+ * The columns that show a card.
+ * @param {import("@playwright/test").Page} page
+ * @param {string} cardId
+ */
+const columnsOf = (page, cardId) =>
+  page
+    .locator(`[data-card="${cardId}"]`)
+    .evaluateAll((els) =>
+      els.map((el) => el.closest("[data-column]")?.getAttribute("data-column")),
+    );
+
+/**
+ * The card ids shown on the board, in order.
+ * @param {import("@playwright/test").Page} page
+ */
+const cards = (page) =>
+  page
+    .locator("[data-column] [data-card]")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-card")));
+
+test("ux:UX-board-01 columns are Inbox, the work columns, To do, Active, Waiting, Parked, Done, each header with its card count", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "config.set", { key: "board.columns", value: WORK_COLUMNS });
+  // node22 (seeded) is waiting with project:build.
+  await ok(ux, "job.create", { id: "todo-one", title: "Todo one" });
+  await ok(ux, "job.create", { id: "todo-two", title: "Todo two" });
+  await ok(ux, "job.create", {
+    id: "built",
+    title: "Built",
+    status: "active",
+    labels: ["project:build"],
+  });
+  await ok(ux, "job.create", { id: "act", title: "Act", status: "active" });
+  await ok(ux, "job.create", { id: "park", title: "Park", status: "parked" });
+  await ok(ux, "job.create", { id: "fin", title: "Fin", status: "active" });
+  await ok(ux, "job.move", { id: "fin", status: "done", outcome: "completed" });
+  await ok(ux, "reminder.add", {
+    at: "2027-03-03T12:00:00Z",
+    text: "Check the runner image",
+  });
+  await ok(ux, "reminder.add", {
+    at: "2027-03-09T12:00:00Z",
+    text: "Not due yet",
+  });
+
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  await page.locator('[data-card="job:fin"]').waitFor();
+  await page.locator('[data-card^="reminder:"]').waitFor();
+  assert.deepEqual(await headers(page), [
+    "Inbox 1",
+    "Reviews 0",
+    "Build work 1",
+    "To do 2",
+    "Active 1",
+    "Waiting 1",
+    "Parked 1",
+    "Done 1",
+  ]);
+  assert.deepEqual(
+    await page
+      .locator("[data-column]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-column"))),
+    [
+      "inbox",
+      "reviews",
+      "build",
+      "todo",
+      "active",
+      "waiting",
+      "parked",
+      "done",
+    ],
+  );
+  assert.equal(
+    await page.locator('[data-column="inbox"] [data-card]').count(),
+    1,
+  );
+  assert.match(
+    String(
+      await page.locator('[data-column="inbox"] [data-card]').textContent(),
+    ),
+    /Check the runner image/,
+  );
+  assert.equal(
+    await page
+      .locator('[data-column="reviews"]')
+      .getByText("Nothing here")
+      .count(),
+    1,
+  );
+});
+
+test("ux:UX-board-02 a job shows only in the first matching work column, and in its status column once the rule stops matching", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "config.set", { key: "board.columns", value: WORK_COLUMNS });
+  const rev = (await ok(ux, "job.show", { id: "node22" })).rev;
+  await ok(ux, "job.move", { id: "node22", status: "active", expect_rev: rev });
+
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  await page.locator('[data-card="job:node22"]').waitFor();
+  assert.deepEqual(await columnsOf(page, "job:node22"), ["build"]);
+  assert.ok((await headers(page)).includes("Build work 1"));
+
+  await ok(ux, "job.move", {
+    id: "node22",
+    status: "waiting",
+    waiting_on: "CI runner image",
+  });
+  await waitFor(
+    async () =>
+      JSON.stringify(await columnsOf(page, "job:node22")) ===
+      JSON.stringify(["waiting"]),
+    "node22 to show only in Waiting",
+  );
+  assert.ok((await headers(page)).includes("Build work 0"));
+  assert.ok((await headers(page)).includes("Waiting 1"));
+});
+
+test("ux:UX-board-08 filters in the hash survive a reload: label goes to board.show, Needs you is applied by the page", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @type {Record<string, any>[]} */
+  const calls = [];
+  const all = [
+    { id: "a", labels: ["project:build"], attention: "Approve: open the PR" },
+    { id: "b", labels: ["project:build"], attention: null },
+    { id: "c", labels: ["project:ci"], attention: "Approve: other" },
+  ];
+  const handlers = {
+    "board.show": async (/** @type {Record<string, any>} */ args) => {
+      calls.push(args);
+      const shown = all.filter(
+        (c) => args.label === undefined || c.labels.includes(args.label),
+      );
+      return {
+        rev: 1,
+        columns: ["todo", "active", "waiting", "parked", "done"].map((s) => ({
+          id: s,
+          title: {
+            todo: "To do",
+            active: "Active",
+            waiting: "Waiting",
+            parked: "Parked",
+            done: "Done",
+          }[s],
+          kind: "status",
+          cards:
+            s === "todo"
+              ? shown.map((c) => ({
+                  kind: "job:task",
+                  id: `job:${c.id}`,
+                  title: `Job ${c.id}`,
+                  tile: "",
+                  status: "todo",
+                  outcome: null,
+                  waiting_on: null,
+                  labels: c.labels,
+                  refs: [],
+                  pending: false,
+                  attention: c.attention,
+                  rank: null,
+                  ext: {},
+                  updated: "2027-03-03T10:00:00Z",
+                }))
+              : [],
+        })),
+        needs_you: [],
+        backup: { last: null, warn: false },
+        storage: { total: 0, warn: false },
+        contributions: [],
+      };
+    },
+  };
+  const ux = await openPairedPage(t, { server: { handlers } });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+
+  const check = async () => {
+    await page.locator('[data-card="job:a"]').waitFor();
+    await waitFor(
+      async () => JSON.stringify(await cards(page)) === '["job:a"]',
+      "only job a on the board",
+    );
+    assert.ok(
+      calls.some((c) => c.label === "project:build"),
+      `board.show got the label: ${JSON.stringify(calls)}`,
+    );
+    assert.equal(
+      await page.getByRole("combobox", { name: "Label" }).inputValue(),
+      "project:build",
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: /Needs you/ })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+  };
+
+  await page.goto(`${baseUrl}/#/board?label=project:build&needs=1`);
+  await check();
+  calls.length = 0;
+  await page.reload();
+  await check();
+
+  // Turning Needs you off writes the hash; a reload keeps the label.
+  await page.getByRole("button", { name: /Needs you/ }).click();
+  await waitFor(
+    async () => JSON.stringify(await cards(page)) === '["job:a","job:b"]',
+    "jobs a and b",
+  );
+  assert.equal(new URL(page.url()).hash, "#/board?label=project:build");
+  await page.reload();
+  await waitFor(
+    async () => JSON.stringify(await cards(page)) === '["job:a","job:b"]',
+    "jobs a and b after the reload",
+  );
+
+  // Esc in the text box clears it.
+  const text = page.getByRole("searchbox", { name: "Filter" });
+  await text.fill("zzz");
+  await waitFor(
+    async () => new URL(page.url()).hash.includes("q=zzz"),
+    "q in the hash",
+  );
+  await text.press("Escape");
+  assert.equal(await text.inputValue(), "");
+  await waitFor(
+    async () => new URL(page.url()).hash === "#/board?label=project:build",
+    "q gone from the hash",
+  );
+});
+
+test("ux:UX-board-09 adding a second project label asks to confirm, then one job.setFields replaces it", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  const rev = (await ok(ux, "job.show", { id: "node22" })).rev;
+  /** @type {any[]} */
+  const sent = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/cmd/job.setFields")) {
+      sent.push(JSON.parse(String(req.postData())));
+    }
+  });
+
+  await page.goto(`${baseUrl}/#/card/job:node22`);
+  const popup = page.getByTestId("popup");
+  const input = popup.getByRole("combobox", { name: "Add label" });
+  await input.waitFor();
+  assert.match(String(await popup.textContent()), /Project:\s*build/);
+
+  // Cancel: no call.
+  await input.fill("project:ci");
+  await input.press("Enter");
+  let confirm = page.getByRole("dialog", {
+    name: "Move node22 from project build to project ci?",
+  });
+  await confirm.waitFor();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await confirm.waitFor({ state: "detached" });
+  await sleep(200);
+  assert.equal(sent.length, 0);
+
+  await input.fill("project:ci");
+  await input.press("Enter");
+  confirm = page.getByRole("dialog", {
+    name: "Move node22 from project build to project ci?",
+  });
+  await confirm.getByRole("button", { name: "Move" }).click();
+  await waitFor(() => sent.length === 1, "job.setFields");
+  assert.deepEqual(sent[0], {
+    id: "node22",
+    add_labels: ["project:ci"],
+    remove_labels: ["project:build"],
+    expect_rev: rev,
+  });
+  await waitFor(
+    async () => /Project:\s*ci/.test(String(await popup.textContent())),
+    "the popup to show project ci",
+  );
+  assert.deepEqual((await ok(ux, "job.show", { id: "node22" })).labels, [
+    "project:ci",
+  ]);
+  await sleep(200);
+  assert.equal(sent.length, 1, "one job.setFields");
+
+  // A plain label is added without a confirm; an invalid one shows the message.
+  await input.fill("ci");
+  await input.press("Enter");
+  await waitFor(() => sent.length === 2, "the second job.setFields");
+  assert.deepEqual(sent[1].add_labels, ["ci"]);
+  await input.fill("Bad Label");
+  await input.press("Enter");
+  await popup.locator("[data-label-error]").waitFor();
+  assert.notEqual(
+    String(await popup.locator("[data-label-error]").textContent()).trim(),
+    "",
+  );
+});
+
+test("ux:UX-board-10 New job: the id follows the title until edited, a taken id shows conflict under the field, Create opens the popup", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  /** @type {any[]} */
+  const sent = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/cmd/job.create")) {
+      sent.push(JSON.parse(String(req.postData())));
+    }
+  });
+
+  await page.goto(`${baseUrl}/#/board`);
+  await page
+    .locator('[data-column="todo"]')
+    .getByRole("button", { name: "New job" })
+    .click();
+  const form = page.getByRole("dialog", { name: "New job" });
+  const title = form.getByRole("textbox", { name: "Title" });
+  const id = form.getByRole("textbox", { name: "Id" });
+  const type = form.getByRole("combobox", { name: "Type" });
+  await title.fill("Upgrade the build to Node 22");
+  assert.equal(await id.inputValue(), "upgrade-the-build-to-node-22");
+  await waitFor(
+    async () =>
+      (await type.locator("option").allTextContents()).includes("task"),
+    "the job types",
+  );
+  assert.equal(await type.inputValue(), "task");
+
+  // Edited: the id no longer follows the title.
+  await id.fill("node22");
+  await title.fill("Upgrade the build to Node 22 again");
+  assert.equal(await id.inputValue(), "node22");
+
+  await form.getByRole("button", { name: "Create" }).click();
+  const error = form.locator("[data-field-error='id']");
+  await error.waitFor();
+  assert.notEqual(String(await error.textContent()).trim(), "");
+  assert.equal(sent.length, 1);
+  assert.equal(new URL(page.url()).hash, "#/board");
+
+  await id.fill("node22-again");
+  await form.getByRole("button", { name: "Create" }).click();
+  await page.waitForURL(`${baseUrl}/#/card/job:node22-again`);
+  await page.getByTestId("popup").waitFor();
+  await form.waitFor({ state: "detached" });
+  assert.deepEqual(sent[1], {
+    id: "node22-again",
+    title: "Upgrade the build to Node 22 again",
+    type: "task",
+    labels: [],
+    refs: [],
+    status: "todo",
+  });
+  const job = await ok(ux, "job.show", { id: "node22-again" });
+  assert.equal(job.status, "todo");
+});
