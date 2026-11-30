@@ -225,8 +225,14 @@ test("plan:TR-1a-1 the token comes from the secret store account user-token and 
   assert.ok(paths.includes("/api/q/board.show"));
   assert.ok(paths.includes("/api/cmd/server.stop"));
   for (const r of server.requests) {
-    assert.equal(r.headers.authorization, `Bearer ${TOKEN}`, r.url);
-    assert.equal(r.headers["x-plexus-client"], "tray", r.url);
+    // SCR-089: `/health` is called as the core's findServer calls it.
+    const api = r.url !== "/health";
+    assert.equal(
+      r.headers.authorization,
+      api ? `Bearer ${TOKEN}` : undefined,
+      r.url,
+    );
+    assert.equal(r.headers["x-plexus-client"], api ? "tray" : undefined, r.url);
     assert.equal(r.headers.host, `127.0.0.1:${server.port}`, r.url);
   }
 });

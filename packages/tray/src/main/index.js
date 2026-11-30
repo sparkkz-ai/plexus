@@ -2,6 +2,8 @@
 // CLI resolves it, the core's secret store, the system clock and timers, and
 // `plexus start` run with the core's own `bin/plexus.js`. The Electron side
 // (icon, menu, notifications, log) is passed in as `shell` and `log`.
+// Start at login is the core's login item (ux/tray.md section 9,
+// constraint 6); the tray registers none of its own.
 
 import { execFile } from "node:child_process";
 import os from "node:os";
@@ -13,6 +15,8 @@ const BIN = fileURLToPath(
   new URL("../../../plexus/bin/plexus.js", import.meta.url),
 );
 
+export { createLoginItem } from "./core.js";
+export { createMenu } from "./menu.js";
 export { STATES, statusLine } from "./states.js";
 export { createTray } from "./tray.js";
 

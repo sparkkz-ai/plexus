@@ -6,14 +6,10 @@
 // The token lives only in this closure. It goes into request headers and
 // nowhere else: not into a snapshot, a notification or a log line.
 
-import fs from "node:fs/promises";
-import path from "node:path";
-import { createRedactor, httpJson, USER_TOKEN } from "./core.js";
+import { createRedactor, findServer, httpJson, USER_TOKEN } from "./core.js";
 import { STATES, statusLine } from "./states.js";
 import { openEventStream } from "./stream.js";
 
-/** `/health` timeout (api/http.md section 6.3). */
-export const HEALTH_TIMEOUT_MS = 2000;
 /** How long Start waits for `/health` (ux/tray.md section 6). */
 export const START_WAIT_MS = 30000;
 const START_POLL_MS = 500;
@@ -138,29 +134,19 @@ export function createTray(d) {
     }
   };
 
-  /** @returns {Promise<{ port: number, pid: number, version: string } | null>} */
+  /**
+   * The core's discovery: `/health` with no credential, `pid` checked
+   * (SCR-089). The token goes only to `/api/*` once this succeeds.
+   * @returns {Promise<{ port: number, pid: number, version: string } | null>}
+   */
   const health = async () => {
-    let info;
-    try {
-      info = JSON.parse(
-        await fs.readFile(path.join(d.data, ".plexus", "server.json"), "utf8"),
-      );
-    } catch {
-      return null;
-    }
-    if (!Number.isInteger(info?.port)) return null;
-    try {
-      const r = await httpJson(info.port, "GET", "/health", {
-        headers: headers(),
-        timeout: HEALTH_TIMEOUT_MS,
-      });
-      if (r.status !== 200 || r.json?.ok !== true || r.json.pid !== info.pid) {
-        return null;
-      }
-      return { port: info.port, pid: info.pid, version: r.json.version };
-    } catch {
-      return null;
-    }
+    const found = await findServer(d.data);
+    if (found?.health.ok !== true) return null;
+    return {
+      port: found.port,
+      pid: found.health.pid,
+      version: found.health.version,
+    };
   };
 
   const dropStream = () => {
@@ -385,10 +371,15 @@ export function createTray(d) {
   /** @param {"server.stop" | "server.restart"} name */
   const serverCommand = async (name) => {
     try {
-      await request("POST", `/api/cmd/${name}`, {});
+      const r = await request("POST", `/api/cmd/${name}`, {});
+      if (r.json?.ok === true) return;
+      log(`tray: ${name}: ${r.json?.error?.code ?? r.status}`);
     } catch (err) {
       log(`tray: ${name}: ${message(err)}`);
     }
+    expecting = null;
+    note = null;
+    render();
   };
 
   return {
