@@ -43,7 +43,7 @@ import {
   secretAccount,
 } from "../secrets/index.js";
 import { createSessionReconciler } from "../sessions/index.js";
-import { storageJobs } from "../storage/index.js";
+import { createMaintenance, storageJobs } from "../storage/index.js";
 import { createDocumentStore } from "../store/documents/index.js";
 import {
   FORMAT_VERSION,
@@ -628,7 +628,20 @@ export async function startServer(options) {
       plexusVersion: version,
       log,
     });
+    // Backup and history compaction (OP-1b); maintenance refuses writes.
+    const maintenance = createMaintenance();
+    maintenance.guard(writePath);
     const table = createHandlers({
+      storage: {
+        ...jobsDeps,
+        configDir,
+        git,
+        writePath,
+        maintenance,
+        plexusVersion: version,
+        gitEnv: options.gitEnv,
+        execGit: options.execGit,
+      },
       review,
       registry,
       supervisor,

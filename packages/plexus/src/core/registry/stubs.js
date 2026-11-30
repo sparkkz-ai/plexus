@@ -9,4 +9,5 @@ export const NOT_IMPLEMENTED = Object.freeze([
   "config.rejectProposal",
   "backup.create",
   "storage.compactHistory",
+  "config.listProposals",
 ]);
