@@ -15,6 +15,7 @@ import path from "node:path";
  * @property {unknown[]} [needsYou]
  * @property {number} [rev]
  * @property {(name: string) => void} [onCommand]
+ * @property {Record<string, unknown>} [results] Command results by name.
  *
  * @typedef {object} SeenRequest
  * @property {string} method
@@ -98,7 +99,7 @@ export async function startFakeServer(o) {
     }
     const cmd = /^\/api\/cmd\/([a-zA-Z.]+)$/.exec(url);
     if (cmd) {
-      json(res, 200, { ok: true, rev, result: {} });
+      json(res, 200, { ok: true, rev, result: o.results?.[cmd[1]] ?? {} });
       o.onCommand?.(cmd[1]);
       return;
     }
