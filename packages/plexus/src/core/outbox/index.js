@@ -210,8 +210,10 @@ export function createOutboxHandlers(deps) {
    * @param {HandlerContext} ctx
    * @param {(db: import("node:sqlite").DatabaseSync) => ActionRow} found
    * @param {(row: ActionRow, at: number) => Record<string, unknown>} [record]
+   * @param {(db: import("node:sqlite").DatabaseSync, row: ActionRow) => void} [recheck]
+   *   Repeats step 2 inside the write, after the awaited plugin revalidation.
    */
-  async function approveAndSend(args, ctx, found, record) {
+  async function approveAndSend(args, ctx, found, record, recheck) {
     const actor = actorOf(ctx);
     const committed = await ctx.write({
       actor,
@@ -233,6 +235,7 @@ export function createOutboxHandlers(deps) {
         const seen = c.plan;
         const row = reread(tx.db, seen.id);
         unchanged(row, seen);
+        recheck?.(tx.db, row);
         const ended = {
           awaiting: null,
           review_session: null,
@@ -568,25 +571,32 @@ export function createOutboxHandlers(deps) {
     },
 
     "outbox.approveFromChat"(args, ctx) {
+      const approver = (
+        /** @type {import("node:sqlite").DatabaseSync} */ db,
+        /** @type {ActionRow} */ row,
+      ) => {
+        const config = plexus();
+        checkChatApprover(db, row, ctx.caller, {
+          chatApproval:
+            sendPolicyFor(config, row.integration).chat_approval === true,
+          mode: effectiveMode(
+            row.policy,
+            sendModeFor(config, row.integration, row.action),
+          ),
+          words: args.words,
+        });
+      };
       return approveAndSend(
         args,
         ctx,
         (db) => {
           const row = findAction(db, args.id);
           if (row.state !== "submitted") throw stateConflict(row);
-          const config = plexus();
-          checkChatApprover(db, row, ctx.caller, {
-            chatApproval:
-              sendPolicyFor(config, row.integration).chat_approval === true,
-            mode: effectiveMode(
-              row.policy,
-              sendModeFor(config, row.integration, row.action),
-            ),
-            words: args.words,
-          });
+          approver(db, row);
           return row;
         },
         (row, at) => chatApprovalOf(row, ctx.caller, at, args.words),
+        approver,
       );
     },
 
