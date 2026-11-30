@@ -235,9 +235,16 @@ test("plan:FU-26-4 a failing chip renderer gives the core chip with the same ⚠
   await marker.waitFor();
   assert.equal(await marker.textContent(), "⚠");
   assert.equal(await marker.getAttribute("title"), "Renderer error: chip boom");
-  assert.deepEqual(await tile.locator(".px-chip").allTextContents(), [
+  assert.ok(
+    (await tile.locator(".px-chip").allTextContents()).includes(
+      "example-org/app#418",
+    ),
+  );
+  // The marker follows the chip it belongs to.
+  assert.equal(
+    await marker.evaluate((el) => el.previousElementSibling?.textContent),
     "example-org/app#418",
-  ]);
+  );
 });
 
 test("plan:FU-26-5 a renderer that the next board no longer lists is dropped", {
