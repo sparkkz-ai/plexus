@@ -25,12 +25,15 @@ export function createScreen(options) {
   let shownRev = -1;
   let shown = false;
   let seq = 0;
+  /** The result drawn as ready or empty; null after any other state. */
+  let drawn = /** @type {string | null} */ (null);
 
   /**
    * @param {string} state
    * @param {(Node | string)[]} children
    */
   function show(state, children) {
+    drawn = null;
     container.replaceChildren(h("div", { "data-state": state }, ...children));
   }
 
@@ -46,6 +49,7 @@ export function createScreen(options) {
     } else {
       show("ready", options.render(reply.result));
     }
+    drawn = JSON.stringify(reply.result);
   }
 
   /** @param {unknown} err */
@@ -87,7 +91,14 @@ export function createScreen(options) {
         }, LOADING_AFTER_MS);
     try {
       const reply = await options.load();
-      if (mine === seq) apply(reply);
+      if (mine !== seq) return;
+      // Redrawing the same result would only reset what the user is doing
+      // in it, such as an open menu or half-typed text.
+      if (reply.rev >= shownRev && JSON.stringify(reply.result) === drawn) {
+        shownRev = reply.rev;
+      } else {
+        apply(reply);
+      }
     } catch (err) {
       if (mine === seq) fail(err);
     } finally {
