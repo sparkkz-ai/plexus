@@ -1,5 +1,7 @@
 // Caller restrictions, step 4 of `invoke` (API README section 2.4).
 
+import { roleRefusal } from "../roles/index.js";
+
 /**
  * @typedef {import("./load.js").CommandEntry} CommandEntry
  * @typedef {import("./credentials.js").Caller} Caller
@@ -72,6 +74,8 @@ export async function checkRestrictions(entry, input, caller, credentials) {
   if (caller.role === "reviewer" && !read && !REVIEWER_COMMANDS.has(name)) {
     return `A reviewer session may not call ${name}.`;
   }
+  const byRole = roleRefusal(name, caller.role);
+  if (byRole !== null) return byRole;
   // Behaviour roles.md: a session reads only its own role's text.
   if (name === "role.show" && caller.session !== undefined) {
     const role = has(input, "role") ? /** @type {any} */ (input).role : null;

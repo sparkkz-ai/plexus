@@ -2,7 +2,7 @@
 // status (api `commands/jobs.md`, ux `board.md`).
 
 import { buildColumns, buildJobCard } from "../cards/index.js";
-import { overdueBoxes, overdueMs } from "../mail/overdue.js";
+import { deriveNeedsYou } from "../needs-you/index.js";
 import { isoWithOffset } from "../render/time.js";
 import {
   jobStats,
@@ -26,13 +26,6 @@ import {
 
 const DAY_MS = 86_400_000;
 const GB = 1e9;
-
-/** @param {unknown} v */
-function oneLine(v) {
-  return String(v ?? "")
-    .split("\n", 1)[0]
-    .trim();
-}
 
 /**
  * A `meta` time: epoch milliseconds or an ISO 8601 string.
@@ -68,99 +61,6 @@ function openActions(deps) {
       created: isoWithOffset(r.created_at, tz),
       updated: isoWithOffset(r.updated_at, tz),
     }));
-}
-
-/**
- * Needs-you items derived from state on each call. `plugin` comes from the
- * plugin lane and is not derived yet.
- * @param {JobsDeps} deps
- * @param {ReturnType<typeof openActions>} actions
- * @param {{ last: string | null, warn: boolean }} backup
- * @param {{ total: number, warn: boolean }} storage
- * @returns {NeedsYou[]}
- */
-function needsYou(deps, actions, backup, storage) {
-  const db = deps.state.db;
-  /** @type {NeedsYou[]} */
-  const items = [];
-  for (const a of actions) {
-    if (a.state === "submitted" && a.awaiting === "user") {
-      items.push({
-        kind: "approval",
-        id: a.id,
-        text: `${a.integration} ${a.action}: ${a.summary}`,
-        command: "outbox.approve",
-      });
-    }
-  }
-  const acked = /** @type {any} */ (
-    db.prepare("SELECT acked_seq FROM acks WHERE mailbox = 'user'").get()
-  );
-  for (const m of db
-    .prepare(
-      "SELECT id, subject, body FROM messages WHERE mailbox = 'user' AND seq > ? ORDER BY seq",
-    )
-    .all(Number(acked?.acked_seq ?? 0))) {
-    items.push({
-      kind: "question",
-      id: String(m.id),
-      text: oneLine(m.subject || m.body),
-      command: "mail.ack",
-    });
-  }
-  for (const o of overdueBoxes(
-    db,
-    deps.clock.nowMs(),
-    overdueMs(settingsOf(deps)),
-  )) {
-    items.push({
-      kind: "failed_delivery",
-      id: o.box,
-      text: `${o.count} overdue unread messages in ${o.box}`,
-      command: null,
-    });
-  }
-  for (const a of actions) {
-    if (a.state === "failed") {
-      items.push({
-        kind: "failed_send",
-        id: a.id,
-        text: `${a.integration} ${a.action} failed: ${a.summary}`,
-        command: "outbox.retry",
-      });
-    }
-  }
-  if (backup.warn) {
-    items.push({
-      kind: "backup",
-      id: null,
-      text: backup.last
-        ? `The last backup was on ${backup.last.slice(0, 10)}.`
-        : "No backup has been made.",
-      command: "backup.create",
-    });
-  }
-  if (storage.warn) {
-    items.push({
-      kind: "storage",
-      id: null,
-      text: `The data folder holds ${(storage.total / GB).toFixed(1)} GB.`,
-      command: "storage.report",
-    });
-  }
-  for (const p of db
-    .prepare(
-      "SELECT id, name, reason FROM proposals WHERE state = 'proposed' ORDER BY created_at, id",
-    )
-    .all()) {
-    items.push({
-      kind: "proposal",
-      id: String(p.id),
-      text: `proposal ${p.name}: ${p.reason}`,
-      command: "config.applyProposal",
-    });
-  }
-  return items;
 }
 
 /**
@@ -232,7 +132,7 @@ export function boardShow(deps) {
     return {
       rev: deps.state.storeRev(),
       columns: buildColumns(cards, settings.board?.columns ?? []),
-      needs_you: needsYou(deps, actions, backup, storage),
+      needs_you: deriveNeedsYou(deps, actions, backup, storage),
       backup,
       storage,
       contributions: (await deps.contributions?.()) ?? [],
