@@ -2,6 +2,8 @@
 // `documents.md` 13; api `commands/config.md`; plugin `layers.md` 3).
 
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -738,5 +740,104 @@ test(
     const s = worker(h);
     const p = await h.ok("config.propose", input, s.token);
     assert.equal(p.state, "proposed");
+  },
+);
+
+/**
+ * Resolves with `promise`, or after `ms` opens `fifo` for writing so a reader
+ * blocked on it gets end of file, and rejects: a guard that keeps a failing
+ * FIFO test from hanging the run.
+ * @template T
+ * @param {Promise<T>} promise @param {string} fifo @param {number} [ms]
+ * @returns {Promise<T>}
+ */
+async function unblocked(promise, fifo, ms = 5000) {
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  const guard = new Promise((_, reject) => {
+    timer = setTimeout(async () => {
+      try {
+        const fh = await fs.open(
+          fifo,
+          constants.O_WRONLY | constants.O_NONBLOCK,
+        );
+        await fh.close();
+      } catch {
+        // No reader is blocked on it.
+      }
+      reject(new Error(`blocked reading ${fifo}`));
+    }, ms);
+  });
+  try {
+    return await Promise.race([promise, guard]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** @param {string} file */
+function mkfifo(file) {
+  return new Promise((resolve, reject) =>
+    execFile("mkfifo", [file], (err) => (err ? reject(err) : resolve(null))),
+  );
+}
+
+skipOn(
+  "win32",
+  "plan:LY-3a-12 a proposed file swapped for a symbolic link after proposing does not leak through config.listProposals",
+  OPTS,
+  async (t) => {
+    const h = await openProposalsHarness(t);
+    const s = worker(h);
+    const file = await s.put("prof", "config/profile.md", "# Me\n");
+    await h.ok("config.propose", { name: "prof", reason: "Me" }, s.token);
+    const secret = await h.put(".plexus/secret-test", "pxa_SECRET_TOKEN\n");
+    await fs.rm(file);
+    await fs.symlink(secret, file);
+    const list = await h.ok("config.listProposals", {}, s.token);
+    assert.equal(list.items.length, 1);
+    assert.equal(JSON.stringify(list).includes("pxa_SECRET_TOKEN"), false);
+    // The proposed folder itself swapped for a link to a folder holding the
+    // secret at the same path.
+    const outside = await h.put(
+      ".plexus/elsewhere/config/profile.md",
+      "pxa_SECRET_TOKEN\n",
+    );
+    const folder = path.join(h.w.dataDir, ...runDir("3", "prof").split("/"));
+    await fs.rm(folder, { recursive: true });
+    await fs.symlink(path.dirname(path.dirname(outside)), folder);
+    const again = await h.ok("config.listProposals", {}, s.token);
+    assert.equal(JSON.stringify(again).includes("pxa_SECRET_TOKEN"), false);
+  },
+);
+
+skipOn(
+  "win32",
+  "plan:LY-3a-13 a FIFO in the proposal folder is invalid at propose time and never blocks config.listProposals",
+  OPTS,
+  async (t) => {
+    const h = await openProposalsHarness(t);
+    const s = worker(h);
+    const dir = path.join(
+      h.w.dataDir,
+      ...runDir("3", "pipe").split("/"),
+      "config",
+    );
+    await fs.mkdir(dir, { recursive: true });
+    const fifo = path.join(dir, "profile.md");
+    await mkfifo(fifo);
+    const res = await unblocked(propose(h, s, "pipe"), fifo);
+    refused(res, "invalid");
+    assert.deepEqual(errorPaths(res), ["config/profile.md"]);
+    const file = await s.put("prof", "config/profile.md", "# Me\n");
+    await h.ok("config.propose", { name: "prof", reason: "Me" }, s.token);
+    await fs.rm(file);
+    await mkfifo(file);
+    const list = await unblocked(
+      h.ok("config.listProposals", {}, s.token),
+      file,
+    );
+    assert.equal(list.items.length, 1);
+    assert.equal(list.items[0].files[0].path, "config/profile.md");
   },
 );
