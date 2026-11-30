@@ -26,6 +26,7 @@
     "@playwright/test": "1.65.1",
     "@types/markdown-it": "14.2.0",
     "@types/node": "22.20.7",
+    "axe-core": "4.14.1",
     "typescript": "5.9.3"
   }
 }
