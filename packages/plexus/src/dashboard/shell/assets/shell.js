@@ -5,9 +5,9 @@
 
 import { mountAnnouncer } from "./announce.js";
 import * as api from "./api.js";
+import { approvalView } from "./approval.js";
 import { createChat } from "./chat/chat.js";
 import { cmdView } from "./cmd.js";
-import { approvalView } from "./approval.js";
 import { saveEdit as saveWithConflicts } from "./conflict.js";
 import { closeTop, openDialog, trapFocus } from "./dialog.js";
 import { h } from "./dom.js";
