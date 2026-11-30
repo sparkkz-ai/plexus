@@ -10,8 +10,6 @@
  * @property {Function | null} before
  * @property {Function | null} received
  * @property {Function | null} permission
- *
- * @typedef {ReturnType<ReturnType<typeof createFakeHost>["createWindow"]>} FakeWindow
  */
 
 /** @param {Record<string, any[]>} map @param {string} key @param {any} value */
@@ -45,7 +43,7 @@ function fakeSession() {
 export function createFakeHost() {
   /** @type {Map<string, FakeSession>} */
   const sessions = new Map();
-  /** @type {FakeWindow[]} */
+  /** @type {any[]} */
   const windows = [];
   /** @type {string[]} */
   const external = [];
