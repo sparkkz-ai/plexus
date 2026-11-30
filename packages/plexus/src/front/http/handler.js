@@ -2,6 +2,7 @@
 // listener over `invoke`. The server process (SV-1) owns the lock, the port
 // and the listener; it passes this function to `http.createServer`.
 
+import { fileURLToPath } from "node:url";
 import { failure, INTERNAL_MESSAGE } from "../../core/registry/index.js";
 import { ArgsError, bodyArgs, queryArgs } from "./args.js";
 import { readStatic, staticFile } from "./static.js";
@@ -29,7 +30,8 @@ import { readStatic, staticFile } from "./static.js";
  * @property {() => number} rev The current global revision.
  * @property {number} [port] The port Host and Origin must name; the
  *   socket's local port otherwise.
- * @property {string} [staticDir] Folder with `index.html` and `assets/`.
+ * @property {string} [staticDir] Folder with `index.html` and `assets/`;
+ *   the dashboard page shell by default.
  * @property {HealthInfo} health
  * @property {() => Promise<Record<string, unknown> & { problems: string[] }>} [healthDetails]
  *   The fields `/health` adds for a valid credential.
@@ -61,6 +63,11 @@ const setCookie = (/** @type {string} */ value) =>
 const CLEAR_COOKIE = `${COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
 
 const HTML = "text/html; charset=utf-8";
+
+/** The dashboard page (plan DB-1a): `index.html` and `assets/`. */
+const DASHBOARD_DIR = fileURLToPath(
+  new URL("../../dashboard/shell/", import.meta.url),
+);
 
 const PAGE_HEAD =
   '<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Plexus</title>\n';
@@ -491,8 +498,9 @@ export function createHttpHandler(options) {
       await health(req, res, requestId);
       return;
     }
-    if (req.method === "GET" && options.staticDir) {
-      const file = staticFile(options.staticDir, pathname);
+    const staticDir = options.staticDir ?? DASHBOARD_DIR;
+    if (req.method === "GET") {
+      const file = staticFile(staticDir, pathname);
       const found = file ? await readStatic(file) : null;
       if (found) {
         send(res, 200, requestId, found.type, found.body);
