@@ -5,7 +5,7 @@ The tray app is a separate, optional package (design, Assumptions) that uses onl
 ## 1. Connection
 
 1. At start, the tray resolves the data folder as the CLI does (API `cli.md` section 2), reads `.plexus/server.json` for the port, and reads the user credential from the OS secret store (macOS Keychain, Windows Credential Manager) under service `plexus`, account `user-token`.
-2. It calls `GET /health`. Every API request carries `Authorization: Bearer <user token>` and `X-Plexus-Client: tray`. The server records approvals made this way with `via: tray`.
+2. It finds the server with the core's `findServer`: `GET /health` with no credential, and the `pid` checked against `server.json`. Only after discovery succeeds does it send the token: every `/api/*` request carries `Authorization: Bearer <user token>` and `X-Plexus-Client: tray`. The token is never sent to `/health` and never as `Bearer null`. The server records approvals made this way with `via: tray`.
 3. It opens `GET /api/events` (`README.md` §9) and refetches `board.show` on each `change` frame, at most once per second. The needs-you items come from `board.show` `needs_you`.
 4. The tray never writes the token anywhere and never shows it.
 
