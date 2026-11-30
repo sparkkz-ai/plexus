@@ -87,7 +87,8 @@ export function checkChatApprover(db, row, caller, now) {
       `Action ${row.id} is under mode ${now.mode}; chat approval needs ask.`,
     );
   }
-  if (now.words.length < 1 || now.words.length > CHAT_WORDS_MAX) {
+  const n = [...now.words].length;
+  if (n < 1 || n > CHAT_WORDS_MAX) {
     throw new CommandError(
       "forbidden",
       `The user's words must be 1 to ${CHAT_WORDS_MAX} characters.`,

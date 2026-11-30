@@ -253,3 +253,62 @@ test("plan:OB-4-2", OPTS, async (t) => {
   refused(await fromChat(h, s, "tok-orch"), "conflict");
   assert.equal(h.plugins.count("actions.send"), 1);
 });
+
+test("plan:FU-28-1", OPTS, async (t) => {
+  // `words` is counted in code points: 500 emoji are within the limit, 501
+  // are not.
+  const h = await openOutboxHarness(t);
+  orchestrator(h);
+  h.plexus.send_policy.github = { mode: "ask", chat_approval: true };
+  const s = await submitted(h);
+  const before = h.rev();
+  refused(
+    await fromChat(h, s, "tok-orch", { words: "\u{1F44D}".repeat(501) }),
+    "forbidden",
+  );
+  untouched(h, s, before);
+  const res = await fromChat(h, s, "tok-orch", {
+    words: "\u{1F44D}".repeat(500),
+  });
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.result.state, "sent");
+  assert.equal(res.result.approval.words, "\u{1F44D}".repeat(500));
+});
+
+test("plan:FU-28-2", OPTS, async (t) => {
+  // A session that lost the orchestrator lease through takeover is refused,
+  // both before the call and while the plugin revalidates the draft.
+  const h = await openOutboxHarness(t);
+  orchestrator(h);
+  const next = session(h, "tok-next", "orchestrator", null, 8500000);
+  h.plexus.send_policy.github = { mode: "ask", chat_approval: true };
+  const s = await submitted(h);
+
+  const validate = h.plugins.on["actions.validate"];
+  h.plugins.on["actions.validate"] = (p, id) => {
+    takeLease(h.w.state.db, "orchestrator", next, 0, "test");
+    return validate(p, id);
+  };
+  refused(await fromChat(h, s, "tok-orch"), "forbidden");
+  h.plugins.on["actions.validate"] = validate;
+  const before = h.rev();
+  untouched(h, s, before);
+
+  refused(await fromChat(h, s, "tok-orch"), "forbidden");
+  untouched(h, s, before);
+
+  const res = await fromChat(h, s, "tok-next");
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.result.approval.session, next);
+});
+
+test("plan:FU-28-3", OPTS, async (t) => {
+  // A reviewer token may not approve from chat.
+  const h = await openOutboxHarness(t);
+  orchestrator(h);
+  h.plexus.send_policy.github = { mode: "ask", chat_approval: true };
+  const s = await submitted(h);
+  const before = h.rev();
+  refused(await fromChat(h, s, "tok-reviewer"), "forbidden");
+  untouched(h, s, before);
+});
