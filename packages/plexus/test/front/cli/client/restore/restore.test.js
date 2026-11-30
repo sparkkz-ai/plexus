@@ -66,7 +66,13 @@ async function setup(t) {
         version: "1.0.0",
         stdout: { write: (/** @type {string} */ s) => (stdout += s) },
         stderr: { write: (/** @type {string} */ s) => (stderr += s) },
-        execFile: async () => ({ stdout: "" }),
+        // Windows: the owner-only ACL reads the SID with whoami, then runs icacls.
+        execFile: async (/** @type {string} */ file) => ({
+          stdout:
+            file === "whoami.exe"
+              ? '"host\\user","S-1-5-21-1-2-3-1001"\r\n'
+              : "",
+        }),
         secrets,
         randomBytes: (/** @type {number} */ n) => Buffer.alloc(n, 7),
         gitEnv: {
