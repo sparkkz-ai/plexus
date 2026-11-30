@@ -166,7 +166,10 @@ test("behaviour:DR-05 a plugin disabled after three crashes: plugin_state prints
   const restartAfter = async (ms) => {
     h.timers.advance(ms);
     await sleep(30);
-    await waitFor(() => h.supervisor.state(INTEGRATION).state === "ready");
+    await waitFor(
+      () => h.supervisor.state(INTEGRATION).state === "ready",
+      "the plugin restarted",
+    );
   };
   await h.supervisor.start(INTEGRATION);
   await crash();

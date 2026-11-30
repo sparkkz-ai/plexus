@@ -3,6 +3,7 @@
 // findings}`; `createOfflineDoctor` is the CLI's run with the server
 // stopped; `createDoctorCommands` answers `doctor.run` in the server.
 
+import { readFileSync } from "node:fs";
 import os from "node:os";
 import { pluginPackageDefaults } from "../assembler/plugin-config.js";
 import {
@@ -11,6 +12,10 @@ import {
   SETTINGS_DEFAULTS,
 } from "../config/index.js";
 import { createSecretStore } from "../secrets/store.js";
+import {
+  isAlive as defaultIsAlive,
+  probeHealth as defaultProbeHealth,
+} from "../server/lock.js";
 import {
   checkConfig,
   checkFormatVersion,
@@ -25,6 +30,18 @@ import {
   readGit,
   readInstall,
 } from "./checks.js";
+import {
+  checkBackup,
+  checkDelivery,
+  checkLock,
+  checkOverlays,
+  checkPermissions,
+  checkPort,
+  checkProposals,
+  checkReviewConfig,
+  checkSchedules,
+  checkVersion,
+} from "./extra.js";
 
 /**
  * @typedef {import("./checks.js").Finding} Finding
@@ -33,6 +50,11 @@ import {
  * @typedef {object} Live What the running server adds.
  * @property {() => Finding[] | Promise<Finding[]>} [findings] Live findings
  *   (the supervisor's `plugin_protocol` and `plugin_state`).
+ * @property {import("node:sqlite").DatabaseSync} [db] The server's
+ *   database, for `delivery`, `schedules`, `backup` and proposals.
+ * @property {(id: string, method: string, params: Record<string, unknown>) => Promise<Record<string, any>>} [call]
+ *   Calls a plugin, for `permissions`.
+ * @property {string} [cacheDir] `<OS cache dir>/plexus`, for `permissions`.
  *
  * @typedef {object} DoctorOptions
  * @property {string} dataDir
@@ -47,6 +69,11 @@ import {
  * @property {string[]} [only] Run only these checks.
  * @property {boolean} [strict] A `warn` also fails.
  * @property {CheckContext["git"]} [git]
+ * @property {() => number} [now] Epoch milliseconds. Default: the system
+ *   clock.
+ * @property {string} [version] The CLI's version. Default: this package's.
+ * @property {Partial<import("./extra.js").LockProbe>} [lock] How `lock`
+ *   probes a held lock. Default: this machine and its processes.
  */
 
 /** Checks that need the running server. */
@@ -59,18 +86,85 @@ export const LIVE_CHECKS = Object.freeze([
 
 const SKIPPED = "server not running; live check skipped";
 
+/** Every doctor check id, in the behaviour table's order. */
+export const CHECK_IDS = Object.freeze([
+  "node",
+  "server",
+  "lock",
+  "port",
+  "version_mismatch",
+  "format_version",
+  "store",
+  "schema",
+  "config",
+  "review_config",
+  "plugin_protocol",
+  "plugin_state",
+  "secrets",
+  "permissions",
+  "overlays",
+  "delivery",
+  "schedules",
+  "backup",
+  "size",
+  "git_uncommitted",
+]);
+
+const PACKAGE_VERSION = JSON.parse(
+  readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+).version;
+
 /**
- * The offline checks of this item, in the behaviour table's order.
- * @type {[string, (c: CheckContext, settingsError: unknown) => Promise<Finding[]>][]}
+ * @typedef {object} RunState
+ * @property {CheckContext} c
+ * @property {unknown} settingsError
+ * @property {Live | null} live
+ * @property {DoctorOptions} o
  */
-const OFFLINE = [
-  ["format_version", (c) => checkFormatVersion(c)],
-  ["store", (c) => checkStore(c)],
-  ["schema", (c) => checkSchema(c)],
-  ["config", (c, e) => checkConfig(c, e)],
-  ["secrets", (c) => checkSecrets(c)],
-  ["size", (c) => checkSize(c)],
-];
+
+/**
+ * The checks after `node`, by id. `server` is the CLI's: it adds the
+ * finding when it finds no server. `lock` and `port` are about a server
+ * that is not running: the running one holds both.
+ * @type {Record<string, (r: RunState) => Promise<Finding[]> | Finding[]>}
+ */
+const CHECKS = {
+  server: () => [],
+  lock: ({ c, live, o }) =>
+    live
+      ? []
+      : checkLock(c, {
+          hostname: o.lock?.hostname ?? os.hostname(),
+          isAlive: o.lock?.isAlive ?? defaultIsAlive,
+          probeHealth: o.lock?.probeHealth ?? defaultProbeHealth,
+        }),
+  port: ({ c, live }) => (live ? [] : checkPort(c)),
+  version_mismatch: ({ c, o }) => checkVersion(c, o.version ?? PACKAGE_VERSION),
+  format_version: ({ c }) => checkFormatVersion(c),
+  store: ({ c }) => checkStore(c),
+  schema: async ({ c, live }) => [
+    ...(await checkSchema(c)),
+    ...(await checkProposals(c, live?.db)),
+  ],
+  config: ({ c, settingsError }) => checkConfig(c, settingsError),
+  review_config: ({ c }) => checkReviewConfig(c),
+  plugin_protocol: () => [],
+  plugin_state: () => [],
+  secrets: ({ c }) => checkSecrets(c),
+  permissions: ({ c, live }) =>
+    live?.call
+      ? checkPermissions(c, { call: live.call, cacheDir: live.cacheDir })
+      : [],
+  overlays: ({ c }) => checkOverlays(c),
+  delivery: ({ c, live }) => (live?.db ? checkDelivery(c, live.db) : []),
+  schedules: ({ live }) => (live?.db ? checkSchedules(live.db) : []),
+  backup: ({ c, live }) => checkBackup(c, live?.db),
+  size: ({ c }) => checkSize(c),
+  git_uncommitted: ({ c, live }) => (live ? [] : checkGitUncommitted(c)),
+};
+
+/** Checks that reach the runtime plugin through the running server. */
+const SERVER_ONLY = new Set([...LIVE_CHECKS, "permissions"]);
 
 /**
  * Runs the doctor. Every check runs even when another fails, except `node`,
@@ -106,6 +200,7 @@ export async function runDoctor(o) {
     plexus,
     packages,
     git: o.git ?? readGit,
+    now: o.now?.() ?? Date.now(),
   };
   let settingsError = null;
   try {
@@ -120,22 +215,20 @@ export async function runDoctor(o) {
     settingsError = err;
   }
 
+  const live = o.live ?? null;
+  const supervisor = live ? ((await live.findings?.()) ?? []) : [];
+  /** @type {RunState} */
+  const state = { c, settingsError, live, o };
   /** @type {Finding[]} */
   const findings = [];
-  for (const [id, check] of OFFLINE) {
-    if (wanted(id)) findings.push(...(await check(c, settingsError)));
-  }
-  const live = o.live ?? null;
-  if (live) {
-    const found = (await live.findings?.()) ?? [];
-    findings.push(...found.filter((f) => wanted(f.check)));
-  } else {
-    for (const id of LIVE_CHECKS) {
-      if (wanted(id)) findings.push(finding(id, "info", SKIPPED));
+  for (const id of CHECK_IDS.slice(1)) {
+    if (!wanted(id)) continue;
+    if (!live && SERVER_ONLY.has(id)) {
+      findings.push(finding(id, "info", SKIPPED));
+      continue;
     }
-    if (wanted("git_uncommitted")) {
-      findings.push(...(await checkGitUncommitted(c)));
-    }
+    findings.push(...(await CHECKS[id](state)));
+    findings.push(...supervisor.filter((f) => f.check === id));
   }
   return result(findings);
 }
@@ -191,10 +284,16 @@ export function createOfflineDoctor(o) {
  * @param {Record<string, string | undefined>} [o.env]
  * @param {string} [o.platform]
  * @param {CheckContext["secrets"]} [o.secrets]
- * @param {{ doctorFindings?: () => Finding[] }} [o.supervisor]
+ * @param {{ doctorFindings?: () => Finding[], call?: Live["call"] }} [o.supervisor]
+ * @param {{ db: import("node:sqlite").DatabaseSync }} [o.state] The
+ *   server's database.
+ * @param {{ nowMs(): number }} [o.clock]
+ * @param {string} [o.cacheDir] `<OS cache dir>/plexus`.
+ * @param {string} [o.version] The server's version.
  * @returns {Record<string, import("../registry/handlers.js").Handler>}
  */
 export function createDoctorCommands(o) {
+  const supervisor = o.supervisor;
   return {
     "doctor.run": (args) =>
       runDoctor({
@@ -205,7 +304,17 @@ export function createDoctorCommands(o) {
         secrets: o.secrets,
         only: args.only,
         strict: args.strict,
-        live: { findings: () => o.supervisor?.doctorFindings?.() ?? [] },
+        now: o.clock ? () => /** @type {any} */ (o.clock).nowMs() : undefined,
+        version: o.version,
+        live: {
+          findings: () => supervisor?.doctorFindings?.() ?? [],
+          db: o.state?.db,
+          call: supervisor?.call
+            ? (id, method, params) =>
+                /** @type {any} */ (supervisor).call(id, method, params)
+            : undefined,
+          cacheDir: o.cacheDir,
+        },
       }),
   };
 }

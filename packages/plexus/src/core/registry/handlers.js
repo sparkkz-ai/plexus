@@ -322,6 +322,10 @@ export function createHandlers(options) {
         platform: options.server.platform,
         secrets: options.secrets?.store,
         supervisor: /** @type {any} */ (options.supervisor),
+        state: options.jobs?.state,
+        clock: options.jobs?.clock,
+        cacheDir: /** @type {any} */ (options.jobs)?.cacheDir,
+        version: options.version,
       })["doctor.run"]
     : notImplemented("doctor.run");
   if (options.storage) {
