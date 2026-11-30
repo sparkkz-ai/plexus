@@ -9,6 +9,7 @@ import { approvalView } from "./approval.js";
 import { createChat } from "./chat/chat.js";
 import { cmdView } from "./cmd.js";
 import { saveEdit as saveWithConflicts } from "./conflict.js";
+import { loadContributions } from "./contributions.js";
 import { closeTop, openDialog, trapFocus } from "./dialog.js";
 import { h } from "./dom.js";
 import { errorText } from "./errors.js";
@@ -137,6 +138,7 @@ export function saveEdit(options) {
 
 /** @type {Set<(reply: Reply) => void>} */
 const boardListeners = new Set();
+boardListeners.add((reply) => void loadContributions(reply.result));
 /** @type {Promise<Reply> | null} */
 let boardInFlight = null;
 /** @type {Promise<Reply> | null} */

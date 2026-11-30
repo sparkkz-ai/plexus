@@ -4,6 +4,7 @@
 
 import { appearanceTab } from "./appearance.js";
 import { boardSettingsTab } from "./board-settings.js";
+import { loadErrorList } from "./contributions.js";
 import { credentialsTab } from "./credentials.js";
 import { h } from "./dom.js";
 import { pluginsTab } from "./plugins.js";
@@ -118,6 +119,7 @@ export const settingsView = {
         ),
       ),
     );
+    if (current === "plugins") body.append(loadErrorList());
     return (tabs.get(current) ?? notBuilt).mount(body, ctx);
   },
 };

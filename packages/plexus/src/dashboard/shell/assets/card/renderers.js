@@ -1,7 +1,7 @@
 // Package card renderers (ux/contributions.md section 2): a registry of
 // `cardRenderer` modules by kind, the `ui` argument they get, and a guarded
-// call that falls back to the core renderer. Loading modules from installed
-// packages is plan DB-10; it calls `registerRenderer` for each one.
+// call that falls back to the core renderer. `contributions.js` loads the
+// modules of installed packages and calls `registerRenderer` for each one.
 
 import { h } from "../dom.js";
 import { matchRenderer } from "./model.js";
@@ -81,16 +81,39 @@ export function rendererFor(kind) {
   return match === null ? null : (modules.get(match) ?? null);
 }
 
+/** A renderer call that takes longer than this has failed. */
+const LIMIT_MS = 50;
+
 /**
- * Calls a renderer function with a frozen copy of the model. A throw or a
- * result that is not a `Node` is logged and returned as an error.
+ * Freezes `value` and everything in it.
+ * @template T
+ * @param {T} value
+ * @returns {T}
+ */
+function deepFreeze(value) {
+  if (value !== null && typeof value === "object") {
+    for (const v of Object.values(value)) deepFreeze(v);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/**
+ * Calls a renderer function with a frozen copy of the model. A throw, a
+ * result that is not a `Node` or a call over 50 ms is logged and returned
+ * as an error.
  * @param {RenderFn} fn
  * @param {any} model
  * @returns {{ node: Node } | { error: string }}
  */
 export function callRenderer(fn, model) {
   try {
-    const node = fn(Object.freeze(structuredClone(model)), ui);
+    const copy = deepFreeze(structuredClone(model));
+    const start = performance.now();
+    const node = fn(copy, ui);
+    if (performance.now() - start > LIMIT_MS) {
+      throw new Error(`took longer than ${LIMIT_MS} ms`);
+    }
     if (!(node instanceof Node)) throw new Error("did not return a Node");
     return { node };
   } catch (err) {
