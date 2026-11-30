@@ -2,6 +2,8 @@
 // effect `read`, `POST /api/cmd/` otherwise, with the cookie and
 // `X-Plexus-Client: dashboard`.
 
+import { hasUnsavedEdits, showSignedOut } from "./signed-out.js";
+
 /**
  * @typedef {import("./errors.js").ApiErrorShape} ApiErrorShape
  * @typedef {{ result: any, rev: number }} Reply
@@ -45,9 +47,18 @@ export function stayOnSignOut(on) {
   staying = on;
 }
 
-/** Goes to the sign-in screen once (a cookie that no longer works). */
+/**
+ * Goes to the sign-in screen once (a cookie that no longer works). With
+ * unsaved edits on the page it shows the signed-out modal instead, so the
+ * text stays to be copied (settings.md 3.3).
+ */
 export function toSignIn() {
   if (leaving || staying) return;
+  if (hasUnsavedEdits()) {
+    staying = true;
+    showSignedOut();
+    return;
+  }
   leaving = true;
   location.assign("/signin");
 }

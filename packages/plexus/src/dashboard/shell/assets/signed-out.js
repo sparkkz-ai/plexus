@@ -4,6 +4,21 @@
 
 import { h } from "./dom.js";
 
+/**
+ * True when the page holds typed text not yet saved: an open section or
+ * message editor, or a settings section marked `data-dirty`. Filter boxes
+ * and password fields do not count.
+ */
+export function hasUnsavedEdits() {
+  if (document.querySelector("[data-dirty]")) return true;
+  for (const el of document.querySelectorAll('textarea, input[type="text"]')) {
+    const box = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (el);
+    if (box.hasAttribute("data-px-filter")) continue;
+    if (box.value.trim() !== "" && box.value !== box.defaultValue) return true;
+  }
+  return false;
+}
+
 /** Shows the modal once. */
 export function showSignedOut() {
   if (document.querySelector(".px-signed-out")) return;

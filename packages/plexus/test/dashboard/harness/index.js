@@ -66,8 +66,10 @@ export async function loadChromium() {
  * Opens a page paired with a fresh server, or skips `t` and resolves with
  * null when Chromium is not installed.
  * @param {import("node:test").TestContext} t
- * @param {{ server?: Record<string, any> }} [options] `server`: extra
- *   `startServer` options, such as `handlers` or `plugins`.
+ * @param {{ server?: Record<string, any>, setup?: boolean }} [options]
+ *   `server`: extra `startServer` options, such as `handlers` or `plugins`.
+ *   `setup`: leave first-run setup unseen, so the first load may open
+ *   `#/setup` (ux/settings.md 4); by default it is marked seen.
  * @returns {Promise<PairedPage | null>}
  */
 export async function openPairedPage(t, options = {}) {
@@ -118,6 +120,11 @@ export async function openPairedPage(t, options = {}) {
   });
   // The page's clock starts at the server's injected time.
   await context.clock.install({ time: h.clock.nowMs() });
+  if (!options.setup) {
+    await context.addInitScript(() => {
+      localStorage.setItem("px.setup.seen", "1");
+    });
+  }
   const page = await context.newPage();
   await page.goto(await pairingLink());
   await page.waitForURL(`${baseUrl}/`);
