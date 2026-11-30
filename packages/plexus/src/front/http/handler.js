@@ -5,7 +5,7 @@
 import { fileURLToPath } from "node:url";
 import { failure, INTERNAL_MESSAGE } from "../../core/registry/index.js";
 import { ArgsError, bodyArgs, queryArgs } from "./args.js";
-import { readStatic, staticFile } from "./static.js";
+import { extPath, readStatic, staticFile } from "./static.js";
 
 /**
  * @typedef {import("node:http").IncomingMessage} IncomingMessage
@@ -42,6 +42,8 @@ import { readStatic, staticFile } from "./static.js";
  * @property {{ redeem(code: string, userAgent?: string): Promise<string | null> }} [pairing]
  *   Serves `GET /pair` (section 5): uses a code and resolves with the new
  *   cookie value, or null.
+ * @property {(pkg: string, file: string) => Promise<{ body: Buffer, type: string } | null>} [ext]
+ *   Serves `GET /ext/<package>/<file>` (section 1): the file, or null.
  */
 
 /** `X-Plexus-Client` values (section 2, H3). */
@@ -497,6 +499,16 @@ export function createHttpHandler(options) {
     if (req.method === "GET" && pathname === "/health") {
       await health(req, res, requestId);
       return;
+    }
+    if (req.method === "GET" && pathname.startsWith("/ext/") && options.ext) {
+      const want = extPath(pathname);
+      const found = want ? await options.ext(want.pkg, want.file) : null;
+      if (found) {
+        send(res, 200, requestId, found.type, found.body, {
+          "Cache-Control": "no-cache",
+        });
+        return;
+      }
     }
     const staticDir = options.staticDir ?? DASHBOARD_DIR;
     if (req.method === "GET") {

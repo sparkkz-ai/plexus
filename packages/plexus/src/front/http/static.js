@@ -20,20 +20,15 @@ const TYPES = {
 };
 
 /**
- * The file a static path names, or null when it names none. Only `/` and
- * files under `assets/` are served; a segment that is empty, `.`, `..` or
- * holds a separator names nothing.
- * @param {string} root The static folder.
- * @param {string} pathname The URL path, still percent-encoded.
- * @returns {string | null}
+ * The decoded segments of a URL path, or null when one is empty, `.`, `..`
+ * or holds a separator.
+ * @param {string} rest The path after its route prefix, still encoded.
+ * @returns {string[] | null}
  */
-export function staticFile(root, pathname) {
-  if (pathname === "/") return path.join(root, "index.html");
-  if (!pathname.startsWith("/assets/")) return null;
-  const assets = path.resolve(root, "assets");
+function segments(rest) {
   /** @type {string[]} */
   const parts = [];
-  for (const raw of pathname.slice("/assets/".length).split("/")) {
+  for (const raw of rest.split("/")) {
     let seg;
     try {
       seg = decodeURIComponent(raw);
@@ -45,6 +40,35 @@ export function staticFile(root, pathname) {
     }
     parts.push(seg);
   }
+  return parts;
+}
+
+/**
+ * The package and file `GET /ext/<package>/<file>` names, or null when the
+ * path names none (spec/api/http.md 1).
+ * @param {string} pathname The URL path, still percent-encoded.
+ * @returns {{ pkg: string, file: string } | null}
+ */
+export function extPath(pathname) {
+  const parts = segments(pathname.slice("/ext/".length));
+  if (!parts || parts.length < 2) return null;
+  return { pkg: parts[0], file: parts.slice(1).join("/") };
+}
+
+/**
+ * The file a static path names, or null when it names none. Only `/` and
+ * files under `assets/` are served; a segment that is empty, `.`, `..` or
+ * holds a separator names nothing.
+ * @param {string} root The static folder.
+ * @param {string} pathname The URL path, still percent-encoded.
+ * @returns {string | null}
+ */
+export function staticFile(root, pathname) {
+  if (pathname === "/") return path.join(root, "index.html");
+  if (!pathname.startsWith("/assets/")) return null;
+  const assets = path.resolve(root, "assets");
+  const parts = segments(pathname.slice("/assets/".length));
+  if (!parts) return null;
   const file = path.resolve(assets, ...parts);
   return file.startsWith(assets + path.sep) ? file : null;
 }
