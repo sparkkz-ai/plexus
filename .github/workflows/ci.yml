@@ -45,6 +45,7 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm run check:spec
+      - run: npm run check:docs
       - run: npm run check:coverage
 
   unit:
