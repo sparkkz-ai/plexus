@@ -334,6 +334,7 @@ test("ux:UX-README-12 keyboard: Alt+Right moves the focused card and announces i
   await tile(page, "a").getByRole("button").first().focus();
   await page.keyboard.press("Enter");
   await page.waitForURL(`${baseUrl}/#/card/job:a`);
+  await page.getByTestId("popup").waitFor();
   await page.keyboard.press("Escape");
   await page.getByTestId("popup").waitFor({ state: "hidden" });
 
