@@ -5,6 +5,7 @@
 
 import { mountAnnouncer } from "./announce.js";
 import * as api from "./api.js";
+import { createChat } from "./chat/chat.js";
 import { saveEdit as saveWithConflicts } from "./conflict.js";
 import { closeTop, openDialog, trapFocus } from "./dialog.js";
 import { h } from "./dom.js";
@@ -55,6 +56,8 @@ const TITLES = /** @type {Record<string, string>} */ ({
 
 /** @type {ReturnType<typeof createHeader> | null} */
 let header = null;
+/** @type {ReturnType<typeof createChat> | null} */
+let chat = null;
 /** @type {HTMLElement | null} */
 let main = null;
 /** @type {{ key: string, mounted: Mounted } | null} */
@@ -198,6 +201,7 @@ function refetchAll() {
   refreshBoard();
   void refreshCounts();
   refetchOpen();
+  chat?.refetch();
 }
 
 /** @param {string} name */
@@ -348,8 +352,7 @@ function shortcut(action, hdr) {
         ),
       ],
     });
-  }
-  // `chat` toggles the chat panel, which the chat item (DB-6) builds.
+  } else if (action === "chat") chat?.toggle();
 }
 
 function boot() {
@@ -359,7 +362,14 @@ function boot() {
   document.body.replaceChildren(top, main);
   mountToasts(document.body);
   mountAnnouncer(document.body);
-  const hdr = createHeader(top, { run: (command) => run(command) });
+  chat = createChat({ api, run });
+  const panel = chat;
+  document.body.append(panel.el);
+  const hdr = createHeader(top, {
+    run: (command) => run(command),
+    chat: () => panel.toggle(true),
+    toggleChat: () => panel.toggle(),
+  });
   header = hdr;
   boardListeners.add((reply) => hdr.board(reply.result));
 
@@ -377,6 +387,7 @@ function boot() {
       if (closeTop()) return;
       if (hdr.drawerOpen()) hdr.closeDrawer();
       else if (overlay) location.hash = mainHash;
+      else if (panel.isOpen()) panel.toggle(false);
       return;
     }
     if (e.defaultPrevented) return;
@@ -393,6 +404,7 @@ function boot() {
   });
 
   render();
+  panel.restore();
   refreshBoard();
   void refreshCounts();
 
@@ -411,6 +423,7 @@ function boot() {
       }
       current?.mounted.events?.(events);
       overlay?.mounted.events?.(events);
+      panel.events(events);
     },
     reset: refetchAll,
     back: refetchAll,

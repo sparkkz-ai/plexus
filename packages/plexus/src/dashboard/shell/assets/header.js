@@ -31,7 +31,8 @@ function dismissed(kind) {
 
 /**
  * @param {HTMLElement} container
- * @param {{ run: (command: string) => Promise<unknown> }} actions
+ * @param {{ run: (command: string) => Promise<unknown>,
+ *   chat?: () => void, toggleChat?: () => void }} actions
  */
 export function createHeader(container, actions) {
   /** @type {NeedsYouItem[]} */
@@ -92,6 +93,15 @@ export function createHeader(container, actions) {
       "div",
       { class: "px-header-end" },
       flag,
+      h(
+        "button",
+        {
+          type: "button",
+          class: "px-chat-button",
+          onclick: () => actions.toggleChat?.(),
+        },
+        "Chat",
+      ),
       h("a", { href: "#/settings/policy", "aria-label": "Settings" }, "⚙"),
       dot,
     ),
@@ -132,7 +142,10 @@ export function createHeader(container, actions) {
           {
             href: target ?? "#",
             onclick: (/** @type {Event} */ e) => {
-              if (!target) e.preventDefault();
+              if (!target) {
+                e.preventDefault();
+                actions.chat?.();
+              }
               toggleDrawer(false);
             },
           },
