@@ -30,6 +30,10 @@ export async function openProposalsHarness(t) {
       state: h.w.state,
       settings: h.sessions.settings,
       plexus: () => plexus,
+      setPlexus: (/** @type {Record<string, any>} */ next) => {
+        for (const k of Object.keys(plexus)) delete plexus[k];
+        Object.assign(plexus, next);
+      },
       layers: () => loadLayers({ configDir: h.w.configDir, packages: [], log }),
       packageIds: () => ["example-team-pack"],
       clock: h.w.clock,
