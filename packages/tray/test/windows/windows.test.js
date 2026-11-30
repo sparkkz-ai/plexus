@@ -397,6 +397,25 @@ test("plan:TR-2-9 permission requests from a window are refused", async (t) => {
   }
 });
 
+test("plan:FU-31-1 a permission check from a window is refused", async (t) => {
+  const h = await setup(t);
+  h.windows.app();
+  const session = h.host.sessions.get(PARTITION);
+  assert.ok(session);
+  for (const p of ["notifications", "media", "clipboard-read"]) {
+    assert.equal(h.host.check(session, p), false, p);
+  }
+});
+
+test("plan:FU-31-2 the window title stays the spec title after the page sets its own", async (t) => {
+  const h = await setup(t);
+  const win = h.windows.approval(ACTION);
+  assert.ok(win);
+  const fake = h.host.windows[0];
+  fake.pageTitle("Plexus dashboard");
+  assert.equal(fake.title, "Approve outward action");
+});
+
 test("plan:TR-2-10 nothing the main process hands a window holds the token", async (t) => {
   const h = await setup(t);
   h.windows.app();

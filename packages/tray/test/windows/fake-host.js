@@ -7,6 +7,8 @@
  * @typedef {object} FakeSession
  * @property {{ onBeforeSendHeaders(fn: Function): void, onHeadersReceived(fn: Function): void }} webRequest
  * @property {(fn: Function) => void} setPermissionRequestHandler
+ * @property {(fn: Function) => void} setPermissionCheckHandler
+ * @property {Function | null} check
  * @property {Function | null} before
  * @property {Function | null} received
  * @property {Function | null} permission
@@ -25,6 +27,7 @@ function fakeSession() {
     before: null,
     received: null,
     permission: null,
+    check: null,
     webRequest: {
       onBeforeSendHeaders(fn) {
         s.before = fn;
@@ -35,6 +38,9 @@ function fakeSession() {
     },
     setPermissionRequestHandler(fn) {
       s.permission = fn;
+    },
+    setPermissionCheckHandler(fn) {
+      s.check = fn;
     },
   };
   return s;
@@ -63,6 +69,24 @@ export function createFakeHost() {
     let destroyed = false;
     const win = {
       options: structuredClone(options),
+      title: options?.title ?? "",
+      /**
+       * The page sets its own title; Electron applies it unless
+       * `page-title-updated` is prevented.
+       * @param {string} title
+       */
+      pageTitle(title) {
+        let prevented = false;
+        const e = {
+          preventDefault() {
+            prevented = true;
+          },
+        };
+        for (const fn of winEvents["page-title-updated"] ?? []) {
+          fn(e, title);
+        }
+        if (!prevented) win.title = title;
+      },
       /** @type {string[]} */
       loaded: [],
       focused: 0,
@@ -178,6 +202,15 @@ export function createFakeHost() {
           resolve,
         );
       });
+    },
+    /**
+     * Asks the session's synchronous permission check handler.
+     * @param {FakeSession} session
+     * @param {string} permission
+     * @returns {boolean | null} null when no handler is set.
+     */
+    check(session, permission) {
+      return session.check ? session.check({}, permission, "", {}) : null;
     },
     /**
      * Asks the session's permission handler.
