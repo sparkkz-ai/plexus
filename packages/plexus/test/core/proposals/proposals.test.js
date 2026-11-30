@@ -841,3 +841,35 @@ skipOn(
     assert.equal(list.items[0].files[0].path, "config/profile.md");
   },
 );
+
+skipOn(
+  "win32",
+  "plan:LY-3a-14 a symbolic link above the proposal folder is invalid and no file content reaches the error",
+  OPTS,
+  async (t) => {
+    const h = await openProposalsHarness(t);
+    const s = worker(h);
+    await h.put(".plexus/secret-dir/leak/plexus.yaml", "pxa_SECRET: [\n");
+    const proposals = path.join(
+      h.w.dataDir,
+      ...runDir("3", "x").split("/").slice(0, -1),
+    );
+    await fs.mkdir(path.dirname(proposals), { recursive: true });
+    await fs.symlink(
+      path.join(h.w.dataDir, ".plexus", "secret-dir"),
+      proposals,
+    );
+    const res = await propose(h, s, "leak");
+    refused(res, "invalid");
+    assert.equal(JSON.stringify(res).includes("pxa_SECRET"), false);
+    assert.equal(h.proposals().length, 0);
+    // A parse error in the session's own folder names the line and column,
+    // not the text.
+    const other = worker(h, "4");
+    await other.put("bad", "config/settings.yaml", "timezone: [pxa_OWN\n");
+    const bad = await propose(h, other, "bad");
+    refused(bad, "invalid");
+    assert.equal(JSON.stringify(bad).includes("pxa_OWN"), false);
+    assert.match(bad.error.details.errors[0].message, /line \d+, column \d+/);
+  },
+);
