@@ -249,7 +249,10 @@ async function openTray(t) {
   });
   /** @type {string[]} */
   const cspErrors = [];
+  /** @type {string[]} */
+  const consoleLines = [];
   host.context.on("console", (m) => {
+    consoleLines.push(`${m.type()}: ${m.text()}`);
     if (/Content Security Policy/i.test(m.text())) cspErrors.push(m.text());
   });
   return {
@@ -264,8 +267,36 @@ async function openTray(t) {
     clients,
     logs,
     cspErrors,
+    consoleLines,
     now: h.clock.nowMs(),
   };
+}
+
+/**
+ * Waits for the Board in the app window; on timeout the error says what the
+ * page showed, its console, and the responses that were not 200.
+ * @param {NonNullable<Awaited<ReturnType<typeof openTray>>>} o
+ * @param {import("@playwright/test").Page} page
+ */
+async function boardShown(o, page) {
+  try {
+    await page.locator("[data-column]").first().waitFor({ timeout: 15000 });
+  } catch (err) {
+    const text = await page
+      .evaluate(() => document.body?.textContent ?? "")
+      .catch((e) => String(e));
+    const failed = o.host.seen
+      .filter((s) => s.status !== 200)
+      .map((s) => `${s.status} ${s.url} ${s.body.slice(0, 200)}`);
+    throw new Error(
+      [
+        `The Board did not show at ${page.url()}: ${err}`,
+        `Page text: ${text.slice(0, 500)}`,
+        `Responses not 200: ${failed.join(" | ") || "none"}`,
+        `Console: ${o.consoleLines.join(" | ") || "none"}`,
+      ].join("\n"),
+    );
+  }
 }
 
 /**
@@ -427,7 +458,7 @@ test(
     const a = makeAction(id("09"), o.now);
     o.actions.set(a.id, a);
     const page = await pageOf(o.windows.app());
-    await page.locator("[data-column]").first().waitFor({ timeout: 15000 });
+    await boardShown(o, page);
     assert.equal(page.url(), `${o.baseUrl}/`);
     assert.equal(
       await page.locator("text=This browser is not signed in").count(),
@@ -475,7 +506,7 @@ test(
       await pageOf(o.windows.approval(a.id)),
       await pageOf(o.windows.proposal(PROPOSAL.id)),
     ];
-    await pages[0].locator("[data-column]").first().waitFor({ timeout: 15000 });
+    await boardShown(o, pages[0]);
     await drawn(pages[1], a.id);
     await pages[2]
       .locator(`[data-proposal="${PROPOSAL.id}"]`)
