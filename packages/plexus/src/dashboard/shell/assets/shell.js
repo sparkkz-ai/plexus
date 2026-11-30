@@ -10,8 +10,10 @@ import { closeTop, openDialog, trapFocus } from "./dialog.js";
 import { h } from "./dom.js";
 import { errorText } from "./errors.js";
 import { createHeader } from "./header.js";
+import { inboxView } from "./inbox.js";
 import { globalAction, isTextField, SHORTCUTS } from "./keys.js";
 import { createLive } from "./live.js";
+import { outboxView } from "./outbox.js";
 import { parseRoute } from "./routes.js";
 import { createScreen } from "./screen.js";
 import { applyTheme } from "./theme.js";
@@ -36,6 +38,8 @@ const views = new Map([
   ["board", boardView],
   ["card", cardView],
   ["action", actionView],
+  ["inbox", inboxView],
+  ["outbox", outboxView],
 ]);
 const TITLES = /** @type {Record<string, string>} */ ({
   inbox: "Inbox",
