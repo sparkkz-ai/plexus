@@ -1,14 +1,17 @@
-// Config proposals, first part (behaviour `proposals.md`; data `documents.md`
-// section 13; api `commands/config.md`): `config.propose`,
-// `config.listProposals` and `custom.propose`. A session writes the proposed
-// files into its workspace; the server checks them against the allowed
-// paths, their schemas and the layer rules, and records their hashes. It
-// never writes the config folder here: applying is LY-3b.
+// Config proposals (behaviour `proposals.md`; data `documents.md` section
+// 13; api `commands/config.md`): `config.propose`, `config.listProposals`,
+// `config.applyProposal`, `config.rejectProposal` and `custom.propose`. A
+// session writes the proposed files into its workspace; the server checks
+// them against the allowed paths, their schemas and the layer rules, and
+// records their hashes. Applying, by the user or by the `auto` policy,
+// rechecks every hash and copies exactly the bytes it checked.
 
+import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
+import { applyPlexusDefaults, loadSettings } from "../config/index.js";
 import { jcsSha256, sha256Hex } from "../jcs/index.js";
 import { resolveLayers } from "../layers/index.js";
 import { frontMatterYaml } from "../layers/overlay.js";
@@ -36,6 +39,16 @@ import { unifiedDiff } from "./diff.js";
  *   user layers, in resolver order.
  * @property {() => string[] | Promise<string[]>} [packageIds] Installed
  *   package ids, for `custom.propose`.
+ * @property {{ nowMs(): number }} [clock] For the date of a CHANGES.md entry.
+ * @property {{ flush(): Promise<void>, enabled(): boolean }} [commits] Runs
+ *   the queued commits now, so an apply can return its commit id; with
+ *   `enabled()` false (`git_commits: false`) no commit is made.
+ * @property {(next: Record<string, any>) => void} [setPlexus] Receives
+ *   plexus.yaml after an applied proposal changes it.
+ * @property {(settings: Record<string, any>) => void} [setSettings] Receives
+ *   the effective settings after an applied proposal changes them.
+ * @property {import("../config/index.js").Env} [env]
+ * @property {() => import("../config/index.js").PackageDefaults[]} [packageDefaults]
  *
  * @typedef {{ path: string, rule: string, message: string }} ProposalError
  * @typedef {{ path: string, bytes: Buffer | null, large: boolean }} FoundFile
@@ -47,6 +60,8 @@ import { unifiedDiff } from "./diff.js";
 export const PROPOSAL_COMMANDS = Object.freeze([
   "custom.propose",
   "config.propose",
+  "config.applyProposal",
+  "config.rejectProposal",
   "config.listProposals",
 ]);
 
@@ -290,6 +305,156 @@ function proposedUserLayer(base, files, errors) {
 /** @param {Finding} f */
 const findingKey = (f) => `${f.path}\0${f.rule}\0${f.message}`;
 
+// plexus.yaml, settings and plain Markdown are not front matter documents of
+// a kind the store knows: a kind with no grammar writes the text as given
+// (as `config.set` does).
+const RAW_KIND = "Run record";
+const CHANGES_FILE = "custom/CHANGES.md";
+
+/**
+ * The `<kind>:<name>` of a Change entry (documents.md 1.4) for a file under
+ * `custom/`, or null for a file outside it.
+ * @param {string} rel
+ * @returns {string | null}
+ */
+export function changeName(rel) {
+  const parts = rel.split("/");
+  if (parts[0] !== "custom") return null;
+  const stem = (/** @type {string} */ f) => f.replace(/\.[^.]*$/, "");
+  const last = parts[parts.length - 1];
+  switch (parts[1]) {
+    case "skills":
+      return `skill:${parts[2]}`;
+    case "fragments":
+      return `fragment:${stem(parts.slice(2).join("/"))}`;
+    case "overlays":
+      return `overlay ${parts[2].replace(/s$/, "")}:${stem(parts.slice(3).join("/"))}`;
+    case "job-types":
+      return `job_type:${stem(last)}`;
+    default:
+      return `${parts[1]}:${stem(last)}`;
+  }
+}
+
+/**
+ * Top-level keys whose values differ between two YAML texts.
+ * @param {string | null} before
+ * @param {string} after
+ * @returns {string[]}
+ */
+function changedKeys(before, after) {
+  /** @param {string | null} text @returns {Record<string, unknown>} */
+  const parse = (text) => {
+    try {
+      const v = text === null ? null : YAML.parse(text, { version: "1.2" });
+      return v !== null && typeof v === "object" ? v : {};
+    } catch {
+      return {};
+    }
+  };
+  const a = parse(before);
+  const b = parse(after);
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
+    .sort();
+}
+
+/**
+ * The newest commit of the config repository that touched `rel`, or null.
+ * @param {string} configDir
+ * @param {string} rel
+ * @returns {Promise<string | null>}
+ */
+function lastCommit(configDir, rel) {
+  /** @type {NodeJS.ProcessEnv} */
+  const env = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!/^GIT_/i.test(key)) env[key] = value;
+  }
+  Object.assign(env, { GIT_LITERAL_PATHSPECS: "1", GIT_TERMINAL_PROMPT: "0" });
+  return new Promise((resolve) => {
+    const child = execFile(
+      "git",
+      ["log", "-1", "--format=%H", "--", rel],
+      { cwd: configDir, env, timeout: 30000, windowsHide: true },
+      (err, stdout) => {
+        const sha = String(stdout ?? "").trim();
+        resolve(!err && /^[0-9a-f]{40,64}$/.test(sha) ? sha : null);
+      },
+    );
+    child.stdin?.end();
+  });
+}
+
+/**
+ * The proposing session's box (proposals.md "Messages"): the session while
+ * it has not ended; else the job orchestrator's box when one holds the
+ * job's lease; else the orchestrator's.
+ * @param {import("node:sqlite").DatabaseSync} db
+ * @param {Record<string, any>} row
+ */
+function proposerBox(db, row) {
+  const s = /** @type {{ state: string } | undefined} */ (
+    db.prepare("SELECT state FROM sessions WHERE id = ?").get(row.session)
+  );
+  if (s && s.state !== "ended") return `session:${row.session}`;
+  const lease = db
+    .prepare("SELECT 1 FROM role_leases WHERE role = ?")
+    .get(`job_orchestrator:${row.job}`);
+  return lease ? `role:job_orchestrator:${row.job}` : "role:orchestrator";
+}
+
+/**
+ * Inserts the `notice` about a decided proposal into the proposer's box and
+ * returns its `message.created` event.
+ * @param {import("../store/state/index.js").WriteTransaction} tx
+ * @param {Record<string, any>} row
+ * @param {string} from The message's `from_actor`.
+ * @param {string} actor The event actor.
+ * @param {"applied" | "rejected"} state
+ * @param {string} [note]
+ */
+function noticeProposer(tx, row, from, actor, state, note) {
+  const id = tx.nextId();
+  const mailbox = proposerBox(tx.db, row);
+  const data =
+    note === undefined
+      ? { proposal: row.id, state }
+      : { proposal: row.id, state, note };
+  tx.db
+    .prepare(
+      `INSERT INTO messages (id, mailbox, kind, from_actor, job, run, body, data, created_at)
+       VALUES (?, ?, 'notice', ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      id,
+      mailbox,
+      from,
+      row.job,
+      row.run,
+      `Proposal ${row.name} ${state}${note === undefined ? "." : `: ${note}`}`,
+      JSON.stringify(data),
+      tx.nowMs,
+    );
+  return {
+    type: "message.created",
+    actor,
+    job: row.job,
+    run: row.run,
+    data: { message_id: id, mailbox, kind: "notice" },
+  };
+}
+
+/**
+ * A user decision's `via`: `dashboard` for the cookie, `tray` for the user
+ * token (api README 2.3).
+ * @param {import("../registry/credentials.js").Caller} caller
+ */
+const userVia = (caller) =>
+  /** @type {{ browser?: string }} */ (caller).browser === undefined
+    ? "tray"
+    : "dashboard";
+
 /**
  * @param {ProposalDeps} deps
  * @returns {Record<string, Handler>}
@@ -485,6 +650,232 @@ export function createProposalCommands(deps) {
     }
   }
 
+  /**
+   * @param {string} id
+   * @returns {Record<string, any>}
+   */
+  function load(id) {
+    const row = /** @type {Record<string, any> | undefined} */ (
+      db().prepare("SELECT * FROM proposals WHERE id = ?").get(id)
+    );
+    if (!row) {
+      throw new CommandError("not_found", `Proposal ${id} does not exist.`);
+    }
+    return row;
+  }
+
+  /** @param {Record<string, any>} row */
+  function notProposed(row) {
+    return new CommandError(
+      "conflict",
+      `Proposal ${row.name} is ${row.state}, not proposed.`,
+    );
+  }
+
+  /**
+   * Step 1 of applying: each proposed file is still the regular file it was,
+   * with its recorded hash, and each config file it replaces still has its
+   * recorded base hash. Returns the bytes checked, so exactly those are
+   * written.
+   * @param {Record<string, any>} row
+   * @returns {Promise<{ path: string, bytes: Buffer, base: Buffer | null }[]>}
+   */
+  async function verify(row) {
+    /** @type {StoredFile[]} */
+    const stored = JSON.parse(row.files);
+    const dataDir = await fs.realpath(deps.dataDir);
+    const out = [];
+    /** @type {string[]} */
+    const stale = [];
+    for (const f of stored) {
+      const bytes = await proposedBytes(dataDir, row.path, f);
+      const base = await readOrNull(configFile(f.path));
+      const baseHash = base === null ? null : sha256Hex(base);
+      if (bytes === null || baseHash !== f.base_sha256) stale.push(f.path);
+      else out.push({ path: f.path, bytes, base });
+    }
+    if (stale.length > 0) {
+      throw new CommandError(
+        "conflict",
+        `Proposal ${row.name} changed since it was proposed: ${stale.join(", ")}. Propose again.`,
+        { paths: stale },
+      );
+    }
+    return out;
+  }
+
+  /**
+   * Applies a proposal (proposals.md "Applying"), as one write: the hash
+   * checks under the store lock, the files and the CHANGES.md entries, then
+   * the row, its events and the notice. A failure restores the files and
+   * leaves the proposal `proposed`. Then commits the config repository and
+   * records the commit id.
+   * @param {HandlerContext} ctx
+   * @param {string} id
+   * @param {{ by: "user" | "policy", via: string, actor: string, confirm?: string }} how
+   */
+  async function applyProposal(ctx, id, how) {
+    let row = load(id);
+    /** @type {{ path: string, bytes: Buffer, base: Buffer | null }[]} */
+    let files = [];
+    /** @type {{ file: string, keys: string[] }[]} */
+    const changed = [];
+    await ctx.write({
+      job: row.job,
+      detail: row.name,
+      actor: how.actor,
+      async check() {
+        row = load(id);
+        if (row.state !== "proposed") throw notProposed(row);
+        if (how.confirm !== undefined) {
+          const current = jcsSha256({
+            id: row.id,
+            files: JSON.parse(row.files),
+          });
+          if (how.confirm !== current) {
+            throw new CommandError(
+              "conflict",
+              `The confirm hash is not the current hash of proposal ${row.name}.`,
+              { current },
+            );
+          }
+        }
+        files = await verify(row);
+      },
+      async documents(docs) {
+        /** @type {string[]} */
+        const entries = [];
+        const date = isoWithOffset(
+          deps.clock?.nowMs() ?? Date.now(),
+          timezone(),
+        ).slice(0, 10);
+        for (const f of files) {
+          const text = f.bytes.toString("utf8");
+          await docs.write(configFile(f.path), text, RAW_KIND);
+          if (f.path in YAML_SCHEMAS) {
+            changed.push({
+              file: f.path,
+              keys: changedKeys(f.base?.toString("utf8") ?? null, text),
+            });
+          }
+          const name = changeName(f.path);
+          if (name !== null) entries.push(`- ${date} ${name} — ${row.reason}`);
+        }
+        if (entries.length > 0) {
+          const current =
+            (await readOrNull(configFile(CHANGES_FILE)))?.toString("utf8") ??
+            "# Changes\n";
+          const head = current.replace(/\n*$/, "\n");
+          const sep = /^- /m.test(head) ? "" : "\n";
+          await docs.write(
+            configFile(CHANGES_FILE),
+            `${head}${sep}${entries.join("\n")}\n`,
+            RAW_KIND,
+          );
+        }
+      },
+      rows(tx) {
+        const now = /** @type {Record<string, any>} */ (
+          tx.db.prepare("SELECT * FROM proposals WHERE id = ?").get(id)
+        );
+        if (now.state !== "proposed") throw notProposed(now);
+        tx.db
+          .prepare(
+            `UPDATE proposals SET state = 'applied', decided_at = ?, decision = ?, rev = rev + 1
+             WHERE id = ?`,
+          )
+          .run(tx.nowMs, JSON.stringify({ by: how.by, via: how.via }), id);
+        return {
+          events: [
+            {
+              type: "proposal.state",
+              actor: how.actor,
+              job: row.job,
+              run: row.run,
+              data: {
+                proposal_id: id,
+                name: row.name,
+                from: "proposed",
+                to: "applied",
+                tier: row.tier,
+                reason: row.reason,
+              },
+            },
+            ...changed.map((c) => ({
+              type: "config.changed",
+              actor: how.actor,
+              data: c,
+            })),
+            noticeProposer(
+              tx,
+              row,
+              how.by === "user" ? "user" : "server",
+              how.actor,
+              "applied",
+            ),
+          ],
+        };
+      },
+    });
+    await reload(files.map((f) => f.path));
+    if (deps.commits?.enabled()) {
+      await deps.commits.flush();
+      const commit = await lastCommit(deps.configDir, files[0].path);
+      if (commit !== null) {
+        await ctx.write({
+          job: row.job,
+          detail: row.name,
+          actor: how.actor,
+          rows(tx) {
+            tx.db
+              .prepare(
+                "UPDATE proposals SET commit_id = ?, rev = rev + 1 WHERE id = ?",
+              )
+              .run(commit, id);
+          },
+        });
+      }
+    }
+    return view(load(id));
+  }
+
+  /**
+   * Hands a changed plexus.yaml or settings file to the running server, as
+   * `policy.set` and `config.set` do; `plugins` and `packages` take effect
+   * at restart, and `host` and `runtime` change through their own commands.
+   * @param {string[]} paths
+   */
+  async function reload(paths) {
+    if (paths.includes("plexus.yaml") && deps.setPlexus && deps.plexus) {
+      try {
+        const text = await fs.readFile(configFile("plexus.yaml"), "utf8");
+        const p = applyPlexusDefaults(YAML.parse(text, { version: "1.2" }));
+        deps.setPlexus({
+          ...deps.plexus(),
+          send_policy: p.send_policy,
+          reviewers: p.reviewers,
+          proposals: p.proposals,
+          retention: p.retention,
+        });
+      } catch {
+        // The file passed its schema at propose time; a later failure is
+        // reported by `doctor` and at the next start.
+      }
+    }
+    if (paths.includes("config/settings.yaml") && deps.setSettings) {
+      try {
+        const loaded = await loadSettings({
+          configDir: deps.configDir,
+          env: deps.env ?? {},
+          packageDefaults: deps.packageDefaults?.() ?? [],
+        });
+        deps.setSettings(loaded.settings);
+      } catch {
+        // As above: `doctor` reports invalid effective settings.
+      }
+    }
+  }
+
   return {
     async "config.propose"(args, ctx) {
       // A user has no session to record and edits config files directly
@@ -613,11 +1004,83 @@ export function createProposalCommands(deps) {
           },
         })
       );
-      return view(
-        /** @type {any} */ (
-          db().prepare("SELECT * FROM proposals WHERE id = ?").get(id)
-        ),
-      );
+      // `auto` applies a custom proposal at once, but only from the
+      // proposer's own folder: a worker naming another run's folder waits
+      // for the user.
+      const own_folder =
+        run === (own?.run ?? null) && (own?.job == null || own.job === job);
+      if (
+        tier === "custom" &&
+        own_folder &&
+        deps.plexus?.().proposals?.custom === "auto"
+      ) {
+        try {
+          return await applyProposal(ctx, id, {
+            by: "policy",
+            via: "auto",
+            actor: "server",
+          });
+        } catch (e) {
+          // A file changed since it was checked: it stays proposed.
+          if (!(e instanceof CommandError && e.code === "conflict")) throw e;
+        }
+      }
+      return view(load(id));
+    },
+
+    async "config.applyProposal"(args, ctx) {
+      return applyProposal(ctx, args.id, {
+        by: "user",
+        via: userVia(ctx.caller),
+        actor: /** @type {string} */ (ctx.actor),
+        confirm: args.confirm,
+      });
+    },
+
+    async "config.rejectProposal"(args, ctx) {
+      const row = load(args.id);
+      const actor = /** @type {string} */ (ctx.actor);
+      await ctx.write({
+        job: row.job,
+        detail: row.name,
+        rows(tx) {
+          const now = /** @type {Record<string, any>} */ (
+            tx.db.prepare("SELECT * FROM proposals WHERE id = ?").get(row.id)
+          );
+          if (now.state !== "proposed") throw notProposed(now);
+          const decision = {
+            by: "user",
+            via: userVia(ctx.caller),
+            note: args.note,
+          };
+          tx.db
+            .prepare(
+              `UPDATE proposals SET state = 'rejected', decided_at = ?, decision = ?, rev = rev + 1
+               WHERE id = ?`,
+            )
+            .run(tx.nowMs, JSON.stringify(decision), row.id);
+          return {
+            events: [
+              {
+                type: "proposal.state",
+                actor,
+                job: row.job,
+                run: row.run,
+                data: {
+                  proposal_id: row.id,
+                  name: row.name,
+                  from: "proposed",
+                  to: "rejected",
+                  tier: row.tier,
+                  reason: row.reason,
+                },
+              },
+              noticeProposer(tx, now, "user", actor, "rejected", args.note),
+            ],
+          };
+        },
+      });
+      return view(load(row.id));
     },
 
     async "config.listProposals"(args, ctx) {

@@ -732,6 +732,9 @@ export async function startServer(options) {
           await regenerateAgentFiles();
         },
       },
+      proposals: {
+        commits: { flush: () => writePath.flush(), enabled: () => git.enabled },
+      },
     });
     persistPluginState(table, {
       configDir,

@@ -186,6 +186,8 @@ export function registryList(loaded, version) {
  * @param {import("../config/commands/index.js").ConfigCommandsDeps} [options.config]
  *   The config folder, plexus.yaml, plugins and layers the config commands
  *   use. Without it they answer like stubs.
+ * @param {{ commits?: { flush(): Promise<void>, enabled(): boolean } }} [options.proposals]
+ *   Lets `config.applyProposal` commit at once and return the commit id.
  * @param {{ wrap(table: Record<string, Handler>): Record<string, Handler> }} [options.review]
  *   Review mode (`createReview`): wraps the outbox and policy handlers.
  *   Without it a review outlet's action waits for the user.
@@ -294,6 +296,11 @@ export function createHandlers(options) {
         configDir: options.config.configDir,
         plexus: options.config.plexus,
         layers: options.config.layers,
+        setPlexus: options.config.setPlexus,
+        setSettings: options.config.setSettings,
+        env: options.config.env,
+        packageDefaults: options.config.packageDefaults,
+        commits: options.proposals?.commits,
         packageIds: async () =>
           list
             ? (await list({})).packages.map((/** @type {any} */ p) => p.id)

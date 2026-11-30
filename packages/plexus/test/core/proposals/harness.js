@@ -30,8 +30,14 @@ export async function openProposalsHarness(t) {
       state: h.w.state,
       settings: h.sessions.settings,
       plexus: () => plexus,
+      setPlexus: (/** @type {Record<string, any>} */ next) => {
+        for (const k of Object.keys(plexus)) delete plexus[k];
+        Object.assign(plexus, next);
+      },
       layers: () => loadLayers({ configDir: h.w.configDir, packages: [], log }),
       packageIds: () => ["example-team-pack"],
+      clock: h.w.clock,
+      commits: { flush: () => h.w.wp.flush(), enabled: () => true },
     }),
   );
   return Object.assign(h, {
@@ -89,6 +95,39 @@ export async function openProposalsHarness(t) {
         );
       return { id, token };
     },
+    /**
+     * The config repository's commits, newest first, as `{sha, subject}`.
+     * @returns {Promise<{ sha: string, subject: string }[]>}
+     */
+    async configLog() {
+      const out = await h.w.gitOut(h.w.configDir, ["log", "--format=%H %s"]);
+      return out
+        .split("\n")
+        .filter(Boolean)
+        .map((/** @type {string} */ l) => ({
+          sha: l.slice(0, l.indexOf(" ")),
+          subject: l.slice(l.indexOf(" ") + 1),
+        }));
+    },
+    /** @param {string} rel @returns {Promise<string | null>} */
+    async readConfig(rel) {
+      try {
+        return await fs.readFile(
+          path.join(h.w.configDir, ...rel.split("/")),
+          "utf8",
+        );
+      } catch {
+        return null;
+      }
+    },
+    /** @param {string} mailbox @returns {any[]} */
+    notices: (mailbox) =>
+      h
+        .all(
+          "SELECT * FROM messages WHERE mailbox = ? AND kind = 'notice' ORDER BY seq",
+          mailbox,
+        )
+        .map((/** @type {any} */ m) => ({ ...m, data: JSON.parse(m.data) })),
     /** @returns {any[]} */
     proposals: () => h.all("SELECT * FROM proposals ORDER BY created_at, id"),
   });
