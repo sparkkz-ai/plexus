@@ -3,4 +3,3 @@
 // registry other than a `client` command has a handler or is listed here.
 
 /** The commands answered by `notImplemented`. */
-export const NOT_IMPLEMENTED = Object.freeze([]);

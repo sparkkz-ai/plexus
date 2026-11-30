@@ -828,7 +828,9 @@ export function createProposalCommands(deps) {
           actor: how.actor,
           rows(tx) {
             tx.db
-              .prepare("UPDATE proposals SET commit_id = ? WHERE id = ?")
+              .prepare(
+                "UPDATE proposals SET commit_id = ?, rev = rev + 1 WHERE id = ?",
+              )
               .run(commit, id);
           },
         });
@@ -839,7 +841,8 @@ export function createProposalCommands(deps) {
 
   /**
    * Hands a changed plexus.yaml or settings file to the running server, as
-   * `config.set` does; `plugins` and `packages` take effect at restart.
+   * `policy.set` and `config.set` do; `plugins` and `packages` take effect
+   * at restart, and `host` and `runtime` change through their own commands.
    * @param {string[]} paths
    */
   async function reload(paths) {
@@ -849,6 +852,8 @@ export function createProposalCommands(deps) {
         const p = applyPlexusDefaults(YAML.parse(text, { version: "1.2" }));
         deps.setPlexus({
           ...deps.plexus(),
+          send_policy: p.send_policy,
+          reviewers: p.reviewers,
           proposals: p.proposals,
           retention: p.retention,
         });
