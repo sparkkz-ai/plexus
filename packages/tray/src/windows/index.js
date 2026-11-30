@@ -157,6 +157,7 @@ export function createWindows(d) {
         /** @type {(ok: boolean) => void} */ callback,
       ) => callback(false),
     );
+    session.setPermissionCheckHandler(() => false);
   };
 
   /**
@@ -197,6 +198,7 @@ export function createWindows(d) {
     win.on("closed", () => {
       if (open.get(key) === win) open.delete(key);
     });
+    win.on("page-title-updated", (/** @type {any} */ e) => e.preventDefault());
     const wc = win.webContents;
     hook(wc.session);
     /** @param {any} event @param {string} [url] */
