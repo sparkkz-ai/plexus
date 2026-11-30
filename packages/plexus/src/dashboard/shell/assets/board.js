@@ -18,6 +18,7 @@ import {
 import { openNewJob } from "./board/new-job.js";
 import { onRenderers } from "./card/renderers.js";
 import { tileContent } from "./card/tile.js";
+import { actionButtons } from "./contributions.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { acceptForm } from "./inbox.js";
@@ -352,10 +353,18 @@ export const boardView = {
             label,
           ),
       );
+      const model = columns()
+        .flatMap((c) => c.cards)
+        .find((c) => c.id === cardId);
+      const extra = actionButtons(model, {
+        role: "menuitem",
+        after: () => dialog.close(),
+      });
       const menu = h(
         "div",
         { role: "menu", "aria-label": `Move ${slug(cardId)}` },
         items.length > 0 ? items : h("p", {}, "No moves here."),
+        extra.length > 0 ? [h("hr", { role: "separator" }), ...extra] : null,
       );
       const dialog = openDialog({
         title: `Move ${slug(cardId)}`,
@@ -469,7 +478,9 @@ export const boardView = {
             type: "button",
             class: "px-tile",
             onclick: () => {
-              location.hash = `#/card/${encodeURIComponent(c.id).replace(/%3A/gi, ":")}`;
+              location.hash = String(c.id).startsWith("action:")
+                ? `#/action/${encodeURIComponent(String(c.id).slice(7))}`
+                : `#/card/${encodeURIComponent(c.id).replace(/%3A/gi, ":")}`;
             },
           },
           ...tileContent(c, Date.now()),

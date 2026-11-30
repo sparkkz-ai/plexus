@@ -8,6 +8,7 @@ import { askOutcome, askWaiting } from "../board/ask.js";
 import { labelEditor } from "../board/labels.js";
 import { renderMarkdown } from "../chat/markdown.js";
 import { saveEdit } from "../conflict.js";
+import { actionButtons, cardModel } from "../contributions.js";
 import { openDialog } from "../dialog.js";
 import { h, shortId } from "../dom.js";
 import { errorText } from "../errors.js";
@@ -15,6 +16,7 @@ import { clockText, timeText } from "../time.js";
 import { showToast } from "../toasts.js";
 import { fileLink } from "./files.js";
 import { popupSections, runFiles } from "./model.js";
+import { callRenderer, onRenderers, rendererFor } from "./renderers.js";
 
 /** A job's Markdown: hard-wrapped lines join into one paragraph. @param {string} text */
 const markdown = (text) => renderMarkdown(text, { softBreaks: true });
@@ -200,7 +202,34 @@ export function jobPopup(el, slug, ctx, failed) {
         { type: "button", onclick: () => void ask(job) },
         "Ask orchestrator…",
       ),
+      ...actionButtons(model(job)),
     );
+  }
+
+  /**
+   * The job's card model from the board, or one built from the job.
+   * @param {any} job
+   */
+  function model(job) {
+    return (
+      cardModel(`job:${job.id}`) ?? {
+        ...job,
+        kind: `job:${job.type}`,
+        id: `job:${job.id}`,
+      }
+    );
+  }
+
+  /**
+   * A package's popup body for the job's kind: null when there is none,
+   * else its node or, when it fails, the `⚠` marker.
+   * @param {any} job
+   * @returns {{ node: Node } | { error: string } | null}
+   */
+  function contributed(job) {
+    const card = model(job);
+    const popup = rendererFor(String(card.kind))?.popup;
+    return popup ? callRenderer(popup, card) : null;
   }
 
   /** Ask orchestrator (section 3.2.1). @param {any} job */
@@ -755,7 +784,28 @@ export function jobPopup(el, slug, ctx, failed) {
     failed,
     render: ({ job, refs, outbox, reminders, pending }) => {
       title.textContent = job.title;
+      const pkg = contributed(job);
+      if (pkg && "node" in pkg) {
+        return [
+          header(job),
+          actionRow(job),
+          ...flags(outbox, pending),
+          pkg.node,
+          ...popupSections(job)
+            .filter((s) => s.name === "Sessions")
+            .map((s) => section(job, s)),
+          outboxPart(outbox),
+          runs(job),
+        ].filter((x) => x !== null);
+      }
       return [
+        pkg && "error" in pkg
+          ? h(
+              "span",
+              { class: "px-tile-error", title: `Renderer error: ${pkg.error}` },
+              "⚠",
+            )
+          : null,
         header(job),
         actionRow(job),
         ...flags(outbox, pending),
@@ -773,8 +823,12 @@ export function jobPopup(el, slug, ctx, failed) {
     },
   });
   void screen.refetch();
+  const offRenderers = onRenderers(() => {
+    if (editing.size === 0) refetch();
+  });
 
   return {
+    unmount: offRenderers,
     refetch: () => {
       if (editing.size === 0) refetch();
     },

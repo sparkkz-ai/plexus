@@ -7,6 +7,25 @@ import { tileRows } from "./model.js";
 import { callRenderer, rendererFor } from "./renderers.js";
 
 /**
+ * One chip of row 4: a package's `chip` for a ref whose `ref:<system>/<kind>`
+ * has one, else the core chip.
+ * @param {any} card
+ * @param {string} text
+ * @returns {Node}
+ */
+function chip(card, text) {
+  const ref = (card.refs ?? []).find(
+    (/** @type {any} */ r) => String(r.id) === text,
+  );
+  const draw = ref && rendererFor(`ref:${ref.system}/${ref.kind}`)?.chip;
+  if (draw) {
+    const out = callRenderer(draw, { ...card, refs: [ref] });
+    if ("node" in out) return out.node;
+  }
+  return h("span", { class: "px-chip" }, text);
+}
+
+/**
  * The core's rows.
  * @param {any} card
  * @param {number} nowMs
@@ -33,7 +52,7 @@ function coreTile(card, nowMs) {
       ? h(
           "span",
           { class: "px-tile-chips" },
-          rows.chips.map((c) => h("span", { class: "px-chip" }, c)),
+          rows.chips.map((c) => chip(card, c)),
         )
       : null,
     h(
