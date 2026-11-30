@@ -149,9 +149,11 @@ function inlineNodes(text) {
 /**
  * Renders Markdown as DOM nodes; raw HTML stays text.
  * @param {string} text
+ * @param {{ softBreaks?: boolean }} [options] `softBreaks`: a line break
+ *   inside a paragraph is a space, as in a hard-wrapped document.
  * @returns {HTMLElement}
  */
-export function renderMarkdown(text) {
+export function renderMarkdown(text, options = {}) {
   return h(
     "div",
     { class: "px-md" },
@@ -171,9 +173,11 @@ export function renderMarkdown(text) {
           return h(
             "p",
             {},
-            block.lines.flatMap((line, i) =>
-              i === 0 ? inlineNodes(line) : [h("br"), ...inlineNodes(line)],
-            ),
+            options.softBreaks
+              ? inlineNodes(block.lines.join(" "))
+              : block.lines.flatMap((line, i) =>
+                  i === 0 ? inlineNodes(line) : [h("br"), ...inlineNodes(line)],
+                ),
           );
       }
     }),

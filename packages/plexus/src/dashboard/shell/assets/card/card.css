@@ -1,0 +1,85 @@
+/* The card (ux/board.md section 3): tile rows and markers, the popup's
+   parts, and file links with their zone chip. */
+.px-tile-flags,
+.px-tile-foot {
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.px-tile-foot {
+  font-size: 13px;
+}
+.px-tile-title,
+.px-tile-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.px-tile-text,
+.px-tile-foot,
+.px-tile-pending {
+  color: var(--px-muted);
+}
+.px-tile {
+  user-select: none;
+}
+.px-column li[data-pending] {
+  border-style: dashed;
+}
+.px-column li[data-pending] .px-tile-title {
+  color: var(--px-muted);
+}
+.px-column li[data-attention] {
+  border-left: 3px solid var(--px-warn);
+}
+.px-tile-error {
+  color: var(--px-warn);
+}
+.px-card-meta,
+.px-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.px-card-attention {
+  color: var(--px-warn);
+}
+.px-card-pending {
+  color: var(--px-muted);
+}
+.px-card-part {
+  border-top: 1px solid var(--px-line);
+  margin-top: 8px;
+}
+.px-card-part > header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.px-card-part h3 {
+  font-size: 15px;
+  margin: 6px 0;
+}
+.px-card-part textarea,
+.px-card-part input,
+.px-card select {
+  font: inherit;
+  color: var(--px-ink);
+  background: var(--px-card);
+  border: 1px solid var(--px-line);
+  max-width: 100%;
+}
+.px-card-part textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.px-file {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}

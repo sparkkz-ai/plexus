@@ -1,0 +1,196 @@
+// The card's pure helpers (ux/board.md section 3): the tile's rows, which
+// package renderer applies to a kind, the popup's sections, and the zone of
+// a file link. No DOM here, so unit tests run without a browser.
+
+const PROJECT = "project:";
+const MAX_CHIPS = 4;
+const MAX_TEXT = 20000;
+const LOG_ENTRIES = 10;
+const ALWAYS = ["Where I am", "Next steps"];
+const READ_ONLY = ["Sessions", "Log"];
+
+/**
+ * @typedef {object} TileRows
+ * @property {string | null} attention Row 1.
+ * @property {boolean} pending Row 1: `⧗ Pending`.
+ * @property {string} title Row 2.
+ * @property {string | null} text Row 3; null when there is none.
+ * @property {string[]} chips Row 4: at most 4, then `+n`.
+ * @property {string} id Row 5: the job id or a short id.
+ * @property {string} age Row 5: the time since `updated`.
+ * @property {"✓" | "✕" | null} mark Row 5: a done job's outcome.
+ *
+ * @typedef {object} PopupSection
+ * @property {string} name
+ * @property {string} text At most 20,000 characters; the Log's last 10 entries.
+ * @property {boolean} cut The text was longer than the popup shows.
+ * @property {"section" | "line" | "decide" | null} edit `section`: a text
+ *   area (`job.setSection`); `line`: the one-line Card field; `decide`:
+ *   + Add (`job.decide`); null: read-only.
+ */
+
+/**
+ * "now", "5m", "3h" or "2d" since `iso`.
+ * @param {string} iso
+ * @param {number} nowMs
+ */
+export function ageShort(iso, nowMs) {
+  const s = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / 1000));
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+
+/**
+ * The text of each tile row (section 3.1).
+ * @param {any} card A card model.
+ * @param {number} nowMs
+ * @returns {TileRows}
+ */
+export function tileRows(card, nowMs) {
+  const id = String(card.id);
+  const job = id.startsWith("job:");
+  const kind = String(card.kind);
+  const type = kind.startsWith("job:") ? kind.slice(4) : null;
+  const project = (card.labels ?? []).find((/** @type {string} */ l) =>
+    l.startsWith(PROJECT),
+  );
+  const refs = /** @type {any[]} */ (card.refs ?? []);
+  const primary = refs.find((r) => r.role === "primary");
+  const items = [
+    project ? project.slice(PROJECT.length) : null,
+    type && type !== "task" ? type : null,
+    primary ? String(primary.id) : null,
+    ...refs.filter((r) => r !== primary).map((r) => String(r.id)),
+  ].filter((x) => x !== null);
+  const chips =
+    items.length > MAX_CHIPS
+      ? [...items.slice(0, MAX_CHIPS), `+${items.length - MAX_CHIPS}`]
+      : items;
+  const tile = String(card.tile ?? "");
+  const text =
+    tile ||
+    (card.status === "waiting" && card.waiting_on
+      ? `Waiting on ${card.waiting_on}`
+      : null);
+  return {
+    attention: card.attention ?? null,
+    pending: card.pending === true,
+    title: String(card.title ?? ""),
+    text,
+    chips,
+    id: job ? id.slice(4) : id.slice(id.indexOf(":") + 1).slice(-8),
+    age: card.updated ? ageShort(card.updated, nowMs) : "",
+    mark:
+      card.status === "done"
+        ? card.outcome === "cancelled"
+          ? "✕"
+          : card.outcome === "completed"
+            ? "✓"
+            : null
+        : null,
+  };
+}
+
+/**
+ * The renderer kind that applies to a card kind, or null. A bare `<type>`
+ * means `job:<type>`; `x` also matches `x/<more>`; the most specific wins.
+ * @param {string} cardKind
+ * @param {string[]} kinds Registered renderer kinds.
+ * @returns {string | null}
+ */
+export function matchRenderer(cardKind, kinds) {
+  /** @type {string | null} */
+  let best = null;
+  let depth = -1;
+  for (const kind of kinds) {
+    const full = kind.includes(":") ? kind : `job:${kind}`;
+    if (cardKind !== full && !cardKind.startsWith(`${full}/`)) continue;
+    const d = full.split("/").length;
+    if (d > depth) {
+      best = kind;
+      depth = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * The popup's sections in the card's order (section 3.2). Empty sections
+ * are left out, except Where I am and Next steps.
+ * @param {{ sections?: Record<string, string> }} job
+ * @returns {PopupSection[]}
+ */
+export function popupSections(job) {
+  const sections = job.sections ?? {};
+  const names = Object.keys(sections);
+  for (const name of ALWAYS) if (!names.includes(name)) names.push(name);
+  /** @type {PopupSection[]} */
+  const out = [];
+  for (const name of names) {
+    let text = String(sections[name] ?? "").trim();
+    if (!text && !ALWAYS.includes(name)) continue;
+    if (name === "Log") {
+      text = text
+        .split("\n")
+        .filter((l) => l.trim())
+        .slice(-LOG_ENTRIES)
+        .join("\n");
+    }
+    const cut = text.length > MAX_TEXT;
+    out.push({
+      name,
+      text: cut ? text.slice(0, MAX_TEXT) : text,
+      cut,
+      edit: READ_ONLY.includes(name)
+        ? null
+        : name === "Card"
+          ? "line"
+          : name === "Decisions"
+            ? "decide"
+            : "section",
+    });
+  }
+  return out;
+}
+
+/**
+ * The zone of a file (section 3.3): `config`, `server` or `workspace`;
+ * null for run attachments, which have no link.
+ * @param {string} path Relative to the folder, with `/`.
+ * @param {"data" | "config"} [folder]
+ * @returns {"config" | "server" | "workspace" | null}
+ */
+export function zoneOf(path, folder = "data") {
+  if (folder === "config") return "config";
+  const parts = path.split("/");
+  if (parts[0] === "jobs") {
+    if (parts[2] === "notes") return "workspace";
+    if (parts[2] === "runs" && parts[4] === "work") return "workspace";
+    if (parts[2] === "runs" && parts[4] === "attachments") return null;
+  }
+  return "server";
+}
+
+/**
+ * A run's files: each `work` path with its link path, then each attachment
+ * name without one.
+ * @param {string} job
+ * @param {{ run: string | number, work?: string[], attachments?: string[] }} run
+ * @returns {{ name: string, path: string | null, zone: string | null }[]}
+ */
+export function runFiles(job, run) {
+  const base = `jobs/${job}/runs/${run.run}`;
+  return [
+    ...(run.work ?? []).map((name) => {
+      const path = `${base}/work/${name}`;
+      return { name, path, zone: zoneOf(path) };
+    }),
+    ...(run.attachments ?? []).map((name) => ({
+      name,
+      path: null,
+      zone: null,
+    })),
+  ];
+}

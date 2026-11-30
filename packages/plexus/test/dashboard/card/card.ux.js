@@ -360,7 +360,7 @@ test("ux:UX-board-14 file links show their zone chip, attachments have no link, 
       files.fileLink("config/board.yaml", { folder: "config" }),
       files.fileLink(".plexus/state.db"),
     );
-    document.body.append(box);
+    document.querySelector('[data-testid="popup"]')?.append(box);
   }, FILES);
   const extra = page.locator("#px-test-links");
   assert.equal(
@@ -376,7 +376,7 @@ test("ux:UX-board-14 file links show their zone chip, attachments have no link, 
     .getByRole("button", { name: /Open/ })
     .click();
   await page
-    .getByTestId("toasts")
+    .locator("[data-testid=toasts] [data-toast]")
     .getByText("Could not save: .plexus/state.db is under .plexus/.")
     .waitFor();
   assert.equal(opened.length, 2);
