@@ -163,6 +163,19 @@ async function walk(dir, prefix = "") {
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
+/**
+ * A YAML parse error by position only: the message of a `yaml` error quotes
+ * the source lines, which must not reach a caller.
+ * @param {unknown} e
+ */
+function parseError(e) {
+  const at = /** @type {{ linePos?: { line: number, col: number }[] }} */ (e)
+    ?.linePos?.[0];
+  return at
+    ? `YAML parse error at line ${at.line}, column ${at.col}`
+    : "YAML parse error";
+}
+
 const UTF8 = new TextDecoder("utf-8", { fatal: true });
 
 /**
@@ -233,7 +246,7 @@ function proposedUserLayer(base, files, errors) {
         errors.push({
           path: f.path,
           rule: "schema fragment",
-          message: String(e),
+          message: parseError(e),
         });
         continue;
       }
@@ -332,7 +345,7 @@ export function createProposalCommands(deps) {
         try {
           value = YAML.parse(text, { version: "1.2" }) ?? {};
         } catch (e) {
-          fail(`schema ${kind}`, String(e));
+          fail(`schema ${kind}`, parseError(e));
           continue;
         }
         const result = validate(kind, value);
@@ -498,13 +511,33 @@ export function createProposalCommands(deps) {
           ? `jobs/${job}/notes/proposals/${args.name}`
           : `jobs/${job}/runs/${run}/work/proposals/${args.name}`;
       taken(db(), rel);
-      const folder = path.join(deps.dataDir, ...rel.split("/"));
+      const folder = path.join(
+        await fs.realpath(deps.dataDir),
+        ...rel.split("/"),
+      );
       /** @type {FoundFile[]} */
       let found;
       try {
         const stat = await fs.lstat(folder);
         if (!stat.isDirectory())
           throw Object.assign(new Error(), { code: "ENOENT" });
+        // A link anywhere below the data folder would lead outside the
+        // session's workspace.
+        if ((await fs.realpath(folder)) !== folder) {
+          throw new CommandError(
+            "invalid",
+            `The folder ${rel} is reached through a symbolic link.`,
+            {
+              errors: [
+                {
+                  path: rel,
+                  rule: "allowed paths",
+                  message: "the folder is reached through a symbolic link",
+                },
+              ],
+            },
+          );
+        }
         found = await walk(folder);
       } catch (e) {
         if (!isMissing(e)) throw e;
