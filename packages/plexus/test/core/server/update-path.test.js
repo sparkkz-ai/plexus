@@ -140,7 +140,6 @@ test(
       dataDir: h.dataDir,
       configDir: h.configDir,
       env: {},
-      version: "0.0.1-ignored",
     });
     const r = /** @type {any} */ (
       await run({ only: ["version_mismatch"] }, /** @type {any} */ ({}))
