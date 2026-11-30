@@ -5,7 +5,7 @@
   "description": "The model the server builds for one card on the board and that every card renderer receives. The API specification owns it (registry `$defs/CardModel`, returned by `board.show`); this schema is the same definition. Job cards come from `board.show`. The page builds inbox and reminder cards from `inbox.list` and `reminder.list` with the same fields (`ux/board.md` section 2).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["kind", "id", "title", "tile", "status", "outcome", "waiting_on", "labels", "refs", "pending", "attention", "rank", "ext", "updated"],
+  "required": ["kind", "id", "title", "tile", "status", "outcome", "waiting_on", "labels", "refs", "pending", "attention", "rank", "rev", "ext", "updated"],
   "properties": {
     "kind": {"type": "string", "description": "job:<type>, inbox:<system>, action:<integration>, ref:<system>/<kind> or reminder. A cardRenderer matches on it."},
     "id": {"type": "string", "pattern": "^(job:[a-z0-9]+(-[a-z0-9]+)*|inbox:[0-9A-HJKMNP-TV-Z]{26}|action:[0-9A-HJKMNP-TV-Z]{26}|reminder:[0-9A-HJKMNP-TV-Z]{26})$", "description": "job:<id>, inbox:<id>, action:<id> or reminder:<id>."},
@@ -33,6 +33,7 @@
     "pending": {"type": "boolean", "description": "A request from the dashboard about this card has no answer yet."},
     "attention": {"type": ["string", "null"], "description": "Why the card needs the user, if it does."},
     "rank": {"type": ["string", "null"]},
+    "rev": {"type": ["string", "null"], "pattern": "^(?:[0-9a-f]{16}|[1-9][0-9]{0,15})$", "description": "The job's revision, sent as expect_rev when reordering; null for other cards."},
     "ext": {"type": "object", "description": "Plugin fields under ext.<plugin-id>; the core does not read them."}
   },
   "examples": [
@@ -49,6 +50,7 @@
       "pending": false,
       "attention": "Approve: Open the PR for the Node 22 upgrade",
       "rank": "a0V",
+      "rev": "3f9a1c0b7d2e4a61",
       "ext": {},
       "updated": "2027-03-03T10:40:00+00:00"
     },
@@ -65,6 +67,7 @@
       "pending": false,
       "attention": null,
       "rank": null,
+      "rev": null,
       "ext": {},
       "updated": "2027-03-03T09:12:00+00:00"
     }
