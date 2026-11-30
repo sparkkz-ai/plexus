@@ -580,7 +580,7 @@ test("plan:DB-10-6 confirm asks Run <label>? first; Cancel sends nothing; the re
     .click();
   await open();
   await page.getByRole("dialog").getByRole("button", { name: "Run" }).click();
-  const toasts = page.getByTestId("toasts");
+  const toasts = page.getByTestId("toasts").locator("[data-toast]");
   await toasts.getByText("Moved pr-418 to waiting").waitFor();
   assert.deepEqual(sent, [
     { id: "pr-418", status: "waiting", waiting_on: "PR author" },
