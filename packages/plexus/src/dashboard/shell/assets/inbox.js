@@ -129,6 +129,91 @@ function refEl(item) {
 }
 
 /**
+ * The Accept form (inbox-outbox.md section 1.3): a New job form prefilled
+ * from the item, and `labels` when a board drop opened it.
+ * @param {ViewContext} ctx
+ * @param {{ id: string, title: string }} item
+ * @param {{ labels?: string[], done: (result: any) => void }} options
+ *   `done` gets the `inbox.accept` result.
+ */
+export function acceptForm(ctx, item, options) {
+  let edited = false;
+  const title = h("input", { type: "text", value: item.title });
+  const id = h("input", { type: "text", value: slug(item.title) });
+  const type = h("input", { type: "text", value: "task" });
+  const labels = h("input", {
+    type: "text",
+    placeholder: "a, b",
+    value: (options.labels ?? []).join(", "),
+  });
+  const problem = h("p", { class: "px-form-error", role: "alert" });
+  const field = (
+    /** @type {string} */ label,
+    /** @type {HTMLElement} */ input,
+  ) => h("label", { class: "px-field" }, h("span", {}, label), input);
+  const value = (/** @type {HTMLElement} */ el) =>
+    /** @type {HTMLInputElement} */ (el).value.trim();
+  title.addEventListener("input", () => {
+    if (!edited)
+      /** @type {HTMLInputElement} */ (id).value = slug(value(title));
+  });
+  id.addEventListener("input", () => {
+    edited = true;
+  });
+  const create = h(
+    "button",
+    {
+      type: "button",
+      "data-px-write": "",
+      onclick: async () => {
+        create.toggleAttribute("disabled", true);
+        try {
+          const reply = await ctx.api.write("inbox.accept", {
+            id: item.id,
+            create: {
+              id: value(id),
+              title: value(title),
+              type: value(type) || "task",
+              labels: value(labels)
+                .split(",")
+                .map((l) => l.trim())
+                .filter(Boolean),
+            },
+          });
+          dialog.close();
+          options.done(reply.result);
+        } catch (err) {
+          problem.textContent =
+            err instanceof ApiError ? err.message : String(err);
+          create.toggleAttribute("disabled", false);
+        }
+      },
+    },
+    "Create",
+  );
+  const dialog = openDialog({
+    title: "Accept as a new job",
+    content: [
+      field("Title", title),
+      field("Id", id),
+      field("Type", type),
+      field("Labels", labels),
+      problem,
+      h(
+        "div",
+        { class: "px-dialog-actions" },
+        h(
+          "button",
+          { type: "button", onclick: () => dialog.close() },
+          "Cancel",
+        ),
+        create,
+      ),
+    ],
+  });
+}
+
+/**
  * The item actions shared by the list and the detail.
  * @param {ViewContext} ctx
  * @param {() => void} changed Called after a change, to load again.
@@ -158,76 +243,7 @@ function itemActions(ctx, changed) {
     },
     /** Accept…: a New job form prefilled from the item. @param {InboxItem} item */
     accept(item) {
-      let edited = false;
-      const title = h("input", { type: "text", value: item.title });
-      const id = h("input", { type: "text", value: slug(item.title) });
-      const type = h("input", { type: "text", value: "task" });
-      const labels = h("input", { type: "text", placeholder: "a, b" });
-      const problem = h("p", { class: "px-form-error", role: "alert" });
-      const field = (
-        /** @type {string} */ label,
-        /** @type {HTMLElement} */ input,
-      ) => h("label", { class: "px-field" }, h("span", {}, label), input);
-      const value = (/** @type {HTMLElement} */ el) =>
-        /** @type {HTMLInputElement} */ (el).value.trim();
-      title.addEventListener("input", () => {
-        if (!edited)
-          /** @type {HTMLInputElement} */ (id).value = slug(value(title));
-      });
-      id.addEventListener("input", () => {
-        edited = true;
-      });
-      const create = h(
-        "button",
-        {
-          type: "button",
-          "data-px-write": "",
-          onclick: async () => {
-            create.toggleAttribute("disabled", true);
-            try {
-              await ctx.api.write("inbox.accept", {
-                id: item.id,
-                create: {
-                  id: value(id),
-                  title: value(title),
-                  type: value(type) || "task",
-                  labels: value(labels)
-                    .split(",")
-                    .map((l) => l.trim())
-                    .filter(Boolean),
-                },
-              });
-              dialog.close();
-              changed();
-            } catch (err) {
-              problem.textContent =
-                err instanceof ApiError ? err.message : String(err);
-              create.toggleAttribute("disabled", false);
-            }
-          },
-        },
-        "Create",
-      );
-      const dialog = openDialog({
-        title: "Accept as a new job",
-        content: [
-          field("Title", title),
-          field("Id", id),
-          field("Type", type),
-          field("Labels", labels),
-          problem,
-          h(
-            "div",
-            { class: "px-dialog-actions" },
-            h(
-              "button",
-              { type: "button", onclick: () => dialog.close() },
-              "Cancel",
-            ),
-            create,
-          ),
-        ],
-      });
+      acceptForm(ctx, item, { done: changed });
     },
     /** Link to job…: a searchable picker over open jobs. @param {InboxItem} item */
     linkToJob(item) {

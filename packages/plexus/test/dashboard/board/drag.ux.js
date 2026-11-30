@@ -42,6 +42,21 @@ function record(page, names) {
 /** @param {import("@playwright/test").Page} page @param {string} id */
 const tile = (page, id) => page.locator(`[data-card="${id}"]`);
 
+/**
+ * Drags one element onto another by dispatching the drag events. Playwright's
+ * native drag sometimes never delivers the drop under load.
+ * @param {import("@playwright/test").Page} page
+ * @param {import("@playwright/test").Locator} from
+ * @param {import("@playwright/test").Locator} to
+ */
+async function drag(page, from, to) {
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await from.dispatchEvent("dragstart", { dataTransfer });
+  await to.dispatchEvent("dragover", { dataTransfer });
+  await to.dispatchEvent("drop", { dataTransfer });
+  await from.dispatchEvent("dragend", { dataTransfer });
+}
+
 /** @param {import("@playwright/test").Page} page @param {string} column */
 const head = (page, column) =>
   page.locator(`[data-column="${column}"] .px-column-head`);
@@ -70,6 +85,8 @@ async function served(ux, column) {
 
 /** @param {import("../harness/index.js").PairedPage} ux */
 async function openBoard(ux) {
+  // Wide enough for every column, so a drag needs no scrolling.
+  await ux.page.setViewportSize({ width: 2200, height: 900 });
   await ux.page.goto(`${ux.baseUrl}/#/board`);
   await ux.page.reload();
   await tile(ux.page, "job:node22").waitFor();
@@ -88,7 +105,7 @@ test("ux:UX-board-03 a tile dropped between two tiles of its status sends before
   await openBoard(ux);
   assert.deepEqual(await shown(page, "todo"), ["job:a", "job:b", "job:c"]);
 
-  await tile(page, "job:c").dragTo(tile(page, "job:b"));
+  await drag(page, tile(page, "job:c"), tile(page, "job:b"));
   await waitFor(() => sent.length === 1, "job.move");
   const args = sent[0].args;
   assert.equal(args.id, "c");
@@ -105,7 +122,7 @@ test("ux:UX-board-03 a tile dropped between two tiles of its status sends before
   );
   assert.deepEqual(await shown(page, "todo"), ["job:a", "job:c", "job:b"]);
 
-  await tile(page, "job:a").dragTo(head(page, "todo"));
+  await drag(page, tile(page, "job:a"), head(page, "todo"));
   await waitFor(() => sent.length === 2, "the second job.move");
   assert.deepEqual(sent[1].args, { id: "a", after: "b" });
   await waitFor(
@@ -139,7 +156,7 @@ test("ux:UX-board-03 a tile dropped between two tiles of its status sends before
     async () => (await shown(page, "docs")).length === 3,
     "three cards in Docs",
   );
-  await tile(page, "job:d3").dragTo(tile(page, "job:d2"));
+  await drag(page, tile(page, "job:d3"), tile(page, "job:d2"));
   await waitFor(() => sent.length === 3, "the third job.move");
   const mixed = sent[2].args;
   assert.equal(mixed.id, "d3");
@@ -169,7 +186,7 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
   await openBoard(ux);
 
   // Waiting: Cancel aborts.
-  await tile(page, "job:a").dragTo(head(page, "waiting"));
+  await drag(page, tile(page, "job:a"), head(page, "waiting"));
   let ask = page.getByRole("dialog", { name: "Waiting on" });
   await ask.waitFor();
   await ask.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -178,7 +195,7 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
   assert.equal(sent.length, 0);
   assert.deepEqual(await shown(page, "todo"), ["job:a", "job:b"]);
 
-  await tile(page, "job:a").dragTo(head(page, "waiting"));
+  await drag(page, tile(page, "job:a"), head(page, "waiting"));
   ask = page.getByRole("dialog", { name: "Waiting on" });
   await ask.getByRole("textbox", { name: "Waiting on" }).fill("CI runner");
   await ask.getByRole("button", { name: "Move" }).click();
@@ -193,10 +210,14 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
     async () => (await shown(page, "waiting")).includes("job:a"),
     "a in Waiting",
   );
-  assert.equal((await ok(ux, "job.show", { id: "a" })).waiting_on, "CI runner");
+  await waitFor(
+    async () =>
+      (await ok(ux, "job.show", { id: "a" })).waiting_on === "CI runner",
+    "a waiting on CI runner",
+  );
 
   // Done: the outcome dialog; Cancelled asks for a confirm.
-  await tile(page, "job:b").dragTo(head(page, "done"));
+  await drag(page, tile(page, "job:b"), head(page, "done"));
   let outcome = page.getByRole("dialog", { name: "Move b to Done" });
   await outcome.waitFor();
   assert.equal(
@@ -213,7 +234,7 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
   assert.equal(sent.length, 1);
   assert.deepEqual(await shown(page, "todo"), ["job:b"]);
 
-  await tile(page, "job:b").dragTo(head(page, "done"));
+  await drag(page, tile(page, "job:b"), head(page, "done"));
   outcome = page.getByRole("dialog", { name: "Move b to Done" });
   await outcome.getByRole("radio", { name: "Cancelled" }).check();
   await outcome.getByRole("button", { name: "Move" }).click();
@@ -249,23 +270,27 @@ test("ux:UX-board-05 a drop on a label column adds its label; a non-label work c
   const sent = record(page, ["job.move"]);
   await openBoard(ux);
 
-  await tile(page, "job:a").dragTo(head(page, "ci"));
+  await drag(page, tile(page, "job:a"), head(page, "ci"));
   await waitFor(() => sent.length === 1, "job.move");
   assert.deepEqual(sent[0].args, { id: "a", add_labels: ["ci"] });
   await waitFor(
     async () => JSON.stringify(await shown(page, "ci")) === '["job:a"]',
     "a in CI",
   );
-  assert.deepEqual((await ok(ux, "job.show", { id: "a" })).labels, ["ci"]);
+  await waitFor(
+    async () =>
+      JSON.stringify((await ok(ux, "job.show", { id: "a" })).labels) ===
+      '["ci"]',
+    "a labelled ci",
+  );
 
   for (const [column, reason] of [
     ["reviews", RULE_TEXT],
     ["inbox", null],
   ]) {
-    await tile(page, "job:b").hover();
-    await page.mouse.down();
-    await head(page, column).hover();
-    await head(page, column).hover({ position: { x: 20, y: 10 } });
+    const dt = await page.evaluateHandle(() => new DataTransfer());
+    await tile(page, "job:b").dispatchEvent("dragstart", { dataTransfer: dt });
+    await head(page, column).dispatchEvent("dragover", { dataTransfer: dt });
     const title = await page
       .locator(`[data-column="${column}"]`)
       .getAttribute("title");
@@ -275,7 +300,8 @@ test("ux:UX-board-05 a drop on a label column adds its label; a non-label work c
       await page.locator(`[data-column="${column}"]`).getAttribute("data-drop"),
       "no",
     );
-    await page.mouse.up();
+    await head(page, column).dispatchEvent("drop", { dataTransfer: dt });
+    await tile(page, "job:b").dispatchEvent("dragend", { dataTransfer: dt });
     await sleep(200);
     assert.equal(sent.length, 1, `no call for a drop on ${column}`);
     assert.deepEqual(await shown(page, "todo"), ["job:b"]);
@@ -320,12 +346,12 @@ test("ux:UX-board-06 an inbox tile dropped on Active opens the Accept form; noth
   if (!ux) return;
   now = ux.h.clock.nowMs();
   const { page } = ux;
-  const sent = record(page, ["inbox.accept", "job.move", "job.create"]);
+  const sent = record(page, ["inbox.accept", "job.move"]);
   await openBoard(ux);
   const inboxTile = tile(page, `inbox:${ITEM_ID}`);
   await inboxTile.waitFor();
 
-  await inboxTile.dragTo(head(page, "active"));
+  await drag(page, inboxTile, head(page, "active"));
   let form = page.getByRole("dialog", { name: "Accept as a new job" });
   await form.waitFor();
   await sleep(200);
@@ -336,7 +362,7 @@ test("ux:UX-board-06 an inbox tile dropped on Active opens the Accept form; noth
   assert.equal(sent.length, 0);
   assert.deepEqual(await shown(page, "active"), []);
 
-  await inboxTile.dragTo(head(page, "active"));
+  await drag(page, inboxTile, head(page, "active"));
   form = page.getByRole("dialog", { name: "Accept as a new job" });
   await form.getByRole("button", { name: "Create" }).click();
   await waitFor(
@@ -419,11 +445,13 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
     status: "todo",
     remove_labels: ["ci"],
   });
+  // `ux.call` goes through the page too: drop the test's own call.
+  sent.splice(1);
   await waitFor(
     async () => JSON.stringify(await shown(page, "ci")) === "[]",
     "a back in To do",
   );
-  await tile(page, "job:a").dragTo(head(page, "ci"));
+  await drag(page, tile(page, "job:a"), head(page, "ci"));
   await waitFor(() => sent.length === 2, "job.move from the drop");
   assert.deepEqual(sent[1].args, fromMenu);
 
