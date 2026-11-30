@@ -57,16 +57,37 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Pull requests test Node 22.13.0 on Linux and Windows only; the other
+      # legs finish at once. Every push to main runs all six.
+      - id: gate
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          NODE_VERSION: ${{ matrix.node-version }}
+          RUNNER_OS_NAME: ${{ matrix.os }}
+        run: |
+          if [ "$EVENT" = "pull_request" ] && { [ "$NODE_VERSION" != "22.13.0" ] || [ "$RUNNER_OS_NAME" = "macos-latest" ]; }; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run check:spec
+      - if: steps.gate.outputs.run == 'true'
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        run: npm run lint
+      - if: steps.gate.outputs.run == 'true'
+        run: npm run typecheck
+      - if: steps.gate.outputs.run == 'true'
+        run: npm test
+      - if: steps.gate.outputs.run == 'true'
+        run: npm run check:spec
 
   spec-frozen:
     name: spec-frozen

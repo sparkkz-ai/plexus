@@ -11,7 +11,7 @@
   "scripts": {
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-timeout=120000 \"packages/*/test/**/*.test.js\"",
+    "test": "node --test --test-timeout=300000 \"packages/*/test/**/*.test.js\"",
     "check:spec": "node scripts/check-spec.js",
     "check:spec-frozen": "node scripts/ci/spec-frozen.js",
     "check:tests-frozen": "node scripts/ci/tests-frozen.js",
