@@ -15,6 +15,7 @@ import { loadSettings } from "../config/index.js";
 import { appendEvents } from "../events/index.js";
 import { createGitLayer } from "../git/index.js";
 import { createUlidGenerator } from "../ids/index.js";
+import { createIntake, openJobs, scheduleOf } from "../intake/index.js";
 import { createJobHandlers } from "../jobs/index.js";
 import { createDelivery } from "../mail/delivery.js";
 import { migrate as runMigrations } from "../migrations/index.js";
@@ -472,9 +473,26 @@ export async function startServer(options) {
     // scheduler.
     const maintenance = createMaintenance();
     maintenance.guard(writePath);
+    // SC-2: integration polls and agent-run sources; plugins and permission
+    // files are read at run time.
+    const intake = createIntake({
+      get plugins() {
+        return /** @type {any} */ (supervisor);
+      },
+      configFor: (id) => settings.plugins?.[id],
+      openJobs: (system) => openJobs(jobsDeps, system),
+      dataDir,
+      clock,
+      ids: nextId,
+      randomBytes: options.randomBytes ?? nodeRandomBytes,
+      plexus: () => ({ host: plexus.host, runtime: plexus.runtime }),
+      permissionsFor: (a) => permissionsFor(a),
+      schedules: (source) => scheduleOf(packages, source),
+      log,
+    });
     const ownScheduler = createScheduler({
       paused: () => maintenance.active,
-      jobs: {
+      jobs: intake.jobs({
         "core:archive": archiveJob(jobsDeps),
         "core:sessions-reconcile": reconciler.job,
         ...storageJobs(jobsDeps),
@@ -482,7 +500,7 @@ export async function startServer(options) {
         // Read at run time: `jobsDeps.plugins` is the supervisor by then.
         "core:delivery": (run) =>
           createDelivery(/** @type {any} */ (jobsDeps)).job(run),
-      },
+      }),
       declared: () => [
         ...(supervisor?.ids() ?? [])
           .filter((id) => supervisor?.info(id).interface === "integration")
@@ -508,6 +526,7 @@ export async function startServer(options) {
       platform,
       port: () => port,
       settings: () => settings,
+      pollSource: intake.pollSource,
     });
     await auth.ensureAgentToken();
     await recovery.interruptedSends?.(ctx);

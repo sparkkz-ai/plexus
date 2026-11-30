@@ -6,6 +6,7 @@ import { resolveShortId } from "../../ids/index.js";
 import { CommandError } from "../../registry/errors.js";
 import { paginate } from "../../registry/paging.js";
 import { isoWithOffset } from "../../render/time.js";
+import { itemEvent, upsertItem } from "./upsert.js";
 
 /**
  * @typedef {import("../../registry/handlers.js").Handler} Handler
@@ -40,16 +41,6 @@ import { isoWithOffset } from "../../render/time.js";
 /** Stored `source` prefix of an agent-run source's scheduler entry. */
 const AGENT_RUN = "source:";
 const SOURCE_PATTERN = /^[^/\s]+\/[^/\s]+$/;
-
-/** Fields `inbox.add` compares to detect a change. */
-const FIELDS = /** @type {const} */ ([
-  "title",
-  "kind",
-  "url",
-  "summary",
-  "body",
-  "refs",
-]);
 
 /** @param {string} text */
 const notFound = (text) => new CommandError("not_found", text);
@@ -160,21 +151,6 @@ export function createInboxCommands(options) {
   /** @param {any} row */
   const updatedMs = (row) =>
     Math.max(Number(row.changed_at), Number(row.status_at));
-
-  /**
-   * @param {WriteTransaction} tx
-   * @param {string} item
-   * @param {string} type
-   * @param {string} actor
-   * @param {Record<string, unknown>} [data]
-   */
-  function itemEvent(tx, item, type, actor, data = {}) {
-    tx.db
-      .prepare(
-        "INSERT INTO intake_events (item_id, at, type, actor, data) VALUES (?, ?, ?, ?, ?)",
-      )
-      .run(item, tx.nowMs, type, actor, JSON.stringify(data));
-  }
 
   /** @param {HandlerContext} ctx */
   function actorOf(ctx) {
@@ -295,86 +271,21 @@ export function createInboxCommands(options) {
         refs: JSON.stringify(args.refs ?? []),
       };
       const source = `${AGENT_RUN}${args.source}`;
-      const key = `${source}|${args.key}`;
       return ctx.write({
         rows(tx) {
-          const row = /** @type {any} */ (
-            tx.db.prepare("SELECT * FROM intake_items WHERE key = ?").get(key)
-          );
-          const ext = JSON.stringify(
-            incoming.summary === null ? {} : { summary: incoming.summary },
-          );
-          if (!row) {
-            const id = tx.nextId();
-            tx.db
-              .prepare(
-                `INSERT INTO intake_items (id, key, source, kind, title, url, body, refs, ext,
-                   first_seen_at, last_seen_at, changed_at, status_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-              )
-              .run(
-                id,
-                key,
-                source,
-                incoming.kind,
-                incoming.title,
-                incoming.url,
-                incoming.body,
-                incoming.refs,
-                ext,
-                tx.nowMs,
-                tx.nowMs,
-                tx.nowMs,
-                tx.nowMs,
-              );
-            itemEvent(tx, id, "seen", actor);
-            return {
-              result: { item: view(tx.db, findItem(tx.db, id)), created: true },
-              events: [
-                {
-                  type: "inbox.item",
-                  actor,
-                  data: { item_id: id, change: "seen", title: incoming.title },
-                },
-              ],
-            };
-          }
-          const stored = {
-            ...row,
-            summary: JSON.parse(row.ext).summary ?? null,
-          };
-          const same = FIELDS.every(
-            (f) => (stored[f] ?? null) === (incoming[f] ?? null),
-          );
-          if (same)
-            return { result: { item: view(tx.db, row), created: false } };
-          const { summary: _s, ...columns } = incoming;
-          const rowExt = { ...JSON.parse(row.ext) };
-          if (incoming.summary === null) delete rowExt.summary;
-          else rowExt.summary = incoming.summary;
-          tx.updateRowWithRev("intake_items", row.id, {
-            ...columns,
-            ext: JSON.stringify(rowExt),
-            last_seen_at: tx.nowMs,
-            changed_at: tx.nowMs,
+          const up = upsertItem(tx, {
+            source,
+            integration: null,
+            key: args.key,
+            incoming,
+            actor,
           });
-          itemEvent(tx, row.id, "changed", actor);
           return {
             result: {
-              item: view(tx.db, findItem(tx.db, row.id)),
-              created: false,
+              item: view(tx.db, findItem(tx.db, up.id)),
+              created: up.change === "seen",
             },
-            events: [
-              {
-                type: "inbox.item",
-                actor,
-                data: {
-                  item_id: row.id,
-                  change: "changed",
-                  title: incoming.title,
-                },
-              },
-            ],
+            events: up.event ? [up.event] : [],
           };
         },
       });
