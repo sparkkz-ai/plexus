@@ -6,7 +6,7 @@
 
 import * as api from "./api.js";
 import { confirmDialog } from "./board/labels.js";
-import { registerRenderer } from "./card/renderers.js";
+import { replaceRenderers } from "./card/renderers.js";
 import {
   actionsFor,
   askList,
@@ -33,15 +33,33 @@ let entries = [];
 const cards = new Map();
 /** Module URLs already imported or tried. @type {Set<string>} */
 const tried = new Set();
+/** Imported modules by URL. @type {Map<string, any>} */
+const loadedModules = new Map();
+/** The renderers registered from the last board. @type {[string, any][]} */
+let applied = [];
 /** @type {LoadError[]} */
 const failures = [];
 /** @type {Set<() => void>} */
 const failureListeners = new Set();
 
 /**
+ * A `cardRenderer` entry whose URL is the one the server serves its module
+ * at; the page imports no other URL.
+ * @param {any} c
+ */
+function isRenderer(c) {
+  return (
+    c?.type === "cardRenderer" &&
+    typeof c.url === "string" &&
+    c.url === `/ext/${c.package}/${c.module}`
+  );
+}
+
+/**
  * Takes a `board.show` result: keeps its card models and contributions, and
  * imports each renderer module not tried yet. Modules load in parallel and
  * register in list order, so of equal kinds the later (higher layer) wins.
+ * Renderers the board no longer lists are dropped.
  * @param {{ columns?: { cards?: any[] }[], contributions?: any[] }} board
  */
 export async function loadContributions(board) {
@@ -50,16 +68,15 @@ export async function loadContributions(board) {
     for (const c of col.cards ?? []) cards.set(String(c.id), c);
   }
   entries = board.contributions ?? [];
-  const fresh = entries.filter(
-    (c) => c?.type === "cardRenderer" && !tried.has(c.url),
-  );
+  const listed = entries.filter(isRenderer);
+  const fresh = listed.filter((c) => !tried.has(c.url));
   for (const c of fresh) tried.add(c.url);
   const loaded = await Promise.allSettled(fresh.map((c) => import(c.url)));
   let failed = false;
   loaded.forEach((res, i) => {
     const c = fresh[i];
     if (res.status === "fulfilled") {
-      registerRenderer(String(c.kind), res.value);
+      loadedModules.set(c.url, res.value);
       return;
     }
     failed = true;
@@ -71,6 +88,20 @@ export async function loadContributions(board) {
     );
     failures.push({ module: c.module, package: c.package, message });
   });
+  /** @type {[string, any][]} */
+  const next = listed
+    .filter((c) => loadedModules.has(c.url))
+    .map((c) => [String(c.kind), loadedModules.get(c.url)]);
+  const same =
+    next.length === applied.length &&
+    next.every(([k, m], i) => applied[i][0] === k && applied[i][1] === m);
+  if (!same) {
+    replaceRenderers(
+      applied.map(([k]) => k),
+      next,
+    );
+    applied = next;
+  }
   if (failed) for (const listener of failureListeners) listener();
 }
 
@@ -206,7 +237,8 @@ export function actionButtons(model, options = {}) {
       {
         type: "button",
         role: options.role ?? null,
-        "data-px-write": "",
+        // Not a write control when off, so going online leaves it disabled.
+        "data-px-write": off ? null : "",
         "data-contribution": entry.package ?? "",
         disabled: off,
         title: off ? NOT_AVAILABLE : null,

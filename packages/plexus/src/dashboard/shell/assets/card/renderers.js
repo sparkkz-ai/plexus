@@ -1,7 +1,7 @@
 // Package card renderers (ux/contributions.md section 2): a registry of
 // `cardRenderer` modules by kind, the `ui` argument they get, and a guarded
 // call that falls back to the core renderer. `contributions.js` loads the
-// modules of installed packages and calls `registerRenderer` for each one.
+// modules of installed packages and calls `replaceRenderers` with them.
 
 import { h } from "../dom.js";
 import { matchRenderer } from "./model.js";
@@ -43,7 +43,7 @@ export const ui = Object.freeze({
   token: (name) => `var(--px-${name})`,
   /** @param {{ id: string, url?: string | null }} ref */
   link(ref) {
-    return ref.url
+    return /^https?:\/\//i.test(String(ref.url ?? ""))
       ? h("a", { href: ref.url, target: "_blank", rel: "noopener" }, ref.id)
       : h("span", {}, ref.id);
   },
@@ -57,6 +57,18 @@ export const ui = Object.freeze({
  */
 export function registerRenderer(kind, module) {
   modules.set(kind, module);
+  for (const listener of listeners) listener();
+}
+
+/**
+ * Drops the modules of `remove`, then registers `add` in order (a later kind
+ * wins), and draws the open board again once.
+ * @param {string[]} remove
+ * @param {[string, RendererModule][]} add
+ */
+export function replaceRenderers(remove, add) {
+  for (const kind of remove) modules.delete(kind);
+  for (const [kind, module] of add) modules.set(kind, module);
   for (const listener of listeners) listener();
 }
 
