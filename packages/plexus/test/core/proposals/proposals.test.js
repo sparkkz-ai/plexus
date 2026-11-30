@@ -451,8 +451,7 @@ test(
   },
 );
 
-// Refused `usage`, not `forbidden`: the registry lists no `forbidden` for
-// config.propose and step 4 lets every listed caller through (api R2).
+// config.propose lists only the agent credential, so the user is `forbidden`.
 test(
   "plan:LY-3a-2 the user credential cannot propose: forbidden",
   OPTS,
@@ -466,7 +465,7 @@ test(
         job: "node22",
         run: "3",
       }),
-      "usage",
+      "forbidden",
     );
     assert.equal(h.proposals().length, 0);
   },
@@ -734,7 +733,7 @@ test(
     const h = await openProposalsHarness(t);
     await h.put(`${runDir("3", "rn")}/custom/skills/rn/SKILL.md`, SKILL);
     const input = { name: "rn", reason: "Add rn", job: "node22", run: "3" };
-    refused(await h.call("config.propose", input), "usage");
+    refused(await h.call("config.propose", input), "forbidden");
     refused(await h.call("config.propose", input, h.tokens.file), "usage");
     assert.equal(h.proposals().length, 0);
     const s = worker(h);

@@ -13,7 +13,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `host.use` | `plexus host use <name>` | user: user | yes | `name`: string | {host} |
 | `custom.list` | `plexus custom list` | read: agent, reviewer, user | yes | — | {resources, overlays} |
 | `custom.propose` | `plexus custom propose` | local: agent, user | no | `paths`: string[]<br>`package`: string<br>`title`: string<br>`body`?: Markdown | Action |
-| `config.propose` | `plexus config propose <name>` | local: agent, user | keyed | `name`: ProposalName<br>`reason`: string<br>`job`?: JobId<br>`run`?: RunId | Proposal |
+| `config.propose` | `plexus config propose <name>` | local: agent | keyed | `name`: ProposalName<br>`reason`: string<br>`job`?: JobId<br>`run`?: RunId | Proposal |
 | `config.applyProposal` | `plexus config apply-proposal <id>` | user: user | no | `id`: ProposalId<br>`confirm`: Sha256 | Proposal |
 | `config.rejectProposal` | `plexus config reject-proposal <id>` | user: user | no | `id`: ProposalId<br>`note`: string | Proposal |
 | `config.listProposals` | `plexus config list-proposals` | read: agent, reviewer, user | yes | `state`?: ProposalState[]<br>`job`?: JobId<br>`id`?: ProposalId<br>`limit`?: Limit<br>`cursor`?: Cursor<br>`name`?: ProposalName | page of Proposal |

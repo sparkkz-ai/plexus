@@ -288,5 +288,8 @@ export function exampleInput(name) {
  * @returns {Who}
  */
 export function allowedCaller(entry) {
-  return entry.name === "outbox.approveFromChat" ? "orch" : "user";
+  return entry.name === "outbox.approveFromChat" ||
+    entry.name === "config.propose"
+    ? "orch"
+    : "user";
 }
