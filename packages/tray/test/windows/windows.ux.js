@@ -14,6 +14,7 @@ import { canonicalize, sha256Hex } from "../../../plexus/src/core/jcs/index.js";
 import { approvalOf } from "../../../plexus/src/core/outbox/approval.js";
 import { CommandError } from "../../../plexus/src/core/registry/errors.js";
 import { USER_TOKEN as USER_TOKEN_ACCOUNT } from "../../../plexus/src/core/secrets/store.js";
+import { SETUP_SEEN } from "../../../plexus/src/dashboard/shell/assets/upkeep-data.js";
 import {
   openServerHarness,
   USER_TOKEN,
@@ -242,6 +243,12 @@ async function openTray(t) {
   );
 
   const host = await createBrowserHost(browser, { time: h.clock.nowMs() });
+  // Without a host or runtime chosen (as on CI) the dashboard opens its
+  // first-run setup checklist instead of the Board; a user who has seen it
+  // gets the Board.
+  await host.context.addInitScript((key) => {
+    localStorage.setItem(key, "1");
+  }, SETUP_SEEN);
   const windows = createWindows({
     tray,
     host,
