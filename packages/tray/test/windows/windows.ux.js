@@ -493,8 +493,8 @@ test(
       };
     });
     const page = await pageOf(o.windows.proposal(PROPOSAL.id));
-    assert.match(page.url(), /#\/proposal\/[^?]+\?window=1$/);
     await page.getByRole("button", { name: "Open in dashboard" }).waitFor();
+    assert.match(page.url(), /#\/proposal\/[^?]+\?window=1$/);
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await page
       .getByRole("dialog")

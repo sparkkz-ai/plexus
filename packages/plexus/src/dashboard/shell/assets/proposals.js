@@ -25,6 +25,13 @@ import {
 } from "./proposals-data.js";
 import { tabBar } from "./tabs.js";
 import { clockText, timeText } from "./time.js";
+import {
+  closeWindow,
+  enterWindow,
+  isWindow,
+  openInDashboardButton,
+  TOO_LONG,
+} from "./window-mode.js";
 
 /**
  * @typedef {import("./proposals-data.js").Proposal} Proposal
@@ -34,6 +41,7 @@ import { clockText, timeText } from "./time.js";
 
 const ALL_STATES = ["proposed", "applied", "rejected"];
 const LIST = "#/settings/proposals";
+const LONG_DIFFS = 200000;
 
 function addStyles() {
   if (document.querySelector('link[href="/assets/proposals.css"]')) return;
@@ -379,11 +387,17 @@ async function readProposal(ctx, id) {
   return { p, rev: reply.rev };
 }
 
+/** Whether the diffs are too long to review in a window. @param {Proposal} p */
+const tooLong = (p) =>
+  p.files.reduce((n, f) => n + (f.diff?.length ?? 0), 0) > LONG_DIFFS;
+
 /** @type {import("./views.js").View} */
 export const proposalView = {
   title: "Config proposal",
   mount(el, route, ctx) {
     addStyles();
+    const win = isWindow(route);
+    const leaveWindow = win ? enterWindow() : null;
     const body = h("div");
     const message = h("div", { role: "alert", class: "px-proposal-message" });
     el.append(
@@ -433,6 +447,7 @@ export const proposalView = {
         }
         return;
       }
+      if (win) return closeWindow();
       void screen.refetch();
     }
 
@@ -464,6 +479,7 @@ export const proposalView = {
               ok.disabled = false;
               if (done === undefined) return;
               dialog.close();
+              if (win) return closeWindow();
               message.replaceChildren();
               void screen.refetch();
             },
@@ -496,6 +512,16 @@ export const proposalView = {
 
     /** @param {Proposal} p */
     function decision(p) {
+      if (p.state === "proposed" && win && tooLong(p)) {
+        return [
+          h("p", {}, `This proposal is ${TOO_LONG}`),
+          h(
+            "div",
+            { class: "px-dialog-actions px-proposal-actions" },
+            openInDashboardButton(route),
+          ),
+        ];
+      }
       if (p.state === "proposed") {
         return [
           h(
@@ -519,6 +545,7 @@ export const proposalView = {
               },
               "Reject…",
             ),
+            win && openInDashboardButton(route),
           ),
         ];
       }
@@ -534,6 +561,7 @@ export const proposalView = {
         ),
       ];
       if (d?.note) parts.push(h("p", {}, `Note: ${d.note}`));
+      if (win) parts.push(openInDashboardButton(route));
       if (p.state === "applied" && d?.by === "policy" && p.commit) {
         const [show, revert] = gitCommands(p.commit);
         parts.push(
@@ -581,7 +609,9 @@ export const proposalView = {
         return { result: { p, events }, rev };
       },
       render: ({ p, events }) => [
-        ...proposalParts(p, ctx),
+        ...(win && tooLong(p)
+          ? [h("h1", {}, p.reason)]
+          : proposalParts(p, ctx)),
         message,
         ...decision(p),
         h("h2", {}, "History"),
@@ -617,6 +647,7 @@ export const proposalView = {
           void screen.refetch();
         }
       },
+      unmount: () => leaveWindow?.(),
     };
   },
 };

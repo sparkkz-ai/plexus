@@ -334,9 +334,9 @@ test("plan:TR-2-7 the approval and proposal windows load the dashboard's action 
   assert.deepEqual(
     h.host.windows.map((w) => w.loaded),
     [
-      [`${h.origin}/#/action/${ACTION}`],
-      [`${h.origin}/#/proposal/${PROPOSAL}`],
-      [`${h.origin}/#/action/a%2Fb%23c`],
+      [`${h.origin}/#/action/${ACTION}?window=1`],
+      [`${h.origin}/#/proposal/${PROPOSAL}?window=1`],
+      [`${h.origin}/#/action/a%2Fb%23c?window=1`],
     ],
   );
   assert.ok(h.host.windows[0].focused >= 1);
@@ -378,7 +378,10 @@ test("plan:TR-2-8 the menu's Open in app window and Needs you entries open the t
   }
   assert.deepEqual(
     h.host.windows.slice(1).map((w) => w.loaded[0]),
-    [`${h.origin}/#/action/${ACTION}`, `${h.origin}/#/proposal/${PROPOSAL}`],
+    [
+      `${h.origin}/#/action/${ACTION}?window=1`,
+      `${h.origin}/#/proposal/${PROPOSAL}?window=1`,
+    ],
   );
 
   await h.server.stop();

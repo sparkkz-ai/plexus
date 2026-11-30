@@ -24,6 +24,14 @@ import { errorText } from "./errors.js";
 import { indicator } from "./outbox.js";
 import { clockText } from "./time.js";
 import { showToast } from "./toasts.js";
+import {
+  CHANGED_ELSEWHERE,
+  closeWindow,
+  enterWindow,
+  isWindow,
+  openInDashboardButton,
+  TOO_LONG,
+} from "./window-mode.js";
 import { inFlight } from "./write.js";
 
 /**
@@ -53,6 +61,7 @@ import { inFlight } from "./write.js";
 const VERIFIED = "✓ matches the content shown";
 const NOT_VERIFIED = "✕ Content could not be verified. Reload.";
 const CHANGED = "The content changed after you opened it. Review it again.";
+const CHANGED_IN_WINDOW = "The content changed. Review it again.";
 const FAILED_NOTE =
   "A failed action is retried or discarded. To change it, discard it and ask the session for a new draft.";
 const AUTO_CONFIRM = "This outlet sends without approval. Send now?";
@@ -180,6 +189,9 @@ export const approvalView = {
   mount(el, route, ctx) {
     addStyles();
     const id = route.param;
+    const win = isWindow(route);
+    const leaveWindow = win ? enterWindow() : null;
+    let seenSubmitted = false;
     const body = h("div");
     el.append(
       h("section", { class: "px-action", "aria-label": "Approval" }, body),
@@ -207,13 +219,14 @@ export const approvalView = {
         await ctx.api.write(command, args);
         note = "";
         message = null;
+        if (win) return closeWindow();
       } catch (err) {
         if (
           err instanceof ApiError &&
           err.code === "conflict" &&
           err.details.current !== undefined
         ) {
-          message = CHANGED;
+          message = win ? CHANGED_IN_WINDOW : CHANGED;
         } else {
           report(err);
         }
@@ -260,6 +273,7 @@ export const approvalView = {
               });
               if (done === undefined) return;
               dialog.close();
+              if (win) return closeWindow();
               await refetch();
             }),
           },
@@ -494,6 +508,22 @@ export const approvalView = {
         content_sha256: d.a.content_sha256 ?? "",
       };
       const text = exactText(a.content);
+      if (a.state === "submitted") seenSubmitted = true;
+      if (win && text.length > LONG_CONTENT) {
+        return [
+          h(
+            "div",
+            { "data-approval": a.id, "data-action-state": a.state },
+            h("h1", {}, a.summary),
+            h("p", {}, `This action is ${TOO_LONG}`),
+            h(
+              "div",
+              { class: "px-dialog-actions", "data-actions": "" },
+              openInDashboardButton(route),
+            ),
+          ),
+        ];
+      }
       const partial =
         text.length > LONG_CONTENT && loadedAll !== a.content_sha256;
       const verified = check.ok && !partial;
@@ -638,60 +668,74 @@ export const approvalView = {
       );
 
       /** @type {(Node | string | false | null)[]} */
-      const buttons = buttonsFor(a.state).map((b) => {
-        switch (b) {
-          case "approve":
-            return h(
-              "button",
-              {
-                type: "button",
-                class: "px-primary",
-                disabled: !verified,
-                onclick: () => verified && sendOnce("outbox.approve", d),
-              },
-              "Approve and send",
-            );
-          case "retry":
-            return h(
-              "button",
-              {
-                type: "button",
-                class: "px-primary",
-                disabled: !verified,
-                onclick: () => verified && sendOnce("outbox.retry", d),
-              },
-              "Retry",
-            );
-          case "submit":
-            return h(
-              "button",
-              { type: "button", onclick: inFlight(() => submit(d)) },
-              "Submit",
-            );
-          case "reject":
-            return h(
-              "button",
-              { type: "button", onclick: () => reject(d) },
-              "Reject",
-            );
-          case "edit":
-            return h(
-              "button",
-              { type: "button", onclick: () => edit(d) },
-              "Edit",
-            );
-          case "discard":
-            return h(
-              "button",
-              { type: "button", onclick: () => discard(d) },
-              "Discard",
-            );
-          case "open":
-            return a.result?.url ? safeLink(a.result.url, "Open result") : null;
-          default:
-            return null;
-        }
-      });
+      const buttons = buttonsFor(a.state)
+        .filter((b) => !win || b === "approve" || b === "reject")
+        .map((b) => {
+          switch (b) {
+            case "approve":
+              return h(
+                "button",
+                {
+                  type: "button",
+                  class: "px-primary",
+                  disabled: !verified,
+                  onclick: () => verified && sendOnce("outbox.approve", d),
+                },
+                "Approve and send",
+              );
+            case "retry":
+              return h(
+                "button",
+                {
+                  type: "button",
+                  class: "px-primary",
+                  disabled: !verified,
+                  onclick: () => verified && sendOnce("outbox.retry", d),
+                },
+                "Retry",
+              );
+            case "submit":
+              return h(
+                "button",
+                { type: "button", onclick: inFlight(() => submit(d)) },
+                "Submit",
+              );
+            case "reject":
+              return h(
+                "button",
+                { type: "button", onclick: () => reject(d) },
+                "Reject",
+              );
+            case "edit":
+              return h(
+                "button",
+                { type: "button", onclick: () => edit(d) },
+                "Edit",
+              );
+            case "discard":
+              return h(
+                "button",
+                { type: "button", onclick: () => discard(d) },
+                "Discard",
+              );
+            case "open":
+              return a.result?.url
+                ? safeLink(a.result.url, "Open result")
+                : null;
+            default:
+              return null;
+          }
+        });
+
+      const stateNote = h(
+        "p",
+        { "data-window-note": "" },
+        seenSubmitted
+          ? CHANGED_ELSEWHERE
+          : a.state === "failed"
+            ? String(a.error?.reason ?? "The action failed.")
+            : `This action is ${a.state}.`,
+      );
 
       const noteInput =
         a.state === "submitted" &&
@@ -793,11 +837,15 @@ export const approvalView = {
             { class: "px-part" },
             hashLine,
             noteInput,
-            a.state === "failed" && h("p", { class: "px-muted" }, FAILED_NOTE),
+            win && a.state !== "submitted" && stateNote,
+            a.state === "failed" &&
+              !win &&
+              h("p", { class: "px-muted" }, FAILED_NOTE),
             h(
               "div",
               { class: "px-dialog-actions", "data-actions": "" },
               buttons,
+              win && openInDashboardButton(route),
             ),
           ),
           record,
@@ -866,6 +914,7 @@ export const approvalView = {
         if (events.some((e) => e.type === "action.state"))
           void screen.refetch();
       },
+      unmount: () => leaveWindow?.(),
     };
   },
 };
