@@ -1,0 +1,95 @@
+/* Config proposals (ux/proposals.md). */
+
+.px-proposals-mode {
+  margin-bottom: 0.5rem;
+}
+
+.px-badge {
+  display: inline-block;
+  padding: 0 0.4em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+.px-tier-protected {
+  color: var(--px-warn);
+}
+
+.px-proposal .px-warn-text {
+  color: var(--px-warn);
+}
+
+.px-file {
+  margin: 1rem 0;
+  border: 1px solid var(--px-line);
+  border-radius: 4px;
+}
+
+.px-file-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: 1em;
+  border-bottom: 1px solid var(--px-line);
+}
+
+.px-file > p {
+  margin: 0.25rem 0.5rem;
+}
+
+.px-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.px-diff {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  overflow-x: auto;
+}
+
+.px-diff-line {
+  display: flex;
+  white-space: pre;
+}
+
+.px-diff-no {
+  min-width: 3.5em;
+  padding-right: 0.5em;
+  text-align: right;
+  color: var(--px-muted);
+  user-select: none;
+}
+
+.px-diff-marker {
+  width: 1.5em;
+  flex: none;
+}
+
+.px-diff-add {
+  color: var(--px-ok);
+}
+
+.px-diff-del {
+  color: var(--px-danger);
+}
+
+.px-diff-hunk {
+  color: var(--px-muted);
+}
+
+.px-proposal-message {
+  color: var(--px-danger);
+}
+
+.px-history {
+  padding-left: 1.2em;
+}

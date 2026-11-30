@@ -9,6 +9,7 @@ import { credentialsTab } from "./credentials.js";
 import { h } from "./dom.js";
 import { pluginsTab } from "./plugins.js";
 import { policyTab } from "./policy.js";
+import { proposalsTab } from "./proposals.js";
 import { SETTINGS_TABS } from "./routes.js";
 
 /**
@@ -35,6 +36,7 @@ const tabs = new Map([
   ["credentials", credentialsTab],
   ["plugins", pluginsTab],
   ["board", boardSettingsTab],
+  ["proposals", proposalsTab],
   ["appearance", appearanceTab],
 ]);
 
