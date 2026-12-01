@@ -3,6 +3,7 @@
 Run on macOS and on Windows, on a TR-4a build with Plexus running and signed in.
 
 UX-tray-11 (notifications):
+
 1. Draft an action that needs approval. Within 10 seconds "Approval needed" appears with a Review button and no Approve button.
 2. Click Review. The approval window opens on that action.
 3. Draft 3 more approvals within 10 seconds. One "3 approvals needed" shows; clicking it opens the Needs you submenu.
