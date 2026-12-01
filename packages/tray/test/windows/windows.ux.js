@@ -667,3 +667,101 @@ test(
     assert.ok(!o.logs.join("\n").includes(USER_TOKEN));
   },
 );
+
+/**
+ * The names of the controls that take focus on each Tab, from `start`
+ * until the first one repeats.
+ * @param {import("@playwright/test").Page} page
+ * @param {string} start A selector for the element to start from.
+ */
+async function tabOrder(page, start) {
+  await page.locator(start).focus();
+  /** @type {string[]} */
+  const names = [];
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    const name = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return "";
+      return (
+        el.getAttribute("aria-label") ||
+        (el.matches("input, textarea") ? "note" : "") ||
+        (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)
+      );
+    });
+    if (names.includes(name)) break;
+    names.push(name);
+  }
+  return names;
+}
+
+/** @param {string[]} names @param {string[]} order */
+const inOrder = (names, order) => {
+  const at = order.map((n) => names.indexOf(n));
+  return at.every((i, k) => i >= 0 && (k === 0 || i > at[k - 1]));
+};
+
+test(
+  "plan:TR-3-13 Tab order in the approval window is content, note, Open in dashboard, Reject, Approve and send",
+  OPTS,
+  async (t) => {
+    const o = await openTray(t);
+    if (!o) return;
+    const a = makeAction(id("13"), o.now);
+    o.actions.set(a.id, a);
+    const page = await pageOf(o.windows.approval(a.id));
+    await drawn(page, a.id);
+    const names = await tabOrder(page, "[data-exact]");
+    assert.ok(
+      inOrder(names, [
+        "note",
+        "Open in dashboard",
+        "Reject",
+        "Approve and send",
+      ]),
+      names.join(" | "),
+    );
+  },
+);
+
+test(
+  "plan:TR-3-14 Tab order in the proposal window is the diffs, Open in dashboard, Reject, Apply",
+  OPTS,
+  async (t) => {
+    const o = await openTray(t);
+    if (!o) return;
+    const page = await pageOf(o.windows.proposal(PROPOSAL.id));
+    await page.getByRole("button", { name: "Apply", exact: true }).waitFor();
+    const names = await tabOrder(
+      page,
+      `[data-proposal="${PROPOSAL.id}"] pre, [data-proposal="${PROPOSAL.id}"]`,
+    );
+    assert.ok(
+      inOrder(names, ["Open in dashboard", "Reject", "Apply"]),
+      names.join(" | "),
+    );
+  },
+);
+
+test(
+  "plan:TR-3-15 the windows follow the OS light or dark appearance",
+  OPTS,
+  async (t) => {
+    const o = await openTray(t);
+    if (!o) return;
+    const a = makeAction(id("14"), o.now);
+    o.actions.set(a.id, a);
+    const page = await pageOf(o.windows.approval(a.id));
+    await drawn(page, a.id);
+    const bg = () =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--px-bg")
+          .trim(),
+      );
+    await page.emulateMedia({ colorScheme: "dark" });
+    assert.equal(await bg(), "#0f1416");
+    await page.emulateMedia({ colorScheme: "light" });
+    assert.equal(await bg(), "#ffffff");
+  },
+);
