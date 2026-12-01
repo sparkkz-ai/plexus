@@ -4,6 +4,10 @@
 // package goes through this file.
 
 export {
+  itemKey,
+  nextAlerts,
+} from "../../../plexus/src/core/needs-you/index.js";
+export {
   createRedactor,
   createSecretStore,
   USER_TOKEN,

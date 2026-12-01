@@ -116,6 +116,7 @@ export function createFakeHost() {
         return win;
       },
       webContents: {
+        id: windows.length + 1,
         session,
         /** @param {Function} fn */
         setWindowOpenHandler(fn) {
@@ -188,7 +189,7 @@ export function createFakeHost() {
     /**
      * Plays a response through the session's `onHeadersReceived`.
      * @param {FakeSession} session
-     * @param {{ url: string, statusCode?: number, responseHeaders?: Record<string, string[]> }} details
+     * @param {{ url: string, method?: string, statusCode?: number, webContentsId?: number, responseHeaders?: Record<string, string[]> }} details
      * @returns {Promise<{ cancel?: boolean, responseHeaders?: Record<string, string[]> }>}
      */
     receive(session, details) {

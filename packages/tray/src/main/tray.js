@@ -85,6 +85,8 @@ export function createTray(d) {
   let boardTimer = null;
   /** @type {any} */
   let tickTimer = null;
+  /** @type {((items: any[]) => void)[]} */
+  const needsYouListeners = [];
   let boardBusy = false;
   let boardAgain = false;
   let lastBoardMs = Number.NEGATIVE_INFINITY;
@@ -190,6 +192,7 @@ export function createTray(d) {
       if (connected) {
         setState(needsYou.length > 0 ? STATES.needsYou : STATES.running);
       }
+      for (const fn of needsYouListeners) fn(structuredClone(needsYou));
     } catch (err) {
       log(`tray: board.show: ${message(err)}`);
     }
@@ -388,6 +391,13 @@ export function createTray(d) {
 
   return {
     snapshot,
+    /**
+     * Calls `fn` with the needs-you items after each `board.show`.
+     * @param {(items: any[]) => void} fn
+     */
+    onNeedsYou(fn) {
+      needsYouListeners.push(fn);
+    },
     check,
     start,
     /** Stop Plexus with `server.stop`; the state becomes Stopped. */

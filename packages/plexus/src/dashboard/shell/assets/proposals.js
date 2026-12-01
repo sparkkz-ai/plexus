@@ -523,29 +523,32 @@ export const proposalView = {
         ];
       }
       if (p.state === "proposed") {
+        const applyButton = h(
+          "button",
+          {
+            type: "button",
+            "data-px-write": true,
+            onclick: () => void apply(p),
+          },
+          "Apply",
+        );
+        const rejectButton = h(
+          "button",
+          {
+            type: "button",
+            "data-px-write": true,
+            onclick: () => reject(p),
+          },
+          "Reject…",
+        );
+        // Tab order in the tray window: Open in dashboard, Reject, Apply.
         return [
           h(
             "div",
             { class: "px-dialog-actions px-proposal-actions" },
-            h(
-              "button",
-              {
-                type: "button",
-                "data-px-write": true,
-                onclick: () => void apply(p),
-              },
-              "Apply",
-            ),
-            h(
-              "button",
-              {
-                type: "button",
-                "data-px-write": true,
-                onclick: () => reject(p),
-              },
-              "Reject…",
-            ),
-            win && openInDashboardButton(route),
+            win
+              ? [openInDashboardButton(route), rejectButton, applyButton]
+              : [applyButton, rejectButton],
           ),
         ];
       }
