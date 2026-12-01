@@ -58,7 +58,9 @@ test("plan:TR-4a-15 Windows: toastXml with escaped text; `arguments` tells a but
   assert.match(xml, /A &amp; &lt;b&gt; &quot;q&quot;/);
   assert.doesNotMatch(xml, /<b>/);
   const launch = /launch="([^"]+)"/.exec(xml)?.[1];
-  const args = [...xml.matchAll(/<action content="([^"]+)" arguments="([^"]+)"/g)];
+  const args = [
+    ...xml.matchAll(/<action content="([^"]+)" arguments="([^"]+)"/g),
+  ];
   assert.deepEqual(
     args.map((m) => m[1]),
     ["Review", "Open"],

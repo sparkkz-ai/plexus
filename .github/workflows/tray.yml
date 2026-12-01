@@ -1,0 +1,51 @@
+name: Tray
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'packages/tray/**'
+      - '.github/workflows/tray.yml'
+
+jobs:
+  macos:
+    name: tray (macOS, unsigned)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build -w packages/tray
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tray-macos
+          path: |
+            packages/tray/dist/*.dmg
+            packages/tray/dist/*.zip
+          if-no-files-found: error
+
+  windows:
+    name: tray (Windows, unsigned)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build -w packages/tray
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tray-windows
+          path: packages/tray/dist/*.exe
+          if-no-files-found: error
+      - name: Install silently and check the shortcut and the app
+        run: node packages/tray/build/verify-windows.mjs

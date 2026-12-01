@@ -1,0 +1,184 @@
+// The Electron entry's wiring (ux/tray.md section 9): the tested modules
+// (main, menu, notifications, windows) connected to Electron's `Tray`, `Menu`,
+// `BrowserWindow`, `Notification`, `dialog`, `clipboard` and `shell`. Electron
+// is passed in, so tests run this against a fake. The app has no window at
+// start; it lives in the tray.
+
+import { createRequire } from "node:module";
+import { appUserModelId } from "./app-id.cjs";
+import { createTrayMain } from "./main/index.js";
+import { createMenu } from "./main/menu.js";
+import { createNotifications } from "./main/notifications.js";
+import { createNotifier } from "./notifier.js";
+import { createWindows, fromElectron } from "./windows/index.js";
+
+/** A 32 by 32 blue square, until the product has an icon. */
+const ICON =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAL0lEQVR4nO3OIQEAAAgDMJKQk7B0gRg3E/Ornr2kEhAQEBAQEBAQEBAQEBAQSAce3wbEiEWrcxcAAAAASUVORK5CYII=";
+
+/** The buttons of the tray's own notices, as the menu items they run. */
+const NOTICE_BUTTONS = { Start: "start", "Open log": "log" };
+
+/** @param {string} line */
+const stderr = (line) => process.stderr.write(`${line}\n`);
+
+/**
+ * @param {import("./main/menu.js").MenuItem[]} items
+ * @param {(id: string) => void} run
+ * @returns {any[]}
+ */
+export function toNative(items, run) {
+  return items.map((i) => {
+    if (i.type === "separator") return { type: "separator" };
+    return {
+      id: i.id,
+      label: i.label,
+      accessibilityLabel: i.accessibleLabel,
+      enabled: i.enabled,
+      accelerator: i.accelerator,
+      ...(i.submenu
+        ? { submenu: toNative(i.submenu, run) }
+        : { click: () => run(/** @type {string} */ (i.id)) }),
+    };
+  });
+}
+
+/**
+ * @param {{
+ *   electron: any,
+ *   platform?: string,
+ *   packageName?: string,
+ *   createTrayMain?: typeof createTrayMain,
+ *   clock?: { nowMs(): number },
+ *   timers?: import("./main/tray.js").Timers,
+ *   log?: (line: string) => void,
+ * }} o
+ */
+export async function run(o) {
+  const { app, Tray, Menu, nativeImage, dialog, clipboard, shell } = o.electron;
+  const platform = o.platform ?? process.platform;
+  const log = o.log ?? stderr;
+  const clock = o.clock ?? { nowMs: () => Date.now() };
+  const timers = o.timers ?? {
+    setTimeout: (/** @type {() => void} */ fn, /** @type {number} */ ms) =>
+      setTimeout(fn, ms).unref(),
+    clearTimeout: (/** @type {any} */ h) => clearTimeout(h),
+  };
+  const packageName =
+    o.packageName ?? createRequire(import.meta.url)("../package.json").name;
+
+  app.setAppUserModelId(appUserModelId(packageName));
+  if (!app.requestSingleInstanceLock()) {
+    app.quit();
+    return null;
+  }
+  app.dock?.hide();
+  // Closing the last window must not quit the tray app.
+  app.on("window-all-closed", () => {});
+  await app.whenReady();
+
+  const notifier = createNotifier({
+    electron: o.electron,
+    platform,
+    clock,
+    log,
+  });
+  /** @type {ReturnType<typeof createMenu>} */
+  let menu;
+  /** @type {ReturnType<typeof createNotifications>} */
+  let notifications;
+  const icon = new Tray(nativeImage.createFromDataURL(ICON));
+
+  const render = () => {
+    if (!menu) return;
+    icon.setToolTip(menu.iconLabel());
+    icon.setContextMenu(
+      Menu.buildFromTemplate(
+        toNative(menu.template(), (id) => void menu.run(id)),
+      ),
+    );
+  };
+  const main = await (o.createTrayMain ?? createTrayMain)({
+    shell: {
+      render,
+      notify: (notice) =>
+        notifier.show({
+          title: notice.text,
+          buttons: notice.buttons.map((label) => ({
+            label,
+            onClick: () => {
+              const id = /** @type {Record<string, string>} */ (NOTICE_BUTTONS)[
+                label
+              ];
+              if (id) void menu.run(id);
+            },
+          })),
+        }),
+    },
+    log,
+  });
+  const { tray } = main;
+  const windows = createWindows({
+    tray,
+    host: fromElectron(o.electron),
+    log,
+    onAction: (a) => notifications.windowAction(a),
+  });
+  menu = createMenu({
+    tray,
+    data: main.data,
+    open: (url) => shell.openExternal(url),
+    copy: (text) => clipboard.writeText(text),
+    confirm: async (text) =>
+      (
+        await dialog.showMessageBox({
+          type: "question",
+          message: text,
+          buttons: ["Stop", "Cancel"],
+          defaultId: 1,
+          cancelId: 1,
+        })
+      ).response === 0,
+    openPath: async (file) => {
+      const err = await shell.openPath(file);
+      if (err) log(`tray: open ${file}: ${err}`);
+    },
+    quit: () => app.quit(),
+    notify: (notice) => notifier.show({ title: notice.text }),
+    log,
+    windows,
+  });
+  notifications = createNotifications({
+    tray,
+    host: {
+      notify: (toast) =>
+        notifier.show({
+          title: toast.title,
+          body: toast.body,
+          buttons: toast.button
+            ? [{ label: toast.button, onClick: () => toast.onClick?.() }]
+            : [],
+          onClick: toast.onClick,
+        }),
+    },
+    open: { item: menu.openItem, needsYou: () => icon.popUpContextMenu() },
+    clock,
+    timers,
+    log,
+  });
+
+  // With a context menu set, a left click on Windows opens the dashboard and a
+  // right click opens the menu; macOS opens the menu on either.
+  if (platform === "win32") icon.on("click", () => void menu.run("dashboard"));
+  app.on("second-instance", () => void menu.run("dashboard"));
+  app.on("before-quit", () => {
+    windows.closeAll();
+    notifications.close();
+    tray.close();
+    icon.destroy();
+  });
+
+  render();
+  tray.watch();
+  return { tray, menu, windows, notifications };
+}

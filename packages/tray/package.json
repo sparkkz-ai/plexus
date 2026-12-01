@@ -3,8 +3,16 @@
   "version": "0.1.0",
   "license": "Apache-2.0",
   "type": "module",
+  "main": "src/electron.js",
+  "scripts": {
+    "build": "node build/build.mjs"
+  },
   "engines": {
     "node": ">=22.13"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  }
 }

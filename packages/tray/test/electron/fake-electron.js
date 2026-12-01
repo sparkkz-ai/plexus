@@ -56,6 +56,7 @@ export function createFakeElectron(o = {}) {
     on(name, fn) {
       this.events[name] = fn;
     }
+    popUpContextMenu() {}
     destroy() {
       this.destroyed = true;
     }

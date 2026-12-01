@@ -13,7 +13,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
 
 const require = createRequire(import.meta.url);
-const tray = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const tray = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
 const root = path.resolve(tray, "../..");
 const pkg = require("../../package.json");
 const { appUserModelId } = require("../../src/app-id.cjs");
@@ -24,7 +27,10 @@ const { TOAST_ACTIVATOR_CLSID } = require("../../build/constants.cjs");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 test("plan:TR-4a-1 the AppUserModelID drops the leading @ and turns / into a dot", () => {
-  assert.equal(appUserModelId("@sparkkz-ai/plexus-tray"), "sparkkz-ai.plexus-tray");
+  assert.equal(
+    appUserModelId("@sparkkz-ai/plexus-tray"),
+    "sparkkz-ai.plexus-tray",
+  );
   assert.equal(appUserModelId("plexus-tray"), "plexus-tray");
   assert.equal(appUserModelId(pkg.name), "sparkkz-ai.plexus-tray");
 });
@@ -34,7 +40,7 @@ test("plan:TR-4a-2 package.json: main, build script and exact pins of the SP-6 v
   assert.match(pkg.scripts.build, /^node build\/build\.mjs/);
   assert.equal(pkg.devDependencies.electron, "45.5.0");
   assert.equal(pkg.devDependencies["electron-builder"], "26.18.0");
-  assert.equal(pkg.dependencies, undefined);
+  assert.equal(/** @type {any} */ (pkg).dependencies, undefined);
 });
 
 test("plan:TR-4a-3 builder config: per-user NSIS, appId is the AppUserModelID, mac dmg and zip unsigned", () => {
@@ -56,7 +62,10 @@ test("plan:TR-4a-3 builder config: per-user NSIS, appId is the AppUserModelID, m
 });
 
 test("plan:TR-4a-4 the installer adds the ToastActivatorCLSID to the Start Menu shortcut", () => {
-  const nsh = fs.readFileSync(path.join(tray, "build", "installer.nsh"), "utf8");
+  const nsh = fs.readFileSync(
+    path.join(tray, "build", "installer.nsh"),
+    "utf8",
+  );
   assert.ok(nsh.includes(`"${TOAST_ACTIVATOR_CLSID}"`));
   assert.match(nsh, /customInstall/);
   assert.match(nsh, /shortcut-props\.ps1/);
@@ -79,11 +88,15 @@ test("plan:TR-4a-5 the build script picks electron-builder's arguments by platfo
 
 test("plan:TR-4a-6 the staged app has the tray, the core and their dependencies, and its entry imports", async (t) => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "px-"));
-  t.after(() => fs.rmSync(out, { recursive: true, force: true, maxRetries: 5 }));
+  t.after(() =>
+    fs.rmSync(out, { recursive: true, force: true, maxRetries: 5 }),
+  );
   const { stageApp } = await import("../../build/stage.mjs");
   stageApp({ root, out });
   const has = (/** @type {string} */ p) => fs.existsSync(path.join(out, p));
-  const main = JSON.parse(fs.readFileSync(path.join(out, "package.json"), "utf8"));
+  const main = JSON.parse(
+    fs.readFileSync(path.join(out, "package.json"), "utf8"),
+  );
   assert.equal(main.main, "packages/tray/src/electron.js");
   assert.equal(main.name, "Plexus");
   assert.equal(main.version, pkg.version);
@@ -98,17 +111,29 @@ test("plan:TR-4a-6 the staged app has the tray, the core and their dependencies,
   ]) {
     assert.ok(has(p), p);
   }
-  assert.equal(fs.lstatSync(path.join(out, "node_modules/plexus-plugin-sdk")).isSymbolicLink(), false);
-  for (const p of ["packages/tray/test", "packages/plexus/test", "node_modules/electron"]) {
+  assert.equal(
+    fs
+      .lstatSync(path.join(out, "node_modules/plexus-plugin-sdk"))
+      .isSymbolicLink(),
+    false,
+  );
+  for (const p of [
+    "packages/tray/test",
+    "packages/plexus/test",
+    "node_modules/electron",
+  ]) {
     assert.equal(has(p), false, p);
   }
-  const entry = pathToFileURL(path.join(out, "packages/tray/src/main/index.js")).href;
+  const entry = pathToFileURL(
+    path.join(out, "packages/tray/src/main/index.js"),
+  ).href;
   await new Promise((resolve, reject) => {
     execFile(
       process.execPath,
       ["--input-type=module", "-e", `await import(${JSON.stringify(entry)})`],
       { cwd: out, timeout: 60000 },
-      (err, _stdout, stderr) => (err ? reject(new Error(stderr)) : resolve(null)),
+      (err, _stdout, stderr) =>
+        err ? reject(new Error(stderr)) : resolve(null),
     );
   });
 });
@@ -122,7 +147,9 @@ test("plan:TR-4a-7 tray.yml builds both platforms on dispatch, v tags and tray P
   assert.doesNotMatch(text, /ELECTRON_SKIP_BINARY_DOWNLOAD/);
   assert.match(text, /upload-artifact/);
   assert.match(text, /verify-windows\.mjs/);
-  const runners = Object.values(wf.jobs).map((j) => /** @type {any} */ (j)["runs-on"]);
+  const runners = Object.values(wf.jobs).map(
+    (j) => /** @type {any} */ (j)["runs-on"],
+  );
   assert.ok(runners.some((r) => /^macos/.test(r)));
   assert.ok(runners.some((r) => /^windows/.test(r)));
   const ci = parse(read(".github/workflows/ci.yml"));
