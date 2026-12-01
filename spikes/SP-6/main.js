@@ -140,7 +140,13 @@ app.whenReady().then(() => {
   tray.setToolTip('SP-6 spike');
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Show test notification', click: showNotification },
+      {
+        label: 'Show test notification',
+        click: () => {
+          log('menu item clicked', { item: 'Show test notification' });
+          showNotification();
+        },
+      },
       { label: 'Quit', click: () => finish('quit') },
     ]),
   );

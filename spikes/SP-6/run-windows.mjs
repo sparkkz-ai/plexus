@@ -35,7 +35,10 @@ function run(file, args, options = {}) {
 }
 
 function powershell(command, env = {}) {
-  return run(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], { env: { ...process.env, ...env } });
+  // Started from PowerShell 7, the inherited PSModulePath hides Windows PowerShell's own modules (no Cert: drive).
+  const childEnv = { ...process.env, ...env };
+  delete childEnv.PSModulePath;
+  return run(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], { env: childEnv });
 }
 
 async function retryRm(target) {
@@ -103,7 +106,7 @@ async function killApp() {
 
 const paths = {
   shortcut: path.join(process.env.APPDATA ?? '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${PRODUCT_NAME}.lnk`),
-  installDir: path.join(process.env.LOCALAPPDATA ?? '', 'Programs', PRODUCT_NAME),
+  installDir: path.join(process.env.LOCALAPPDATA ?? '', 'Programs', pkg.name.replace('/', '')),
 };
 
 
@@ -179,7 +182,7 @@ async function exerciseVariant(label, installer, { interactive, ask }) {
   if (interactive) {
     console.log('\nThe app is installed. When you start it, a blue square icon appears in the tray (look under the ^ arrow if hidden).');
     console.log('About 5 seconds later a notification with Approve and Reject buttons appears. It stays until dismissed and repeats every 25 seconds.');
-    console.log('Your three jobs: (1) click Approve on the notification, (2) left-click the blue tray icon, (3) right-click the blue tray icon.');
+    console.log('Your two jobs: (1) click Approve on the notification, (2) left-click the blue tray icon. Then right-click it and choose Show test notification, to see the menu work (optional).');
     console.log('You have 5 minutes, and nothing is asked until then or until all three are done.');
     await ask('Press Enter when you are ready to start: ');
   }
@@ -198,7 +201,7 @@ async function exerciseVariant(label, installer, { interactive, ask }) {
     const seen = () => {
       const names = (latestResults()?.events ?? []).map((e) => e.event);
       const answered = names.includes('action') || names.includes('handleActivation');
-      return answered && names.includes('tray click') && names.includes('tray right-click');
+      return answered && names.includes('tray click');
     };
     await waitFor(seen, 300000);
     let events = latestResults()?.events ?? [];

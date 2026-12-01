@@ -72,8 +72,10 @@ export function interpretEvents(events, { ownerClickedApprove, ownerLeftClicked 
   const names = events.map((e) => e.event);
   const has = (n) => names.includes(n);
   const activation = events.filter((e) => e.event === 'handleActivation');
-  const actionActivated = activation.some((e) => e.detail?.type === 'action');
-  const bodyActivated = activation.some((e) => e.detail?.type === 'click');
+  // Windows reports a toast button as type 'click' with the button's arguments; the toast body has 'body'.
+  const isButton = (e) => e.detail?.type === 'action' || ['approve', 'reject'].includes(e.detail?.arguments);
+  const actionActivated = activation.some(isButton);
+  const bodyActivated = activation.some((e) => e.detail?.type === 'click' && !isButton(e));
   let toast = 'not tested';
   if (actionActivated) toast = 'yes';
   else if (bodyActivated) toast = 'partly';

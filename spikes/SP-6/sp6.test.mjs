@@ -18,6 +18,13 @@ import {
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
+test('spike:SP-6-6 a toast button arrives as a click with its arguments, a body click does not', () => {
+  const button = [{ event: 'handleActivation', detail: { type: 'click', arguments: 'approve' } }];
+  const body = [{ event: 'handleActivation', detail: { type: 'click', arguments: 'body' } }];
+  assert.equal(interpretEvents(button).toastButtonsReachHandleActivation, 'yes');
+  assert.equal(interpretEvents(body).toastButtonsReachHandleActivation, 'partly');
+});
+
 test('spike:SP-6-1 AppUserModelID is derived from the package name and used as appId', () => {
   assert.equal(appUserModelId('@plexus/tray'), 'plexus.tray');
   assert.equal(appUserModelId('plexus-tray'), 'plexus-tray');
