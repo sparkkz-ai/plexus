@@ -9,7 +9,7 @@ const zlib = require('node:zlib');
 const APP_USER_MODEL_ID = require('./app-id.cjs').appUserModelId(
   require('./package.json').name,
 );
-const TIMEOUT_MS = Number(process.env.SP6_TIMEOUT_MS) || 90_000;
+const TIMEOUT_MS = Number(process.env.SP6_TIMEOUT_MS) || 300_000;
 const resultsDir =
   process.env.SP6_RESULTS_DIR || path.join(os.tmpdir(), 'plexus-sp6');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -65,7 +65,7 @@ function solidPng(size, [r, g, b, a]) {
 
 function toastXml() {
   return [
-    '<toast activationType="foreground" launch="body">',
+    '<toast activationType="foreground" launch="body" scenario="reminder">',
     '<visual><binding template="ToastGeneric">',
     '<text>SP-6 spike</text><text>Click Approve or Reject</text>',
     '</binding></visual>',
@@ -148,6 +148,8 @@ app.whenReady().then(() => {
     tray.on(name, (_e, bounds) => log(`tray ${name}`, { bounds }));
   }
 
+  // A reminder toast stays until dismissed; repeat it so a missed one can be tried again.
   setTimeout(showNotification, 5000);
+  for (let i = 1; i <= 8; i += 1) setTimeout(showNotification, 5000 + i * 25_000);
   setTimeout(() => finish('timeout'), TIMEOUT_MS);
 });

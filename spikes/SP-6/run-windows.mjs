@@ -139,6 +139,13 @@ async function exerciseVariant(label, installer, { interactive, ask }) {
     evidence.signatureStatus = sig.stdout.trim();
   }
 
+  if (interactive) {
+    console.log('\nThe app is installed. When you start it, a blue square icon appears in the tray (look under the ^ arrow if hidden).');
+    console.log('About 5 seconds later a notification with Approve and Reject buttons appears. It stays until dismissed and repeats every 25 seconds.');
+    console.log('Your three jobs: (1) click Approve on the notification, (2) left-click the blue tray icon, (3) right-click the blue tray icon.');
+    console.log('You have 5 minutes, and nothing is asked until then or until all three are done.');
+    await ask('Press Enter when you are ready to start: ');
+  }
   // Start the way a user would: open the Start Menu shortcut through Explorer.
   await run('explorer.exe', [paths.shortcut]);
   const started = await waitFor(() => latestResults()?.events.some((e) => e.event === 'start'), 20000);
@@ -150,18 +157,13 @@ async function exerciseVariant(label, installer, { interactive, ask }) {
 
   let answers = {};
   if (interactive) {
-    console.log('\nA notification should appear in about 5 seconds. Click Approve on it.');
-    console.log('(If nothing appears, open the Notification Center, and check Focus assist or Do not disturb is off.)');
-    await waitFor(() => latestResults()?.events.some((e) => e.event === 'notification shown'), 20000);
-    await sleep(2000);
-    console.log('\nLeft-click the tray icon once. Then right-click it. (The icon is a blue square; look under the ^ arrow in the taskbar if hidden.)');
-    console.log('Waiting up to 60 seconds. This ends sooner once all three clicks are seen.');
+    console.log('\nRunning. If no notification appears, open the Notification Center and check Do not disturb or Focus is off.');
     const seen = () => {
       const names = (latestResults()?.events ?? []).map((e) => e.event);
       const answered = names.includes('action') || names.includes('handleActivation');
       return answered && names.includes('tray click') && names.includes('tray right-click');
     };
-    await waitFor(seen, 60000);
+    await waitFor(seen, 300000);
     let events = latestResults()?.events ?? [];
     const flags = {};
     if (!events.some((e) => e.event === 'action' || e.event === 'handleActivation')) {
@@ -193,8 +195,9 @@ async function main() {
     console.log('--with-test-signed: it creates a self-signed code-signing certificate in your CurrentUser store.');
     console.log('To trust it, it imports the certificate into CurrentUser Root; Windows shows a security dialog (no admin needed). You may decline.');
   }
-  if (fs.existsSync(paths.shortcut) || fs.existsSync(paths.installDir)) {
-    throw new Error(`A previous install exists (${paths.installDir}). Uninstall "${PRODUCT_NAME}" first.`);
+  if (fs.existsSync(paths.shortcut) || fs.existsSync(paths.installDir) || (await run('tasklist.exe', ['/FI', `IMAGENAME eq ${EXE_NAME}`])).stdout.includes(EXE_NAME)) {
+    console.log('A previous spike install or process was found. Removing it first.');
+    await uninstall();
   }
 
   console.log('\nInstalling dependencies in spikes/SP-6 (this can take a few minutes)...');
