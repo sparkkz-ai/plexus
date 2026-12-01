@@ -59,7 +59,20 @@ const TITLES = {
  * @property {Pick<ReturnType<typeof import("../main/tray.js").createTray>, "origin" | "authHeaders" | "notSignedIn">} tray
  * @property {Host} host
  * @property {(line: string) => void} log
+ * @property {(action: WindowAction) => void} [onAction] Called when a
+ *   window's Approve, Apply or Reject was accepted by the server.
+ *
+ * @typedef {object} WindowAction
+ * @property {"outbox.approve" | "config.applyProposal" | "config.rejectProposal"} name
+ * @property {string} id The action or proposal.
  */
+
+/** The commands whose success in a window is told in a notification. */
+const NOTIFIED = new Set([
+  "outbox.approve",
+  "config.applyProposal",
+  "config.rejectProposal",
+]);
 
 /** The Electron calls as a `Host`. @param {any} electron */
 export function fromElectron(electron) {
@@ -99,6 +112,8 @@ function without(headers, drop) {
 export function createWindows(d) {
   /** @type {Map<string, HostWindow>} */
   const open = new Map();
+  /** The window key of each page, by `webContents.id`. @type {Map<number, string>} */
+  const owners = new Map();
   const hooked = new WeakSet();
 
   /** @param {string} url */
@@ -107,6 +122,27 @@ export function createWindows(d) {
     Promise.resolve(d.host.openExternal(url)).catch((err) =>
       d.log(`tray: open ${url}: ${err instanceof Error ? err.message : err}`),
     );
+  };
+
+  /** @param {any} details An `onHeadersReceived` response. */
+  const accepted = (details) => {
+    if (
+      !d.onAction ||
+      details.method !== "POST" ||
+      details.statusCode !== 200
+    ) {
+      return;
+    }
+    if (!d.tray.authHeaders(details.url)) return;
+    const name = /^\/api\/cmd\/([\w.]+)$/.exec(
+      new URL(details.url).pathname,
+    )?.[1];
+    const key = owners.get(details.webContentsId);
+    if (!name || !NOTIFIED.has(name) || !key?.includes(":")) return;
+    d.onAction({
+      name: /** @type {WindowAction["name"]} */ (name),
+      id: key.slice(key.indexOf(":") + 1),
+    });
   };
 
   /** @param {any} session */
@@ -142,6 +178,7 @@ export function createWindows(d) {
         if (details.statusCode === 401 && d.tray.authHeaders(details.url)) {
           d.tray.notSignedIn();
         }
+        accepted(details);
         callback({
           responseHeaders: {
             ...without(details.responseHeaders, ["content-security-policy"]),
@@ -195,8 +232,11 @@ export function createWindows(d) {
       },
     });
     open.set(key, win);
+    const contentsId = win.webContents.id;
+    if (contentsId !== undefined) owners.set(contentsId, key);
     win.on("closed", () => {
       if (open.get(key) === win) open.delete(key);
+      if (contentsId !== undefined) owners.delete(contentsId);
     });
     win.on("page-title-updated", (/** @type {any} */ e) => e.preventDefault());
     const wc = win.webContents;

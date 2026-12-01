@@ -19,6 +19,8 @@ const COPIED = "Sign-in link copied. It works once, for 60 seconds.";
  * @property {"normal" | "separator" | "submenu"} type
  * @property {string} [id] Passed to `run` when the item is chosen.
  * @property {string} [label]
+ * @property {string} [accessibleLabel] What a screen reader says: the label
+ *   in words, without symbols.
  * @property {boolean} [enabled]
  * @property {string} [accelerator]
  * @property {MenuItem[]} [submenu]
@@ -47,6 +49,27 @@ function symbol(item) {
   return severity(item.kind) === "error" ? "✕" : "⚑";
 }
 
+/** The word for an entry's symbol. @param {NeedsYouItem} item */
+function severityWord(item) {
+  if (item.kind === "backup" || item.kind === "storage") return "Warning";
+  return severity(item.kind) === "error" ? "Error" : "Needs you";
+}
+
+/**
+ * Gives every item without a separator an accessible label: its own, or its
+ * label.
+ * @param {MenuItem[]} items
+ * @returns {MenuItem[]}
+ */
+function labelled(items) {
+  return items.map((i) => {
+    if (i.type === "separator") return i;
+    const out = { ...i, accessibleLabel: i.accessibleLabel ?? i.label };
+    if (i.submenu) out.submenu = labelled(i.submenu);
+    return out;
+  });
+}
+
 /** @param {MenuDeps} d */
 export function createMenu(d) {
   /** Needs-you entries as last shown, so `run` acts on what the user saw. */
@@ -67,6 +90,7 @@ export function createMenu(d) {
       type: "normal",
       id: `needs:${i}`,
       label: `${symbol(item)} ${item.text}`,
+      accessibleLabel: `${severityWord(item)}: ${item.text}`,
       enabled: true,
     }));
     if (items.length > NEEDS_YOU_MAX) {
@@ -79,7 +103,7 @@ export function createMenu(d) {
     }
     /** @type {MenuItem} */
     const sep = { type: "separator" };
-    return [
+    return labelled([
       { type: "normal", id: "status", label: snap.status, enabled: false },
       sep,
       {
@@ -127,7 +151,7 @@ export function createMenu(d) {
       { type: "normal", id: "log", label: "Open log", enabled: true },
       sep,
       { type: "normal", id: "quit", label: "Quit tray app", enabled: true },
-    ];
+    ]);
   };
 
   /** A fresh one-time sign-in link from `auth.pairingLink`. */
@@ -218,6 +242,13 @@ export function createMenu(d) {
 
   return {
     template,
+    /** The icon's accessible label: the status line. */
+    iconLabel: () => d.tray.snapshot().status,
+    /**
+     * Opens what a needs-you item points at (also a notification's click).
+     * @param {NeedsYouItem} item
+     */
+    openItem,
     /**
      * Runs the item with this id. Errors are logged, never thrown.
      * @param {string} id
