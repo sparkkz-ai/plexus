@@ -737,7 +737,7 @@ test(
       `[data-proposal="${PROPOSAL.id}"] pre, [data-proposal="${PROPOSAL.id}"]`,
     );
     assert.ok(
-      inOrder(names, ["Open in dashboard", "Reject", "Apply"]),
+      inOrder(names, ["Open in dashboard", "Reject…", "Apply"]),
       names.join(" | "),
     );
   },

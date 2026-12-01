@@ -844,8 +844,8 @@ export const approvalView = {
             h(
               "div",
               { class: "px-dialog-actions", "data-actions": "" },
-              buttons,
               win && openInDashboardButton(route),
+              win ? [...buttons].reverse() : buttons,
             ),
           ),
           record,
