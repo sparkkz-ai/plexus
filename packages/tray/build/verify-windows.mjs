@@ -143,12 +143,15 @@ async function main() {
       evidence.peSubsystem = peSubsystem(fs.readFileSync(exe));
       if (evidence.peSubsystem !== 2) failures.push("exe is not a GUI program");
     }
-    if (!(await waitFor(isRunning, 30000)))
+    evidence.appStarted = await waitFor(isRunning, 30000);
+    if (!evidence.appStarted) {
       failures.push("the app did not start after the install");
-    else {
+    } else {
       await sleep(10000);
-      if (!(await isRunning()))
+      evidence.appAliveAfter10s = await isRunning();
+      if (!evidence.appAliveAfter10s) {
         failures.push("the app exited within 10 seconds of starting");
+      }
     }
   } finally {
     await uninstall();
