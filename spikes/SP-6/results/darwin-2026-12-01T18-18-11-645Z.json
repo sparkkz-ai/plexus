@@ -1,0 +1,30 @@
+[
+  {
+    "t": "2026-12-01T18:18:11.689Z",
+    "event": "start",
+    "detail": {
+      "electron": "45.5.0",
+      "platform": "darwin",
+      "arch": "arm64",
+      "appUserModelId": "plexus.tray-spike",
+      "execPath": "/Users/stuart.parkinson/orca/workspaces/plexus/px-SP-6-1/spikes/SP-6/dist/mac/mac-arm64/Plexus Tray Spike.app/Contents/MacOS/Plexus Tray Spike",
+      "isPackaged": true,
+      "notificationSupported": true,
+      "resultsFile": "/Users/stuart.parkinson/orca/workspaces/plexus/px-SP-6-1/spikes/SP-6/results/darwin-2026-12-01T18-18-11-645Z.json"
+    }
+  },
+  {
+    "t": "2026-12-01T18:18:16.721Z",
+    "event": "failed",
+    "detail": {
+      "error": "The operation couldn’t be completed. (UNErrorDomain error 1.)"
+    }
+  },
+  {
+    "t": "2026-12-01T18:18:36.716Z",
+    "event": "exit",
+    "detail": {
+      "reason": "timeout"
+    }
+  }
+]
