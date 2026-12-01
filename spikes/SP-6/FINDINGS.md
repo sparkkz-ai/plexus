@@ -1,28 +1,33 @@
 # Spike SP-6 Findings: Electron tray on Windows and macOS
 
-Status: the macOS unsigned half ran here. The Windows half is built and checked as far as a Mac allows; **the owner still has to run it** (below). Electron `45.5.0` (latest stable, major 45), electron-builder `26.18.0`, both pinned exactly in `spikes/SP-6/package.json`.
+Status: the macOS unsigned half ran on a Mac; the Windows half ran on the owner's Windows machine (SPARKKZ, Windows 10.0.26300, x64, Node 22.23.5) on 2026-12-02. Electron `45.5.0` (latest stable, major 45), electron-builder `26.18.0`, both pinned exactly in `spikes/SP-6/package.json`. Raw results: `results/windows-SPARKKZ-2026-12-01.json` and `.md`, `results/darwin-*.json`.
 
-## For the owner (Windows)
-
-```
-git fetch origin && git checkout item/sp6-tray-spike && git pull
-node spikes/SP-6/run-windows.mjs --with-test-signed
-```
-Needs Node 22+ and no admin rights. The script prints what to click: Approve on the notification, then left-click and right-click the tray icon (blue square, may sit under the `^` arrow). The test-signed step shows one Windows security dialog to trust a throwaway certificate; decline it if you prefer (it is recorded as skipped). Then:
-```
-git add spikes/SP-6/results && git commit -s -m "SP-6 Windows results" && git push
-```
-Drop `--with-test-signed` to skip the signed build. Everything it installs is removed at the end.
+To repeat the Windows run: `git pull`, `node spikes/SP-6/run-windows.mjs --with-test-signed`, click Approve on the notification and left-click the blue tray square, then commit and push `spikes/SP-6/results`. It installs per user (no admin) and removes everything at the end.
 
 ## 1. Questions and answers
 
 | Question | Windows | macOS |
 |---|---|---|
-| `toastXml` buttons reach `Notification.handleActivation` | not tested, needs owner | n/a (uses `actions`); see below |
-| Left click reaches the tray with a context menu set | not tested, needs owner | not tested, needs a human |
-| Unsigned build installs and starts with no console window | partly: installer builds and the exe is a GUI-subsystem binary (checked); install and start not run | n/a |
-| Test-signed build installs and starts with no console window | not tested, needs owner (`--with-test-signed`) | n/a |
-| Developer ID build shows notification actions that an unsigned build does not | n/a | not tested, needs OD1 (no Developer ID exists yet) |
+| `toastXml` buttons reach `Notification.handleActivation` | **yes.** Approve arrived as `{type: "click", arguments: "approve"}` | n/a (uses `actions`) |
+| Left click reaches the tray with a context menu set | **yes** (`tray click` logged). A right click opens the menu and fires no `right-click` event | not tested, needs a human |
+| Unsigned build installs and starts without a console window | **yes**: installer exit 0, GUI-subsystem exe (PE subsystem 2), started from the Start Menu shortcut, no `conhost`, `OpenConsole` or `cmd` child | n/a |
+| Test-signed build installs and starts without a console window | **yes**, same checks. The self-signed signature status read `UnknownError` (the certificate was not trusted), see section 5 | n/a |
+| Shortcut carries the AppUserModelID and ToastActivatorCLSID | **yes**, both read back from the installed shortcut | n/a |
+| Developer ID build shows notification actions that an unsigned build does not | n/a | not tested, needs OD1 (no Developer ID exists yet). The unsigned build did not show the notification (section 2) |
+
+### What TR-3 and TR-4a should take from the Windows run
+
+- **Toast buttons:** read `details.arguments` in `handleActivation` (`approve`, `reject`) to tell a button from a click on the toast body (`launch="body"`). The type is `click` for both. Both `handleActivation` and the notification instance `click` event fired for the same activation.
+- **Persistence:** `scenario="reminder"` keeps the toast on screen until dismissed. The spec does not ask for this; decide in TR-3 whether approvals should use it.
+- **Left click versus menu:** with a context menu set, left click is a `click` event and right click shows the menu without a `right-click` event, so do not depend on `right-click`.
+- **Install folder:** electron-builder named it from the scoped package name: `%LOCALAPPDATA%\Programs\@plexustray-spike`. TR-4a should set an explicit, readable folder name.
+- **Start after install:** a manual run of the installer did not start the app afterwards. TR-4a should start the tray when the installer finishes, or rely on start at login.
+- **Unsigned installer:** a manual double-click run showed no SmartScreen or other security dialog on this machine (Windows 10.0.26300), only a progress bar. One machine only.
+- **Not covered:** Windows ARM (installer is x64 only); toast delivery when the app is not running (no COM server is registered for the CLSID); notifications from the test-signed app (the signed variant ran without the notification step).
+
+### How the run went (honest note)
+
+The first Windows runs failed for reasons in the runner, not the app: too little time to click, a runner that assumed the install folder, and a PowerShell module path inherited from PowerShell 7 that hid the `Cert:` drive. One early run installed with exit code 0 but left no shortcut or exe; no cause was found (a stale registration from the first run is the likely reason), and the runner now removes one before installing. The signed variant's trust step showed no Windows security dialog although the owner answered yes; the signature still read `UnknownError`, so the trust import probably did not take effect. That does not change the answers above.
 
 ## 2. What was observed on this Mac (macOS 27, arm64, unsigned)
 
@@ -61,7 +66,7 @@ The runner creates a self-signed code-signing certificate in `Cert:\CurrentUser\
 
 ## 6. Not tested
 
-Everything on Windows at runtime; macOS tray clicks and action clicks; the Developer ID comparison; Windows ARM (the installer is x64 only).
+macOS tray clicks and action clicks; the Developer ID comparison; Windows ARM (the installer is x64 only); notifications from the test-signed Windows build; toast delivery while the app is not running.
 
 ## 7. Files
 
