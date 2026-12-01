@@ -58,7 +58,7 @@ export async function createTrayMain(o) {
     cwd: process.cwd(),
   });
   const store = createSecretStore();
-  return createTray({
+  const tray = createTray({
     data,
     secrets: { get: (account) => store.get(account) },
     clock: { nowMs: () => Date.now() },
@@ -70,4 +70,5 @@ export async function createTrayMain(o) {
     log: o.log,
     runStart: () => runPlexusStart(data, env),
   });
+  return { tray, data };
 }

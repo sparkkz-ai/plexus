@@ -1,0 +1,204 @@
+// TR-4a: the Electron entry wired to the tray's tested modules, against a
+// fake of Electron's calls (no Electron binary, no network, no real time).
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { run } from "../../src/app.js";
+import { createFakeElectron } from "./fake-electron.js";
+
+const LINK = "http://127.0.0.1:1/pair?code=abc";
+const ORIGIN = "http://127.0.0.1:1";
+
+/** @param {string} kind @param {string} id @param {string} text */
+const needs = (kind, id, text) => ({ kind, id, text, command: null });
+
+/**
+ * @param {{ platform: string, lock?: boolean }} o
+ */
+async function start(o) {
+  const fake = createFakeElectron({
+    lock: o.lock,
+    mac: o.platform === "darwin",
+  });
+  /** @type {any} */
+  const seen = { shell: null, needs: null, closed: 0, watched: 0, calls: [] };
+  const tray = {
+    snapshot: () => ({
+      state: "running",
+      status: "Plexus is running",
+      needsYou: [],
+    }),
+    /** @param {Function} fn */
+    onNeedsYou: (fn) => {
+      seen.needs = fn;
+    },
+    /** @param {string} name */
+    call: async (name) => {
+      seen.calls.push(name);
+      return { status: 200, json: { ok: true, result: { url: LINK } } };
+    },
+    origin: () => ORIGIN,
+    authHeaders: () => null,
+    notSignedIn() {},
+    start: async () => {
+      seen.calls.push("start");
+    },
+    stop: async () => {},
+    restart: async () => {},
+    watch: () => {
+      seen.watched++;
+    },
+    close: () => {
+      seen.closed++;
+    },
+  };
+  /** @type {Function[]} */
+  const timeouts = [];
+  const result = await run({
+    electron: fake.electron,
+    platform: o.platform,
+    packageName: "@sparkkz-ai/plexus-tray",
+    createTrayMain: /** @type {any} */ (
+      async (/** @type {any} */ a) => {
+        seen.shell = a.shell;
+        return { tray, data: "/data" };
+      }
+    ),
+    clock: { nowMs: () => 1000 },
+    timers: {
+      /** @param {Function} fn */
+      setTimeout: (fn) => timeouts.push(fn),
+      clearTimeout() {},
+    },
+    log: () => {},
+  });
+  return { fake, seen, result, timeouts, tray };
+}
+
+/** @param {any} menu @param {string} label */
+function find(menu, label) {
+  for (const item of menu.template) {
+    if (item.label === label) return item;
+    for (const sub of item.submenu ?? []) if (sub.label === label) return sub;
+  }
+  throw new Error(`no menu item ${label}`);
+}
+
+/** @param {() => boolean} cond */
+async function until(cond) {
+  for (let i = 0; i < 1000 && !cond(); i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.ok(cond(), "timed out");
+}
+
+test("plan:TR-4a-7 a second instance quits at once and builds nothing", async () => {
+  const { fake, seen, result } = await start({
+    platform: "win32",
+    lock: false,
+  });
+  assert.equal(result, null);
+  assert.deepEqual(
+    fake.calls.filter((c) => c[0] === "quit"),
+    [["quit"]],
+  );
+  assert.equal(fake.trays.length, 0);
+  assert.equal(seen.shell, null);
+});
+
+test("plan:TR-4a-8 the app sets its AppUserModelID and opens no window at start", async () => {
+  const { fake, seen } = await start({ platform: "win32" });
+  assert.deepEqual(
+    fake.calls.find((c) => c[0] === "setAppUserModelId"),
+    ["setAppUserModelId", "sparkkz-ai.plexus-tray"],
+  );
+  assert.equal(fake.windows.length, 0);
+  assert.equal(fake.trays.length, 1);
+  assert.equal(seen.watched, 1);
+  assert.equal(fake.listeners("window-all-closed").length, 1);
+});
+
+test("plan:TR-4a-9 the status line is the tooltip and the menu is native, built from the template", async () => {
+  const { fake, seen } = await start({ platform: "darwin" });
+  const [tray] = fake.trays;
+  assert.deepEqual(
+    fake.calls.filter((c) => c[0] === "dock.hide"),
+    [["dock.hide"]],
+  );
+  assert.equal(tray.events.click, undefined);
+  seen.shell.render({
+    state: "running",
+    status: "Plexus is running",
+    needsYou: [],
+  });
+  assert.equal(tray.tooltip, "Plexus is running");
+  const copy = find(tray.menu, "Copy sign-in link");
+  assert.equal(copy.accessibilityLabel, "Copy sign-in link");
+  assert.equal(typeof copy.click, "function");
+  assert.equal(find(tray.menu, "Plexus is running").enabled, false);
+  copy.click();
+  await until(() => fake.calls.some((c) => c[0] === "writeText"));
+  assert.deepEqual(
+    fake.calls.find((c) => c[0] === "writeText"),
+    ["writeText", LINK],
+  );
+});
+
+test("plan:TR-4a-10 on Windows a left click opens the dashboard", async () => {
+  const { fake } = await start({ platform: "win32" });
+  const [tray] = fake.trays;
+  assert.equal(typeof tray.events.click, "function");
+  tray.events.click();
+  await until(() => fake.calls.some((c) => c[0] === "openExternal"));
+  assert.deepEqual(
+    fake.calls.find((c) => c[0] === "openExternal"),
+    ["openExternal", LINK],
+  );
+});
+
+test("plan:TR-4a-11 a Review button opens the approval window; no button approves", async () => {
+  const { fake, seen, timeouts } = await start({ platform: "darwin" });
+  seen.needs([needs("approval", "act_1", "Slack post: hello")]);
+  assert.equal(timeouts.length, 1);
+  timeouts[0]();
+  const [n] = fake.notifications;
+  assert.equal(n.options.title, "Approval needed");
+  assert.deepEqual(
+    n.options.actions.map((/** @type {any} */ a) => a.text),
+    ["Review"],
+  );
+  n.events.action({}, 0);
+  await until(() => fake.windows.length === 1);
+  assert.equal(fake.windows[0].urls[0], `${ORIGIN}/#/action/act_1?window=1`);
+});
+
+test("plan:TR-4a-12 the crash notice's Start and Open log buttons run the menu's actions", async () => {
+  const { fake, seen } = await start({ platform: "darwin" });
+  seen.shell.notify({
+    text: "Plexus stopped unexpectedly",
+    buttons: ["Start", "Open log"],
+  });
+  const [n] = fake.notifications;
+  assert.equal(n.options.title, "Plexus stopped unexpectedly");
+  assert.deepEqual(
+    n.options.actions.map((/** @type {any} */ a) => a.text),
+    ["Start", "Open log"],
+  );
+  n.events.action({}, 0);
+  await until(() => seen.calls.includes("start"));
+});
+
+test("plan:TR-4a-13 Quit closes the windows, the tray and the icon; a second launch opens the dashboard", async () => {
+  const { fake, seen } = await start({ platform: "win32" });
+  const [tray] = fake.trays;
+  find(tray.menu, "Quit tray app").click();
+  assert.deepEqual(
+    fake.calls.filter((c) => c[0] === "quit"),
+    [["quit"]],
+  );
+  fake.emit("second-instance");
+  await until(() => fake.calls.some((c) => c[0] === "openExternal"));
+  fake.emit("before-quit");
+  assert.equal(seen.closed, 1);
+  assert.equal(tray.destroyed, true);
+});
