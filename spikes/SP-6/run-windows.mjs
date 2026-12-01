@@ -106,6 +106,36 @@ const paths = {
   installDir: path.join(process.env.LOCALAPPDATA ?? '', 'Programs', PRODUCT_NAME),
 };
 
+
+/** Registered installs of the spike (HKCU uninstall keys), so a stale key left by an earlier run is visible and removable. */
+async function registeredInstalls({ remove = false } = {}) {
+  const script = `$k = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+$found = @()
+Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object {
+  $p = Get-ItemProperty $_.PSPath
+  if ($p.DisplayName -eq $env:SP6_NAME) {
+    $found += [pscustomobject]@{ key = $_.PSChildName; installLocation = $p.InstallLocation; uninstallString = $p.UninstallString }
+    if ($env:SP6_REMOVE -eq '1') { Remove-Item $_.PSPath -Recurse -Force }
+  }
+}
+ConvertTo-Json -InputObject @($found) -Compress`;
+  const out = await powershell(script, { SP6_NAME: PRODUCT_NAME, SP6_REMOVE: remove ? '1' : '0' });
+  try {
+    return JSON.parse(out.stdout.trim() || '[]');
+  } catch {
+    return [{ unreadable: out.stdout.trim().slice(0, 300) }];
+  }
+}
+
+/** Where the spike exe actually is, if the installer put it somewhere unexpected. */
+async function findExe() {
+  const out = await powershell(
+    `Get-ChildItem -Path $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Filter $env:SP6_EXE -ErrorAction SilentlyContinue | Select-Object -First 5 -ExpandProperty FullName`,
+    { SP6_EXE: EXE_NAME },
+  );
+  return out.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+}
+
 async function uninstall() {
   await killApp();
   const uninstaller = path.join(paths.installDir, `Uninstall ${PRODUCT_NAME}.exe`);
@@ -115,15 +145,22 @@ async function uninstall() {
   }
   await retryRm(paths.installDir);
   await retryRm(paths.shortcut);
+  await registeredInstalls({ remove: true });
 }
 
 /** Install one variant, check it, start it, and return the evidence. */
 async function exerciseVariant(label, installer, { interactive, ask }) {
   const evidence = { label };
   fs.rmSync(appResultsDir, { recursive: true, force: true });
+  evidence.registeredBeforeInstall = await registeredInstalls();
   const inst = await run(installer, ['/S']);
   evidence.installExitCode = inst.code;
+  evidence.installerFile = installer;
+  evidence.installerStdout = (inst.stdout ?? '').slice(0, 500);
+  evidence.installerStderr = (inst.stderr ?? '').slice(0, 500);
   await waitFor(() => fs.existsSync(paths.shortcut), 60000);
+  evidence.registeredAfterInstall = await registeredInstalls();
+  if (!fs.existsSync(path.join(paths.installDir, EXE_NAME))) evidence.exeFoundElsewhere = await findExe();
   evidence.shortcutExists = fs.existsSync(paths.shortcut);
   evidence.installedExeExists = fs.existsSync(path.join(paths.installDir, EXE_NAME));
   if (evidence.shortcutExists) {
