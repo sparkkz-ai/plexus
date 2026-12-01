@@ -1,0 +1,39 @@
+{
+  "hostname": "SPARKKZ",
+  "date": "2026-12-01",
+  "osRelease": "10.0.26300",
+  "node": "v22.23.5",
+  "electron": "45.5.0",
+  "appUserModelId": "plexus.tray-spike",
+  "toastActivatorClsid": "{7D4F1C2E-8A53-4B6E-9C1D-5E2A6F0B3D17}",
+  "answers": {
+    "toastButtonsReachHandleActivation": "not tested",
+    "leftClickReachesTrayWithContextMenu": "not tested",
+    "unsignedBuildInstallsAndStartsWithoutConsole": "no",
+    "testSignedBuildInstallsAndStartsWithoutConsole": "not tested",
+    "shortcutCarriesAppUserModelIdAndToastActivatorClsid": "no"
+  },
+  "evidence": {
+    "unsigned": {
+      "label": "unsigned",
+      "installExitCode": 0,
+      "shortcutExists": false,
+      "installedExeExists": false,
+      "started": false,
+      "processCheck": {
+        "appPids": [],
+        "consoleChildren": [],
+        "how": "Win32_Process: conhost, OpenConsole or cmd child of the app process"
+      },
+      "noConsoleWindow": false,
+      "appEvents": [],
+      "ownerFlags": {
+        "ownerClickedApprove": false,
+        "ownerLeftClicked": false
+      },
+      "startedAndStayedAliveUntilKill": false,
+      "cleanedUp": true
+    }
+  },
+  "error": "could not create certificate: New-SelfSignedCertificate : Cannot find drive. A drive with the name 'Cert' does not exist.\r\nAt line:1 char:6\r\n+ $c = New-SelfSignedCertificate -Subject 'CN=Plexus SP-6 Test' -Type C ...\r\n+      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : ObjectNotFound: (Cert:String) [New-SelfSignedCertificate], DriveNotFoundException\r\n    + FullyQualifiedErrorId : DriveNotFound,Microsoft.CertificateServices.Commands.NewSelfSignedCertificateCommand\r\n \r\n"
+}
