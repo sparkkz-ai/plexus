@@ -9,6 +9,9 @@ on:
       - 'packages/tray/**'
       - '.github/workflows/tray.yml'
 
+permissions:
+  contents: read
+
 jobs:
   macos:
     name: tray (macOS, unsigned)

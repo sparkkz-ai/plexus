@@ -92,7 +92,7 @@ async function until(cond) {
   assert.ok(cond(), "timed out");
 }
 
-test("plan:TR-4a-16 a second instance quits at once and builds nothing", async () => {
+test("plan:TR-4a-7 a second instance quits at once and builds nothing", async () => {
   const { fake, seen, result } = await start({
     platform: "win32",
     lock: false,
@@ -106,7 +106,7 @@ test("plan:TR-4a-16 a second instance quits at once and builds nothing", async (
   assert.equal(seen.shell, null);
 });
 
-test("plan:TR-4a-17 the app sets its AppUserModelID and opens no window at start", async () => {
+test("plan:TR-4a-8 the app sets its AppUserModelID and opens no window at start", async () => {
   const { fake, seen } = await start({ platform: "win32" });
   assert.deepEqual(
     fake.calls.find((c) => c[0] === "setAppUserModelId"),
@@ -118,7 +118,7 @@ test("plan:TR-4a-17 the app sets its AppUserModelID and opens no window at start
   assert.equal(fake.listeners("window-all-closed").length, 1);
 });
 
-test("plan:TR-4a-18 the status line is the tooltip and the menu is native, built from the template", async () => {
+test("plan:TR-4a-9 the status line is the tooltip and the menu is native, built from the template", async () => {
   const { fake, seen } = await start({ platform: "darwin" });
   const [tray] = fake.trays;
   assert.deepEqual(
@@ -144,7 +144,7 @@ test("plan:TR-4a-18 the status line is the tooltip and the menu is native, built
   );
 });
 
-test("plan:TR-4a-19 on Windows a left click opens the dashboard", async () => {
+test("plan:TR-4a-10 on Windows a left click opens the dashboard", async () => {
   const { fake } = await start({ platform: "win32" });
   const [tray] = fake.trays;
   assert.equal(typeof tray.events.click, "function");
@@ -156,7 +156,7 @@ test("plan:TR-4a-19 on Windows a left click opens the dashboard", async () => {
   );
 });
 
-test("plan:TR-4a-20 a Review button opens the approval window; no button approves", async () => {
+test("plan:TR-4a-11 a Review button opens the approval window; no button approves", async () => {
   const { fake, seen, timeouts } = await start({ platform: "darwin" });
   seen.needs([needs("approval", "act_1", "Slack post: hello")]);
   assert.equal(timeouts.length, 1);
@@ -172,7 +172,7 @@ test("plan:TR-4a-20 a Review button opens the approval window; no button approve
   assert.equal(fake.windows[0].urls[0], `${ORIGIN}/#/action/act_1?window=1`);
 });
 
-test("plan:TR-4a-21 the crash notice's Start and Open log buttons run the menu's actions", async () => {
+test("plan:TR-4a-12 the crash notice's Start and Open log buttons run the menu's actions", async () => {
   const { fake, seen } = await start({ platform: "darwin" });
   seen.shell.notify({
     text: "Plexus stopped unexpectedly",
@@ -188,7 +188,7 @@ test("plan:TR-4a-21 the crash notice's Start and Open log buttons run the menu's
   await until(() => seen.calls.includes("start"));
 });
 
-test("plan:TR-4a-22 Quit closes the windows, the tray and the icon; a second launch opens the dashboard", async () => {
+test("plan:TR-4a-13 Quit closes the windows, the tray and the icon; a second launch opens the dashboard", async () => {
   const { fake, seen } = await start({ platform: "win32" });
   const [tray] = fake.trays;
   find(tray.menu, "Quit tray app").click();
