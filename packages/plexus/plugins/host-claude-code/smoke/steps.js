@@ -248,3 +248,15 @@ export function redactEntry(entry, ownName) {
     ]),
   );
 }
+
+/**
+ * The command line for `cmd.exe /d /s /c`: each part quoted when it needs it, and the whole line
+ * wrapped in one more pair of quotes, which `/s` strips. Without the wrapper a path with a space
+ * (`C:\\Program Files\\nodejs\\claude.cmd`) is split at the space.
+ * @param {string} file @param {string[]} args
+ */
+export function cmdLine(file, args) {
+  const q = (/** @type {string} */ a) =>
+    /[\s"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a;
+  return `"${[file, ...args].map(q).join(" ")}"`;
+}

@@ -7,6 +7,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  cmdLine,
   fallbackCommands,
   launchParams,
   liveInteractive,
@@ -498,4 +499,15 @@ describe("HC-2 smoke script against a fake claude", () => {
     assert.ok(calls(home).some((a) => a[0] === "stop"));
     assert.deepEqual(await leftovers(repo), { worktrees: 1, branches: "" });
   });
+});
+
+test("plan:HC-2-cmdline a .cmd path with a space is quoted for cmd.exe /s", () => {
+  assert.equal(
+    cmdLine("C:\\Program Files\\nodejs\\claude.cmd", ["--version"]),
+    '""C:\\Program Files\\nodejs\\claude.cmd" --version"',
+  );
+  assert.equal(
+    cmdLine("claude.cmd", ["--bg", 'say "hi" now']),
+    '"claude.cmd --bg "say ""hi"" now""',
+  );
 });

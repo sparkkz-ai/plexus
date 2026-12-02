@@ -14,6 +14,7 @@ import { buildEnv } from "plexus-plugin-testkit";
 import { PluginProcess } from "../../../../plugin-testkit/src/plugin-process.js";
 import { isIdentityName, readSessionRecords } from "../src/plugin.js";
 import {
+  cmdLine,
   fallbackCommands,
   launchParams,
   liveInteractive,
@@ -122,11 +123,11 @@ function killTree(child) {
 function exec(argv, options = {}) {
   let [cmd, ...args] = argv;
   const lower = cmd.toLowerCase();
-  if (
+  const viaCmd =
     process.platform === "win32" &&
-    (lower.endsWith(".cmd") || lower.endsWith(".bat"))
-  ) {
-    args = ["/d", "/s", "/c", cmd, ...args];
+    (lower.endsWith(".cmd") || lower.endsWith(".bat"));
+  if (viaCmd) {
+    args = ["/d", "/s", "/c", cmdLine(cmd, args)];
     cmd = process.env.ComSpec || "cmd.exe";
   }
   return new Promise((resolve) => {
@@ -147,6 +148,7 @@ function exec(argv, options = {}) {
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
+      windowsVerbatimArguments: viaCmd,
     });
     // A descendant can hold the pipes open, so resolve without waiting for close.
     timer = setTimeout(() => {
