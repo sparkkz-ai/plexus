@@ -150,7 +150,9 @@ export function parseBackgrounded(stdout) {
 
 /**
  * Liveness of one `claude agents --all --json` entry (host.md 7, SCR-017).
- * Only `state: "stopped"` or an entry with no pid is `exited`: `done` and
+ * Only `state: "stopped"` or an entry with no pid is `exited`, except that
+ * `working` with no pid is a session that is starting (about 2 s after
+ * `claude --bg`) and is `running`. `done` and
  * `failed` describe the last turn of a session that is still alive, and
  * `blocked` (waiting for the user) is too, so all take the liveness of
  * `status`. Interactive entries have `status` and no `state`.
@@ -158,6 +160,7 @@ export function parseBackgrounded(stdout) {
  * @returns {Liveness}
  */
 export function agentLiveness(entry) {
+  if (entry.state === "working" && entry.pid === undefined) return "running";
   if (entry.state === "stopped" || !Number.isSafeInteger(entry.pid))
     return "exited";
   return entry.status === "idle" ? "idle" : "running";
