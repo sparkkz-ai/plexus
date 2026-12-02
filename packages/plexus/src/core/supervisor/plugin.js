@@ -73,6 +73,7 @@ export class PluginInstance {
    *   pluginId: string,
    *   command: string,
    *   args: string[],
+   *   windowsVerbatimArguments?: boolean,
    *   cwd: string,
    *   env: Record<string, string>,
    *   platform: NodeJS.Platform,
@@ -148,12 +149,13 @@ export class PluginInstance {
   }
 
   spawn() {
-    const { command, args, cwd, env } = this.options;
+    const { command, args, cwd, env, windowsVerbatimArguments } = this.options;
     const child = spawn(command, args, {
       cwd,
       env,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
+      windowsVerbatimArguments,
     });
     this.child = child;
     child.on("close", (code, signal) =>

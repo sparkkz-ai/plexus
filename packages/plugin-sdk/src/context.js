@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { cmdLine } from "./cmd-line.js";
 import {
   createExecReplayManager,
   createHttpReplayManager,
@@ -259,12 +260,14 @@ export function createContext(initParams = {}, options = {}) {
     // 2. Live / Record mode
     let cmd = argv[0];
     let args = argv.slice(1);
+    let verbatim = false;
 
     // On Windows, handle .cmd and .bat files via cmd.exe /d /s /c
     if (process.platform === "win32") {
       const lower = cmd.toLowerCase();
       if (lower.endsWith(".cmd") || lower.endsWith(".bat")) {
-        args = ["/d", "/s", "/c", cmd, ...args];
+        args = ["/d", "/s", "/c", cmdLine(cmd, args)];
+        verbatim = true;
         cmd = process.env.ComSpec || "cmd.exe";
       }
     }
@@ -276,6 +279,7 @@ export function createContext(initParams = {}, options = {}) {
         : process.env,
       shell: false,
       windowsHide: true,
+      windowsVerbatimArguments: verbatim,
     });
 
     // EPIPE when the command is missing or exits before reading stdin.

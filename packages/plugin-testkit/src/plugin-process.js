@@ -11,7 +11,7 @@ import { execFile, spawn } from "node:child_process";
  */
 export class PluginProcess {
   /**
-   * @param {{command: string, args: string[], cwd: string, env: Record<string, string>, monitored: boolean}} spec
+   * @param {{command: string, args: string[], windowsVerbatimArguments?: boolean, cwd: string, env: Record<string, string>, monitored: boolean}} spec
    */
   constructor(spec) {
     this.spec = spec;
@@ -37,12 +37,14 @@ export class PluginProcess {
   }
 
   start() {
-    const { command, args, cwd, env, monitored } = this.spec;
+    const { command, args, cwd, env, monitored, windowsVerbatimArguments } =
+      this.spec;
     const child = spawn(command, args, {
       cwd,
       env,
       stdio: ["pipe", "pipe", "pipe", monitored ? "pipe" : "ignore"],
       windowsHide: true,
+      windowsVerbatimArguments,
     });
     this.child = child;
     this.exitPromise = new Promise((resolve) => {
