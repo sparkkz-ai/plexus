@@ -2,6 +2,11 @@
   "name": "plexus-plugin-sdk",
   "version": "0.1.0",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sparkkz-ai/plexus.git",
+    "directory": "packages/plugin-sdk"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -9,5 +14,12 @@
   "exports": {
     ".": "./src/index.js",
     "./protocol": "./src/protocol/index.js"
+  },
+  "files": [
+    "src/"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

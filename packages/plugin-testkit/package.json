@@ -2,6 +2,11 @@
   "name": "plexus-plugin-testkit",
   "version": "0.1.0",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sparkkz-ai/plexus.git",
+    "directory": "packages/plugin-testkit"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -19,5 +24,13 @@
   },
   "devDependencies": {
     "plexus-plugin-sdk": "0.1.0"
+  },
+  "files": [
+    "bin/",
+    "src/"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }
