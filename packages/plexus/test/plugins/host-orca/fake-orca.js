@@ -175,15 +175,15 @@ if (a === "worktree" && b === "create") {
   } catch (err) {
     fail("worktree_failed", String(/** @type {Error} */ (err).message));
   }
-  state.worktrees[fs.realpathSync(dir)] = repo;
+  state.worktrees[fs.realpathSync.native(dir)] = repo;
   save(state);
-  ok({ worktree: { path: fs.realpathSync(dir) } });
+  ok({ worktree: { path: fs.realpathSync.native(dir) } });
 } else if (a === "worktree" && b === "rm") {
   const given = (get("--worktree") ?? "").replace(/^path:/, "");
   let dir = given;
   try {
     // Git reports forward slashes and Windows may give a short name.
-    dir = fs.realpathSync(given);
+    dir = fs.realpathSync.native(given);
   } catch {
     // already gone: keep the path as given
   }
