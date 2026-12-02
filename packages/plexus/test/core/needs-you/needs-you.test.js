@@ -252,6 +252,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openRolesHarness(t);
+    h.policy.plugins = ["integration-slack"];
     const first = await submitted(h);
     h.w.clock.advance(1000);
     const second = await submitted(h);
