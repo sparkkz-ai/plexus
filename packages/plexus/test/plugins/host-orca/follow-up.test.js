@@ -285,10 +285,11 @@ async function orca(home, args) {
     Object.entries(process.env).filter(([k]) => !k.startsWith("ORCA_")),
   );
   try {
-    const { stdout } = await run(process.execPath, [FAKE, ...args], {
+    const pending = run(process.execPath, [FAKE, ...args], {
       env: { ...env, HOME: home, USERPROFILE: home },
     });
-    return JSON.parse(stdout);
+    pending.child.stdin?.end();
+    return JSON.parse((await pending).stdout);
   } catch (err) {
     return JSON.parse(/** @type {any} */ (err).stdout);
   }
@@ -331,13 +332,22 @@ test("plan:HO-3-7 the fake orca forks a settled dispatch, delivers in place to a
   const b = (await shown(a)).result.handedOnTo;
   assert.ok(b && b !== a);
 
-  const listed = await orca(home, [
-    "orchestration",
-    "worker-list",
-    "--json",
-    "--full",
-  ]);
-  const mine = listed.result.workers.filter(
+  /** @type {any[]} */
+  const workers = [];
+  let cursor = "0";
+  while (cursor) {
+    const page = await orca(home, [
+      "orchestration",
+      "worker-list",
+      "--cursor",
+      cursor,
+      "--json",
+      "--full",
+    ]);
+    workers.push(...page.result.workers);
+    cursor = page.result.page.nextCursor;
+  }
+  const mine = workers.filter(
     (/** @type {any} */ w) => w.resource.originDispatchId === a,
   );
   assert.deepEqual(
