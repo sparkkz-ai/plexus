@@ -16,13 +16,13 @@ test("plan:FU-34-5 cmdLine quotes a path or argument with a space", () => {
 });
 
 test("plan:FU-34-6 cmdLine doubles a double quote inside an argument", () => {
-  assert.equal(cmdLine("x.cmd", ['say "hi"']), '"x.cmd "say ""hi"""""');
+  assert.equal(cmdLine("x.cmd", ['say "hi"']), '"x.cmd "say ""hi""""');
 });
 
 test("plan:FU-34-7 launchCommand passes one verbatim command line after /c for a .cmd", () => {
   const def = {
     id: "p",
-    interface: "integration",
+    interface: /** @type {"integration"} */ ("integration"),
     dir: "C:\\Program Files\\p",
     entry: { command: "run.cmd", args: ["a b"] },
   };

@@ -15,7 +15,7 @@ test("plan:FU-34-1 cmdLine quotes a path or argument with a space", () => {
 });
 
 test("plan:FU-34-2 cmdLine doubles a double quote inside an argument", () => {
-  assert.equal(cmdLine("x.cmd", ['say "hi"']), '"x.cmd "say ""hi"""""');
+  assert.equal(cmdLine("x.cmd", ['say "hi"']), '"x.cmd "say ""hi""""');
 });
 
 test("plan:FU-34-3 cmdLine leaves parts without whitespace or quotes bare", () => {
