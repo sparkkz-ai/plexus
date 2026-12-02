@@ -14,7 +14,7 @@ The kinds are those of `board.show` `needs_you` in the API registry.
 | `failed_send` | action | The action is `failed` | `outbox.retry` or `outbox.discard` | `outbox.retry` |
 | `backup` | — | No backup, or the last is older than `backup.warn_after_days` | `backup.create` | `backup.create` |
 | `storage` | — | The last size report is above `storage.warn_size_gb` | A size report below it | `storage.compactHistory` |
-| `plugin` | plugin | The plugin is `failed` or `disabled` (plugins.md) | The plugin reaching `ready` | `plugin.restart` (failed) or `plugin.enable` (disabled) |
+| `plugin` | plugin | The plugin is enabled in the configuration (a host or runtime the user selected, or an id in `plugins:`) and is `failed` or `disabled` (plugins.md). A plugin the user has not enabled is not an item | The plugin reaching `ready` | `plugin.restart` (failed) or `plugin.enable` (disabled) |
 | `proposal` | proposal | The config proposal is `proposed` (proposals.md) | Apply or reject | `config.applyProposal` |
 
 `text` is one plain sentence naming the entity, for example "Approve comment on example-org/app#412". Items are ordered by kind as listed, then oldest first.
@@ -37,7 +37,7 @@ NY-01. Given an ask-mode submit, then `board.show` has one `approval` item for t
 NY-02. Given a submitted ask action, when it is edited, then its `approval` item is gone; after it is submitted again, the item is back.
 NY-03. Given a failed send, then a `failed_send` item exists; after `outbox.retry` succeeds, it is gone.
 NY-04. Given a session that sends a `question` to `user`, then a `question` item exists until `mail.ack` on the `user` box covers it.
-NY-05. Given a disabled plugin, then a `plugin` item exists; after `plugin.enable` brings it to `ready`, it is gone.
+NY-05. Given a plugin that is enabled in the configuration and `disabled`, then a `plugin` item exists; after `plugin.enable` brings it to `ready`, it is gone.
 NY-06. Given no backup, then a `backup` item exists; after `backup.create`, it is gone.
 NY-07. Given a `proposed` config proposal, then a `proposal` item exists; after `config.rejectProposal`, it is gone.
 NY-08. Given a tray approval, when the content changed after the tray fetched it, then `outbox.approve` is refused `conflict` with `details.current` and the tray shows the new content.
