@@ -155,3 +155,55 @@ test("plan:TR-4a-7 tray.yml builds both platforms on dispatch, v tags and tray P
   const ci = parse(read(".github/workflows/ci.yml"));
   assert.equal(ci.env.ELECTRON_SKIP_BINARY_DOWNLOAD, "1");
 });
+
+test("plan:FU-32-1 the mac afterSign hook runs codesign ad hoc with the appId as identifier, as an argument array", async () => {
+  const { codesignArgs, afterSign } = require("../../build/adhoc-sign.cjs");
+  assert.equal(
+    path.basename(config.afterSign),
+    "adhoc-sign.cjs",
+    "afterSign is wired in the config",
+  );
+  assert.deepEqual(codesignArgs("/x/Plexus.app", "a.b"), [
+    "--force",
+    "--deep",
+    "--sign",
+    "-",
+    "--identifier",
+    "a.b",
+    "/x/Plexus.app",
+  ]);
+  /** @type {Array<[string, string[]]>} */
+  const calls = [];
+  const context = (/** @type {string} */ platform) => ({
+    electronPlatformName: platform,
+    appOutDir: "/out",
+    packager: {
+      appInfo: { id: config.appId, productFilename: "Plexus" },
+    },
+  });
+  await afterSign(context("darwin"), {
+    run: (/** @type {string} */ cmd, /** @type {string[]} */ args) =>
+      calls.push([cmd, args]),
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "codesign");
+  assert.equal(
+    calls[0][1][calls[0][1].indexOf("--identifier") + 1],
+    config.appId,
+  );
+  assert.equal(calls[0][1].at(-1), path.join("/out", "Plexus.app"));
+});
+
+test("plan:FU-32-2 the hook does nothing for the Windows build", async () => {
+  const { afterSign } = require("../../build/adhoc-sign.cjs");
+  let ran = false;
+  await afterSign(
+    { electronPlatformName: "win32", appOutDir: "/out", packager: {} },
+    {
+      run: () => {
+        ran = true;
+      },
+    },
+  );
+  assert.equal(ran, false);
+});
