@@ -1,4 +1,5 @@
 "use strict";
+const path = require("node:path");
 const { appUserModelId } = require("../src/app-id.cjs");
 const pkg = require("../package.json");
 const { PRODUCT_NAME } = require("./constants.cjs");
@@ -15,6 +16,7 @@ module.exports = {
   directories: { output: "dist", buildResources: "build" },
   asar: false,
   publish: null,
+  afterSign: path.join(__dirname, "adhoc-sign.cjs"),
   win: {
     target: [{ target: "nsis", arch: ["x64"] }],
     signAndEditExecutable: false,
