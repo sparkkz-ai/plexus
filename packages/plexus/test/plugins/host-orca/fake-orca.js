@@ -4,8 +4,12 @@
 // ORCA_ variables it saw), received.jsonl (every `send`), specs.jsonl (every
 // worker spec) and mode.json: {"rejectStart": true}, {"ignoreSend": true},
 // {"failStop": n}, {"rmFail": n}, {"exitedMs": n}, {"hangFirstList": true},
-// {"followUp": true} (a send makes a new dispatch on the same terminal, as real
-// Orca does: the original shows no terminal handle).
+// {"followUp": true} (every dispatch counts as settled: a send makes a new
+// dispatch on the same terminal, as real Orca does for a worker that reported
+// done, and the original is handed on: `handedOnTo`, `ownerDispatchId`). A
+// dispatch whose state is succeeded or failed forks the same way; an unsettled
+// one takes the message in place. `worker-release` on a superseded dispatch
+// answers `ownership_transferred` and does nothing.
 // Worktrees are real git worktrees, made with the git on PATH. Like Orca, it
 // refuses `--from` when an ORCA_ variable is set, and it knows no force.
 
@@ -134,6 +138,10 @@ function row(w) {
     agentTerminalHandle: w.terminal,
     state: w.state,
     terminalState: terminalState(w),
+    resource: {
+      originDispatchId: w.origin ?? w.dispatchId,
+      ownerDispatchId: w.handedOnTo ?? w.dispatchId,
+    },
     projection: {
       dispatchId: w.dispatchId,
       liveness: { verdict: live(w) ? "live" : "exited" },
@@ -243,6 +251,7 @@ if (a === "worktree" && b === "create") {
     liveness: live(w) ? "live" : "exited",
     activity: activity(w),
     terminalState: terminalState(w),
+    handedOnTo: w.handedOnTo ?? null,
   });
 } else if (a === "orchestration" && b === "worker-list") {
   if (mode.hangFirstList && !state.counters.hung) {
@@ -270,22 +279,25 @@ if (a === "worktree" && b === "create") {
     from: get("--from"),
     run: get("--run"),
   });
-  if (mode.followUp && !mode.ignoreSend) {
+  const settled = mode.followUp || ["succeeded", "failed"].includes(w.state);
+  if (settled && !mode.ignoreSend) {
     state.n += 1;
     const id = `ctx_smoke${String(state.n).padStart(6, "0")}`;
     state.workers[id] = {
       ...w,
+      origin: w.origin ?? w.dispatchId,
+      handedOnTo: undefined,
       dispatchId: id,
       taskId: `task_smoke${state.n}`,
       startedAt: 0,
       wakeAt: Date.now(),
     };
     w.terminal = null;
-    w.followedBy = id;
+    w.handedOnTo = id;
     append("followups.jsonl", { id, of: w.dispatchId });
   } else if (!mode.ignoreSend) w.wakeAt = Date.now();
   save(state);
-  ok({ delivery: mode.followUp ? "follow_up" : "queued" });
+  ok({ delivery: settled ? "follow_up" : "queued" });
 } else if (a === "orchestration" && b === "worker-stop") {
   const w = worker(state, get("--dispatch"));
   const refuse = failing(state, "failStop");
@@ -298,8 +310,18 @@ if (a === "worktree" && b === "create") {
   ok({ dispatchId: w.dispatchId, state: "stopped" });
 } else if (a === "orchestration" && b === "worker-release") {
   const w = worker(state, get("--dispatch"));
-  w.exited = true;
-  w.released = true;
+  if (w.handedOnTo)
+    ok({
+      dispatchId: w.dispatchId,
+      state: "retained",
+      reason: "ownership_transferred",
+      processAction: "none",
+    });
+  for (const other of Object.values(state.workers))
+    if ((other.origin ?? other.dispatchId) === (w.origin ?? w.dispatchId)) {
+      other.exited = true;
+      other.released = true;
+    }
   save(state);
   ok({ dispatchId: w.dispatchId, state: "released" });
 } else {
