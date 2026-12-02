@@ -31,16 +31,21 @@ function oneLine(v) {
 }
 
 /**
- * Plugins that are `failed` or `disabled`.
+ * Plugins that are enabled in the configuration (the selected host or
+ * runtime, or an id in `plugins:`) and `failed` or `disabled`.
  * @param {import("../jobs/read.js").JobsDeps} deps
  * @returns {NeedsYou[]}
  */
 function pluginItems(deps) {
   const plugins = deps.plugins;
   if (!plugins) return [];
+  const config = /** @type {any} */ (deps).plexus?.() ?? {};
+  const listed = Array.isArray(config.plugins) ? config.plugins : [];
+  const chosen = [`host-${config.host}`, `runtime-${config.runtime}`];
   /** @type {NeedsYou[]} */
   const items = [];
   for (const id of plugins.ids()) {
+    if (!listed.includes(id) && !chosen.includes(id)) continue;
     const state = plugins.info(id).state;
     if (state !== "failed" && state !== "disabled") continue;
     items.push({

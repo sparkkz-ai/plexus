@@ -595,6 +595,7 @@ export async function startServer(options) {
     });
     ctx.supervisor = supervisor;
     jobsDeps.plugins = supervisor;
+    /** @type {any} */ (jobsDeps).plexus = () => plexus;
     try {
       await supervisor.startAll();
     } catch (err) {

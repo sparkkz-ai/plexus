@@ -17,7 +17,13 @@ export async function openRolesHarness(t) {
   const h = /** @type {any} */ (await openProposalsHarness(t));
   const plugins = fakePlugins();
   /** @type {Record<string, any>} */
-  const policy = { send_policy: { github: { mode: "ask" } }, reviewers: {} };
+  const policy = {
+    send_policy: { github: { mode: "ask" } },
+    reviewers: {},
+    host: "claude",
+    runtime: "claude",
+    plugins: [],
+  };
   const settings = h.sessions.settings;
   Object.assign(
     h.handlers,
@@ -28,14 +34,17 @@ export async function openRolesHarness(t) {
       settings,
       plexus: () => policy,
     }),
-    createJobHandlers({
-      store: h.w.store,
-      state: h.w.state,
-      dataDir: h.w.dataDir,
-      clock: h.w.clock,
-      settings,
-      plugins,
-    }),
+    createJobHandlers(
+      /** @type {any} */ ({
+        store: h.w.store,
+        state: h.w.state,
+        dataDir: h.w.dataDir,
+        clock: h.w.clock,
+        settings,
+        plugins,
+        plexus: () => policy,
+      }),
+    ),
   );
   return Object.assign(h, {
     fakePlugins: plugins,

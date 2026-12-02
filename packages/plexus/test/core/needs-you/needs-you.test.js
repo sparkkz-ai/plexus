@@ -109,6 +109,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openRolesHarness(t);
+    h.policy.plugins = ["integration-slack", "integration-github"];
     const slack = await h.needs("plugin");
     assert.deepEqual(
       slack.map((/** @type {any} */ n) => [n.id, n.command]),
@@ -125,6 +126,46 @@ test(
       ],
     );
     h.fakePlugins.plugins["integration-slack"].state = "ready";
+    h.fakePlugins.plugins["integration-github"].state = "ready";
+    assert.deepEqual(await h.needs("plugin"), []);
+  },
+);
+
+test(
+  "plan:FU-33-1 a disabled or failed plugin not enabled in the configuration gives no item",
+  OPTS,
+  async (t) => {
+    const h = await openRolesHarness(t);
+    h.fakePlugins.plugins["integration-github"].state = "failed";
+    assert.deepEqual(await h.needs("plugin"), []);
+  },
+);
+
+test(
+  "plan:FU-33-2 the selected host or runtime counts as enabled in the configuration",
+  OPTS,
+  async (t) => {
+    const h = await openRolesHarness(t);
+    h.fakePlugins.plugins["host-claude"].state = "disabled";
+    const items = await h.needs("plugin");
+    assert.deepEqual(
+      items.map((/** @type {any} */ n) => n.id),
+      ["host-claude"],
+    );
+  },
+);
+
+test(
+  "plan:FU-33-3 a plugin enabled in plugins: and failed gives one item until it is ready",
+  OPTS,
+  async (t) => {
+    const h = await openRolesHarness(t);
+    h.policy.plugins = ["integration-github"];
+    h.fakePlugins.plugins["integration-github"].state = "failed";
+    assert.deepEqual(
+      (await h.needs("plugin")).map((/** @type {any} */ n) => n.id),
+      ["integration-github"],
+    );
     h.fakePlugins.plugins["integration-github"].state = "ready";
     assert.deepEqual(await h.needs("plugin"), []);
   },
@@ -211,6 +252,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openRolesHarness(t);
+    h.policy.plugins = ["integration-slack"];
     const first = await submitted(h);
     h.w.clock.advance(1000);
     const second = await submitted(h);
