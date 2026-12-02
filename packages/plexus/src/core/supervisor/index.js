@@ -5,6 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { cmdLine } from "./cmd-line.js";
 import { buildPluginEnv, pluginDirFor } from "./env.js";
 import { createPluginLog, redactSecrets } from "./log.js";
 import { PluginInstance, serverFail } from "./plugin.js";
@@ -168,7 +169,8 @@ export function launchCommand(def, platform, env) {
   if (platform === "win32" && /\.cmd$/i.test(exe)) {
     return {
       command: env.ComSpec ?? "cmd.exe",
-      args: ["/d", "/s", "/c", exe, ...args],
+      args: ["/d", "/s", "/c", cmdLine(exe, args)],
+      windowsVerbatimArguments: true,
     };
   }
   return { command: exe, args };
@@ -337,7 +339,11 @@ export function createSupervisor(options) {
       plugin: def,
       pluginDir,
     });
-    const { command, args } = launchCommand(def, platform, options.env);
+    const { command, args, windowsVerbatimArguments } = launchCommand(
+      def,
+      platform,
+      options.env,
+    );
     rec.log.setSecrets({});
     /** Secrets passed in `init`; redacted wherever plugin output is kept. */
     /** @type {Record<string, string>} */
@@ -347,6 +353,7 @@ export function createSupervisor(options) {
       pluginId: def.id,
       command,
       args,
+      windowsVerbatimArguments,
       cwd: def.dir,
       env,
       platform,

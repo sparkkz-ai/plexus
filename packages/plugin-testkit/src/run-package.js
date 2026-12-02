@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { cmdLine } from "plexus-plugin-sdk";
 import { loadFixtures, loadTestInputs } from "./inputs.js";
 import {
   INTERFACE_TEST_IDS,
@@ -425,7 +426,7 @@ export async function runPlugin({ pkgDir, manifest, plugin, inputs, options }) {
     const hookUrl = new URL(pathToFileURL(HOOK).href);
     hookUrl.searchParams.append("data", dataDir);
     hookUrl.searchParams.set("block", options.record ? "0" : "1");
-    /** @type {{command: string, args: string[]}} */
+    /** @type {{command: string, args: string[], windowsVerbatimArguments?: boolean}} */
     let launch;
     if (monitored) {
       launch = {
@@ -443,7 +444,8 @@ export async function runPlugin({ pkgDir, manifest, plugin, inputs, options }) {
         process.platform === "win32" && /\.cmd$/i.test(exe)
           ? {
               command: process.env.ComSpec ?? "cmd.exe",
-              args: ["/d", "/s", "/c", exe, ...(plugin.entry.args ?? [])],
+              args: ["/d", "/s", "/c", cmdLine(exe, plugin.entry.args ?? [])],
+              windowsVerbatimArguments: true,
             }
           : { command: exe, args: plugin.entry.args ?? [] };
     }
