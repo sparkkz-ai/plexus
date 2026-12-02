@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import yaml from "yaml";
-import { REPO_ROOT, npm } from "./pack-smoke.js";
+import { npm, REPO_ROOT } from "./pack-smoke.js";
 
 const WORKFLOW = path.join(REPO_ROOT, ".github", "workflows", "release.yml");
 const SCRIPT = path.join(REPO_ROOT, "scripts", "check-release-version.mjs");
