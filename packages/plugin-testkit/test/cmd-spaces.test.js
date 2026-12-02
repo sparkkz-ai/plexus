@@ -32,6 +32,7 @@ onlyOn(
         .replace("node: plugin.js", "command: run.cmd"),
     );
     const run = await runPackage(dir, { timeouts: FAST });
+    console.log("STDERR", run.plugins[0].stderr);
     assert.equal(run.plugins[0].interfaceResults?.I1?.status, "pass");
   },
 );
