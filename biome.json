@@ -8,6 +8,7 @@
       "biome.json",
       "tsconfig.json",
       "!spec",
+      "!**/.tmp",
       "!node_modules",
       "!packages/plexus/src/core/registry/registry.json",
       "!packages/plexus/src/core/schemas/defs",

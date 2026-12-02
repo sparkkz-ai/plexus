@@ -44,9 +44,6 @@ onlyOn(
       "plugin dir",
     );
     fs.mkdirSync(dir, { recursive: true });
-    t.after(() =>
-      fs.rmSync(path.dirname(dir), { recursive: true, force: true }),
-    );
     fs.writeFileSync(
       path.join(dir, "run.cmd"),
       `@"${process.execPath}" "${path.join(FAKES, "host-fake", "plugin.js")}" %*\r\n`,
@@ -61,6 +58,15 @@ onlyOn(
         },
       ],
     });
+    // Registered after setup's shutdown hook, so the plugin has stopped first.
+    t.after(() =>
+      fs.rmSync(path.dirname(dir), {
+        recursive: true,
+        force: true,
+        maxRetries: 20,
+        retryDelay: 100,
+      }),
+    );
     await h.drive(h.supervisor.start("host-fake"));
     assert.equal(h.supervisor.state("host-fake").state, "ready");
   },

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { onlyOn } from "../../plexus/test/helpers/platform.js";
 import { runPackage } from "../src/index.js";
@@ -11,8 +10,13 @@ onlyOn(
   "plan:FU-34-9 the kit runs a .cmd plugin in a folder with a space",
   { timeout: 60000 },
   async (t) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "fu34-"));
-    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    // Inside the repository so the plugin can resolve plexus-plugin-sdk.
+    const tmp = path.join(fixture(".."), ".tmp");
+    fs.mkdirSync(tmp, { recursive: true });
+    const root = fs.mkdtempSync(path.join(tmp, "fu34-"));
+    t.after(() =>
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 20 }),
+    );
     const dir = path.join(root, "a b");
     fs.cpSync(fixture("good-integration"), dir, { recursive: true });
     fs.writeFileSync(

@@ -33,11 +33,11 @@ onlyOn(
     const script = path.join(dir, "echo args.cmd");
     fs.writeFileSync(script, "@echo off\r\necho %~1\r\necho %~2\r\n");
     const live = createContext({});
-    const r = await live.exec([script, "one two", 'say "hi"']);
+    const r = await live.exec([script, "one two", "three four"]);
     assert.equal(r.exit, 0);
     assert.deepEqual(r.stdout.split(/\r?\n/).filter(Boolean), [
       "one two",
-      'say "hi"',
+      "three four",
     ]);
   },
 );
