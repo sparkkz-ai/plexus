@@ -620,6 +620,52 @@ describe("HO-2 smoke script against a fake orca", () => {
     },
   );
 
+  test(
+    "plan:HO-2-16 a wake that real Orca runs as a follow-up dispatch passes and is released",
+    SLOW,
+    async (t) => {
+      const { home, repo, bin } = await setup(t, { followUp: true });
+      const r = await runSmoke(
+        ["--repo", repo, "--orca", bin, "--timeout", "30"],
+        home,
+      );
+      assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
+      assert.deepEqual(stepsRun(r.stdout), STEPS);
+      assert.match(r.stdout, /follow-up dispatch: ctx_smoke000002/);
+      assert.match(r.stdout, /list for ref\.id after the wake: /);
+      assertSafe(home);
+      const released = callsTo(home, "worker-release").map((c) => c.argv);
+      for (const id of ["ctx_smoke000001", "ctx_smoke000002"])
+        assert.ok(
+          released.some((a) => a.includes(id)),
+          `${id} was not released`,
+        );
+      assert.deepEqual(await leftovers(repo), clean);
+    },
+  );
+
+  test(
+    "plan:HO-2-17 a follow-up dispatch is released even when release fails",
+    SLOW,
+    async (t) => {
+      const { home, repo, bin } = await setup(t, {
+        followUp: true,
+        failStop: 2,
+      });
+      const r = await runSmoke(
+        ["--repo", repo, "--orca", bin, "--timeout", "30"],
+        home,
+      );
+      assert.equal(r.code, 1, `${r.stdout}\n${r.stderr}`);
+      assert.match(r.stdout, /^FAIL at release: /m);
+      assertSafe(home);
+      const released = callsTo(home, "worker-release").map((c) => c.argv);
+      assert.ok(released.some((a) => a.includes("ctx_smoke000002")));
+      assert.ok(released.some((a) => a.includes("ctx_smoke000001")));
+      assert.deepEqual(await leftovers(repo), clean);
+    },
+  );
+
   skipOn(
     "win32",
     "plan:HO-2-15 Ctrl-C cleans up before the script exits",

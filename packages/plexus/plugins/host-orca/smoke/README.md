@@ -17,19 +17,19 @@ The worker never sends `worker_done`, so Orca mails your coordinator session an 
 
 ## What it checks
 
-| Step        | Checks                                                                                                                                                          |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `preflight` | `orca orchestration worker-list --json` answers (Orca is running); `--repo` is a git repository with a commit; the branch `px-smoke-<stamp>` does not exist yet |
-| `start`     | Both plugins answer `describe` and `init`                                                                                                                       |
-| `model`     | The runtime gives the cheap-tier model id                                                                                                                       |
-| `spawn`     | `spawn` returns a `ref` of host `orca` with `data.run`, `data.task`, `data.from` (your handle) and `data.handle`; for `new_worktree`, `ref.worktree` exists     |
-| `ready`     | `list` reports the worker `idle` (a worker may show `exited` for up to 10 s after it starts; that is waited out)                                                |
-| `send`      | `send` returns `{ok:true}`                                                                                                                                      |
-| `woke`      | `list` shows the worker `running` and then `idle` again: it ran the wake-up turn                                                                                |
-| `list`      | `list` reports the worker `running` or `idle`                                                                                                                   |
-| `whoami`    | `whoami` with the worker's terminal handle returns the same `ref.id` that `spawn` returned                                                                      |
-| `release`   | `release` with `children: keep` and `worktree: remove` returns `{ok:true}`, and the worktree folder is gone                                                     |
-| `released`  | `list` reports the worker `exited` (or no longer lists it), and git no longer lists the worktree                                                                |
+| Step        | Checks                                                                                                                                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `preflight` | `orca orchestration worker-list --json` answers (Orca is running); `--repo` is a git repository with a commit; the branch `px-smoke-<stamp>` does not exist yet                                                                               |
+| `start`     | Both plugins answer `describe` and `init`                                                                                                                                                                                                     |
+| `model`     | The runtime gives the cheap-tier model id                                                                                                                                                                                                     |
+| `spawn`     | `spawn` returns a `ref` of host `orca` with `data.run`, `data.task`, `data.from` (your handle) and `data.handle`; for `new_worktree`, `ref.worktree` exists                                                                                   |
+| `ready`     | `list` reports the worker `idle` (a worker may show `exited` for up to 10 s after it starts; that is waited out)                                                                                                                              |
+| `send`      | `send` returns `{ok:true}`                                                                                                                                                                                                                    |
+| `woke`      | After `send`, the wake-up turn ran: `list` shows the worker, or the follow-up dispatch Orca made for it (same terminal handle), `running` and then `idle`. Prints the follow-up dispatch id and what `list` returns for the original `ref.id` |
+| `list`      | `list` reports the worker `running` or `idle`                                                                                                                                                                                                 |
+| `whoami`    | `whoami` with the worker's terminal handle returns the same `ref.id` that `spawn` returned                                                                                                                                                    |
+| `release`   | `release` with `children: keep` and `worktree: remove` returns `{ok:true}`, and the worktree folder is gone                                                                                                                                   |
+| `released`  | `list` reports the worker `exited` (or no longer lists it), and git no longer lists the worktree                                                                                                                                              |
 
 Other sessions' names and folders are printed as `<redacted>`.
 
@@ -45,7 +45,7 @@ Other sessions' names and folders are printed as `<redacted>`.
 - Node 22.13 or later and git 2.40 or later.
 - A checkout of this repository with `npm ci` run in it.
 - Orca running, with the `orca` CLI on `PATH` (or give `--orca <path>`; on Windows `orca` may be an `.exe`, a `.cmd` or a shim, and a path with spaces is fine).
-- Run from a terminal inside Orca that is a coordinator session: its `ORCA_TERMINAL_HANDLE` is the worker's parent. Or give another coordinator's handle with `--parent-handle`. `host-orca` refuses a spawn with no parent.
+- Run the script inside an Orca terminal, so `ORCA_TERMINAL_HANDLE` is set: that Orca terminal handle (for example `term_…`) is the worker's parent. Or give another Orca terminal handle with `--parent-handle`. `host-orca` refuses a spawn with no parent, and a value that is not an Orca terminal handle is refused by Orca.
 - Claude Code installed and logged in, so the worker can run its turns.
 - A throwaway git repository with one commit that Claude Code and Orca can open:
 
@@ -56,6 +56,7 @@ Other sessions' names and folders are printed as `<redacted>`.
   ```
 
   On Windows (PowerShell): `mkdir $HOME\px-smoke-repo`, then the same two `git -C` commands with `$HOME\px-smoke-repo`.
+- The repository registered in Orca as a project, before the run: `orca repo add --path ~/px-smoke-repo`. Without it, `spawn` fails with `orca worktree create: repo_not_found`. When you are done, remove the project again with `orca repo rm` (see `orca repo --help` for the selector); that does not delete the folder.
 
 ## Running it
 

@@ -3,7 +3,9 @@
 // knows, one of them another user's), calls.jsonl (every argv, with the
 // ORCA_ variables it saw), received.jsonl (every `send`), specs.jsonl (every
 // worker spec) and mode.json: {"rejectStart": true}, {"ignoreSend": true},
-// {"failStop": n}, {"rmFail": n}, {"exitedMs": n}, {"hangFirstList": true}.
+// {"failStop": n}, {"rmFail": n}, {"exitedMs": n}, {"hangFirstList": true},
+// {"followUp": true} (a send makes a new dispatch on the same terminal, as real
+// Orca does: the original shows no terminal handle).
 // Worktrees are real git worktrees, made with the git on PATH. Like Orca, it
 // refuses `--from` when an ORCA_ variable is set, and it knows no force.
 
@@ -261,9 +263,22 @@ if (a === "worktree" && b === "create") {
     from: get("--from"),
     run: get("--run"),
   });
-  if (!mode.ignoreSend) w.wakeAt = Date.now();
+  if (mode.followUp && !mode.ignoreSend) {
+    state.n += 1;
+    const id = `ctx_smoke${String(state.n).padStart(6, "0")}`;
+    state.workers[id] = {
+      ...w,
+      dispatchId: id,
+      taskId: `task_smoke${state.n}`,
+      startedAt: 0,
+      wakeAt: Date.now(),
+    };
+    w.terminal = null;
+    w.followedBy = id;
+    append("followups.jsonl", { id, of: w.dispatchId });
+  } else if (!mode.ignoreSend) w.wakeAt = Date.now();
   save(state);
-  ok({ delivery: "queued" });
+  ok({ delivery: mode.followUp ? "follow_up" : "queued" });
 } else if (a === "orchestration" && b === "worker-stop") {
   const w = worker(state, get("--dispatch"));
   const refuse = failing(state, "failStop");

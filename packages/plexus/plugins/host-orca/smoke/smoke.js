@@ -223,6 +223,9 @@ class Smoke {
     this.spawnTried = false;
     this.spawnedAt = 0;
     this.interrupted = false;
+    /** Follow-up dispatches of the worker's terminal, still to release. */
+    this.followIds = new Set();
+    this.followLeft = new Set();
   }
 
   /** @returns {Promise<number>} the exit code */
@@ -387,7 +390,7 @@ class Smoke {
   /**
    * Polls `list` until `done` returns true; `done` returns a status to show
    * while waiting.
-   * @param {(own: Listed | null) => true | string} done
+   * @param {(own: Listed | null, sessions: Listed[]) => true | string} done
    */
   async waitList(done) {
     show("request:", "list {} (repeatedly)");
@@ -398,7 +401,7 @@ class Smoke {
       const result = await this.call(this.host, "list", {}, { quiet: true });
       this.expectOk(result, "list");
       const own = this.own(result.sessions);
-      const state = done(own);
+      const state = done(own, result.sessions);
       if (state === true) {
         show("result:", this.printList(result));
         return own;
@@ -572,23 +575,78 @@ class Smoke {
     this.expectOk(result, "send");
   }
 
+  /**
+   * The follow-up dispatches Orca made for the worker's terminal: another
+   * dispatch with the worker's terminal handle (host.md 6).
+   * @param {Listed[]} sessions
+   */
+  followUps(sessions) {
+    const ref = /** @type {Ref} */ (this.ref);
+    return sessions.filter(
+      (s) => s.ref.id !== ref.id && s.ref.data?.handle === ref.data?.handle,
+    );
+  }
+
   async woke() {
-    let ran = false;
-    await this.waitList((own) => {
-      if (!own) return "not listed";
-      if (own.liveness === "exited") fail("the worker exited");
-      if (own.liveness === "running") ran = true;
-      if (ran && own.liveness === "idle") return true;
-      return ran
-        ? "running the wake-up turn"
-        : `${own.liveness}, waiting for the wake-up turn to start`;
+    let ranOwn = false;
+    let ranFollow = false;
+    /** @type {string | null} */
+    let followId = null;
+    await this.waitList((own, sessions) => {
+      if (own?.liveness === "running") ranOwn = true;
+      const follow = this.followUps(sessions)[0];
+      if (follow) {
+        followId = follow.ref.id;
+        this.followIds.add(follow.ref.id);
+        if (follow.liveness === "running") ranFollow = true;
+        if (ranFollow && follow.liveness === "idle") return true;
+      }
+      if (ranOwn && own?.liveness === "idle") return true;
+      if (own?.liveness === "exited" && !follow) fail("the worker exited");
+      return follow
+        ? `follow-up ${follow.ref.id} ${follow.liveness}`
+        : `${own?.liveness ?? "not listed"}, waiting for the wake-up turn to start`;
     }).catch((err) => {
       if (err instanceof StepFailure && /timed out/.test(err.message))
         fail(
-          `the worker did not run the wake-up turn within ${this.o.timeoutS}s (it never showed running after send); ${err.message}`,
+          `the worker did not run the wake-up turn within ${this.o.timeoutS}s (neither the worker nor a follow-up dispatch showed running and then idle after send); ${err.message}`,
         );
       throw err;
     });
+    show("follow-up dispatch:", followId ?? "none (the worker ran it itself)");
+    const after = this.own(
+      (await this.call(this.host, "list", {}, { quiet: true })).sessions,
+    );
+    show(
+      "list for ref.id after the wake:",
+      after
+        ? { liveness: after.liveness, handle: after.ref.data?.handle ?? null }
+        : "not listed",
+    );
+  }
+
+  /** Stops and releases every follow-up dispatch of the worker's terminal. */
+  async releaseFollowUps() {
+    if (!this.ref || !this.host || this.host.exited) return;
+    const listed = await this.call(this.host, "list", {}, { quiet: true });
+    if (listed?.ok === true)
+      for (const f of this.followUps(listed.sessions))
+        this.followIds.add(f.ref.id);
+    for (const id of this.followIds) {
+      const [stop, release] = fallbackCommands({
+        orca: this.o.orca,
+        repo: this.repo,
+        id,
+        worktree: null,
+        branch: null,
+      });
+      await this.cmd(stop);
+      const r = await this.cmd(release);
+      if (r.exit === 0 || orcaCode(r) === "already_released") {
+        this.followIds.delete(id);
+        this.followLeft.delete(id);
+      } else this.followLeft.add(id);
+    }
   }
 
   async list() {
@@ -605,12 +663,16 @@ class Smoke {
       env: { ORCA_TERMINAL_HANDLE: ref.data?.handle },
     });
     this.expectOk(result, "whoami");
-    if (result.ref?.id !== ref.id)
-      fail(`whoami named ${result.ref?.id}, not the spawned worker ${ref.id}`);
+    // After a wake-up Orca's follow-up dispatch owns the terminal handle.
+    if (result.ref?.id !== ref.id && !this.followIds.has(result.ref?.id))
+      fail(
+        `whoami named ${result.ref?.id}, not the spawned worker ${ref.id} or its follow-up`,
+      );
   }
 
   async release() {
     const ref = /** @type {Ref} */ (this.ref);
+    await this.releaseFollowUps();
     const result = await this.call(this.host, "release", releaseParams(ref), {
       ms: SLOW_CALL_MS,
     });
@@ -672,6 +734,18 @@ class Smoke {
     out("clean-up");
     let clean = true;
     const id = this.ref?.id ?? null;
+    if (this.ref) {
+      await this.releaseFollowUps().catch((err) =>
+        show("follow-ups:", /** @type {Error} */ (err).message),
+      );
+      for (const f of this.followLeft) {
+        clean = false;
+        show(
+          "left:",
+          `follow-up dispatch ${f}; release it with ${this.o.orca} orchestration worker-release --dispatch ${f}`,
+        );
+      }
+    }
     if (this.ref && !this.released) {
       if (this.host && !this.host.exited) {
         try {
