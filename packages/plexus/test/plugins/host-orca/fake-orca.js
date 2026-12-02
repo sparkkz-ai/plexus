@@ -1,0 +1,285 @@
+// A fake `orca` for the HO-2 smoke script tests. It keeps its state under
+// $HOME (USERPROFILE on Windows), in fake-orca/: state.json (the workers it
+// knows, one of them another user's), calls.jsonl (every argv, with the
+// ORCA_ variables it saw), received.jsonl (every `send`), specs.jsonl (every
+// worker spec) and mode.json: {"rejectStart": true}, {"ignoreSend": true},
+// {"failStop": n}, {"rmFail": n}, {"exitedMs": n}, {"hangFirstList": true}.
+// Worktrees are real git worktrees, made with the git on PATH. Like Orca, it
+// refuses `--from` when an ORCA_ variable is set, and it knows no force.
+
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const OWN = path.join(os.homedir(), "fake-orca");
+const STATE = path.join(OWN, "state.json");
+const WORK_MS = 700;
+const PAGE = 2;
+const FOREIGN = "ctx_foreign000001";
+
+/** @param {string} file @param {any} fallback */
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+/** @param {string} name @param {unknown} value */
+function append(name, value) {
+  fs.mkdirSync(OWN, { recursive: true });
+  fs.appendFileSync(path.join(OWN, name), `${JSON.stringify(value)}\n`);
+}
+
+const mode = readJson(path.join(OWN, "mode.json"), {});
+
+function load() {
+  return readJson(STATE, {
+    n: 0,
+    counters: {},
+    worktrees: {},
+    workers: {
+      [FOREIGN]: {
+        dispatchId: FOREIGN,
+        runId: "run_foreign",
+        taskId: "task_foreign",
+        terminal: "structworker_foreign",
+        workspace: "941e7e62::/u/secret-work",
+        name: "secret work",
+        startedAt: 0,
+        state: "ready",
+        released: false,
+        exited: false,
+      },
+    },
+  });
+}
+
+/** @param {any} state */
+function save(state) {
+  fs.mkdirSync(OWN, { recursive: true });
+  fs.writeFileSync(STATE, JSON.stringify(state));
+}
+
+/** @param {any} result */
+function ok(result) {
+  process.stdout.write(`${JSON.stringify({ ok: true, result })}\n`);
+  process.exit(0);
+}
+
+/** @param {string} code @param {string} message */
+function fail(code, message) {
+  process.stdout.write(
+    `${JSON.stringify({ ok: false, error: { code, message } })}\n`,
+  );
+  process.exit(1);
+}
+
+const argv = process.argv.slice(2);
+append("calls.jsonl", {
+  argv,
+  orcaEnv: Object.keys(process.env).filter((k) =>
+    k.toUpperCase().startsWith("ORCA_"),
+  ),
+});
+
+/** @param {string} flag */
+const get = (flag) => {
+  const i = argv.indexOf(flag);
+  return i < 0 ? undefined : argv[i + 1];
+};
+
+if (argv.includes("--force") || argv.includes("--delete-branch"))
+  fail("unknown_option", "this fake orca has no force and no delete-branch");
+if (
+  argv.includes("--from") &&
+  Object.keys(process.env).some((k) => k.toUpperCase().startsWith("ORCA_"))
+)
+  fail("consumer_fenced", "ORCA_ variables name another session");
+
+/** @param {any} state @param {string} name a counter that fails while it has uses left */
+function failing(state, name) {
+  const left = state.counters[name] ?? mode[name] ?? 0;
+  state.counters[name] = Math.max(0, left - 1);
+  return left > 0;
+}
+
+/** @param {any} w */
+function activity(w) {
+  const now = Date.now();
+  if (w.startedAt && now < w.startedAt + WORK_MS) return "working";
+  if (w.wakeAt && now < w.wakeAt + WORK_MS) return "working";
+  return "idle";
+}
+
+/** @param {any} w */
+const live = (w) =>
+  !w.exited &&
+  !(mode.exitedMs && w.startedAt && Date.now() < w.startedAt + mode.exitedMs);
+
+/** @param {any} w */
+const terminalState = (w) =>
+  w.released ? "released" : w.exited ? "retained" : "active";
+
+/** @param {any} w */
+function row(w) {
+  return {
+    dispatchId: w.dispatchId,
+    runId: w.runId,
+    taskId: w.taskId,
+    agentTerminalHandle: w.terminal,
+    state: w.state,
+    terminalState: terminalState(w),
+    projection: {
+      dispatchId: w.dispatchId,
+      liveness: { verdict: live(w) ? "live" : "exited" },
+      stage: { activity: activity(w) === "working" ? "working" : "done" },
+      parent: { taskId: "task_parent" },
+    },
+  };
+}
+
+/** @param {any} state @param {string | undefined} id */
+function worker(state, id) {
+  const w = id ? state.workers[id] : undefined;
+  if (!w) fail("dispatch_not_found", `no dispatch ${id}`);
+  return w;
+}
+
+const state = load();
+const [a, b] = argv;
+
+if (a === "worktree" && b === "create") {
+  const repo = (get("--repo") ?? "").replace(/^path:/, "");
+  const dir = path.join(OWN, "workspaces", get("--name") ?? "x");
+  const base = get("--base-branch");
+  try {
+    execFileSync(
+      "git",
+      [
+        "-C",
+        repo,
+        "worktree",
+        "add",
+        "-b",
+        get("--branch") ?? "x",
+        dir,
+        ...(base ? [base] : []),
+      ],
+      { stdio: "ignore" },
+    );
+  } catch (err) {
+    fail("worktree_failed", String(/** @type {Error} */ (err).message));
+  }
+  state.worktrees[fs.realpathSync(dir)] = repo;
+  save(state);
+  ok({ worktree: { path: fs.realpathSync(dir) } });
+} else if (a === "worktree" && b === "rm") {
+  const dir = (get("--worktree") ?? "").replace(/^path:/, "");
+  const repo = state.worktrees[dir];
+  if (!repo) fail("worktree_not_found", `no worktree ${dir} made here`);
+  const busy = failing(state, "rmFail");
+  save(state);
+  if (busy) fail("worktree_busy", "a process still holds the folder");
+  try {
+    execFileSync("git", ["-C", repo, "worktree", "remove", dir], {
+      stdio: "ignore",
+    });
+  } catch {
+    fail("worktree_dirty", "git refused to remove the worktree");
+  }
+  ok({ removed: true });
+} else if (a === "orchestration" && b === "worker-start") {
+  if (!get("--from")) fail("no_coordinator", "worker-start needs --from");
+  if (mode.rejectStart) fail("start_refused", "Orca would not start the agent");
+  let spec = "";
+  try {
+    spec = fs.readFileSync(0, "utf8");
+  } catch {
+    // no stdin
+  }
+  append("specs.jsonl", { spec, from: get("--from"), model: get("--model") });
+  state.n += 1;
+  const id = `ctx_smoke${String(state.n).padStart(6, "0")}`;
+  const folder = (get("--worktree") ?? "").replace(/^path:/, "");
+  state.workers[id] = {
+    dispatchId: id,
+    runId: "run_smoke",
+    taskId: `task_smoke${state.n}`,
+    terminal: `structworker_smoke${state.n}`,
+    workspace: `941e7e62::${folder}`,
+    name: get("--display-name"),
+    startedAt: Date.now(),
+    state: "ready",
+    released: false,
+    exited: false,
+  };
+  save(state);
+  const w = state.workers[id];
+  ok({
+    dispatchId: id,
+    taskId: w.taskId,
+    runId: w.runId,
+    state: "ready",
+    terminal: w.terminal,
+    workspace: w.workspace,
+  });
+} else if (a === "orchestration" && b === "worker-show") {
+  const w = worker(state, get("--dispatch"));
+  ok({
+    dispatchId: w.dispatchId,
+    state: w.state,
+    liveness: live(w) ? "live" : "exited",
+    activity: activity(w),
+    terminalState: terminalState(w),
+  });
+} else if (a === "orchestration" && b === "worker-list") {
+  if (mode.hangFirstList && !state.counters.hung) {
+    state.counters.hung = 1;
+    save(state);
+    setTimeout(() => {}, 60000);
+  } else {
+    const run = get("--run");
+    const rows = Object.values(state.workers)
+      .filter((w) => !run || w.runId === run)
+      .map(row);
+    const from = Number(get("--cursor") ?? 0);
+    const next = from + PAGE;
+    ok({
+      workers: rows.slice(from, next),
+      page: { nextCursor: next < rows.length ? String(next) : null },
+    });
+  }
+} else if (a === "orchestration" && b === "send") {
+  const to = get("--to") ?? "";
+  const w = worker(state, to.replace(/^dispatch:/, ""));
+  append("received.jsonl", {
+    to,
+    body: get("--body"),
+    from: get("--from"),
+    run: get("--run"),
+  });
+  if (!mode.ignoreSend) w.wakeAt = Date.now();
+  save(state);
+  ok({ delivery: "queued" });
+} else if (a === "orchestration" && b === "worker-stop") {
+  const w = worker(state, get("--dispatch"));
+  const refuse = failing(state, "failStop");
+  if (!refuse) {
+    w.exited = true;
+    w.state = "stopped";
+  }
+  save(state);
+  if (refuse) fail("stop_failed", "Orca could not close the terminal");
+  ok({ dispatchId: w.dispatchId, state: "stopped" });
+} else if (a === "orchestration" && b === "worker-release") {
+  const w = worker(state, get("--dispatch"));
+  w.exited = true;
+  w.released = true;
+  save(state);
+  ok({ dispatchId: w.dispatchId, state: "released" });
+} else {
+  fail("unknown_command", argv.join(" "));
+}
