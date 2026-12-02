@@ -179,7 +179,14 @@ if (a === "worktree" && b === "create") {
   save(state);
   ok({ worktree: { path: fs.realpathSync(dir) } });
 } else if (a === "worktree" && b === "rm") {
-  const dir = (get("--worktree") ?? "").replace(/^path:/, "");
+  const given = (get("--worktree") ?? "").replace(/^path:/, "");
+  let dir = given;
+  try {
+    // Git reports forward slashes and Windows may give a short name.
+    dir = fs.realpathSync(given);
+  } catch {
+    // already gone: keep the path as given
+  }
   const repo = state.worktrees[dir];
   if (!repo) fail("worktree_not_found", `no worktree ${dir} made here`);
   const busy = failing(state, "rmFail");
