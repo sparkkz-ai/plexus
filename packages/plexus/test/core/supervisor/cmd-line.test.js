@@ -65,3 +65,7 @@ onlyOn(
     assert.equal(h.supervisor.state("host-fake").state, "ready");
   },
 );
+
+test("plan:FU-34-10 cmdLine keeps an empty argument as an empty pair of quotes", () => {
+  assert.equal(cmdLine("x.cmd", ["", "a"]), '"x.cmd "" a"');
+});

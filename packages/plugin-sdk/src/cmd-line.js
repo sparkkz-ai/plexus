@@ -8,6 +8,6 @@
  */
 export function cmdLine(file, args) {
   const q = (/** @type {string} */ a) =>
-    /[\s"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a;
+    a === "" || /[\s"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a;
   return `"${[file, ...args].map(q).join(" ")}"`;
 }
