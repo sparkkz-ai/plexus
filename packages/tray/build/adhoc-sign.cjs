@@ -23,7 +23,10 @@ function run(cmd, args) {
   });
 }
 
-/** electron-builder `afterSign` hook; runs for the mac target only. */
+/**
+ * electron-builder `afterSign` hook; runs for the mac target only.
+ * @param {any} context @param {{ run: (cmd: string, args: string[]) => unknown }} [deps]
+ */
 async function afterSign(context, deps = { run }) {
   if (context.electronPlatformName !== "darwin") return;
   const { id, productFilename } = context.packager.appInfo;
