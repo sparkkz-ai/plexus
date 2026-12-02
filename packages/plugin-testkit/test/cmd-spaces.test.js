@@ -18,6 +18,7 @@ onlyOn(
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 20 }),
     );
     const dir = path.join(root, "a b");
+    fs.cpSync(fixture("lib"), path.join(root, "lib"), { recursive: true });
     fs.cpSync(fixture("good-integration"), dir, { recursive: true });
     fs.writeFileSync(
       path.join(dir, "run.cmd"),
@@ -31,7 +32,6 @@ onlyOn(
         .replace("node: plugin.js", "command: run.cmd"),
     );
     const run = await runPackage(dir, { timeouts: FAST });
-    console.log(JSON.stringify(run.plugins[0].interfaceResults?.I1), JSON.stringify(run.plugins[0], null, 1).slice(0, 3000));
     assert.equal(run.plugins[0].interfaceResults?.I1?.status, "pass");
   },
 );
