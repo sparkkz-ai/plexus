@@ -48,6 +48,8 @@ Other sessions' names and folders are printed as `<redacted>`.
 - Node 22.13 or later and git 2.40 or later.
 - A checkout of this repository with `npm ci` run in it.
 - Claude Code installed and logged in (`/login`). If you use `ANTHROPIC_API_KEY` instead, approve it in `/config` ("Use custom API key"); otherwise background sessions sit at "Not logged in" and step `ready` fails (spikes/SP-3/FINDINGS.md section 5).
+- A stored Claude Code login (`/login`), not an environment variable. Plexus never gives a plugin a variable whose name starts with `CLAUDE`, and a session it starts gets only `HOME`, `PATH`, `LANG` and `TMPDIR`. If your shell has `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` and no stored login, the spawned session sits at "Not logged in" (state `blocked`) and step `ready` fails. Check with `claude auth status` after `env -u CLAUDE_CODE_OAUTH_TOKEN`.
+- Claude Code's background service already running, started from your normal shell. A service started for the first time by the script (with its small environment) did not see the stored login on macOS and the session was `blocked`. Run `claude --bg --name warm "hi"` in the throwaway repository from your normal shell, check `claude daemon status`, then run the script, then `claude stop <id>`.
 - A throwaway git repository with one commit that Claude Code trusts. Worktrees of a trusted repository inherit its trust.
 - To check A3, a Claude Code session you opened yourself (`claude` in any folder), left open in another terminal while the script runs.
 - `CLAUDE_CONFIG_DIR` unset. Plugins never receive it (SCR-036), so with it set the script and the plugin look in `~/.claude` while your sessions are elsewhere.
