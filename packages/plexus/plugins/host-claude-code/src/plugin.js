@@ -443,6 +443,11 @@ const firstLine = (text) =>
 /** @param {unknown} err */
 const message = (err) => (err instanceof Error ? err.message : String(err));
 
+const RETRY_DELAY_MS = 500;
+const RETRY_BUDGET_MS = 10000;
+const IN_USE =
+  /Permission denied|Device or resource busy|in use|EBUSY|EPERM|EACCES/i;
+
 /**
  * Runs `argv` through `ctx.exec`, turning a failure to start or a non-zero
  * exit into an `unavailable` result.
@@ -466,21 +471,66 @@ async function run(ctx, argv, options) {
 }
 
 /**
- * @param {{env: Record<string, string | undefined>, homedir: string, platform?: NodeJS.Platform, writeSocket?: SocketWriter}} deps
+ * @param {{env: Record<string, string | undefined>, homedir: string, platform?: NodeJS.Platform, writeSocket?: SocketWriter, sleep?: (ms: number) => Promise<void>, rm?: (folder: string) => Promise<void>}} deps
  *   `env` is the plugin's own environment; `homedir` the user's home folder,
  *   whose `.claude/sessions` holds Claude Code's session records (host.md 7);
- *   `writeSocket` writes one payload to a session socket.
+ *   `writeSocket` writes one payload to a session socket; `sleep` and `rm`
+ *   pace and perform the folder-removal retry of `release`.
  */
 export function createPlugin({
   env,
   homedir,
   platform,
   writeSocket = defaultWriteSocket,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  rm = (folder) => fsp.rm(folder, { recursive: true, force: true }),
 }) {
   const os = platform ?? process.platform;
   const paths = os === "win32" ? path.win32 : path.posix;
   const sessionsDir = paths.join(homedir, ".claude", "sessions");
   let bin = DEFAULT_BIN;
+
+  /**
+   * `git worktree remove`, retried every 500 ms for up to 10 s while the
+   * folder is in use (a stopped Claude process holds it for a moment on
+   * Windows). Once git has deregistered the worktree after a failed attempt,
+   * only the leftover folder remains: remove it, with the same retry.
+   * @param {Ctx} ctx @param {string} repo @param {string} worktree
+   */
+  async function removeWorktree(ctx, repo, worktree) {
+    const attempts = RETRY_BUDGET_MS / RETRY_DELAY_MS;
+    for (let n = 0; ; n++) {
+      const r = await run(ctx, [
+        GIT,
+        "-C",
+        repo,
+        "worktree",
+        "remove",
+        worktree,
+      ]);
+      if ("out" in r) return { ok: true };
+      if (n > 0 && /is not a working tree/i.test(r.reason)) {
+        for (let m = n; ; m++) {
+          try {
+            await rm(worktree);
+            return { ok: true };
+          } catch (err) {
+            if (
+              m >= attempts ||
+              (!IN_USE.test(message(err)) && !IN_USE.test(errCode(err)))
+            )
+              return failure(
+                "unavailable",
+                `could not remove ${worktree}: ${message(err)}`,
+              );
+            await sleep(RETRY_DELAY_MS);
+          }
+        }
+      }
+      if (n >= attempts || !IN_USE.test(r.reason)) return r;
+      await sleep(RETRY_DELAY_MS);
+    }
+  }
 
   /**
    * Every session Claude Code reports, with its records (host.md 7).
@@ -744,15 +794,8 @@ export function createPlugin({
         if (!("out" in stop)) return stop;
       }
       if (params.worktree === "remove" && isText(ref.worktree)) {
-        const removed = await run(ctx, [
-          GIT,
-          "-C",
-          ref.data.repo,
-          "worktree",
-          "remove",
-          ref.worktree,
-        ]);
-        if (!("out" in removed)) return removed;
+        const removed = await removeWorktree(ctx, ref.data.repo, ref.worktree);
+        if (!removed.ok) return removed;
       }
       return { ok: true };
     },
