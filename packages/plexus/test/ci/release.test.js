@@ -86,6 +86,20 @@ test("plan:OS-5-5 every publish step passes --access public and --provenance, an
   }
   assert.match(text, /dry_run/);
   assert.match(text, /--dry-run/);
+  const dry = Object.values(doc.jobs)[0].env.DRY_RUN;
+  assert.match(dry, /github\.ref_type != 'tag'/);
+  assert.match(dry, /inputs\.dry_run/);
+});
+
+test("plan:OS-5-14 the publishing job installs nothing, uses no cache and keeps no checkout credentials", () => {
+  const { doc, text } = loadWorkflow();
+  const steps = Object.values(doc.jobs).flatMap((j) => j.steps);
+  assert.ok(
+    !steps.some((s) => /npm (ci|install\b(?!\s+-g))/.test(s.run ?? "")),
+  );
+  assert.doesNotMatch(text, /cache:/);
+  const checkout = steps.find((s) => /actions\/checkout/.test(s.uses ?? ""));
+  assert.equal(checkout.with["persist-credentials"], false);
 });
 
 test("plan:OS-5-6 version check runs before the first publish and the Release is created for tags only", () => {
@@ -100,6 +114,7 @@ test("plan:OS-5-6 version check runs before the first publish and the Release is
   assert.ok(release, "a gh release create step is required");
   assert.match(release.run, /--generate-notes/);
   assert.match(String(release.if), /github\.ref_type == 'tag'/);
+  assert.match(String(release.if), /env\.DRY_RUN == ''/);
 });
 
 test("plan:OS-5-7 each publishable package has files, publishConfig and repository with directory", () => {
@@ -179,13 +194,15 @@ test("plan:OS-5-9 check-release-version passes when the tag and every version ag
 
 test("plan:OS-5-10 check-release-version fails when the tag differs from a package version", () => {
   const root = fixture({ kit: "1.2.4" });
+  const other = fixture({ sdk: "9.9.9" });
   try {
     const r = run(root, "v1.2.3");
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /plexus-plugin-testkit/);
-    assert.notEqual(run(fixture({ sdk: "9.9.9" }), "v1.2.3").status, 0);
+    assert.notEqual(run(other, "v1.2.3").status, 0);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(other, { recursive: true, force: true });
   }
 });
 

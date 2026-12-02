@@ -22,20 +22,21 @@ jobs:
       id-token: write
       contents: write
     env:
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
+      DRY_RUN: ${{ (github.ref_type != 'tag' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && '--dry-run' || '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.x'
-          cache: 'npm'
-      # Trusted publishing needs npm 11.5.1 or newer; Node 22 ships an older npm.
-      - run: npm install -g npm@^11.5.1
-      - run: npm ci
+      # Trusted publishing needs npm 11.5.1 or newer and Node 22.14 or newer.
+      # No npm ci: nothing here needs node_modules, and install scripts must not run in this job.
+      - run: npm install -g npm@11.21.3
       - name: Check versions
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-        run: node scripts/check-release-version.mjs $TAG
+        run: node scripts/check-release-version.mjs ${TAG:+"$TAG"}
       - name: Publish plexus-plugin-sdk
         run: npm publish --workspace packages/plugin-sdk --access public --provenance $DRY_RUN
       - name: Publish plexus-plugin-testkit
@@ -43,7 +44,7 @@ jobs:
       - name: Publish @sparkkz-ai/plexus
         run: npm publish --workspace packages/plexus --access public --provenance $DRY_RUN
       - name: Create GitHub Release
-        if: ${{ github.ref_type == 'tag' }}
+        if: ${{ github.ref_type == 'tag' && env.DRY_RUN == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

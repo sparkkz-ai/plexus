@@ -13,7 +13,10 @@ The tray (`@sparkkz-ai/plexus-tray`) is private and is not published to npm. Tra
 ## One-time setup
 
 1. Own the `@sparkkz-ai` scope on npmjs.com and turn on 2FA for the account.
-2. For each of the three packages, configure a trusted publisher on npmjs.com: repository `sparkkz-ai/plexus`, workflow filename `release.yml`. Check the npm docs for trusted publishing for the exact steps.
+2. For each of the three packages, configure a trusted publisher on npmjs.com: repository `sparkkz-ai/plexus`, workflow filename `release.yml`. Under Allowed actions, allow `npm publish` (new configurations allow only `npm stage publish` by default, and the workflow uses `npm publish`). Check the npm docs for trusted publishing for the exact steps.
+3. Trusted publishing needs npm 11.5.1 or later and Node 22.14 or later; the workflow installs a pinned npm 11 and uses Node 22.x.
+
+Optional hardening: a GitHub Environment named `release` with a required reviewer (then add `environment: release` to the job and name it in each trusted publisher), and a tag ruleset limiting who can push `v*`.
 
 Uncertain, check before relying on it:
 
@@ -26,9 +29,9 @@ Uncertain, check before relying on it:
 2. Move the Unreleased entries in `CHANGELOG.md` under a new `## [0.1.1]` heading.
 3. Run `node scripts/check-release-version.mjs v0.1.1`. It must print nothing and exit 0.
 4. Open a pull request, get CI green and merge it.
-5. Dry run: in GitHub, Actions, Release, Run workflow on `main` with `dry_run` left on. All three `npm publish --dry-run` steps must pass. Nothing is published.
+5. Dry run: in GitHub, Actions, Release, Run workflow on `main` with `dry_run` left on. All three `npm publish --dry-run` steps must pass. Nothing is published. A manual run publishes only when started on a `v*` tag with `dry_run` off; on a branch it is always a dry run, and a dry run creates no Release.
 6. Tag the merge commit and push the tag: `git tag v0.1.1` then `git push origin v0.1.1`. A tag with a `-` in it, such as `v0.2.0-rc.1`, becomes a pre-release.
 7. Watch the Release workflow. It checks the versions, publishes the three packages with `--access public --provenance`, then runs `gh release create --generate-notes`.
 8. Check the three packages on npmjs.com show the provenance badge, and that the GitHub Release exists.
 
-If the workflow fails after the SDK was published, fix the cause and bump to the next version; npm does not allow republishing a version.
+If the workflow fails after the SDK was published, fix the cause and bump to the next version; npm does not allow republishing a version. The old tag stays without a Release, which is fine, and `npm deprecate` can mark an orphaned SDK version.
