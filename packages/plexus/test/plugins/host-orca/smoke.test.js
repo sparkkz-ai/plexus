@@ -632,7 +632,7 @@ describe("HO-2 smoke script against a fake orca", () => {
         home,
         {
           onOut: (out, child) => {
-            if (!sent && /\[7\/11\] woke\n[^]*waiting:/.test(out)) {
+            if (!sent && /\[7\/11\] woke\n[\s\S]*waiting:/.test(out)) {
               sent = true;
               child.kill("SIGINT");
             }
