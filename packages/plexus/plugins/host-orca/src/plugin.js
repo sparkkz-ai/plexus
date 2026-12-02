@@ -28,6 +28,8 @@ const NO_COORDINATOR = "Orca needs a coordinator session";
 const SUBJECT = "Plexus";
 // worker-show `state` values of a worker that has settled (host.md 6).
 const SETTLED = Object.freeze(["succeeded", "failed", "stopped"]);
+// Most `handedOnTo` links followed from one ref before giving up.
+const MAX_HAND_ONS = 10;
 
 /**
  * @typedef {"running" | "idle" | "exited"} Liveness
@@ -150,14 +152,32 @@ export function rowLiveness(row) {
 }
 
 /**
- * The ref of one `worker-list --full` row, or null when it has no dispatch id.
+ * Whether a `worker-list --full` row is superseded: Orca handed its terminal
+ * on to a follow-up dispatch that owns it now.
+ * @param {Record<string, any>} row
+ */
+function isSuperseded(row) {
+  const owner = row.resource?.ownerDispatchId;
+  const own = isText(row.dispatchId)
+    ? row.dispatchId
+    : row.projection?.dispatchId;
+  return isText(owner) && isText(own) && owner !== own;
+}
+
+/**
+ * The ref of one `worker-list --full` row, or null when it has no dispatch
+ * id. Its id is the dispatch `spawn` returned, which Orca keeps as the
+ * resource's `originDispatchId` across follow-ups.
  * @param {Record<string, any>} row
  * @returns {SessionRef | null}
  */
 function rowRef(row) {
-  const id = isText(row.dispatchId)
-    ? row.dispatchId
-    : row.projection?.dispatchId;
+  const origin = row.resource?.originDispatchId;
+  const id = isText(origin)
+    ? origin
+    : isText(row.dispatchId)
+      ? row.dispatchId
+      : row.projection?.dispatchId;
   if (!isText(id)) return null;
   /** @type {Record<string, string>} */
   const data = {};
@@ -548,6 +568,33 @@ export function createPlugin({ env, platform }) {
   }
 
   /**
+   * The current dispatch of a ref (host.md 6): `worker-show` on the ref's id,
+   * repeated on `handedOnTo` until it is absent.
+   * @param {Ctx} ctx @param {string} id
+   * @returns {Promise<{id: string, shown: Record<string, any>} | Failure>}
+   */
+  async function currentDispatch(ctx, id) {
+    for (let hops = 0; ; hops++) {
+      const shown = await orca(ctx, [
+        "orchestration",
+        "worker-show",
+        "--dispatch",
+        id,
+        "--json",
+      ]);
+      if (!("result" in shown)) return notFoundOr(shown);
+      const next = shown.result?.handedOnTo;
+      if (!isText(next)) return { id, shown: shown.result ?? {} };
+      if (hops >= MAX_HAND_ONS)
+        return failure(
+          "unavailable",
+          `Orca worker ${id} was handed on more than ${MAX_HAND_ONS} times`,
+        );
+      id = next;
+    }
+  }
+
+  /**
    * Ends a worker that has not settled (host.md 6): with `children: keep`
    * and a live child, abandons it (Orca leaves its processes running) and
    * returns `refused` if Orca refuses; otherwise stops and releases it.
@@ -758,17 +805,11 @@ export function createPlugin({ env, platform }) {
         to = data.handle;
         from = data.handle;
       } else {
-        const shown = await orca(ctx, [
-          "orchestration",
-          "worker-show",
-          "--dispatch",
-          ref.id,
-          "--json",
-        ]);
-        if (!("result" in shown)) return notFoundOr(shown);
-        if (shown.result?.liveness === "exited")
+        const current = await currentDispatch(ctx, ref.id);
+        if (!("shown" in current)) return current;
+        if (current.shown.liveness === "exited")
           return failure("not_found", `Orca worker ${ref.id} has exited`);
-        to = `dispatch:${ref.id}`;
+        to = `dispatch:${current.id}`;
       }
       const sent = await orca(ctx, [
         "orchestration",
@@ -811,15 +852,10 @@ export function createPlugin({ env, platform }) {
           "refused",
           `session ${ref.id} was opened in Orca by the user; close it in Orca`,
         );
-      const shown = await orca(ctx, [
-        "orchestration",
-        "worker-show",
-        "--dispatch",
-        ref.id,
-        "--json",
-      ]);
-      if (!("result" in shown)) return notFoundOr(shown);
-      const w = shown.result ?? {};
+      const current = await currentDispatch(ctx, ref.id);
+      if (!("shown" in current)) return current;
+      const w = current.shown;
+      const head = { ...ref, id: current.id };
       const released =
         w.liveness === "exited" && w.terminalState === "released";
       if (!released) {
@@ -833,12 +869,12 @@ export function createPlugin({ env, platform }) {
             "orchestration",
             "worker-release",
             "--dispatch",
-            ref.id,
+            head.id,
             "--json",
           ]);
           if (!("result" in done)) return notFoundOr(done);
         } else {
-          const ended = await endActive(ctx, ref, params.children);
+          const ended = await endActive(ctx, head, params.children);
           if (!ended.ok) return ended;
           // Abandoned with live children: its worktree is still in use.
           if ("abandoned" in ended) return { ok: true };
@@ -877,6 +913,7 @@ export function createPlugin({ env, platform }) {
       const sessions = [];
       const seen = new Set();
       for (const row of listed.rows) {
+        if (isSuperseded(row)) continue;
         const ref = rowRef(row);
         if (ref && !seen.has(ref.id)) {
           seen.add(ref.id);
@@ -907,7 +944,9 @@ export function createPlugin({ env, platform }) {
         const listed = await workerRows(ctx);
         const match =
           "rows" in listed
-            ? listed.rows.find((r) => r.agentTerminalHandle === terminal)
+            ? listed.rows.find(
+                (r) => !isSuperseded(r) && r.agentTerminalHandle === terminal,
+              )
             : undefined;
         if (match) ref = rowRef(match);
       }
