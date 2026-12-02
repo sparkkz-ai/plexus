@@ -595,3 +595,33 @@ test("plan:FU-2-4 spawn writes runtime.stdin, when given, to the process's stdin
   });
   assert.equal(ctx.calls.length, 2);
 });
+
+test("plan:FU-35-1 a working entry with no pid is a session that is starting: running", () => {
+  assert.equal(agentLiveness({ id: "a", state: "working" }), "running");
+});
+
+test("plan:FU-35-2 a stopped entry is exited, with or without a pid", () => {
+  assert.equal(agentLiveness({ id: "a", state: "stopped" }), "exited");
+  assert.equal(
+    agentLiveness({ id: "a", state: "stopped", pid: 7, status: "idle" }),
+    "exited",
+  );
+});
+
+test("plan:FU-35-3 a working entry with a pid keeps mapping by status", () => {
+  assert.equal(
+    agentLiveness({ pid: 19052, state: "working", status: "idle" }),
+    "idle",
+  );
+  assert.equal(
+    agentLiveness({ pid: 19052, state: "working", status: "busy" }),
+    "running",
+  );
+});
+
+test("plan:FU-35-4 a done entry with no pid stays exited", () => {
+  assert.equal(
+    agentLiveness({ id: "a", state: "done", status: "idle" }),
+    "exited",
+  );
+});
