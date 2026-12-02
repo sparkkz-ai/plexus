@@ -12,11 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildEnv } from "plexus-plugin-testkit";
 import { PluginProcess } from "../../../../plugin-testkit/src/plugin-process.js";
-import {
-  isIdentityName,
-  readSessionRecords,
-  resolveSessionsDir,
-} from "../src/plugin.js";
+import { isIdentityName, readSessionRecords } from "../src/plugin.js";
 import {
   fallbackCommands,
   launchParams,
@@ -198,11 +194,8 @@ class Smoke {
     this.o = options;
     this.names = smokeNames(Date.now().toString(36));
     this.version = plexusVersion();
-    this.sessionsDir = resolveSessionsDir({
-      env: {},
-      homedir: os.homedir(),
-      packageDir: HOST_PKG,
-    });
+    // The plugin reads `~/.claude/sessions`; it never receives CLAUDE_CONFIG_DIR (SCR-036).
+    this.sessionsDir = path.join(os.homedir(), ".claude", "sessions");
     this.repo = options.repo;
     /** @type {string | null} */
     this.root = null;
