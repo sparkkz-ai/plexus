@@ -13,6 +13,7 @@ import {
 import { StartupError, startServer } from "../../../../core/server/index.js";
 import { configDir, dataDir } from "../../folders.js";
 import { findServer } from "../../server.js";
+import { withLoginPath } from "./login-path.js";
 
 const BIN = fileURLToPath(
   new URL("../../../../../bin/plexus.js", import.meta.url),
@@ -60,7 +61,7 @@ async function foreground(input, d, data, clock) {
     handle = await start({
       dataDir: data,
       configDir: configDir(d),
-      env: d.env,
+      env: await withLoginPath(d.env, process.platform),
       breakLock: input.break_lock === true,
       handleSignals: true,
       log,

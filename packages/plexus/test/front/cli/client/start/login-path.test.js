@@ -27,5 +27,8 @@ test("fix:server-path Windows, a missing shell, a failing shell and empty output
     }),
     base,
   );
-  assert.deepEqual(await withLoginPath(base, "linux", async () => "none"), base);
+  assert.deepEqual(
+    await withLoginPath(base, "linux", async () => "none"),
+    base,
+  );
 });
