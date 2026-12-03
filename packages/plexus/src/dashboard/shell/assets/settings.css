@@ -12,11 +12,20 @@
 }
 .px-settings-tabs a {
   display: block;
-  padding: 6px 8px;
+  margin-bottom: 2px;
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  color: var(--px-ink);
+  text-decoration: none;
+}
+.px-settings-tabs a:hover {
+  background: var(--px-surface);
 }
 .px-settings-tabs a[aria-current="page"] {
   font-weight: 600;
-  border-left: 3px solid var(--px-accent);
+  color: var(--px-accent);
+  border-color: var(--px-accent);
 }
 .px-settings-select {
   display: none;

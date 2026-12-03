@@ -323,11 +323,13 @@ export function jobPopup(el, slug, ctx, failed) {
         s.text
           ? markdown(s.text)
           : h("p", { class: "px-muted" }, "Not written yet"),
-        s.cut
-          ? fileLink(`jobs/${job.id}/job.md`, {
-              label: "Show the rest in the file",
-            })
-          : null,
+        ...(s.cut
+          ? [
+              fileLink(`jobs/${job.id}/job.md`, {
+                label: "Show the rest in the file",
+              }),
+            ]
+          : []),
       );
     };
     show();

@@ -14,6 +14,41 @@ body {
 a {
   color: var(--px-accent);
 }
+h1 {
+  font-size: 20px;
+}
+h2 {
+  font-size: 16px;
+}
+h3 {
+  font-size: 14px;
+}
+button,
+select,
+input:not([type="checkbox"], [type="radio"]),
+textarea {
+  font: inherit;
+  font-size: 13px;
+  color: var(--px-ink);
+  background: var(--px-card);
+  border: 1px solid var(--px-control);
+  border-radius: 4px;
+}
+button {
+  padding: 3px 10px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+input:not([type="checkbox"], [type="radio"]),
+textarea {
+  padding: 3px 8px;
+}
+select {
+  padding: 3px 4px;
+}
 :focus-visible {
   outline: 2px solid var(--px-focus);
   outline-offset: 2px;
@@ -98,6 +133,9 @@ a {
   gap: 6px;
   color: var(--px-muted);
   font-size: 13px;
+}
+.px-project[hidden] {
+  display: none;
 }
 .px-project select {
   border-radius: 4px;
@@ -471,9 +509,14 @@ html[data-px-offline] .px-screen {
   display: flex;
   gap: 4px;
 }
+.px-list-tabs button {
+  border-radius: 16px;
+  padding: 3px 12px;
+}
 .px-list-tabs [aria-selected="true"] {
   font-weight: 600;
-  border-bottom: 2px solid var(--px-accent);
+  color: var(--px-accent);
+  border-color: var(--px-accent);
 }
 .px-list-head input[type="search"] {
   margin-left: auto;
@@ -482,6 +525,7 @@ html[data-px-offline] .px-screen {
   border: 1px solid var(--px-line);
   border-radius: 6px;
   background: var(--px-card);
+  overflow: hidden;
 }
 .px-row {
   padding: 8px 12px;
