@@ -474,3 +474,19 @@ test("plan:DB-3-7 a renderer that throws falls back to the core tile with a ⚠ 
   );
   assert.ok(errors.some((e) => e.includes("boom")));
 });
+
+test("ux:UX-board-popup-01 a popup section shows its text and nothing else", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/card/job:node22`);
+  await page.reload();
+  const part = page.locator('[data-section="Card"] .px-section-text');
+  await part.waitFor();
+  assert.equal(
+    String(await part.textContent()).trim(),
+    "PR #412 open; waiting for the CI runner image.",
+  );
+});
