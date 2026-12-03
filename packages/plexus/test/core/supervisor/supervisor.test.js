@@ -783,3 +783,20 @@ onlyOn(
     }, "the node process under cmd.exe to exit");
   },
 );
+
+test("fix:plugin-under-electron a server running as Electron-as-node starts plugins the same way, and no other server adds the name", () => {
+  const base = {
+    env: { PATH: "/bin" },
+    platform: /** @type {NodeJS.Platform} */ ("darwin"),
+    plugin: { id: "p" },
+    pluginDir: "/c/p",
+  };
+  assert.equal(
+    buildPluginEnv({ ...base, electron: true }).ELECTRON_RUN_AS_NODE,
+    "1",
+  );
+  assert.equal(
+    Object.hasOwn(buildPluginEnv(base), "ELECTRON_RUN_AS_NODE"),
+    false,
+  );
+});

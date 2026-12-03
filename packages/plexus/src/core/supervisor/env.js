@@ -68,10 +68,20 @@ export function isRefusedEnvName(name) {
  *   platform: NodeJS.Platform,
  *   plugin: {id: string, env_passthrough?: string[]},
  *   pluginDir: string,
+ *   electron?: boolean,
  * }} options
+ * `electron`: the server itself runs as Electron-as-node (the tray starts it),
+ * so a Node plugin launched with `process.execPath` needs the same switch or
+ * Electron starts its app instead.
  * @returns {Record<string, string>}
  */
-export function buildPluginEnv({ env, platform, plugin, pluginDir }) {
+export function buildPluginEnv({
+  env,
+  platform,
+  plugin,
+  pluginDir,
+  electron = Boolean(process.versions.electron || env.ELECTRON_RUN_AS_NODE),
+}) {
   const caseless = platform === "win32";
   /** @type {Record<string, string>} */
   const out = {};
@@ -90,6 +100,7 @@ export function buildPluginEnv({ env, platform, plugin, pluginDir }) {
   out.PLEXUS_PLUGIN_ID = plugin.id;
   out.PLEXUS_PLUGIN_DIR = pluginDir;
   out.PLEXUS_PROTOCOL = "1";
+  if (electron) out.ELECTRON_RUN_AS_NODE = "1";
   return out;
 }
 
