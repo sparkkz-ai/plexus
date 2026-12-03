@@ -40,6 +40,20 @@ function errorMarker(error) {
 }
 
 /**
+ * The status as a small outlined pill, for a job card.
+ * @param {any} card
+ * @returns {HTMLElement | null}
+ */
+function statusPill(card) {
+  if (!String(card.id).startsWith("job:") || !card.status) return null;
+  return h(
+    "span",
+    { class: "px-pill", "data-status": String(card.status) },
+    String(card.status),
+  );
+}
+
+/**
  * The core's rows.
  * @param {any} card
  * @param {number} nowMs
@@ -61,21 +75,22 @@ function coreTile(card, nowMs) {
         )
       : null,
     h("span", { class: "px-tile-title" }, rows.title),
-    rows.text ? h("span", { class: "px-tile-text" }, rows.text) : null,
-    rows.chips.length > 0
-      ? h(
-          "span",
-          { class: "px-tile-chips" },
-          rows.chips.map((c) => chip(card, c)),
-        )
-      : null,
     h(
       "span",
       { class: "px-tile-foot" },
-      h("span", {}, rows.id),
-      rows.age ? h("span", {}, rows.age) : null,
+      h("span", { class: "px-tile-id" }, rows.id),
+      statusPill(card),
+      rows.chips.length > 0
+        ? h(
+            "span",
+            { class: "px-tile-chips" },
+            rows.chips.map((c) => chip(card, c)),
+          )
+        : null,
+      rows.age ? h("span", { class: "px-tile-age" }, rows.age) : null,
       rows.mark ? h("span", { "aria-label": card.outcome }, rows.mark) : null,
     ),
+    rows.text ? h("span", { class: "px-tile-text" }, rows.text) : null,
   ].filter((x) => x !== null);
 }
 

@@ -92,7 +92,7 @@ a {
 .px-header-end select {
   padding: 3px 8px;
 }
-.px-header-end .px-chat-button {
+.px-header-end button.px-chat-button {
   color: var(--px-accent);
   border-color: var(--px-accent);
 }
@@ -187,10 +187,18 @@ html[data-px-offline] .px-screen {
 }
 .px-column li {
   display: flex;
+  align-items: flex-start;
   gap: 4px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   background: var(--px-card);
   border: 1px solid var(--px-line);
+  border-radius: 6px;
+}
+.px-column li:hover {
+  border-color: var(--px-muted);
+}
+.px-column li[data-status="active"] {
+  border-left: 3px solid var(--px-accent);
 }
 .px-tile,
 .px-tile-menu {
@@ -203,8 +211,13 @@ html[data-px-offline] .px-screen {
 }
 .px-tile {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   text-align: left;
-  padding: 6px 8px;
+  padding: 8px 4px 8px 10px;
+  line-height: 1.35;
 }
 .px-tile-status {
   color: var(--px-muted);
@@ -213,7 +226,9 @@ html[data-px-offline] .px-screen {
   color: var(--px-warn);
 }
 .px-tile-menu {
-  min-width: 32px;
+  min-width: 28px;
+  padding: 6px 4px;
+  color: var(--px-muted);
 }
 .px-switcher,
 .px-menu-button {
