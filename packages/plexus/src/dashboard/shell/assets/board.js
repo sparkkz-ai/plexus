@@ -451,6 +451,7 @@ export const boardView = {
         "li",
         {
           "data-card": c.id,
+          "data-status": job ? (c.status ?? null) : null,
           "data-pending": c.pending ? "" : null,
           "data-attention": c.attention ? "" : null,
           draggable:
