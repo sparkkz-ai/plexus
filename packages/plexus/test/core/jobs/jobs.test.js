@@ -493,7 +493,7 @@ test(
     assert.deepEqual(approval, {
       kind: "approval",
       id: "01JQ9C4RXT2M8B5K7Q3W1Z6Y0D",
-      text: "github pr.create: Open the PR",
+      text: "Approve github pr.create: Open the PR",
       command: "outbox.approve",
     });
     // No backup yet: the backup item and warning.
