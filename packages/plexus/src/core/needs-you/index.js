@@ -75,7 +75,7 @@ export function deriveNeedsYou(deps, actions, backup, storage) {
       items.push({
         kind: "approval",
         id: a.id,
-        text: `${a.integration} ${a.action}: ${a.summary}`,
+        text: `Approve ${a.integration} ${a.action}: ${a.summary}`,
         command: "outbox.approve",
       });
     }
@@ -103,7 +103,7 @@ export function deriveNeedsYou(deps, actions, backup, storage) {
     items.push({
       kind: "failed_delivery",
       id: o.box,
-      text: `${o.count} overdue unread messages in ${o.box}`,
+      text: `${o.count} unread ${o.count === 1 ? "message is" : "messages are"} overdue in ${o.box}.`,
       command: null,
     });
   }
@@ -144,7 +144,7 @@ export function deriveNeedsYou(deps, actions, backup, storage) {
     items.push({
       kind: "proposal",
       id: String(p.id),
-      text: `proposal ${p.name}: ${p.reason}`,
+      text: `Review proposal ${p.name}: ${p.reason}`,
       command: "config.applyProposal",
     });
   }

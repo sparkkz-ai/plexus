@@ -307,7 +307,11 @@ test(
     const res = await call(server.port, "schedule.run", {
       id: "core:sessions-reconcile",
     });
-    assert.equal(res.ok, true, JSON.stringify(res));
+    // The scheduler may already be running the job from its startup pass.
+    assert.ok(
+      res.ok === true || res.error?.code === "conflict",
+      JSON.stringify(res),
+    );
     await waitFor(
       async () => (await sessionState(h, id)) === "live",
       "the reconcile job",

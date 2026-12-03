@@ -89,15 +89,28 @@ All three tiers run in the `opencode` agent (version 2): the coordinator starts 
 
 ### On macOS: GitHub Copilot
 
-All three tiers run in the `copilot` agent: the coordinator starts a worker with `--agent copilot` and no `--model`.
+All three tiers run in the `copilot` agent. Use low-complexity work (summaries, file analysis, search) on `claude-haiku-4.5`.
 
 | Tier | Preferred model | Cost note | Context notes |
 |---|---|---|---|
+| low (summaries, analysis, search) | `claude-haiku-4.5` | Not yet measured | Not yet measured |
 | cheap | `claude-sonnet-5.5` | Not yet measured | Not yet measured |
 | default | `claude-sonnet-5.5` | Not yet measured | Not yet measured |
 | deep | `claude-opus-5.5` | Not yet measured | Not yet measured |
 
-Orca does not accept `--model` for the `copilot` agent, and it passes a `/model` message to the worker as task text instead of running it as a command. Until one of those changes, every tier runs on Copilot's default model, `claude-opus-5.5`. The `Assisted-by:` trailer names the model the worker actually ran on.
+#### Setting the model (tested 2026-12-01)
+
+Orca rejects `--model` for `copilot` (`worker-start` and `agent launch` both fail with "does not support launch-time model selection"). A structured worker (`worker-start --agent copilot`, the default) runs `copilot --acp`; Orca sets its model itself to `claude-opus-5.5`, effort `medium`, ignoring `~/.copilot/settings.json`. Do not use that path unless Opus is what you want.
+
+For any other model, start a terminal-surface agent, switch its model with `/model`, then dispatch to it:
+
+1. `orca agent launch --agent copilot --surface terminal --worktree <selector> --json` and note `outcome.handle`. It starts on the settings default, `claude-sonnet-5.5`, with `--yolo` (Orca's `agentDefaultArgs.copilot`), so there is no trust or approval prompt.
+2. If the tier is not Sonnet: `orca terminal send --terminal <handle> --text "/model <model id>" --enter`. Copilot prints "Model changed from … to …"; check the footer with `orca terminal read --terminal <handle>`.
+3. `orca orchestration worker-start --environment local --spec-file <spec> --terminal <handle>`. Pass no `--agent`, `--model` or `--worktree`: Orca refuses `--agent` and `--model` with `--terminal`, and without `--worktree` it uses the terminal's own workspace.
+
+The worker then reports with `worker_done` as usual. A terminal worker is one long-lived conversation, so use a fresh terminal for each item and close it afterwards (`orca terminal close --terminal <handle>`). Do not use `launch --model`, `terminal create --command "copilot --model …"` (needs a trust answer and per-command approvals), or a `/model` message sent as task text to a structured worker (it is passed as text, not run).
+
+The `Assisted-by:` trailer names the model the worker actually ran on; confirm it from the terminal footer or the worker's own report.
 
 Record measured cost and context limits per tier here after the first sprint, and revise the tier assignments in `items.md` if a tier fails more often than the escalation rule allows.
 

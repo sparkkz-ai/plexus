@@ -73,7 +73,7 @@ Follow these steps to initialize and run Plexus:
 
 4. **Create a job and view the board:**
    ```sh
-   plexus job create --title "Investigate test flakiness" --type task
+   plexus job create --id flaky-tests --title "Investigate test flakiness" --type task
    plexus board
    ```
    Creates a job card from the task template and displays the board columns, cards, and items needing attention (`board.show`).

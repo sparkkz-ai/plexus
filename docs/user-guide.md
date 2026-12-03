@@ -55,6 +55,8 @@ plexus session start --role worker --job node22 --run 1
 plexus session list
 ```
 
+Plexus starts Claude Code sessions through Claude Code's background service, so Claude Code must be installed, logged in once with `/login`, and its background service running.
+
 An agent finishes a run by writing a report (`plexus run report`). You read it on the card.
 
 ## Approving outward actions
