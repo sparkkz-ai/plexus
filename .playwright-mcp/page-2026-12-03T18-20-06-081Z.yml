@@ -1,0 +1,15 @@
+- generic [active] [ref=f1e1]:
+  - heading "Plexus" [level=1] [ref=f1e2]
+  - paragraph [ref=f1e3]: This browser is not signed in.
+  - paragraph [ref=f1e4]: "To sign in, do one of these:"
+  - list [ref=f1e5]:
+    - listitem [ref=f1e6]: In the tray app, choose Open dashboard.
+    - listitem [ref=f1e7]: In the tray app, choose Copy sign-in link and paste it here within 60 seconds.
+    - listitem [ref=f1e8]:
+      - text: "In a terminal, run:"
+      - code [ref=f1e9]: plexus open
+  - generic [ref=f1e10]:
+    - generic [ref=f1e11]:
+      - text: Paste a sign-in link
+      - textbox "Paste a sign-in link" [ref=f1e12]
+    - button "Go" [ref=f1e13]

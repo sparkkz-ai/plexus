@@ -1,0 +1,14 @@
+[     331ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://127.0.0.1:7420/custom/ui/tokens.css:1
+[     392ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/jobType.list:1
+[     392ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/board.show:1
+[     392ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/inbox.list?status=%5B%22new%22%5D&limit=500:1
+[     392ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/reminder.list?limit=500:1
+[     392ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/plugin.list:1
+[     393ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/secret.list:1
+[     393ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/policy.show:1
+[     393ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/config.show?key=board.columns:1
+[     393ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/host.status:1
+[     393ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/outbox.list?limit=500:1
+[     393ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/inbox.list?status=%5B%22new%22%5D&limit=500:1
+[     393ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://127.0.0.1:7420/api/q/doctor.run:1
+[     481ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://127.0.0.1:7420/favicon.ico:1

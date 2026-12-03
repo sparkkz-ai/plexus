@@ -1,0 +1,30 @@
+- generic [active] [ref=f3e1]:
+  - banner [ref=f3e3]:
+    - link "▣ Plexus" [ref=f3e4] [cursor=pointer]:
+      - /url: "#/board"
+    - navigation "Screens" [ref=f3e5]:
+      - link "Board" [ref=f3e6] [cursor=pointer]:
+        - /url: "#/board"
+      - link "Inbox" [ref=f3e7] [cursor=pointer]:
+        - /url: "#/inbox"
+      - link "Outbox" [ref=f3e8] [cursor=pointer]:
+        - /url: "#/outbox"
+      - link "Sessions" [ref=f3e9] [cursor=pointer]:
+        - /url: "#/sessions"
+    - generic [ref=f3e10]:
+      - button "Chat" [ref=f3e11]
+      - link "Settings" [ref=f3e12] [cursor=pointer]:
+        - /url: "#/settings/policy"
+        - text: ⚙
+      - status
+  - main [ref=f3e13]:
+    - region "Board" [ref=f3e14]:
+      - search [ref=f3e15]:
+        - searchbox "Filter" [ref=f3e16]
+        - combobox "Label" [ref=f3e17]:
+          - option "Any label" [selected]
+        - combobox "Type" [ref=f3e18]:
+          - option "Any type" [selected]
+          - option "task"
+        - button "⚑ Needs you" [ref=f3e19]
+        - button "⧗ Pending" [ref=f3e20]
