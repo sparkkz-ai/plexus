@@ -13,6 +13,7 @@ import {
 import { StartupError, startServer } from "../../../../core/server/index.js";
 import { configDir, dataDir } from "../../folders.js";
 import { findServer } from "../../server.js";
+import { withLoginPath } from "./login-path.js";
 
 const BIN = fileURLToPath(
   new URL("../../../../../bin/plexus.js", import.meta.url),
@@ -55,12 +56,17 @@ export async function runStart(input, d) {
 async function foreground(input, d, data, clock) {
   const log = createServerLog({ dataDir: data, clock });
   const start = d.startServer ?? startServer;
+  const env = await withLoginPath(d.env, process.platform);
+  // The core runs git and other tools with the server's own environment.
+  if (env.PATH !== undefined && env.PATH !== d.env.PATH) {
+    process.env.PATH = env.PATH;
+  }
   let handle;
   try {
     handle = await start({
       dataDir: data,
       configDir: configDir(d),
-      env: d.env,
+      env,
       breakLock: input.break_lock === true,
       handleSignals: true,
       log,
