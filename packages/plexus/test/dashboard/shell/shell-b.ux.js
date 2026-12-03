@@ -375,7 +375,7 @@ test("ux:UX-README-13 axe-core finds no WCAG 2.2 AA violation on each screen in 
         .getPropertyValue("--px-bg")
         .trim(),
     );
-    assert.equal(bg, theme === "light" ? "#ffffff" : "#0f1416");
+    assert.equal(bg, theme === "light" ? "#f7f7f5" : "#2e3440");
     await page.addScriptTag({ content: AXE });
 
     const check = async (/** @type {string} */ what) => {

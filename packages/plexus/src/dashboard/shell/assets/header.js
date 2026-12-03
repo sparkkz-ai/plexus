@@ -11,6 +11,7 @@ import {
   sortItems,
   today,
 } from "./needs-you.js";
+import { setTheme, storedTheme } from "./theme.js";
 
 /** @typedef {import("./needs-you.js").NeedsYouItem} NeedsYouItem */
 
@@ -32,7 +33,8 @@ function dismissed(kind) {
 /**
  * @param {HTMLElement} container
  * @param {{ run: (command: string) => Promise<unknown>,
- *   chat?: () => void, toggleChat?: () => void }} actions
+ *   chat?: () => void, toggleChat?: () => void,
+ *   refresh?: () => void }} actions
  */
 export function createHeader(container, actions) {
   /** @type {NeedsYouItem[]} */
@@ -54,6 +56,29 @@ export function createHeader(container, actions) {
     "data-testid": "connection",
     role: "status",
   });
+  const updated = h("span", {
+    class: "px-updated",
+    "data-testid": "last-updated",
+  });
+  const theme = h(
+    "select",
+    {
+      "aria-label": "Theme",
+      onchange: () =>
+        setTheme(
+          /** @type {"system" | "light" | "dark"} */ (
+            /** @type {HTMLSelectElement} */ (theme).value
+          ),
+        ),
+    },
+    [
+      ["system", "System"],
+      ["light", "Light"],
+      ["dark", "Dark"],
+    ].map(([value, label]) =>
+      h("option", { value, selected: value === storedTheme() }, label),
+    ),
+  );
   const banners = h("div", { class: "px-banners" });
   const versionSlot = h("div");
   const bannerSlot = h("div");
@@ -74,7 +99,8 @@ export function createHeader(container, actions) {
   const header = h(
     "header",
     { class: "px-header" },
-    h("a", { class: "px-logo", href: "#/board" }, "▣ Plexus"),
+    h("a", { class: "px-logo", href: "#/board" }, "Plexus"),
+    updated,
     menu,
     h(
       "nav",
@@ -93,6 +119,16 @@ export function createHeader(container, actions) {
       "div",
       { class: "px-header-end" },
       flag,
+      theme,
+      h(
+        "button",
+        {
+          type: "button",
+          class: "px-refresh",
+          onclick: () => actions.refresh?.(),
+        },
+        "Refresh",
+      ),
       h(
         "button",
         {
@@ -114,6 +150,18 @@ export function createHeader(container, actions) {
     hidden: true,
   });
   container.append(header, banners, drawer);
+
+  /** Marks the tab of the open screen. */
+  function markTab() {
+    const name = location.hash.split(/[/?]/)[1] || "board";
+    for (const a of header.querySelectorAll(".px-tabs a")) {
+      const on = a.getAttribute("href") === `#/${name}`;
+      if (on) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+  }
+  window.addEventListener("hashchange", markTab);
+  markTab();
 
   /** On phones the tabs are in the menu (ux/README.md section 11). @param {boolean} [open] */
   function toggleMenu(open = !header.hasAttribute("data-menu-open")) {
@@ -218,6 +266,7 @@ export function createHeader(container, actions) {
     /** @param {{ needs_you?: NeedsYouItem[] }} board `board.show`'s result. */
     board(board) {
       items = board.needs_you ?? [];
+      updated.textContent = `Last updated ${new Date().toLocaleTimeString([], { hour12: false })}`;
       const state = flagState(items);
       flag.hidden = state.count === 0;
       flag.textContent = `⚑ ${state.count}`;

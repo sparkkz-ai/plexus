@@ -27,30 +27,74 @@ a {
   white-space: nowrap;
 }
 .px-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 8px 16px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--px-line);
-  background: var(--px-surface);
+  background: var(--px-bg);
 }
 .px-logo {
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 700;
   color: var(--px-ink);
   text-decoration: none;
 }
 .px-tabs {
   display: flex;
-  gap: 12px;
+  gap: 4px;
+}
+.px-tabs a {
+  padding: 3px 12px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  color: var(--px-ink);
+  text-decoration: none;
+}
+.px-tabs a:hover {
+  background: var(--px-surface);
+}
+.px-tabs a[aria-current="page"] {
+  color: var(--px-accent);
+  border-color: var(--px-accent);
 }
 .px-count {
   margin-left: 4px;
+}
+.px-updated {
+  color: var(--px-muted);
+  font-size: 13px;
 }
 .px-header-end {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+}
+.px-header-end button:not(.px-flag),
+.px-header-end select,
+.px-header-end > a {
+  font: inherit;
+  font-size: 13px;
+  color: var(--px-ink);
+  background: var(--px-card);
+  border: 1px solid var(--px-control);
+  border-radius: 16px;
+  padding: 3px 12px;
+  min-height: 28px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.px-header-end select {
+  padding: 3px 8px;
+}
+.px-header-end .px-chat-button {
+  color: var(--px-accent);
+  border-color: var(--px-accent);
 }
 .px-flag {
   background: none;
@@ -327,6 +371,10 @@ html[data-px-offline] .px-screen {
   }
   .px-header-end {
     gap: 4px;
+    flex-wrap: wrap;
+  }
+  .px-updated {
+    display: none;
   }
   .px-screen {
     padding: 8px;
