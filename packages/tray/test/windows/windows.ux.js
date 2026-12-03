@@ -760,8 +760,8 @@ test(
           .trim(),
       );
     await page.emulateMedia({ colorScheme: "dark" });
-    assert.equal(await bg(), "#0f1416");
+    assert.equal(await bg(), "#2e3440");
     await page.emulateMedia({ colorScheme: "light" });
-    assert.equal(await bg(), "#ffffff");
+    assert.equal(await bg(), "#f7f7f5");
   },
 );

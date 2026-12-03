@@ -65,35 +65,39 @@ function contrast(a, b) {
 }
 
 const LIGHT = {
-  "--px-bg": "#ffffff",
-  "--px-surface": "#f5f7f8",
+  "--px-bg": "#f7f7f5",
+  "--px-surface": "#efefeb",
+  "--px-panel": "#ebebe6",
   "--px-card": "#ffffff",
-  "--px-ink": "#15181b",
-  "--px-muted": "#5b6468",
-  "--px-line": "#d8dee0",
-  "--px-accent": "#0b5d63",
-  "--px-ok": "#1d6b35",
-  "--px-warn": "#8a5a00",
-  "--px-danger": "#a3261b",
-  "--px-info": "#2a4f8f",
-  "--px-focus": "#0b5d63",
+  "--px-ink": "#1d1d1b",
+  "--px-muted": "#66665f",
+  "--px-line": "#d9d9d3",
+  "--px-control": "#85857e",
+  "--px-accent": "#1f5fbf",
+  "--px-ok": "#1c7a3a",
+  "--px-warn": "#8a5300",
+  "--px-danger": "#b3261e",
+  "--px-info": "#1f5fbf",
+  "--px-focus": "#1f5fbf",
 };
 const DARK = {
-  "--px-bg": "#0f1416",
-  "--px-surface": "#172024",
-  "--px-card": "#1d282c",
-  "--px-ink": "#e4eaeb",
-  "--px-muted": "#9ba7aa",
-  "--px-line": "#2c3a3e",
-  "--px-accent": "#5fb9bf",
-  "--px-ok": "#6cc48a",
-  "--px-warn": "#e0b252",
-  "--px-danger": "#f08a7f",
-  "--px-info": "#8fb0e8",
-  "--px-focus": "#5fb9bf",
+  "--px-bg": "#2e3440",
+  "--px-surface": "#363d4b",
+  "--px-panel": "#363d4b",
+  "--px-card": "#3f4758",
+  "--px-ink": "#eceff4",
+  "--px-muted": "#b1bac9",
+  "--px-line": "#4c566a",
+  "--px-control": "#8e99ad",
+  "--px-accent": "#88c0d0",
+  "--px-ok": "#a3be8c",
+  "--px-warn": "#ebcb8b",
+  "--px-danger": "#f49ea5",
+  "--px-info": "#88c0d0",
+  "--px-focus": "#88c0d0",
 };
 const TEXT = ["ink", "muted", "accent", "ok", "warn", "danger", "info"];
-const BACKGROUNDS = ["bg", "surface", "card"];
+const BACKGROUNDS = ["bg", "surface", "panel", "card"];
 
 test("plan:DB-1b-1 tokens.css holds the section 13 values for both themes, and every text token has 4.5:1 contrast", () => {
   const css = fs.readFileSync(path.join(ASSETS, "tokens.css"), "utf8");

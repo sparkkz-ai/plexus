@@ -394,6 +394,7 @@ function boot() {
     run: (command) => run(command),
     chat: () => panel.toggle(true),
     toggleChat: () => panel.toggle(),
+    refresh: refetchAll,
   });
   header = hdr;
   boardListeners.add((reply) => hdr.board(reply.result));
