@@ -22,6 +22,8 @@ export function createFakeElectron(o = {}) {
   const app = {
     /** @param {string} id */
     setAppUserModelId: (id) => calls.push(["setAppUserModelId", id]),
+    /** @param {string} name @param {string} dir */
+    setPath: (name, dir) => calls.push(["setPath", name, dir]),
     requestSingleInstanceLock: () => o.lock !== false,
     quit: () => calls.push(["quit"]),
     whenReady: () => Promise.resolve(),

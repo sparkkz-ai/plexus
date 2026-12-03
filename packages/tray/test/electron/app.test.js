@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { run } from "../../src/app.js";
+import { run, userDataDir } from "../../src/app.js";
 import { createFakeElectron } from "./fake-electron.js";
 
 const LINK = "http://127.0.0.1:1/pair?code=abc";
@@ -201,4 +201,26 @@ test("plan:TR-4a-13 Quit closes the windows, the tray and the icon; a second lau
   fake.emit("before-quit");
   assert.equal(seen.closed, 1);
   assert.equal(tray.destroyed, true);
+});
+
+test("fix:tray-state the tray keeps Electron's files in the OS cache folder, never the config folder, and sets it before the single-instance lock", async () => {
+  assert.equal(
+    userDataDir("darwin", {}, "/Users/u"),
+    "/Users/u/Library/Caches/plexus/tray",
+  );
+  assert.equal(
+    userDataDir("win32", { LOCALAPPDATA: "C:\\L" }, "C:\\Users\\u"),
+    "C:\\L\\plexus\\tray",
+  );
+  assert.equal(
+    userDataDir("linux", { XDG_CACHE_HOME: "/c" }, "/home/u"),
+    "/c/plexus/tray",
+  );
+  const { fake } = await start({ platform: "darwin" });
+  const names = fake.calls.map((c) => c[0]);
+  assert.ok(names.indexOf("setPath") >= 0);
+  assert.ok(names.indexOf("setPath") < names.indexOf("setAppUserModelId"));
+  const set = fake.calls.find((c) => c[0] === "setPath");
+  assert.equal(set[1], "userData");
+  assert.ok(!set[2].includes("Application Support"));
 });
