@@ -56,12 +56,17 @@ export async function runStart(input, d) {
 async function foreground(input, d, data, clock) {
   const log = createServerLog({ dataDir: data, clock });
   const start = d.startServer ?? startServer;
+  const env = await withLoginPath(d.env, process.platform);
+  // The core runs git and other tools with the server's own environment.
+  if (env.PATH !== undefined && env.PATH !== d.env.PATH) {
+    process.env.PATH = env.PATH;
+  }
   let handle;
   try {
     handle = await start({
       dataDir: data,
       configDir: configDir(d),
-      env: await withLoginPath(d.env, process.platform),
+      env,
       breakLock: input.break_lock === true,
       handleSignals: true,
       log,
