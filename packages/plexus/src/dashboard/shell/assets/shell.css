@@ -92,6 +92,16 @@ a {
 .px-header-end select {
   padding: 3px 8px;
 }
+.px-project {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--px-muted);
+  font-size: 13px;
+}
+.px-project select {
+  border-radius: 4px;
+}
 .px-header-end button.px-chat-button {
   color: var(--px-accent);
   border-color: var(--px-accent);

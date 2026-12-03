@@ -221,3 +221,50 @@ export function groupColumns(columns) {
     };
   }).filter((g) => g.columns.length > 0);
 }
+
+/**
+ * The integration health strip: one entry per integration plugin, from the
+ * plugin's state and its poll schedule (`poll:<plugin id>`).
+ * @param {{ id: string, interface: string, state: string }[]} plugins
+ * @param {{ id: string, last_run: string | null, last_exit: string | null }[]} schedules
+ * @returns {{ id: string, text: string, ok: boolean }[]}
+ */
+export function integrationHealth(plugins, schedules) {
+  return plugins
+    .filter((p) => p.interface === "integration")
+    .map((p) => {
+      const poll = schedules.find((s) => s.id === `poll:${p.id}`);
+      if (p.state === "disabled") {
+        return { id: p.id, text: `${p.id}: disabled`, ok: false };
+      }
+      if (p.state === "failed") {
+        return { id: p.id, text: `${p.id}: failed`, ok: false };
+      }
+      if (!poll?.last_run || !poll.last_exit) {
+        return { id: p.id, text: `${p.id}: ${p.state}`, ok: true };
+      }
+      const at = new Date(poll.last_run);
+      const time = Number.isNaN(at.getTime())
+        ? ""
+        : ` ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+      return {
+        id: p.id,
+        text: `${p.id}: ${poll.last_exit}${time}`,
+        ok: poll.last_exit === "ok",
+      };
+    });
+}
+
+/**
+ * The ids of the jobs that have a live job orchestrator session.
+ * @param {{ role: string, state: string, job: string | null }[]} sessions
+ * @returns {Set<string>}
+ */
+export function orchestratedJobs(sessions) {
+  return new Set(
+    sessions
+      .filter((s) => s.role === "job_orchestrator" && s.state === "live")
+      .map((s) => s.job)
+      .filter((j) => typeof j === "string"),
+  );
+}

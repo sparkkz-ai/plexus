@@ -14,6 +14,8 @@ import {
   filterHash,
   groupColumns,
   inboxCards,
+  integrationHealth,
+  orchestratedJobs,
   readFilters,
   shownColumns,
 } from "./board/model.js";
@@ -91,6 +93,10 @@ export const boardView = {
     let work = [];
     /** @type {Reply | null} */
     let held = null;
+    /** @type {{ id: string, text: string, ok: boolean }[]} */
+    let health = [];
+    /** @type {Set<string>} */
+    let orchestrated = new Set();
 
     const switcher = h("nav", {
       class: "px-switcher",
@@ -148,6 +154,25 @@ export const boardView = {
         .catch(() => []);
     }
 
+    async function loadHealth() {
+      const [plugins, schedules, sessions] = await Promise.all([
+        ctx.api
+          .read("plugin.list")
+          .then((r) => r.result.plugins)
+          .catch(() => []),
+        ctx.api
+          .read("schedule.list")
+          .then((r) => r.result.schedules)
+          .catch(() => []),
+        ctx.api
+          .read("session.list", { state: ["live"], limit: 200 })
+          .then((r) => r.result.items)
+          .catch(() => []),
+      ]);
+      health = integrationHealth(plugins, schedules);
+      orchestrated = orchestratedJobs(sessions);
+    }
+
     async function load() {
       const [reply] = await Promise.all([
         serverFiltered()
@@ -155,6 +180,7 @@ export const boardView = {
           : ctx.board(),
         loadInbox(),
         loadWork(),
+        loadHealth(),
       ]);
       last = withInbox(reply);
       return last;
@@ -475,6 +501,7 @@ export const boardView = {
         {
           "data-card": c.id,
           "data-status": job ? (c.status ?? null) : null,
+          "data-orchestrated": orchestrated.has(slug(String(c.id))) ? "" : null,
           "data-pending": c.pending ? "" : null,
           "data-attention": c.attention ? "" : null,
           draggable:
@@ -653,7 +680,28 @@ export const boardView = {
       return h(
         "section",
         { class: "px-group", "data-group": g.id, "aria-label": g.title },
-        h("header", { class: "px-group-head" }, toggle),
+        h(
+          "header",
+          { class: "px-group-head" },
+          toggle,
+          g.id === "incoming" && health.length > 0
+            ? h(
+                "span",
+                {
+                  class: "px-health",
+                  role: "status",
+                  "aria-label": "Integrations",
+                },
+                health.map((x) =>
+                  h(
+                    "span",
+                    { "data-ok": x.ok ? "" : null, "data-integration": x.id },
+                    x.text,
+                  ),
+                ),
+              )
+            : null,
+        ),
         inner,
       );
     };
@@ -740,6 +788,18 @@ export const boardView = {
     return {
       refetch: () => void screen.refetch(),
       events(events) {
+        if (
+          events.some(
+            (e) =>
+              e.type.startsWith("session.") ||
+              e.type === "schedule.run" ||
+              e.type === "plugin.state",
+          )
+        ) {
+          void loadHealth().then(() => {
+            if (last && !dragging) screen.apply(last);
+          });
+        }
         if (
           events.some(
             (e) =>
