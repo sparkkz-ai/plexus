@@ -187,3 +187,37 @@ export function labelChange(labels, label) {
     replaces: old.length > 0 ? projectOf(old) : null,
   };
 }
+
+/** The groups the page draws the columns in, top to bottom. */
+export const GROUPS = [
+  { id: "incoming", title: "Incoming", of: ["inbox", "<work>"] },
+  { id: "progress", title: "In Progress", of: ["active", "waiting"] },
+  { id: "todo", title: "To Do", of: ["todo", "parked"] },
+  { id: "done", title: "Done", of: ["done"] },
+];
+
+/** The groups collapsed until the user opens them. */
+export const COLLAPSED_BY_DEFAULT = ["done"];
+
+/**
+ * The columns split into the page's groups: Incoming (the Inbox and the
+ * work columns), In Progress (Active, Waiting), To Do (To do, Parked) and
+ * Done. Only a group with a column is returned; each column keeps the order
+ * it has in `columns`.
+ * @param {Column[]} columns
+ * @returns {{ id: string, title: string, columns: Column[], cards: number }[]}
+ */
+export function groupColumns(columns) {
+  const status = new Set(GROUPS.flatMap((g) => g.of));
+  return GROUPS.map((g) => {
+    const cols = columns.filter((c) =>
+      g.of.includes("<work>") && !status.has(c.id) ? true : g.of.includes(c.id),
+    );
+    return {
+      id: g.id,
+      title: g.title,
+      columns: cols,
+      cards: cols.reduce((n, c) => n + c.cards.length, 0),
+    };
+  }).filter((g) => g.columns.length > 0);
+}

@@ -165,15 +165,10 @@ a {
 html[data-px-offline] .px-screen {
   opacity: 0.6;
 }
-.px-board-body > [data-state="ready"] {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-}
 .px-column {
-  min-width: 220px;
-  padding: 8px;
-  background: var(--px-surface);
+  padding: 4px 8px 8px;
+  background: var(--px-panel);
+  border-radius: 8px;
 }
 .px-column h2 {
   font-size: 15px;
@@ -409,9 +404,6 @@ html[data-px-offline] .px-screen {
   .px-switcher button[aria-pressed="true"] {
     border-color: var(--px-accent);
     font-weight: 600;
-  }
-  .px-board-body > [data-state="ready"] {
-    display: block;
   }
   .px-column {
     display: none;

@@ -96,15 +96,17 @@ test("ux:UX-board-01 columns are Inbox, the work columns, To do, Active, Waiting
 
   await page.goto(`${baseUrl}/#/board`);
   await page.reload();
-  await page.locator('[data-card="job:fin"]').waitFor();
+  // The Done group is collapsed until opened, so its cards are attached only.
+  await page.locator('[data-card="job:fin"]').waitFor({ state: "attached" });
   await page.locator('[data-card^="reminder:"]').waitFor();
+  // The columns are drawn in groups: Incoming, In Progress, To Do, Done.
   assert.deepEqual(await headers(page), [
     "Inbox 1",
     "Reviews 0",
     "Build work 1",
-    "To do 2",
     "Active 1",
     "Waiting 1",
+    "To do 2",
     "Parked 1",
     "Done 1",
   ]);
@@ -116,9 +118,9 @@ test("ux:UX-board-01 columns are Inbox, the work columns, To do, Active, Waiting
       "inbox",
       "reviews",
       "build",
-      "todo",
       "active",
       "waiting",
+      "todo",
       "parked",
       "done",
     ],
@@ -418,4 +420,38 @@ test("ux:UX-board-10 New job: the id follows the title until edited, a taken id 
   });
   const job = await ok(ux, "job.show", { id: "node22-again" });
   assert.equal(job.status, "todo");
+});
+
+test("ux:UX-board-groups-01 columns are drawn in collapsible groups with card counts; Done starts collapsed and the choice survives a reload", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", { id: "act", title: "Act", status: "active" });
+  await ok(ux, "job.create", { id: "fin", title: "Fin", status: "active" });
+  await ok(ux, "job.move", { id: "fin", status: "done", outcome: "completed" });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  await page.locator('[data-card="job:act"]').waitFor();
+
+  const toggle = (/** @type {string} */ id) =>
+    page.locator(`[data-group="${id}"] .px-group-toggle`);
+  assert.equal(await toggle("progress").getAttribute("aria-expanded"), "true");
+  assert.match(
+    String(await toggle("progress").textContent()),
+    /In Progress\s*2 cards/,
+  );
+  assert.equal(await toggle("done").getAttribute("aria-expanded"), "false");
+  assert.equal(await page.locator('[data-card="job:fin"]').isVisible(), false);
+
+  await toggle("done").click();
+  await page.locator('[data-card="job:fin"]').waitFor();
+  await toggle("progress").click();
+  assert.equal(await page.locator('[data-card="job:act"]').isVisible(), false);
+
+  await page.reload();
+  await page.locator('[data-card="job:fin"]').waitFor();
+  assert.equal(await toggle("progress").getAttribute("aria-expanded"), "false");
+  assert.equal(await toggle("done").getAttribute("aria-expanded"), "true");
 });

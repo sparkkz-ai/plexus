@@ -10,7 +10,9 @@ import { boardMenu, dropReason, planDrop } from "./board/drops.js";
 import {
   boardArgs,
   boardLabels,
+  COLLAPSED_BY_DEFAULT,
   filterHash,
+  groupColumns,
   inboxCards,
   readFilters,
   shownColumns,
@@ -37,6 +39,27 @@ import { inFlight } from "./write.js";
 const EMPTY_BOARD =
   "No jobs yet. Create one with + in To do, or accept an item from the inbox.";
 const NARROW = "(max-width: 639px)";
+const COLLAPSED_KEY = "px.board.collapsed";
+
+/** The collapsed groups, from this browser's storage or the defaults. */
+function collapsedGroups() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "null");
+    if (Array.isArray(stored)) return /** @type {string[]} */ (stored);
+  } catch {
+    // The page works without localStorage.
+  }
+  return [...COLLAPSED_BY_DEFAULT];
+}
+
+/** @param {string[]} ids */
+function storeCollapsed(ids) {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(ids));
+  } catch {
+    // The page works without localStorage.
+  }
+}
 
 /** @param {string} cardId */
 const slug = (cardId) => cardId.replace(/^job:/, "");
@@ -534,6 +557,7 @@ export const boardView = {
         "section",
         {
           class: "px-column",
+          style: `flex-grow: ${Math.min(Math.max(count, 1), 3)}`,
           "data-column": col.id,
           "data-current": col.id === current ? "" : null,
           ondragover: (/** @type {DragEvent} */ e) => {
@@ -593,6 +617,47 @@ export const boardView = {
       );
     };
 
+    /** @param {{ id: string, title: string, columns: Column[], cards: number }} g */
+    const group = (g) => {
+      const inner = h(
+        "div",
+        { class: "px-group-body", id: `px-group-${g.id}` },
+        g.columns.map(column),
+      );
+      const open = !collapsedGroups().includes(g.id);
+      inner.hidden = !open;
+      const toggle = h(
+        "button",
+        {
+          type: "button",
+          class: "px-group-toggle",
+          "aria-expanded": String(open),
+          "aria-controls": inner.id,
+          onclick: () => {
+            const now = inner.hidden;
+            inner.hidden = !now;
+            toggle.setAttribute("aria-expanded", String(now));
+            const ids = collapsedGroups().filter((x) => x !== g.id);
+            if (!now) ids.push(g.id);
+            storeCollapsed(ids);
+          },
+        },
+        h("span", { class: "px-chevron", "aria-hidden": "true" }),
+        h("span", { class: "px-group-title" }, g.title),
+        h(
+          "span",
+          { class: "px-group-count" },
+          `${g.cards} ${g.cards === 1 ? "card" : "cards"}`,
+        ),
+      );
+      return h(
+        "section",
+        { class: "px-group", "data-group": g.id, "aria-label": g.title },
+        h("header", { class: "px-group-head" }, toggle),
+        inner,
+      );
+    };
+
     function renderSwitcher() {
       switcher.replaceChildren(
         ...columns().map((col) =>
@@ -640,7 +705,7 @@ export const boardView = {
             focusTile(focusId);
           }
         });
-        return cols.map(column);
+        return groupColumns(cols).map(group);
       },
     });
     /** @param {Reply} reply */
