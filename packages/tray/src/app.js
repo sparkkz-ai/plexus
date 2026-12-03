@@ -5,6 +5,8 @@
 // start; it lives in the tray.
 
 import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
 import { appUserModelId } from "./app-id.cjs";
 import { createTrayMain } from "./main/index.js";
 import { createMenu } from "./main/menu.js";
@@ -18,6 +20,23 @@ const ICON =
 
 /** The buttons of the tray's own notices, as the menu items they run. */
 const NOTICE_BUTTONS = { Start: "start", "Open log": "log" };
+
+/**
+ * Where Electron keeps its caches, locks and local state: the OS cache folder,
+ * so nothing of it lands in the config folder (a git repository).
+ * @param {string} platform
+ * @param {Record<string, string | undefined>} env
+ * @param {string} homedir
+ */
+export function userDataDir(platform, env, homedir) {
+  const join = platform === "win32" ? path.win32.join : path.posix.join;
+  let base;
+  if (platform === "darwin") base = join(homedir, "Library", "Caches");
+  else if (platform === "win32") {
+    base = env.LOCALAPPDATA ?? join(homedir, "AppData", "Local");
+  } else base = env.XDG_CACHE_HOME ?? join(homedir, ".cache");
+  return join(base, "plexus", "tray");
+}
 
 /** @param {string} line */
 const stderr = (line) => process.stderr.write(`${line}\n`);
@@ -67,6 +86,7 @@ export async function run(o) {
   const packageName =
     o.packageName ?? createRequire(import.meta.url)("../package.json").name;
 
+  app.setPath("userData", userDataDir(platform, process.env, os.homedir()));
   app.setAppUserModelId(appUserModelId(packageName));
   if (!app.requestSingleInstanceLock()) {
     app.quit();
