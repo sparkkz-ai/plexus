@@ -27,16 +27,77 @@
   outline: 1px solid var(--px-accent);
 }
 .px-column {
-  width: 280px;
-  flex: 0 0 280px;
-  max-height: 80vh;
-  overflow-y: auto;
-  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: min(100%, 280px);
 }
 .px-column-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.px-column-head h2 {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--px-muted);
+}
+.px-column ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px 12px;
+  align-items: stretch;
+}
+.px-column li {
+  margin-bottom: 0;
+}
+.px-group {
+  margin-bottom: 12px;
+}
+.px-group-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 2px 12px;
+  background: var(--px-surface);
+  border-radius: 8px;
+}
+.px-group-toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 0;
+  font: inherit;
+  color: var(--px-ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.px-chevron::before {
+  content: "\25be";
+  display: inline-block;
+  width: 1em;
+  font-size: 16px;
+  color: var(--px-muted);
+}
+.px-group-toggle[aria-expanded="false"] .px-chevron::before {
+  content: "\25b8";
+}
+.px-group-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.px-group-count {
+  font-size: 12px;
+  color: var(--px-muted);
+}
+.px-group-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.px-group-body[hidden] {
+  display: none;
 }
 .px-count {
   color: var(--px-muted);
@@ -111,9 +172,16 @@
 }
 @media (max-width: 639px) {
   .px-column {
-    width: auto;
     flex: 1 1 auto;
-    max-height: none;
+  }
+  .px-group-head {
+    display: none;
+  }
+  .px-group-body[hidden] {
+    display: flex;
+  }
+  .px-column ul {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 /* While dragging (board.md section 1.4): columns that take the card are
