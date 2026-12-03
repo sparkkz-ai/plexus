@@ -455,3 +455,41 @@ test("ux:UX-board-groups-01 columns are drawn in collapsible groups with card co
   assert.equal(await toggle("progress").getAttribute("aria-expanded"), "false");
   assert.equal(await toggle("done").getAttribute("aria-expanded"), "true");
 });
+
+test("ux:UX-board-groups-02 a job with a live job orchestrator is tagged, and the Incoming bar shows each integration's last poll", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "session.list": async () => ({
+          items: [
+            { role: "job_orchestrator", state: "live", job: "act" },
+            { role: "job_orchestrator", state: "ended", job: "idle" },
+            { role: "worker", state: "live", job: "idle" },
+          ],
+          next_cursor: null,
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", { id: "act", title: "Act", status: "active" });
+  await ok(ux, "job.create", { id: "idle", title: "Idle", status: "active" });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  await page.locator('[data-card="job:idle"]').waitFor();
+  assert.equal(
+    await page.locator('[data-card="job:act"][data-orchestrated]').count(),
+    1,
+  );
+  assert.equal(
+    await page.locator('[data-card="job:idle"][data-orchestrated]').count(),
+    0,
+  );
+  assert.match(
+    String(await page.locator(".px-health").textContent()),
+    /integration-fake: /,
+  );
+});

@@ -193,3 +193,36 @@
 .px-column[data-drop="no"] {
   opacity: 0.5;
 }
+.px-health {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--px-muted);
+}
+.px-health [data-integration]:not([data-ok]) {
+  color: var(--px-warn);
+}
+.px-column li[data-orchestrated] {
+  position: relative;
+  border: 1px solid var(--px-accent);
+  border-left-width: 3px;
+}
+.px-column li[data-orchestrated]::before {
+  content: "Job orchestrator";
+  position: absolute;
+  top: -9px;
+  left: 10px;
+  padding: 0 4px;
+  background: var(--px-panel);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--px-accent);
+}
+@media (max-width: 639px) {
+  .px-health {
+    display: none;
+  }
+}

@@ -1,6 +1,7 @@
 // The header (ux/README.md section 3): tabs with counts, the needs-you flag
 // and drawer, the connection dot and the banners.
 
+import { filterHash, readFilters } from "./board/model.js";
 import { h } from "./dom.js";
 import {
   bannerItem,
@@ -79,6 +80,24 @@ export function createHeader(container, actions) {
       h("option", { value, selected: value === storedTheme() }, label),
     ),
   );
+  /** @type {string[]} */
+  let projects = [];
+  const project = h("select", {
+    "aria-label": "Project",
+    onchange: () => {
+      const query = Object.fromEntries(
+        new URLSearchParams(location.hash.split("?")[1] ?? ""),
+      );
+      const value = /** @type {HTMLSelectElement} */ (project).value;
+      location.hash = filterHash({ ...readFilters(query), label: value });
+    },
+  });
+  const projectBox = h(
+    "label",
+    { class: "px-project", hidden: true },
+    "Project ",
+    project,
+  );
   const banners = h("div", { class: "px-banners" });
   const versionSlot = h("div");
   const bannerSlot = h("div");
@@ -119,6 +138,7 @@ export function createHeader(container, actions) {
       "div",
       { class: "px-header-end" },
       flag,
+      projectBox,
       theme,
       h(
         "button",
@@ -160,7 +180,25 @@ export function createHeader(container, actions) {
       else a.removeAttribute("aria-current");
     }
   }
-  window.addEventListener("hashchange", markTab);
+  /** The project selector: on the board, with the project label in the hash. */
+  function drawProject() {
+    const onBoard = (location.hash.split(/[/?]/)[1] || "board") === "board";
+    const current =
+      new URLSearchParams(location.hash.split("?")[1] ?? "").get("label") ?? "";
+    const chosen = current.startsWith("project:") ? current : "";
+    const names = [...new Set([...projects, ...(chosen ? [chosen] : [])])];
+    projectBox.hidden = !onBoard || names.length === 0;
+    project.replaceChildren(
+      h("option", { value: "" }, "All"),
+      ...names.map((n) =>
+        h("option", { value: n, selected: n === chosen }, n.slice(8)),
+      ),
+    );
+  }
+  window.addEventListener("hashchange", () => {
+    markTab();
+    drawProject();
+  });
   markTab();
 
   /** On phones the tabs are in the menu (ux/README.md section 11). @param {boolean} [open] */
@@ -263,9 +301,21 @@ export function createHeader(container, actions) {
   }
 
   return {
-    /** @param {{ needs_you?: NeedsYouItem[] }} board `board.show`'s result. */
+    /** @param {{ needs_you?: NeedsYouItem[], columns?: any[] }} board `board.show`'s result. */
     board(board) {
       items = board.needs_you ?? [];
+      projects = [
+        ...new Set(
+          (board.columns ?? []).flatMap((/** @type {any} */ c) =>
+            (c.cards ?? []).flatMap((/** @type {any} */ card) =>
+              (card.labels ?? []).filter((/** @type {string} */ l) =>
+                l.startsWith("project:"),
+              ),
+            ),
+          ),
+        ),
+      ].sort();
+      drawProject();
       updated.textContent = `Last updated ${new Date().toLocaleTimeString([], { hour12: false })}`;
       const state = flagState(items);
       flag.hidden = state.count === 0;

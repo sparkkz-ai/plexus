@@ -8,9 +8,12 @@ import {
   boardArgs,
   boardLabels,
   filterHash,
+  groupColumns,
   inboxCards,
+  integrationHealth,
   jobIdFromTitle,
   labelChange,
+  orchestratedJobs,
   projectOf,
   readFilters,
   shownColumns,
@@ -255,4 +258,65 @@ test("plan:DB-2a-6 labels: the project name, the board's labels, and adding a se
   });
   assert.equal(labelChange(["ci"], "ci"), null);
   assert.equal(labelChange(["ci"], "  "), null);
+});
+
+test("ui:groups the columns into Incoming, In Progress, To Do and Done, counting cards", () => {
+  const col = (/** @type {string} */ id, /** @type {number} */ n) => ({
+    id,
+    title: id,
+    cards: Array.from({ length: n }, (_, i) => card(`${id}${i}`)),
+  });
+  const groups = groupColumns(
+    ["inbox", "reviews", "todo", "active", "waiting", "parked", "done"].map(
+      (id, i) => col(id, i),
+    ),
+  );
+  assert.deepEqual(
+    groups.map((g) => [g.id, g.columns.map((c) => c.id), g.cards]),
+    [
+      ["incoming", ["inbox", "reviews"], 1],
+      ["progress", ["active", "waiting"], 3 + 4],
+      ["todo", ["todo", "parked"], 2 + 5],
+      ["done", ["done"], 6],
+    ],
+  );
+  assert.deepEqual(
+    groupColumns([col("done", 1)]).map((g) => g.id),
+    ["done"],
+  );
+});
+
+test("ui:integration health reads the plugin state and its poll schedule", () => {
+  const plugins = [
+    { id: "jira", interface: "integration", state: "ready" },
+    { id: "gmail", interface: "integration", state: "disabled" },
+    { id: "slack", interface: "integration", state: "ready" },
+    { id: "fake-host", interface: "host", state: "ready" },
+  ];
+  const schedules = [
+    { id: "poll:jira", last_run: "2027-03-03T10:04:00Z", last_exit: "ok" },
+    { id: "poll:slack", last_run: null, last_exit: null },
+  ];
+  const out = integrationHealth(plugins, schedules);
+  assert.deepEqual(
+    out.map((x) => [x.id, x.ok]),
+    [
+      ["jira", true],
+      ["gmail", false],
+      ["slack", true],
+    ],
+  );
+  assert.match(out[0].text, /^jira: ok \d\d:\d\d$/);
+  assert.equal(out[1].text, "gmail: disabled");
+  assert.equal(out[2].text, "slack: ready");
+});
+
+test("ui:only live job orchestrator sessions mark their jobs", () => {
+  const set = orchestratedJobs([
+    { role: "job_orchestrator", state: "live", job: "a" },
+    { role: "job_orchestrator", state: "ended", job: "b" },
+    { role: "worker", state: "live", job: "c" },
+    { role: "job_orchestrator", state: "live", job: null },
+  ]);
+  assert.deepEqual([...set], ["a"]);
 });
