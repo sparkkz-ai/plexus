@@ -42,10 +42,11 @@
 }
 .px-pill {
   flex: none;
-  padding: 0 7px;
+  padding: 0 8px;
   border: 1px solid var(--px-line);
-  border-radius: 9px;
+  border-radius: 10px;
   font-size: 11px;
+  font-weight: 500;
   line-height: 16px;
   color: var(--px-muted);
 }
@@ -56,6 +57,23 @@
 .px-pill[data-status="waiting"] {
   color: var(--px-warn);
   border-color: var(--px-warn);
+}
+.px-pill:not([data-status="todo"])::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  vertical-align: 1px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.px-pill[data-status="parked"] {
+  border-style: dashed;
+}
+.px-pill[data-status="done"] {
+  color: var(--px-info);
+  border-color: var(--px-info);
 }
 .px-tile-text,
 .px-tile-foot,
@@ -90,6 +108,9 @@
   gap: 4px;
 }
 .px-status-button {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
   min-width: 28px;
   min-height: 28px;
   padding: 0 6px;

@@ -235,10 +235,17 @@ html[data-px-offline] .px-screen {
   margin-bottom: 8px;
   background: var(--px-card);
   border: 1px solid var(--px-line);
-  border-radius: 6px;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  transition:
+    box-shadow 140ms ease,
+    transform 140ms ease,
+    border-color 140ms ease;
 }
 .px-column li:hover {
   border-color: var(--px-muted);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
+  transform: translateY(-1px);
 }
 .px-column li[data-status="active"] {
   border-left: 3px solid var(--px-accent);
@@ -262,6 +269,10 @@ html[data-px-offline] .px-screen {
   padding: 8px 4px 8px 10px;
   line-height: 1.35;
 }
+.px-tile:focus-visible {
+  outline-offset: -3px;
+  border-radius: 10px;
+}
 .px-tile-status {
   color: var(--px-muted);
 }
@@ -278,6 +289,7 @@ html[data-px-offline] .px-screen {
   display: none;
 }
 .px-dropdown {
+  animation: px-in 120ms ease-out;
   position: fixed;
   z-index: 35;
   display: flex;
@@ -294,6 +306,7 @@ html[data-px-offline] .px-screen {
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
 }
 .px-dropdown [role="menuitem"] {
+  transition: background-color 120ms ease;
   font: inherit;
   text-align: left;
   min-height: 32px;
