@@ -1,14 +1,28 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["member_id"],
   "additionalProperties": false,
   "properties": {
-    "member_id": { "type": "string", "pattern": "^[UW][A-Z0-9]+$" },
+    "member_id": {
+      "type": "string",
+      "pattern": "^[UW][A-Z0-9]+$",
+      "description": "Your Slack member id. Left out, it is the account the token belongs to."
+    },
     "channels": {
       "type": "array",
       "items": { "type": "string", "pattern": "^[CG][A-Z0-9]+$" },
-      "default": []
+      "default": [],
+      "description": "Channels whose messages all come into the inbox."
+    },
+    "oauth_client_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Client id of the Slack app used by Sign in to Slack."
+    },
+    "oauth_scopes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Scopes Sign in to Slack asks for; the default is read-only."
     }
   }
 }

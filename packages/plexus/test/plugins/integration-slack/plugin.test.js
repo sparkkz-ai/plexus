@@ -581,7 +581,7 @@ describe("integration-slack skeleton", () => {
     );
     await fails({ config: CONFIG, cursor: null, jobs: {} }, "invalid", "/jobs");
     await fails(
-      { config: { channels: [] }, cursor: null, jobs: [] },
+      { config: { member_id: "nobody", channels: [] }, cursor: null, jobs: [] },
       "invalid",
       "/config/member_id",
     );
