@@ -39,6 +39,7 @@ import {
   STORAGE_COMMANDS,
 } from "../storage/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
+import { createSchemaReader } from "../supervisor/config-schema.js";
 import { CommandError } from "./errors.js";
 import { NOT_IMPLEMENTED } from "./stubs.js";
 
@@ -202,9 +203,15 @@ export function createHandlers(options) {
   /** @type {Record<string, Handler>} */
   const table = Object.create(null);
   for (const name of NOT_IMPLEMENTED) table[name] = notImplemented(name);
+  const supervisorAny = /** @type {any} */ (options.supervisor);
+  const schemas =
+    typeof supervisorAny.def === "function"
+      ? createSchemaReader(supervisorAny)
+      : undefined;
   const plugins = createPluginCommands({
     supervisor: options.supervisor,
     isSelected: options.isSelected,
+    schemas,
   });
   for (const [name, fn] of [
     ...Object.entries(plugins),
@@ -240,6 +247,13 @@ export function createHandlers(options) {
       createSecretCommands({
         store: options.secrets.store,
         listPackages: /** @type {any} */ (options.packages["package.list"]),
+        pluginSecrets: schemas
+          ? () =>
+              supervisorAny.ids().map((/** @type {string} */ id) => ({
+                package: supervisorAny.info(id).package,
+                secrets: schemas.secrets(id).map((d) => d.name),
+              }))
+          : undefined,
         secretChanged: (name) => supervisor.secretChanged?.(name),
       }),
     );
@@ -280,7 +294,13 @@ export function createHandlers(options) {
     for (const name of SERVER_COMMANDS) table[name] = notImplemented(name);
   }
   if (options.config) {
-    Object.assign(table, createConfigCommands(options.config));
+    Object.assign(
+      table,
+      createConfigCommands({
+        pluginSchema: schemas?.schema,
+        ...options.config,
+      }),
+    );
   } else {
     for (const name of CONFIG_COMMANDS) table[name] = notImplemented(name);
   }

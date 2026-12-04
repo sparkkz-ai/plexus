@@ -113,6 +113,9 @@ export function pluginDefs(m, dir) {
           p.secrets.includes(secretName(d)),
         )
       : decls,
+    ...((p.config_schema ?? m.config_schema)
+      ? { config_schema: p.config_schema ?? m.config_schema }
+      : {}),
     env_passthrough: p.env_passthrough ?? [],
     whoami_env: p.whoami_env ?? [],
     package: m.id,

@@ -62,9 +62,16 @@ export function commandErrorFor(result) {
  * @param {{
  *   supervisor: ReturnType<typeof import("./index.js").createSupervisor>,
  *   isSelected?: (pluginId: string) => boolean,
- * }} options `isSelected`: the plugin is the one `host:` or `runtime:` selects
+ *   schemas?: ReturnType<typeof import("./config-schema.js").createSchemaReader>,
+ * }} options `isSelected`: the plugin is the one `host:` or `runtime:` selects;
+ *   `schemas` adds each plugin's config schema and declared secrets to
+ *   `plugin.list`
  */
-export function createPluginCommands({ supervisor, isSelected = () => false }) {
+export function createPluginCommands({
+  supervisor,
+  isSelected = () => false,
+  schemas,
+}) {
   /** @param {unknown} id @returns {string} */
   const known = (id) => {
     if (typeof id !== "string" || !supervisor.has(id)) {
@@ -89,7 +96,19 @@ export function createPluginCommands({ supervisor, isSelected = () => false }) {
   return {
     /** @param {Record<string, never>} _args */
     async "plugin.list"(_args) {
-      return { plugins: supervisor.ids().map((id) => supervisor.info(id)) };
+      return {
+        plugins: await Promise.all(
+          supervisor.ids().map(async (id) => ({
+            ...supervisor.info(id),
+            ...(schemas
+              ? {
+                  config_schema: await schemas.schema(id),
+                  secrets: schemas.secrets(id),
+                }
+              : {}),
+          })),
+        ),
+      };
     },
 
     /** @param {{id: string}} args */

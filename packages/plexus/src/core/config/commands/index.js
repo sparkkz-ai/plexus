@@ -7,9 +7,10 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
+import { schemaDefaults } from "../../assembler/plugin-config.js";
 import { resolveLayers } from "../../layers/index.js";
 import { CommandError } from "../../registry/errors.js";
-import { validate } from "../../schemas/index.js";
+import { compileCustomSchema, validate } from "../../schemas/index.js";
 import { PROTOCOL } from "../../supervisor/index.js";
 import {
   applyPlexusDefaults,
@@ -45,6 +46,9 @@ import {
  *   The core, package and user layers, in resolver order.
  * @property {(hostId: string) => void | Promise<void>} [hostChanged] Called
  *   after `host.use`, to regenerate permission files and skill registrations.
+ * @property {(pluginId: string) => Promise<Record<string, any> | null>} [pluginSchema]
+ *   A plugin's config schema; `config.set` refuses a `plugins.<id>.*` value
+ *   that fails it.
  * @property {string} [plexusVersion]
  */
 
@@ -199,6 +203,28 @@ function validateOrRefuse(kind, value, file) {
 }
 
 /**
+ * `over` on `base`: mappings merge by key, anything else replaces
+ * (config.md 1).
+ * @param {unknown} base @param {unknown} over
+ * @returns {unknown}
+ */
+function mergeValues(base, over) {
+  if (!isMapping(base) || !isMapping(over))
+    return over === undefined ? base : over;
+  /** @type {Record<string, unknown>} */
+  const out = { ...base };
+  for (const [k, v] of Object.entries(over)) out[k] = mergeValues(base[k], v);
+  return out;
+}
+
+/** @param {string} pointer */
+const pointerKey = (pointer) =>
+  pointer
+    .split("/")
+    .slice(1)
+    .map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"));
+
+/**
  * Sets or removes `segments` in the document; removing also drops parent
  * mappings it leaves empty.
  * @param {YAML.Document} doc
@@ -236,7 +262,10 @@ function target(key, layer) {
   if (segments.some((s) => s === "")) {
     throw new CommandError("invalid", `${key} is not a config key.`);
   }
-  if (PLEXUS_KEYS.has(segments[0])) {
+  // `plugins` alone is the enabled list of plexus.yaml; `plugins.<id>...` is
+  // a plugin's settings.
+  const pluginSetting = segments[0] === "plugins" && segments.length >= 2;
+  if (PLEXUS_KEYS.has(segments[0]) && !pluginSetting) {
     const writable =
       key === "proposals.custom" ||
       (segments[0] === "retention" && segments.length === 2);
@@ -296,6 +325,8 @@ export function createConfigCommands(deps) {
    * @param {(doc: YAML.Document) => string[]} w.edit Returns the keys changed.
    * @param {unknown} w.result
    * @param {(ctx: { db: import("node:sqlite").DatabaseSync }) => void} [w.check]
+   * @param {(merged: Record<string, any>) => void | Promise<void>} [w.afterMerge]
+   *   Runs on the merged settings; a throw restores the file.
    * @returns {Promise<{ next: Record<string, any>, merged?: Record<string, any> }>}
    *   The file's content after, and the merged settings for a settings file.
    */
@@ -321,6 +352,7 @@ export function createConfigCommands(deps) {
           // A throw here makes the write path restore the file.
           try {
             merged = (await settings()).settings;
+            await w.afterMerge?.(merged);
           } catch (err) {
             if (err instanceof ConfigError) {
               throw new CommandError("invalid", err.message);
@@ -337,6 +369,38 @@ export function createConfigCommands(deps) {
       }),
     });
     return { next, merged };
+  }
+
+  /**
+   * Refuses a `plugins.<id>.*` value that fails the plugin's config schema,
+   * where the failure is at the key being set or below it. A failure
+   * elsewhere (a required key not set yet) is left to the plugin's start.
+   * @param {string[]} segments
+   * @param {Record<string, any>} merged
+   */
+  async function checkPluginValue(segments, merged) {
+    if (segments[0] !== "plugins" || segments.length < 2) return;
+    const id = segments[1];
+    const schema = await deps.pluginSchema?.(id);
+    if (!schema) return;
+    const value = mergeValues(
+      schemaDefaults(schema),
+      isMapping(merged.plugins) ? merged.plugins[id] : undefined,
+    );
+    const result = compileCustomSchema(schema)(value ?? {});
+    if (result.ok) return;
+    const at = segments.slice(2);
+    const errors = result.errors
+      .map((/** @type {any} */ e) => ({
+        key: ["plugins", id, ...pointerKey(e.pointer)].join("."),
+        path: pointerKey(e.pointer),
+        message: String(e.message),
+      }))
+      .filter((e) => at.every((seg, i) => e.path[i] === seg));
+    if (errors.length === 0) return;
+    throw new CommandError("invalid", `${errors[0].key} ${errors[0].message}`, {
+      errors: errors.map(({ key, message }) => ({ key, message })),
+    });
   }
 
   return {
@@ -384,6 +448,7 @@ export function createConfigCommands(deps) {
           setKey(doc, t.segments, args.value);
           return [args.key];
         },
+        afterMerge: (merged) => checkPluginValue(t.segments, merged),
         result,
       });
       if (t.kind === "plexus-yaml") {
