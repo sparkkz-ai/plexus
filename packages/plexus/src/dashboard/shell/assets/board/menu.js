@@ -67,7 +67,9 @@ export function showMenu({ x, y, label, items, returnFocus }) {
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("keydown", keys, true);
     window.removeEventListener("resize", closeMenu);
-    window.removeEventListener("scroll", scrolled, true);
+    for (const type of ["wheel", "touchmove"]) {
+      window.removeEventListener(type, scrolled, true);
+    }
     el.remove();
     if (back) returnFocus?.()?.focus();
   }
@@ -123,7 +125,11 @@ export function showMenu({ x, y, label, items, returnFocus }) {
   document.addEventListener("pointerdown", outside, true);
   document.addEventListener("keydown", keys, true);
   window.addEventListener("resize", closeMenu);
-  window.addEventListener("scroll", scrolled, true);
+  // The user scrolling the page closes it; a scroll the browser makes to
+  // show a focused item does not.
+  for (const type of ["wheel", "touchmove"]) {
+    window.addEventListener(type, scrolled, { capture: true, passive: true });
+  }
   /** @type {HTMLElement | null} */ (el.querySelector(ITEM))?.focus();
   return { el, close };
 }
