@@ -73,6 +73,7 @@ export const PROTOCOL = 1;
  *   dir: string,
  *   entry: {node?: string, command?: string, args?: string[]},
  *   secrets?: SecretDecl[],
+ *   oauth?: import("../oauth/index.js").OAuthDecl,
  *   config_schema?: string,
  *   env_passthrough?: string[],
  *   whoami_env?: string[],

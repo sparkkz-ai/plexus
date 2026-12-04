@@ -19,6 +19,7 @@ import { createIntake, openJobs, scheduleOf } from "../intake/index.js";
 import { createJobHandlers } from "../jobs/index.js";
 import { createDelivery } from "../mail/delivery.js";
 import { migrate as runMigrations } from "../migrations/index.js";
+import { createOAuth } from "../oauth/index.js";
 import { interruptedSends } from "../outbox/index.js";
 import { createReview } from "../outbox/review/index.js";
 import {
@@ -88,6 +89,9 @@ export {
   lockPath,
   serverJsonPath,
 } from "./lock.js";
+
+/** The `plugin_state` key holding a plugin's sign-in details. */
+const OAUTH_KEY = "core.oauth";
 
 const PACKAGE_VERSION = JSON.parse(
   readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
@@ -183,6 +187,8 @@ export const SHUTDOWN_LIMITS = Object.freeze({
  *   Handlers that replace the registry's.
  * @property {Record<string, string>} [gitEnv] Added to git's environment.
  * @property {import("../git/index.js").ExecGit} [execGit]
+ * @property {typeof fetch} [fetch] The HTTP client of the plugin sign-in
+ *   token requests.
  * @property {(size: number) => Buffer} [randomBytes]
  * @property {Partial<typeof SHUTDOWN_LIMITS>} [limits]
  * @property {{ setTimeout(fn: () => void, ms: number): any, clearTimeout(handle: any): void }} [timers]
@@ -330,6 +336,8 @@ export async function startServer(options) {
    * @type {(reload?: boolean) => Promise<void>}
    */
   let regenerateAgentFiles = async () => {};
+  /** Stops the sign-in timers and listener. */
+  let stopOAuth = () => {};
   let port = 0;
   /** @type {import("../../front/http/sse/index.js").EventStream | null} */
   let stream = null;
@@ -346,6 +354,7 @@ export async function startServer(options) {
           s.closeAllConnections();
         });
       },
+      () => stopOAuth(),
       () => supervisor?.shutdown(),
       () => writePath?.close(),
       () => state?.close(),
@@ -569,6 +578,57 @@ export async function startServer(options) {
           .all()
       ).map((r) => r.host),
     );
+    const oauthMeta = {
+      /** @param {string} id */
+      get(id) {
+        const row = /** @type {{ value: string } | undefined} */ (
+          db.db
+            .prepare(
+              "SELECT value FROM plugin_state WHERE plugin = ? AND key = ?",
+            )
+            .get(id, OAUTH_KEY)
+        );
+        return row ? JSON.parse(row.value) : null;
+      },
+      /** @param {string} id @param {unknown} meta */
+      set(id, meta) {
+        db.db
+          .prepare(
+            `INSERT INTO plugin_state (plugin, key, value, updated_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (plugin, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          )
+          .run(id, OAUTH_KEY, JSON.stringify(meta), clock.nowMs());
+      },
+      /** @param {string} id */
+      delete(id) {
+        db.db
+          .prepare("DELETE FROM plugin_state WHERE plugin = ? AND key = ?")
+          .run(id, OAUTH_KEY);
+      },
+      ids() {
+        return /** @type {{ plugin: string }[]} */ (
+          db.db
+            .prepare("SELECT plugin FROM plugin_state WHERE key = ?")
+            .all(OAUTH_KEY)
+        ).map((r) => r.plugin);
+      },
+    };
+    const oauth = createOAuth({
+      plugins: {
+        has: (id) => supervisor?.has(id) ?? false,
+        def: (id) => /** @type {any} */ (supervisor).def(id),
+        ids: () => supervisor?.ids() ?? [],
+      },
+      settings: () => settings,
+      store: secretStore,
+      meta: oauthMeta,
+      clock,
+      timers,
+      fetch: options.fetch,
+      randomBytes: options.randomBytes,
+      secretChanged: (name) => supervisor?.secretChanged(name),
+      log,
+    });
     supervisor = createSupervisor({
       plugins: defs,
       env,
@@ -583,8 +643,11 @@ export async function startServer(options) {
       timers,
       resolveSecret:
         options.resolveSecret ??
-        ((name) => secretStore.get(secretAccount(name))),
-      configFor: (id) => settings.plugins?.[id],
+        (async (name) => {
+          await oauth.fresh(name);
+          return secretStore.get(secretAccount(name));
+        }),
+      configFor: (id) => oauth.configFor(id, settings.plugins?.[id]),
       emit: relay.emit,
       enabled: enabledRule({
         plexus: () => plexus,
@@ -594,6 +657,8 @@ export async function startServer(options) {
       }),
     });
     ctx.supervisor = supervisor;
+    oauth.init();
+    stopOAuth = () => oauth.close();
     jobsDeps.plugins = supervisor;
     /** @type {any} */ (jobsDeps).plexus = () => plexus;
     try {
@@ -707,7 +772,14 @@ export async function startServer(options) {
         isSource: sourceIds(packages),
         timezone: settings.timezone ?? "system",
       },
-      secrets: { store: secretStore },
+      secrets: {
+        store: secretStore,
+        changed: async (name) => {
+          await oauth.changed(name);
+          await supervisor?.secretChanged(name);
+        },
+      },
+      oauth,
       scheduler:
         typeof scheduler.list === "function" &&
         typeof scheduler.run === "function"
@@ -938,6 +1010,7 @@ export async function startServer(options) {
     // 5. Render outstanding events; commit.
     await wait("the final flush", () => live.writePath.close());
     // 6. Plugins.
+    stopOAuth();
     await wait(
       "stopping plugins",
       () => live.supervisor.shutdown(),

@@ -12,6 +12,9 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `plugin.enable` | `plexus plugin enable <id>` | user: user | yes | `id`: string | Plugin |
 | `plugin.disable` | `plexus plugin disable <id>` | user: user | yes | `id`: string | Plugin |
 | `plugin.restart` | `plexus plugin restart <id>` | user: user | no | `id`: string | Plugin |
+| `plugin.oauthStart` | `plexus plugin oauth-start <id>` | user: user | no | `id`: string | {url, expires_at} |
+| `plugin.oauthStatus` | `plexus plugin oauth-status <id>` | read: agent, reviewer, user | yes | `id`: string | {id, state, client_id_set, user_id, expires_at, url, error} |
+| `plugin.oauthSignOut` | `plexus plugin oauth-sign-out <id>` | user: user | yes | `id`: string | {id, state, client_id_set, user_id, expires_at, url, error} |
 
 ## package.list
 
@@ -133,5 +136,56 @@ Example:
 
 ```json
 { "input": { "id": "integration-github" }, "output": "(Plugin, enabled)" }
+```
+
+## plugin.oauthStart
+
+Start the browser sign-in of a plugin: opens a one-shot listener on 127.0.0.1 and returns the address to open.
+
+The listener closes after 5 minutes or when the browser returns. Completion is read from plugin.oauthStatus. Tokens are stored as the secrets the manifest names; the plugin starts again with the new token.
+
+Errors:
+
+- `not_found`: The plugin does not exist.
+- `unsupported`: The plugin's manifest declares no sign-in (x-oauth).
+- `invalid`: The plugin's client id setting is not set.
+- `conflict`: A sign-in for another plugin is in progress.
+
+Example:
+
+```json
+{ "input": { "id": "integration-slack" }, "output": { "url": "https://example.test/authorize?client_id=…", "expires_at": "2026-12-05T09:10:00.000Z" } }
+```
+
+## plugin.oauthStatus
+
+Whether a plugin is signed in, as whom, until when.
+
+No token value is returned.
+
+Errors:
+
+- `not_found`: The plugin does not exist.
+- `unsupported`: The plugin's manifest declares no sign-in (x-oauth).
+
+Example:
+
+```json
+{ "input": { "id": "integration-slack" }, "output": { "id": "integration-slack", "state": "signed_in", "client_id_set": true, "user_id": "U01ABC", "expires_at": "2026-12-05T21:00:00.000Z", "url": null, "error": null } }
+```
+
+## plugin.oauthSignOut
+
+Sign a plugin out: delete its stored tokens.
+
+Errors:
+
+- `not_found`: The plugin does not exist.
+- `unsupported`: The plugin's manifest declares no sign-in (x-oauth).
+
+Example:
+
+```json
+{ "input": { "id": "integration-slack" }, "output": { "id": "integration-slack", "state": "signed_out", "client_id_set": true, "user_id": null, "expires_at": null, "url": null, "error": null } }
 ```
 
