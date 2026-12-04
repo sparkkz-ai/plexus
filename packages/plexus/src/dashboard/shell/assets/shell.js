@@ -294,7 +294,16 @@ function openOverlay(view, route) {
     ),
     content,
   );
-  const el = h("div", { class: "px-overlay" }, dialog);
+  const el = h(
+    "div",
+    {
+      class: "px-overlay",
+      onclick: (/** @type {MouseEvent} */ e) => {
+        if (e.target === el) location.hash = mainHash;
+      },
+    },
+    dialog,
+  );
   trapFocus(dialog);
   const opener = /** @type {HTMLElement | null} */ (document.activeElement);
   document.body.append(el);

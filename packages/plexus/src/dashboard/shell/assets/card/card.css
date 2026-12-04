@@ -85,6 +85,30 @@
   gap: 8px;
   align-items: center;
 }
+.px-status-row {
+  display: inline-flex;
+  gap: 4px;
+}
+.px-status-button {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 6px;
+  line-height: 1;
+  color: var(--px-muted);
+  background: none;
+  border: 1px solid var(--px-line);
+  border-radius: 14px;
+  cursor: pointer;
+}
+.px-status-button:hover {
+  background: var(--px-panel);
+}
+.px-status-button[aria-pressed="true"] {
+  color: var(--px-card);
+  background: var(--px-accent);
+  border-color: var(--px-accent);
+  cursor: default;
+}
 .px-card-attention {
   color: var(--px-warn);
 }
