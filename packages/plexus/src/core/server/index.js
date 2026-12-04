@@ -486,7 +486,34 @@ export async function startServer(options) {
     maintenance.guard(writePath);
     // SC-2: integration polls and agent-run sources; plugins and permission
     // files are read at run time.
+    /**
+     * `plugins.<id>.backfill_hours` is a one-shot setting: it is set back to
+     * 0 after the first poll that used it, and when the plugin is disabled.
+     * @param {string} id
+     * @param {string} actor
+     */
+    const resetBackfill = async (id, actor) => {
+      const hours = settings.plugins?.[id]?.backfill_hours;
+      if (typeof hours !== "number" || !(hours > 0)) return;
+      const entry = /** @type {any} */ (registry).get("config.set");
+      await /** @type {any} */ (table)["config.set"](
+        { key: `plugins.${id}.backfill_hours`, value: 0 },
+        {
+          caller: { credential: "user", client: "other" },
+          entry,
+          actor,
+          page: null,
+          write: (/** @type {any} */ spec) =>
+            /** @type {any} */ (writePath).run({
+              ...spec,
+              command: "config.set",
+              actor,
+            }),
+        },
+      );
+    };
     const intake = createIntake({
+      firstPollDone: (id) => resetBackfill(id, `schedule:poll:${id}`),
       get plugins() {
         return /** @type {any} */ (supervisor);
       },
@@ -839,6 +866,7 @@ export async function startServer(options) {
       },
     });
     persistPluginState(table, {
+      onDisable: (id, actor) => resetBackfill(id, actor),
       configDir,
       plexus: () => plexus,
       setPlexus: (next) => {

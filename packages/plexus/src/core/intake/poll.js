@@ -18,6 +18,8 @@ import { itemEvent, upsertItem } from "./items/upsert.js";
  *   The plugin's settings, `plugins.<plugin id>`.
  * @property {(system: string) => OpenJob[] | Promise<OpenJob[]>} [openJobs]
  *   Non-archived jobs with refs of `system` (PL7).
+ * @property {(pluginId: string) => void | Promise<void>} [firstPollDone]
+ *   Called after a poll that started from a null cursor was stored.
  * @property {(message: string, error: unknown) => void} [log]
  */
 
@@ -260,6 +262,13 @@ export function pollJob(deps, pluginId) {
         return { events };
       },
     });
+    if (cursor === null) {
+      try {
+        await deps.firstPollDone?.(pluginId);
+      } catch (err) {
+        log(`${source}: after the first poll: ${String(err)}`, err);
+      }
+    }
     return res.more === true;
   }
 
