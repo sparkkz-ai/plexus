@@ -118,3 +118,13 @@
   margin-right: auto;
   color: var(--px-muted);
 }
+.px-start-orch-box {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--px-line);
+}
+.px-start-orch-box[hidden] {
+  display: none;
+}
+.px-start-orch-msg {
+  margin: 6px 0 0;
+}

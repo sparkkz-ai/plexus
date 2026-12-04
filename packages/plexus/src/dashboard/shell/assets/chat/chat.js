@@ -22,6 +22,7 @@ import {
   USER_BOX,
 } from "./chat-data.js";
 import { renderMarkdown } from "./markdown.js";
+import { createStartOrchestrator } from "./start-orchestrator.js";
 
 /** @typedef {import("./chat-data.js").Message} Message */
 
@@ -83,6 +84,11 @@ export function createChat({ api, run }) {
   const replies = new Map();
 
   const holder = h("span", { class: "px-chat-holder" });
+  const starter = createStartOrchestrator({
+    api,
+    onDone: () => void refresh(),
+  });
+  starter.el.hidden = true;
   const wake = h("span", { class: "px-chat-wake", hidden: true });
   const list = h("div", { class: "px-chat-list" });
   const log = h("div", { class: "px-chat-log" }, list);
@@ -146,6 +152,7 @@ export function createChat({ api, run }) {
         "×",
       ),
     ),
+    starter.el,
     log,
     newer,
     h(
@@ -299,6 +306,7 @@ export function createChat({ api, run }) {
     const head = holderText(result.leases);
     holder.textContent = head.text;
     holder.className = `px-chat-holder${head.live ? "" : " px-chat-warn"}`;
+    starter.el.hidden = head.live;
     wake.hidden = !result.wakeNone;
     wake.textContent = "Read on the orchestrator's next turn";
   }

@@ -218,3 +218,18 @@ test("ux:UX-sessions-chat-04 a disabled host plugin is named above the table", {
     .getByText("Host plugin host-fake is disabled. See Settings > Plugins.")
     .waitFor();
 });
+
+test("ux:UX-sessions-chat-13 the orchestrator role row offers Start orchestrator while it has no live holder", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/sessions`);
+  const row = page.getByTestId("role-row").first();
+  await row.getByRole("button", { name: "Start orchestrator" }).waitFor();
+  assert.match(
+    (await row.textContent()) ?? "",
+    /^orchestrator\s+no live holder/,
+  );
+});

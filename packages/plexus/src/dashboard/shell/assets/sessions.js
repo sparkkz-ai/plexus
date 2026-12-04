@@ -2,6 +2,7 @@
 // leases, agent sessions with unread and overdue mail, and runs. Filters
 // `?state=live` (the default) and `?job=<id>` are read from the route.
 
+import { createStartOrchestrator } from "./chat/start-orchestrator.js";
 import { openDialog } from "./dialog.js";
 import { h, shortId } from "./dom.js";
 import {
@@ -226,7 +227,14 @@ export const sessionsView = {
               " ",
               holder
                 ? `held by ${shortId(holder.id)} · ${holder.state} · ${holder.host} · since ${when(holder.started)}`
-                : h("span", { class: "px-sessions-warn" }, "no live holder"),
+                : h(
+                    "span",
+                    { class: "px-sessions-warn" },
+                    "no live holder",
+                    lease === "orchestrator"
+                      ? [" ", createStartOrchestrator({ api: ctx.api }).el]
+                      : null,
+                  ),
             ),
           ),
         ),
