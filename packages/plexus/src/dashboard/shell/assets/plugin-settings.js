@@ -2,7 +2,9 @@
 // section 1.2): a form drawn from the plugin's config schema, saved with
 // `config.set {key: plugins.<id>.<key>, value}`, and a row for each secret the
 // plugin declares (Set, Replace, Remove with `secret.set` and
-// `secret.delete`; the value is never shown again).
+// `secret.delete`; the value is never shown again). A plugin whose manifest
+// declares a browser sign-in also gets Sign in and Sign out
+// (`plugin.oauthStart`, `plugin.oauthStatus`, `plugin.oauthSignOut`).
 
 import { ApiError, NetworkError } from "./api.js";
 import { openDialog } from "./dialog.js";
@@ -21,7 +23,8 @@ import { showToast } from "./toasts.js";
 /**
  * @typedef {import("./views.js").ViewContext} ViewContext
  * @typedef {{ name: string, required: boolean }} SecretDecl
- * @typedef {{ id: string, config_schema?: Record<string, any> | null, secrets?: SecretDecl[] }} SettingsPlugin
+ * @typedef {{ id: string, config_schema?: Record<string, any> | null, secrets?: SecretDecl[], oauth?: { client_id_config: string } | null }} SettingsPlugin
+ * @typedef {{ state: "signed_out" | "pending" | "signed_in", client_id_set: boolean, user_id: string | null, expires_at: string | null, url: string | null, error: string | null }} OAuthStatus
  */
 
 /**
@@ -34,9 +37,12 @@ export function hasSettings(plugin) {
     (props !== null &&
       typeof props === "object" &&
       Object.keys(props).length > 0) ||
-    (plugin.secrets ?? []).length > 0
+    (plugin.secrets ?? []).length > 0 ||
+    Boolean(plugin.oauth)
   );
 }
+
+const POLL_MS = 1500;
 
 /**
  * A confirm with one action button.
@@ -221,10 +227,158 @@ function secretsSection(plugin, ctx) {
 }
 
 /**
+ * What the sign-in status says, in a line.
+ * @param {OAuthStatus} s @param {string} clientIdKey
+ */
+function statusLine(s, clientIdKey) {
+  const why = s.error ? ` Last problem: ${s.error.replaceAll("_", " ")}.` : "";
+  if (s.state === "pending") {
+    return "Waiting for you to finish in the browser…";
+  }
+  if (s.state === "signed_in") {
+    return `Signed in${s.user_id ? ` as ${s.user_id}` : ""}. The token refreshes automatically.${why}`;
+  }
+  return s.client_id_set
+    ? `Not signed in.${why}`
+    : `Not signed in. Set ${clientIdKey} in Settings first.${why}`;
+}
+
+/**
+ * The browser sign-in of a plugin: Sign in, the address as a link in case the
+ * browser did not open, the status, Sign out.
+ * @param {SettingsPlugin} plugin
+ * @param {ViewContext} ctx
+ * @param {() => unknown} changed Runs after a sign-in or sign-out, when the
+ *   plugin's state has moved.
+ */
+function oauthSection(plugin, ctx, changed) {
+  const clientIdKey = plugin.oauth?.client_id_config ?? "the client id";
+  const status = h("p", {
+    class: "px-help",
+    role: "status",
+    "data-testid": `oauth-status-${plugin.id}`,
+  });
+  const link = /** @type {HTMLAnchorElement} */ (
+    h("a", {
+      href: "#",
+      target: "_blank",
+      rel: "noopener noreferrer",
+      hidden: true,
+      "data-testid": `oauth-link-${plugin.id}`,
+    })
+  );
+  link.textContent = "Open the sign-in page";
+  const signIn = /** @type {HTMLButtonElement} */ (
+    h(
+      "button",
+      {
+        type: "button",
+        class: "px-primary",
+        "data-px-write": true,
+        "aria-label": `Sign in ${plugin.id}`,
+        onclick: () => void start(),
+      },
+      "Sign in",
+    )
+  );
+  const signOut = /** @type {HTMLButtonElement} */ (
+    h(
+      "button",
+      {
+        type: "button",
+        "data-px-write": true,
+        "aria-label": `Sign out ${plugin.id}`,
+        hidden: true,
+        onclick: () =>
+          confirm(
+            `Sign out of ${plugin.id}?`,
+            `The stored tokens are deleted. ${plugin.id} restarts and fails until you sign in again.`,
+            "Sign out",
+            async () => {
+              const done = await ctx.run("plugin.oauthSignOut", {
+                id: plugin.id,
+              });
+              if (done !== undefined) {
+                await refresh();
+                void changed();
+              }
+            },
+          ),
+      },
+      "Sign out",
+    )
+  );
+  let waiting = false;
+
+  /** @returns {Promise<OAuthStatus | null>} */
+  async function refresh() {
+    /** @type {OAuthStatus} */
+    let s;
+    try {
+      s = (await ctx.api.read("plugin.oauthStatus", { id: plugin.id })).result;
+    } catch {
+      return null;
+    }
+    status.textContent = statusLine(s, clientIdKey);
+    const pending = s.state === "pending";
+    signOut.hidden = s.state !== "signed_in";
+    signIn.textContent = s.state === "signed_in" ? "Sign in again" : "Sign in";
+    link.hidden = !(pending && s.url);
+    if (pending && s.url) link.href = s.url;
+    if (pending && !waiting) void poll();
+    return s;
+  }
+
+  async function poll() {
+    waiting = true;
+    try {
+      while (true) {
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        if (!status.isConnected) return;
+        const s = await refresh();
+        if (s?.state !== "pending") {
+          if (s?.state === "signed_in") {
+            showToast(`Signed in to ${plugin.id}. The plugin restarts.`);
+          }
+          void changed();
+          return;
+        }
+      }
+    } finally {
+      waiting = false;
+    }
+  }
+
+  async function start() {
+    const done = /** @type {{ url: string } | undefined} */ (
+      await ctx.run("plugin.oauthStart", { id: plugin.id })
+    );
+    if (done === undefined) {
+      await refresh();
+      return;
+    }
+    // The address is also shown as a link: a blocked pop-up is not a failure.
+    window.open(done.url, "_blank", "noopener,noreferrer");
+    await refresh();
+  }
+
+  return {
+    el: h(
+      "section",
+      { class: "px-plugin-oauth", "aria-label": `Sign in of ${plugin.id}` },
+      h("h3", {}, "Sign in"),
+      status,
+      h("div", { class: "px-dialog-actions" }, signIn, " ", signOut, " ", link),
+    ),
+    refresh,
+  };
+}
+
+/**
  * The settings section of one plugin. Call `load()` when it is first shown.
  * @param {SettingsPlugin} plugin
  * @param {ViewContext} ctx
- * @param {{ restart: () => void }} actions
+ * @param {{ restart: () => void, changed?: () => unknown }} actions
  */
 export function createPluginSettings(plugin, ctx, actions) {
   const el = h("div", {
@@ -262,8 +416,16 @@ export function createPluginSettings(plugin, ctx, actions) {
     const { values, layers } = settingsOf(shown, plugin.id);
     const parts = [];
     const schema = plugin.config_schema;
+    /** @type {ReturnType<typeof oauthSection> | null} */
+    const oauth = plugin.oauth
+      ? oauthSection(plugin, ctx, () => actions.changed?.())
+      : null;
     if (schema && Object.keys(schema.properties ?? {}).length > 0) {
-      parts.push(formSection(schema, values, layers));
+      parts.push(formSection(schema, values, layers, () => oauth?.refresh()));
+    }
+    if (oauth) {
+      parts.push(oauth.el);
+      await oauth.refresh();
     }
     if ((plugin.secrets ?? []).length > 0) {
       const secrets = secretsSection(plugin, ctx);
@@ -277,8 +439,9 @@ export function createPluginSettings(plugin, ctx, actions) {
    * @param {Record<string, any>} schema
    * @param {Record<string, any>} values
    * @param {Record<string, string>} layers
+   * @param {() => unknown} saved
    */
-  function formSection(schema, values, layers) {
+  function formSection(schema, values, layers, saved) {
     let before = structuredClone(values);
     const fields = buildFields(schema, before, layers);
     const form = createFieldsForm({
@@ -332,6 +495,7 @@ export function createPluginSettings(plugin, ctx, actions) {
         save.disabled = false;
       }
       before = structuredClone(read.value);
+      void saved();
       status.replaceChildren(
         "Saved. Restart the plugin to use the new settings. ",
         h(

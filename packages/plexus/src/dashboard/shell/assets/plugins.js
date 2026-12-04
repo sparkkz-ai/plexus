@@ -344,6 +344,7 @@ function pluginRows(plugin, ctx, refetch, settings) {
           )
           .then(refetch);
       },
+      changed: refetch,
     });
     settings.sections.set(plugin.id, section);
   }

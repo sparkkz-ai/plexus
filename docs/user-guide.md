@@ -108,6 +108,20 @@ Run this in the dashboard: http://127.0.0.1:7420/#/cmd/backup.create?dir=%2FVolu
 
 Open it and click Run. The link holds no password.
 
+## Slack
+
+`integration-slack` brings messages from channels you name, and messages that mention you, into the inbox. Turn it on by listing it under `plugins:` in `plexus.yaml`. There are two ways to give it access; use one.
+
+**Sign in from the dashboard.** This needs a Slack app (yours, or one your workspace admin approved) that allows PKCE and a loopback redirect, `http://127.0.0.1:<port>/` with a port Plexus picks at random for each sign-in. Then:
+
+1. Settings > Plugins > `integration-slack` > Settings: set `oauth_client_id` to the app's client id and save. If the app has a client secret, store it with `plexus secret set slack_client_secret` (a link opens the dashboard). `oauth_scopes` is optional; the default asks for read access only (`channels:history groups:history im:history mpim:history channels:read groups:read im:read mpim:read users:read`).
+2. Click **Sign in**. Your browser opens the Slack sign-in page (your company's single sign-on happens there; Plexus never sees it). If it does not open, use the link shown. When you approve, the page says you can close the tab and the status line shows "Signed in as <your member id>".
+3. Plexus keeps the access token and the refresh token in the OS secret store and renews the access token before it expires (about every 12 hours); the plugin restarts when it does. **Sign out** deletes both.
+
+`member_id` is optional: left out, it is the account you signed in as. Add channel ids under `channels` to bring in every message of those channels. Without a token that can search, mentions of you are found by reading those channels plus your direct and group conversations (at most 100), so a mention in some other channel is not seen.
+
+**Or paste a token.** Store a Slack user token with `plexus secret set slack_token`; it is used as it is and Plexus never refreshes it. A token that was set by hand wins over a sign-in: setting it ends a sign-in made earlier. With `search:read` the plugin finds mentions by search across the workspace.
+
 ## Useful flags
 
 - `--json` prints the full result as one line of JSON.
