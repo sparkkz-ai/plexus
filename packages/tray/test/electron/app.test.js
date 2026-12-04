@@ -249,3 +249,25 @@ test("fix:tray-exit-log the tray records why it quits: menu Quit, a signal, Elec
   proc.emit("exit", 0);
   assert.ok(exitLog.some((l) => /process exit 0/.test(l)));
 });
+
+test("fix:tray-refuse-quit a quit request that did not come from the menu is refused and logged; menu Quit and a system shutdown still end the tray", async () => {
+  /** @type {string[]} */
+  const exitLog = [];
+  const { fake, seen } = await start({
+    platform: "darwin",
+    proc: new EventEmitter(),
+    exitLog,
+  });
+  let prevented = 0;
+  fake.emit("before-quit", { preventDefault: () => prevented++ });
+  assert.equal(prevented, 1);
+  assert.equal(seen.closed, 0);
+  assert.ok(exitLog.some((l) => /before-quit refused/.test(l)));
+  find(fake.trays[0].menu, "Quit tray app").click();
+  fake.emit("before-quit", { preventDefault: () => prevented++ });
+  assert.equal(prevented, 1);
+  assert.equal(seen.closed, 1);
+  fake.emitPower("shutdown");
+  fake.emit("before-quit", { preventDefault: () => prevented++ });
+  assert.equal(prevented, 1);
+});

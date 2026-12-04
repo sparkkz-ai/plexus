@@ -131,7 +131,15 @@ export function createFakeElectron(o = {}) {
     }
   }
 
+  /** @type {Record<string, Function[]>} */
+  const power = {};
   const electron = {
+    powerMonitor: {
+      /** @param {string} name @param {Function} fn */
+      on: (name, fn) => {
+        power[name] = [...(power[name] ?? []), fn];
+      },
+    },
     app,
     Tray,
     Notification,
@@ -178,6 +186,9 @@ export function createFakeElectron(o = {}) {
     /** @param {string} name @param {...any} args */
     emit(name, ...args) {
       for (const fn of handlers[name] ?? []) fn(...args);
+    },
+    emitPower: (/** @type {string} */ name) => {
+      for (const fn of power[name] ?? []) fn();
     },
     /** @param {string} name */
     listeners: (name) => handlers[name] ?? [],

@@ -117,6 +117,14 @@ export async function run(o) {
   proc.on("exit", (/** @type {number} */ code) =>
     exitLog(`process exit ${code}`),
   );
+  // The tray ends only by its own menu Quit or by the system shutting down. Any
+  // other quit request (it has been seen to arrive with no signal and no menu
+  // click, alongside other apps quitting) is refused.
+  let quitAllowed = false;
+  o.electron.powerMonitor?.on("shutdown", () => {
+    quitAllowed = true;
+    exitLog("system shutdown");
+  });
   app.on("quit", (/** @type {unknown} */ _e, /** @type {number} */ code) =>
     exitLog(`quit with exit code ${code}`),
   );
@@ -198,6 +206,7 @@ export async function run(o) {
     },
     quit: () => {
       exitLog("menu: Quit tray app");
+      quitAllowed = true;
       app.quit();
     },
     notify: (notice) => notifier.show({ title: notice.text }),
@@ -227,7 +236,14 @@ export async function run(o) {
   // right click opens the menu; macOS opens the menu on either.
   if (platform === "win32") icon.on("click", () => void menu.run("dashboard"));
   app.on("second-instance", () => void menu.run("dashboard"));
-  app.on("before-quit", () => {
+  app.on("before-quit", (/** @type {any} */ event) => {
+    if (!quitAllowed && typeof event?.preventDefault === "function") {
+      event.preventDefault();
+      exitLog(
+        `before-quit refused (not from the menu; up ${Math.round(process.uptime())}s)`,
+      );
+      return;
+    }
     exitLog("before-quit");
     windows.closeAll();
     notifications.close();
