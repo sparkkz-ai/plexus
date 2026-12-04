@@ -13,8 +13,13 @@ const HISTORY_PAGE = 200;
 const HISTORY_PAGES = 10;
 const SEARCH_PAGE = 100;
 const SEARCH_PAGES = 5;
+// The user's direct and group conversations the mentions scan reads, at most.
+const SCAN_PAGE = 200;
+const SCAN_MAX = 100;
 const DEFAULT_RETRY_S = 60;
-// The cursor key of the mentions search (integration.md 7).
+// The cursor key of the mentions search (integration.md 7). The mentions scan
+// that replaces it for a token without `search:read` keeps one cursor key per
+// conversation, named by its id like a watched channel's.
 const MENTIONS = "mentions";
 const MEMBER_ID = /^[UW][A-Z0-9]+$/;
 const CHANNEL_ID = /^[CG][A-Z0-9]+$/;
@@ -160,13 +165,19 @@ function readCursor(cursor) {
 /** @param {{now: () => number}} deps */
 export function createPlugin({ now }) {
   let token = "";
+  // The token's own member id (auth.test), the default for `member_id`.
+  /** @type {string | null} */
+  let self = null;
+  // Set once Slack says the token lacks `search:read`: mentions are then found
+  // by scanning conversations instead.
+  let searchBlocked = false;
   /** @type {string | null} */
   let team = null;
 
   /**
    * GET a Web API method. A refusal becomes a Fail.
    * @param {Ctx} ctx @param {string} method @param {[string, string][]} query
-   * @returns {Promise<{body: Record<string, any>, headers: Headers} | {miss: Fail}>}
+   * @returns {Promise<{body: Record<string, any>, headers: Headers} | {miss: Fail, error?: string}>}
    */
   async function call(ctx, method, query) {
     const u = new URL(API + method);
@@ -223,7 +234,7 @@ export function createPlugin({ now }) {
         typeof body.error === "string" && /^[a-z_]{1,60}$/.test(body.error)
           ? body.error
           : "unknown_error";
-      if (AUTH_ERRORS.includes(error)) return { miss: refused(method) };
+      if (AUTH_ERRORS.includes(error)) return { miss: refused(method), error };
       if (error === "ratelimited") return { miss: limited(res) };
       return {
         miss: {
@@ -284,7 +295,7 @@ export function createPlugin({ now }) {
   /**
    * Where the mentions search starts: the latest mention (PL2).
    * @param {Ctx} ctx @param {string} member
-   * @returns {Promise<{ts: string} | {miss: Fail}>}
+   * @returns {Promise<{ts: string} | {miss: Fail, error?: string}>}
    */
   async function latestMention(ctx, member) {
     const r = await call(ctx, "search.messages", [
@@ -329,7 +340,7 @@ export function createPlugin({ now }) {
   /**
    * Mentions of the member after `since`, newest first, stopping at `since`.
    * @param {Ctx} ctx @param {string} member @param {string} since
-   * @returns {Promise<{matches: any[]} | {miss: Fail}>}
+   * @returns {Promise<{matches: any[]} | {miss: Fail, error?: string}>}
    */
   async function mentionsSince(ctx, member, since) {
     /** @type {any[]} */
@@ -352,6 +363,38 @@ export function createPlugin({ now }) {
       if (newer.length < list.length || !(pages > page)) break;
     }
     return { matches };
+  }
+
+  /**
+   * The ids of the user's direct and group conversations, at most SCAN_MAX.
+   * @param {Ctx} ctx
+   * @returns {Promise<{ids: string[]} | {miss: Fail}>}
+   */
+  async function directConversations(ctx) {
+    /** @type {string[]} */
+    const ids = [];
+    /** @type {string | null} */
+    let page = null;
+    for (let n = 0; n < 2 && ids.length < SCAN_MAX; n++) {
+      /** @type {[string, string][]} */
+      const query = [
+        ["types", "im,mpim"],
+        ["exclude_archived", "true"],
+        ["limit", String(SCAN_PAGE)],
+      ];
+      if (page) query.push(["cursor", page]);
+      const r = await call(ctx, "users.conversations", query);
+      if ("miss" in r) return r;
+      for (const c of r.body.channels ?? []) {
+        if (typeof c?.id === "string" && ANY_CHANNEL_ID.test(c.id)) {
+          ids.push(c.id);
+        }
+      }
+      const next = r.body.response_metadata?.next_cursor;
+      if (typeof next !== "string" || !next) break;
+      page = next;
+    }
+    return { ids: ids.slice(0, SCAN_MAX) };
   }
 
   /**
@@ -405,6 +448,8 @@ export function createPlugin({ now }) {
      */
     async init(params, ctx) {
       team = null;
+      self = null;
+      searchBlocked = false;
       const secret = params?.secrets?.slack_token;
       token = typeof secret === "string" ? secret : "";
       if (!token) {
@@ -427,6 +472,12 @@ export function createPlugin({ now }) {
         return { ok: true };
       }
       team = teamUrlOf(r.body.url);
+      if (
+        typeof r.body.user_id === "string" &&
+        MEMBER_ID.test(r.body.user_id)
+      ) {
+        self = r.body.user_id;
+      }
       return { ok: true };
     },
 
@@ -451,7 +502,7 @@ export function createPlugin({ now }) {
       if (!Array.isArray(params.jobs)) {
         return invalid("jobs must be a list", "/jobs");
       }
-      const member = config.member_id;
+      const member = config.member_id ?? self;
       if (typeof member !== "string" || !MEMBER_ID.test(member)) {
         return invalid(
           "member_id must be a Slack member id",
@@ -516,24 +567,67 @@ export function createPlugin({ now }) {
         next[channel] = last;
       }
 
-      const since = state[MENTIONS];
-      if (since === undefined) {
-        const r = await latestMention(ctx, member);
-        if ("miss" in r) return r.miss;
-        next[MENTIONS] = r.ts;
-      } else {
-        const r = await mentionsSince(ctx, member, since);
-        if ("miss" in r) return r.miss;
-        let last = canonicalTs(since);
-        for (const m of r.matches) {
-          if (tsValue(m.ts) > tsValue(last)) last = canonicalTs(m.ts);
-          const channel = m.channel?.id;
-          if (typeof channel !== "string" || !ANY_CHANNEL_ID.test(channel)) {
+      let scan = searchBlocked;
+      if (!scan) {
+        const since = state[MENTIONS];
+        if (since === undefined) {
+          const r = await latestMention(ctx, member);
+          if ("miss" in r) {
+            if (r.error !== "missing_scope") return r.miss;
+            searchBlocked = true;
+            scan = true;
+          } else next[MENTIONS] = r.ts;
+        } else {
+          const r = await mentionsSince(ctx, member, since);
+          if ("miss" in r) {
+            if (r.error !== "missing_scope") return r.miss;
+            searchBlocked = true;
+            scan = true;
+          } else {
+            let last = canonicalTs(since);
+            for (const m of r.matches) {
+              if (tsValue(m.ts) > tsValue(last)) last = canonicalTs(m.ts);
+              const channel = m.channel?.id;
+              if (
+                typeof channel !== "string" ||
+                !ANY_CHANNEL_ID.test(channel)
+              ) {
+                continue;
+              }
+              add(itemOf(m, channel, member), MENTIONS);
+            }
+            next[MENTIONS] = last;
+          }
+        }
+      }
+      if (scan) {
+        // No search: read the user's direct and group conversations (the
+        // watched channels were read above, and every message there is an
+        // item, mentioning or not).
+        const mention = new RegExp(`<@${member}[|>]`);
+        const direct = await directConversations(ctx);
+        if ("miss" in direct) return direct.miss;
+        for (const id of direct.ids) {
+          if (channels.includes(id)) continue;
+          const since = state[id];
+          if (since === undefined) {
+            const r = await latestInChannel(ctx, id);
+            if ("miss" in r) return r.miss;
+            next[id] = r.ts;
             continue;
           }
-          add(itemOf(m, channel, member), MENTIONS);
+          const r = await historySince(ctx, id, since);
+          if ("miss" in r) return r.miss;
+          let last = canonicalTs(since);
+          for (const m of r.messages) {
+            if (!isTs(m?.ts) || tsValue(m.ts) <= tsValue(since)) continue;
+            if (tsValue(m.ts) > tsValue(last)) last = canonicalTs(m.ts);
+            if (typeof m.text === "string" && mention.test(m.text)) {
+              add(itemOf(m, id, member), id);
+            }
+          }
+          next[id] = last;
         }
-        next[MENTIONS] = last;
       }
 
       const all = [...found.values()].sort((a, b) =>

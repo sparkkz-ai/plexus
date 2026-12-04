@@ -6,8 +6,44 @@ plugins:
   - id: integration-slack
     interface: integration
     entry: { node: src/index.js }
+    secrets: [slack_token]
 fragments:
   - { file: fragments/chat.md, roles: [orchestrator, job_orchestrator, worker] }
 config_schema: config.schema.json
 secrets:
-  - { name: slack_token, description: "User token with read and post scopes" }
+  - {
+      name: slack_token,
+      description: "User token with read and post scopes; set by Sign in to Slack, or paste a static token",
+    }
+  - {
+      name: slack_refresh_token,
+      required: false,
+      description: "Kept by Sign in to Slack; the plugin never sees it",
+    }
+  - {
+      name: slack_client_secret,
+      required: false,
+      description: "Only for a Slack app that has a client secret",
+    }
+# Browser sign-in (any Slack app with PKCE and an http://127.0.0.1 redirect).
+x-oauth:
+  authorize_url: https://slack.com/oauth/v2_user/authorize
+  token_url: https://slack.com/api/oauth.v2.user.access
+  scopes_default:
+    [
+      channels:history,
+      groups:history,
+      im:history,
+      mpim:history,
+      channels:read,
+      groups:read,
+      im:read,
+      mpim:read,
+      users:read,
+    ]
+  client_id_config: oauth_client_id
+  scopes_config: oauth_scopes
+  client_secret: slack_client_secret
+  secret: slack_token
+  refresh_secret: slack_refresh_token
+  config_from_token: { member_id: user_id }
