@@ -433,7 +433,7 @@ test("ux:UX-board-15 a package renderer draws inside the core's tile frame, atte
   // Another kind keeps the core tile.
   await page.locator('[data-card="job:other"] .px-tile-title').waitFor();
 
-  await tile.getByRole("button", { name: "Move node22" }).click();
+  await tile.getByRole("button", { name: "Actions for node22" }).click();
   await page.getByRole("menu").waitFor();
   await page.keyboard.press("Escape");
   await tile.locator(".px-tile").click();

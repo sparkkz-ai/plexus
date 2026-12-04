@@ -427,6 +427,20 @@ export function createChat({ api, run }) {
   return {
     el,
     toggle,
+    /**
+     * Opens the panel with `text` added to the message box, as a card
+     * reference to ask about.
+     * @param {string} text
+     */
+    compose(text) {
+      toggle(true, false);
+      const draft = box.value.trimEnd();
+      box.value = draft === "" ? text : `${draft}\n${text}`;
+      store(DRAFT_KEY, box.value);
+      showCounter();
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    },
     isOpen: () => open,
     /** Opens the panel if it was open when the page was last used. */
     restore() {

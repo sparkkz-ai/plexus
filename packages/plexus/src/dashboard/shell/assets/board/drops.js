@@ -209,19 +209,19 @@ export function dropReason(columns, work, cardId, columnId) {
  * @param {Column[]} columns
  * @param {WorkColumn[]} work
  * @param {string} cardId
- * @returns {{ label: string, target: Target }[]}
+ * @returns {{ label: string, target: Target, group: "column" | "order" }[]}
  */
 export function boardMenu(columns, work, cardId) {
   const from = locate(columns, cardId);
   if (!from || !cardId.startsWith("job:")) return [];
-  /** @type {{ label: string, target: Target }[]} */
+  /** @type {{ label: string, target: Target, group: "column" | "order" }[]} */
   const out = [];
   for (const c of columns) {
     if (c === from.column) continue;
     const target = { column: c.id, index: c.cards.length };
     const plan = planDrop(columns, work, cardId, target);
     if (plan && !("refused" in plan))
-      out.push({ label: `Move to ${c.title}`, target });
+      out.push({ label: `Move to ${c.title}`, target, group: "column" });
   }
   for (const [label, step] of [
     ["Move to top", "top"],
@@ -230,7 +230,7 @@ export function boardMenu(columns, work, cardId) {
     ["Move to bottom", "bottom"],
   ]) {
     const target = stepTarget(columns, cardId, step);
-    if (target) out.push({ label, target });
+    if (target) out.push({ label, target, group: "order" });
   }
   return out;
 }

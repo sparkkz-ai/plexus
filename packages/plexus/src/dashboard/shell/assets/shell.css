@@ -277,23 +277,46 @@ html[data-px-offline] .px-screen {
 .px-menu-button {
   display: none;
 }
-.px-menu [role="menu"] {
+.px-dropdown {
+  position: fixed;
+  z-index: 35;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  min-width: 190px;
+  max-width: min(320px, 100vw - 8px);
+  max-height: calc(100vh - 8px);
+  overflow: auto;
+  padding: 4px;
+  color: var(--px-ink);
+  background: var(--px-card);
+  border: 1px solid var(--px-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
 }
-.px-menu [role="menuitem"] {
+.px-dropdown [role="menuitem"] {
   font: inherit;
   text-align: left;
   min-height: 32px;
-  padding: 4px 8px;
+  padding: 4px 10px;
   color: var(--px-ink);
-  background: var(--px-surface);
-  border: 1px solid var(--px-line);
+  background: none;
+  border: 0;
+  border-radius: 6px;
   cursor: pointer;
 }
-.px-menu {
-  width: min(320px, 100vw);
+.px-dropdown [role="menuitem"]:hover,
+.px-dropdown [role="menuitem"]:focus-visible {
+  background: var(--px-panel);
+}
+.px-dropdown [role="menuitem"]:disabled {
+  color: var(--px-muted);
+  cursor: default;
+}
+.px-dropdown hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--px-line);
 }
 .px-keys {
   display: grid;
@@ -420,7 +443,7 @@ html[data-px-offline] .px-screen {
   .px-tile,
   .px-tile-menu,
   .px-switcher button,
-  .px-menu [role="menuitem"],
+  .px-dropdown [role="menuitem"],
   .px-close {
     min-width: 44px;
     min-height: 44px;
