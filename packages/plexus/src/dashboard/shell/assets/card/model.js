@@ -194,3 +194,12 @@ export function runFiles(job, run) {
     })),
   ];
 }
+
+/**
+ * An ISO timestamp to the second, which is what the API accepts
+ * (`toISOString` adds milliseconds).
+ * @param {Date} date
+ */
+export function wholeSeconds(date) {
+  return date.toISOString().replace(/\.\d{3}Z$/, "Z");
+}

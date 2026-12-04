@@ -11,7 +11,8 @@ import { zoneOf } from "./model.js";
 /**
  * A link to a file of the data folder, or of the config folder.
  * @param {string} path Relative to the folder, e.g. `jobs/node22/job.md`.
- * @param {{ folder?: "data" | "config", label?: string }} [options]
+ * @param {{ folder?: "data" | "config", label?: string, missing?: string }} [options]
+ *   `missing` is shown instead of the error when the file is not there.
  * @returns {HTMLElement}
  */
 export function fileLink(path, options = {}) {
@@ -26,6 +27,10 @@ export function fileLink(path, options = {}) {
     } catch (err) {
       if (err instanceof NetworkError) return;
       if (err instanceof ApiError && err.status === 401) return;
+      if (options.missing && err instanceof ApiError && err.status === 404) {
+        showToast(options.missing);
+        return;
+      }
       showToast(
         err instanceof ApiError
           ? errorText({ ...err, message: err.message }, { thing: path })
