@@ -96,14 +96,16 @@ test("ux:UX-board-menu-02 Labels… edits the labels and Chat about this puts th
   await tile.getByRole("button", { name: "Actions for a" }).click();
   await page.getByRole("menuitem", { name: "Labels…" }).click();
   const dialog = page.getByRole("dialog", { name: "Labels of a" });
-  const add = dialog.getByRole("combobox", { name: "Add label" });
-  await add.fill("urgent");
-  await add.press("Enter");
-  await waitFor(
-    async () =>
-      (await ok(ux, "job.show", { id: "a" })).labels.includes("urgent"),
-    "the label saved",
-  );
+  // A write that meets a newer revision redraws the editor: add again.
+  await waitFor(async () => {
+    if ((await ok(ux, "job.show", { id: "a" })).labels.includes("urgent")) {
+      return true;
+    }
+    const add = dialog.getByRole("combobox", { name: "Add label" });
+    await add.fill("urgent");
+    await add.press("Enter");
+    return false;
+  }, "the label saved");
   await dialog.getByRole("button", { name: "Remove label urgent" }).waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
