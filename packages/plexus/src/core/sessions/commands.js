@@ -699,9 +699,17 @@ function sessionStartOrchestrator(deps) {
     if (!path.isAbsolute(args.folder ?? folder)) {
       throw new CommandError("invalid", "The folder is not absolute.");
     }
-    if (liveHolder(db(deps), "orchestrator")) {
-      throw new CommandError("conflict", "A live session holds orchestrator.");
-    }
+    // Already running (or starting): return it, so a startup script or a
+    // second click is harmless.
+    const running = /** @type {any} */ (
+      db(deps)
+        .prepare(
+          `SELECT id FROM sessions WHERE role = 'orchestrator'
+             AND state IN ('starting', 'live') ORDER BY created_at DESC LIMIT 1`,
+        )
+        .get()
+    );
+    if (running) return { session: sessionView(db(deps), running.id) };
     try {
       fs.mkdirSync(folder, { recursive: true });
     } catch (err) {
