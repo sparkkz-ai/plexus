@@ -122,6 +122,8 @@ Open it and click Run. The link holds no password.
 
 **Or paste a token.** Store a Slack user token with `plexus secret set slack_token`; it is used as it is and Plexus never refreshes it. A token that was set by hand wins over a sign-in: setting it ends a sign-in made earlier. With `search:read` the plugin finds mentions by search across the workspace.
 
+**Reading history when you enable it.** The first poll normally starts at "now" and brings in no history. To read the last few hours once, set `backfill_hours` (0 to 168, default 0) before you enable the plugin; the first poll then returns the messages (and mentions) since that long ago. It is deliberate every time: the setting goes back to 0 after that first poll, and disabling the plugin clears its poll position and sets it to 0, so a later enable starts at "now" again. Items are never duplicated. To poll right away instead of waiting for the schedule, run `plexus schedule run poll:integration-slack`.
+
 ## Useful flags
 
 - `--json` prints the full result as one line of JSON.

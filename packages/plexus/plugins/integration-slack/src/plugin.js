@@ -70,8 +70,8 @@ const ACTIONS = Object.freeze([
  * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
  * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>}} Ctx
  * @typedef {{ok: false, code: string, reason: string, field?: string, retry_after_s?: number}} Fail
- * @typedef {{key: string, kind: string, title: string, body: string, url?: string, updated: string}} PollItem
- * @typedef {{item: PollItem, at: bigint, sources: Set<string>}} Found
+ * @typedef {{key: string, kind: string, title: string, body: string, url?: string, updated: string, event?: {type: string, text: string}}} PollItem
+ * @typedef {{item: PollItem, at: bigint, sources: Set<string>, mentioned: boolean}} Found
  */
 
 /** @param {unknown} v @returns {v is Record<string, any>} */
@@ -524,19 +524,39 @@ export function createPlugin({ now }) {
       }
       /** @type {string[]} */
       const channels = [...new Set(/** @type {string[]} */ (listed))];
+      const hours = config.backfill_hours ?? 0;
+      if (typeof hours !== "number" || !(hours >= 0 && hours <= 168)) {
+        return invalid(
+          "backfill_hours must be a number from 0 to 168",
+          "/config/backfill_hours",
+        );
+      }
+      // Only a first poll backfills; every later poll continues its cursor.
+      const floor =
+        cursor === null && hours > 0 ? tsOfMs(now() - hours * 3600000) : null;
 
       /** @type {Record<string, string>} */
       const next = {};
       /** @type {Map<string, Found>} */
       const found = new Map();
-      /** @param {PollItem | null} item @param {string} source */
-      const add = (item, source) => {
+      /**
+       * @param {PollItem | null} item @param {string} source
+       * @param {boolean} [mentioned] Found by a mention, not as a watched channel's message.
+       */
+      const add = (item, source, mentioned = false) => {
         if (!item) return;
         const seen = found.get(item.key);
-        if (seen) seen.sources.add(source);
-        else {
+        if (seen) {
+          seen.sources.add(source);
+          seen.mentioned ||= mentioned;
+        } else {
           const at = tsValue(item.key.slice(item.key.indexOf(":") + 1));
-          found.set(item.key, { item, at, sources: new Set([source]) });
+          found.set(item.key, {
+            item,
+            at,
+            sources: new Set([source]),
+            mentioned,
+          });
         }
       };
       /** @param {Fail} miss @param {string} channel */
@@ -549,7 +569,7 @@ export function createPlugin({ now }) {
           : miss;
 
       for (const channel of channels) {
-        const since = state[channel];
+        const since = state[channel] ?? floor ?? undefined;
         if (since === undefined) {
           const r = await latestInChannel(ctx, channel);
           if ("miss" in r) return channelFailure(r.miss, channel);
@@ -562,14 +582,14 @@ export function createPlugin({ now }) {
         for (const m of r.messages) {
           if (!isTs(m?.ts) || tsValue(m.ts) <= tsValue(since)) continue;
           if (tsValue(m.ts) > tsValue(last)) last = canonicalTs(m.ts);
-          add(itemOf(m, channel, member), channel);
+          add(itemOf(m, channel, member), channel, false);
         }
         next[channel] = last;
       }
 
       let scan = searchBlocked;
       if (!scan) {
-        const since = state[MENTIONS];
+        const since = state[MENTIONS] ?? floor ?? undefined;
         if (since === undefined) {
           const r = await latestMention(ctx, member);
           if ("miss" in r) {
@@ -594,7 +614,7 @@ export function createPlugin({ now }) {
               ) {
                 continue;
               }
-              add(itemOf(m, channel, member), MENTIONS);
+              add(itemOf(m, channel, member), MENTIONS, true);
             }
             next[MENTIONS] = last;
           }
@@ -609,7 +629,7 @@ export function createPlugin({ now }) {
         if ("miss" in direct) return direct.miss;
         for (const id of direct.ids) {
           if (channels.includes(id)) continue;
-          const since = state[id];
+          const since = state[id] ?? floor ?? undefined;
           if (since === undefined) {
             const r = await latestInChannel(ctx, id);
             if ("miss" in r) return r.miss;
@@ -623,7 +643,7 @@ export function createPlugin({ now }) {
             if (!isTs(m?.ts) || tsValue(m.ts) <= tsValue(since)) continue;
             if (tsValue(m.ts) > tsValue(last)) last = canonicalTs(m.ts);
             if (typeof m.text === "string" && mention.test(m.text)) {
-              add(itemOf(m, id, member), id);
+              add(itemOf(m, id, member), id, true);
             }
           }
           next[id] = last;
@@ -655,7 +675,20 @@ export function createPlugin({ now }) {
       }
       return {
         ok: true,
-        items: kept.map((f) => f.item),
+        // Events only on a backfill, so a normal poll's items are unchanged.
+        items: kept.map((f) =>
+          floor === null
+            ? f.item
+            : {
+                ...f.item,
+                event: {
+                  type: f.mentioned ? "mentioned" : "posted",
+                  text: f.mentioned
+                    ? "You were mentioned in Slack."
+                    : "Posted in a watched channel.",
+                },
+              },
+        ),
         cursor: JSON.stringify(next),
         ...(more ? { more: true } : {}),
       };

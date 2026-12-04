@@ -270,8 +270,14 @@ export function inboxJobs(handlers, jobsDeps) {
  * @param {string} o.configDir
  * @param {() => Record<string, any>} o.plexus
  * @param {(next: Record<string, any>) => void} o.setPlexus
+ * @param {(id: string, actor: string) => Promise<void>} [o.onDisable]
+ *   After a disable: a one-shot plugin setting is reset. The disable itself
+ *   also clears the plugin's poll cursor, so a later enable starts from now.
  */
-export function persistPluginState(table, { configDir, plexus, setPlexus }) {
+export function persistPluginState(
+  table,
+  { configDir, plexus, setPlexus, onDisable },
+) {
   const file = path.join(configDir, "plexus.yaml");
   for (const [name, on] of /** @type {const} */ ([
     ["plugin.enable", true],
@@ -289,6 +295,14 @@ export function persistPluginState(table, { configDir, plexus, setPlexus }) {
       /** @param {any} spec */
       const withYaml = (spec) => ({
         ...spec,
+        rows: on
+          ? spec.rows
+          : (/** @type {any} */ tx, /** @type {any} */ c) => {
+              tx.db
+                .prepare("DELETE FROM cursors WHERE source = ?")
+                .run(`poll:${id}`);
+              return spec.rows?.(tx, c);
+            },
         async documents(/** @type {any} */ docs, /** @type {any} */ c) {
           await spec.documents?.(docs, c);
           const doc = YAML.parseDocument(await fs.readFile(file, "utf8"), {
@@ -310,10 +324,11 @@ export function persistPluginState(table, { configDir, plexus, setPlexus }) {
         },
       });
       const state = listed();
-      if (!wrote && state !== null && state !== on) {
+      if (!wrote && (!on || (state !== null && state !== on))) {
         await ctx.write(withYaml({ rows: () => ({ result }) }));
       }
       if (next) setPlexus({ ...plexus(), plugins: next });
+      if (!on) await onDisable?.(id, /** @type {string} */ (ctx.actor));
       return result;
     };
   }
