@@ -4,6 +4,7 @@
 // is passed in, so tests run this against a fake. The app has no window at
 // start; it lives in the tray.
 
+import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -71,6 +72,8 @@ export function toNative(items, run) {
  *   clock?: { nowMs(): number },
  *   timers?: import("./main/tray.js").Timers,
  *   log?: (line: string) => void,
+ *   proc?: NodeJS.EventEmitter & { pid?: number },
+ *   appendExitLog?: (file: string, line: string) => void,
  * }} o
  */
 export async function run(o) {
@@ -86,7 +89,37 @@ export async function run(o) {
   const packageName =
     o.packageName ?? createRequire(import.meta.url)("../package.json").name;
 
-  app.setPath("userData", userDataDir(platform, process.env, os.homedir()));
+  const userData = userDataDir(platform, process.env, os.homedir());
+  app.setPath("userData", userData);
+  // Why the tray quit, in `exit.log` beside Electron's own files. The tray has
+  // been seen to vanish with no crash report.
+  const proc = o.proc ?? process;
+  const append =
+    o.appendExitLog ??
+    ((/** @type {string} */ file, /** @type {string} */ line) =>
+      appendFileSync(file, line));
+  const exitFile = path.join(userData, "exit.log");
+  /** @param {string} what */
+  const exitLog = (what) => {
+    try {
+      append(
+        exitFile,
+        `${new Date(clock.nowMs()).toISOString()} pid ${process.pid} ppid ${process.ppid} ${what}\n`,
+      );
+    } catch {
+      // Logging must never stop the tray.
+    }
+  };
+  exitLog("started");
+  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+    proc.on(sig, (/** @type {string} */ name) => exitLog(`signal ${name}`));
+  }
+  proc.on("exit", (/** @type {number} */ code) =>
+    exitLog(`process exit ${code}`),
+  );
+  app.on("quit", (/** @type {unknown} */ _e, /** @type {number} */ code) =>
+    exitLog(`quit with exit code ${code}`),
+  );
   app.setAppUserModelId(appUserModelId(packageName));
   if (!app.requestSingleInstanceLock()) {
     app.quit();
@@ -163,7 +196,10 @@ export async function run(o) {
       const err = await shell.openPath(file);
       if (err) log(`tray: open ${file}: ${err}`);
     },
-    quit: () => app.quit(),
+    quit: () => {
+      exitLog("menu: Quit tray app");
+      app.quit();
+    },
     notify: (notice) => notifier.show({ title: notice.text }),
     log,
     windows,
@@ -192,6 +228,7 @@ export async function run(o) {
   if (platform === "win32") icon.on("click", () => void menu.run("dashboard"));
   app.on("second-instance", () => void menu.run("dashboard"));
   app.on("before-quit", () => {
+    exitLog("before-quit");
     windows.closeAll();
     notifications.close();
     tray.close();

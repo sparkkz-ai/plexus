@@ -2,6 +2,7 @@
 // fake of Electron's calls (no Electron binary, no network, no real time).
 
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 import { run, userDataDir } from "../../src/app.js";
 import { createFakeElectron } from "./fake-electron.js";
@@ -13,7 +14,7 @@ const ORIGIN = "http://127.0.0.1:1";
 const needs = (kind, id, text) => ({ kind, id, text, command: null });
 
 /**
- * @param {{ platform: string, lock?: boolean }} o
+ * @param {{ platform: string, lock?: boolean, proc?: EventEmitter, exitLog?: string[] }} o
  */
 async function start(o) {
   const fake = createFakeElectron({
@@ -65,6 +66,9 @@ async function start(o) {
       }
     ),
     clock: { nowMs: () => 1000 },
+    proc: o.proc,
+    appendExitLog: (/** @type {string} */ _file, /** @type {string} */ line) =>
+      o.exitLog?.push(line),
     timers: {
       /** @param {Function} fn */
       setTimeout: (fn) => timeouts.push(fn),
@@ -223,4 +227,25 @@ test("fix:tray-state the tray keeps Electron's files in the OS cache folder, nev
   const set = fake.calls.find((c) => c[0] === "setPath");
   assert.equal(set[1], "userData");
   assert.ok(!set[2].includes("Application Support"));
+});
+
+test("fix:tray-exit-log the tray records why it quits: menu Quit, a signal, Electron's before-quit and exit code", async () => {
+  const proc = new EventEmitter();
+  /** @type {string[]} */
+  const exitLog = [];
+  const { fake } = await start({ platform: "darwin", proc, exitLog });
+  assert.ok(exitLog.some((l) => /started/.test(l)));
+  proc.emit("SIGTERM", "SIGTERM");
+  assert.ok(exitLog.some((l) => /signal SIGTERM/.test(l)));
+  proc.emit("SIGHUP", "SIGHUP");
+  assert.ok(exitLog.some((l) => /signal SIGHUP/.test(l)));
+  fake.emit("before-quit");
+  assert.ok(exitLog.some((l) => /before-quit/.test(l)));
+  fake.emit("quit", {}, 0);
+  assert.ok(exitLog.some((l) => /quit .*exit code 0/.test(l)));
+  assert.ok(
+    exitLog.every((l) => /^1970-01-01T00:00:01\.000Z pid \d+ /.test(l)),
+  );
+  proc.emit("exit", 0);
+  assert.ok(exitLog.some((l) => /process exit 0/.test(l)));
 });

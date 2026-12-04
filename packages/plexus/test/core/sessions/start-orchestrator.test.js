@@ -62,12 +62,32 @@ test(
 );
 
 test(
-  "api:SO3 startOrchestrator refuses while a live session holds the lease",
+  "api:SO3 startOrchestrator is a no-op that returns the running orchestrator while a live session holds the lease",
   OPTS,
   async (t) => {
     const h = await openSessionsHarness(t);
-    await h.orchestrator();
-    refused(await h.call("session.startOrchestrator", {}), "conflict");
+    const orch = await h.orchestrator();
+    const res = await h.call("session.startOrchestrator", {});
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.equal(res.result.session.id, orch.session.id);
+    assert.equal(h.plugins.params("spawn").length, 0);
+  },
+);
+
+test(
+  "api:SO7 startOrchestrator returns an orchestrator that is still starting and spawns no second one",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const orch = await h.orchestrator();
+    await h.w.state.writeTransaction((/** @type {any} */ tx) => {
+      tx.db
+        .prepare("UPDATE sessions SET state = 'starting' WHERE id = ?")
+        .run(orch.session.id);
+    });
+    const res = await h.call("session.startOrchestrator", {});
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.equal(res.result.session.id, orch.session.id);
     assert.equal(h.plugins.params("spawn").length, 0);
   },
 );
