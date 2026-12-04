@@ -5,6 +5,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | Command | CLI | Effect, callers | Idempotent | Arguments | Result |
 |---|---|---|---|---|---|
 | `session.start` | `plexus session start` | local: agent, user | no | `role`: worker \| job_orchestrator<br>`job`: JobId<br>`run`?: RunId<br>`tier`?: Tier<br>`placement`?: Placement<br>`name`?: string<br>`keep_open`?: boolean<br>`prompt`?: string | {session, host_call, instructions} |
+| `session.startOrchestrator` | `plexus session start-orchestrator` | user: user | no | `folder`?: string<br>`name`?: string<br>`prompt`?: string | {session, host_call, instructions} |
 | `session.confirm` | `plexus session confirm <session>` | local: agent, user | yes | `session`: IdIn<br>`host_ref`: object | Session |
 | `session.register` | `plexus session register` | local: agent, user | no | `role`: Role<br>`job`?: JobId<br>`run`?: RunId<br>`session`?: IdIn<br>`env`: object<br>`pids`?: integer[] | {session, lease, token, environment, pid} |
 | `session.done` | `plexus session done` | local: agent, user | yes | `session`?: IdIn | Session |
@@ -34,6 +35,25 @@ Example:
 
 ```json
 { "input": { "role": "worker", "job": "node22", "run": "3", "placement": { "kind": "new_worktree", "repo": "/home/dev/src/app", "branch": "feature/node22" } }, "output": { "session": { "id": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C", "role": "worker", "job": "node22", "run": "3", "name": "node22-3", "host": "host-orca", "host_ref": { "id": "w-77" }, "cwd": "/home/dev/src/app.worktrees/node22-3", "model": "model-default", "tier": "default", "state": "live", "parent": "01JQ7Y0B4K6H2M9P3R5T7V1X3Z", "report_to": "role:job_orchestrator:node22", "done_at": null, "started": "2027-03-03T10:02:40+00:00", "ended": null, "runtime": "runtime-claude-code", "keep_open": false, "action": null, "lease": null, "unacked": 0, "delivery_overdue": false }, "host_call": null, "instructions": null } }
+```
+
+## session.startOrchestrator
+
+Start the orchestrator through the selected host and runtime, in a plain folder beside the data folder.
+
+Like session.start for a role that has no job. The model is the runtime's orchestrator tier (the default tier's model when the runtime has none). The session has no tier, no parent and report_to user; it takes the orchestrator lease when it is live and registers itself with session.register (the host adopts it by its host ref). The start prompt tells it to run plexus role orchestrator. The session is kept open (keep_open), because the orchestrator outlives its first turn.
+
+Errors:
+
+- `conflict`: A live session holds the orchestrator lease.
+- `invalid`: folder is not absolute or cannot be created.
+- `unsupported`: The host's spawn capability is none.
+- `unavailable`: The host or runtime plugin is not enabled, timed out or refused the start (for example Orca is not running).
+
+Example:
+
+```json
+{ "input": {}, "output": { "session": { "id": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C", "role": "orchestrator", "job": null, "run": null, "name": "plexus", "host": "host-orca", "host_ref": { "id": "w-77" }, "cwd": "/home/dev/plexus-orchestrator", "model": "model-default", "tier": null, "state": "live", "parent": null, "report_to": "user", "done_at": null, "started": "2027-03-03T10:02:40+00:00", "ended": null, "runtime": "runtime-claude-code", "keep_open": true, "action": null, "lease": "orchestrator", "unacked": 0, "delivery_overdue": false }, "host_call": null, "instructions": null } }
 ```
 
 ## session.confirm

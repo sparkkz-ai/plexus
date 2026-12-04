@@ -196,10 +196,12 @@ const isUserSession = (ref) =>
 
 /**
  * A ref this plugin's `spawn` returned: it names the coordinator it was
- * started from. Release stops only these.
+ * started from, or is marked `root` (the orchestrator, which has none).
+ * Release stops only these.
  * @param {SessionRef} ref
  */
-const isSpawned = (ref) => !isUserSession(ref) && isText(ref.data?.from);
+const isSpawned = (ref) =>
+  !isUserSession(ref) && (isText(ref.data?.from) || ref.data?.root === "1");
 
 /**
  * Maps Orca's `dispatch_not_found` to `not_found`; other failures as they are.
@@ -674,8 +676,10 @@ export function createPlugin({ env, platform }) {
       const bad = checkSpawn(params);
       if (bad) return bad;
       const { placement, runtime, parent } = params;
-      if (!parent) return failure("refused", NO_COORDINATOR);
-      if (!isText(parent.data?.handle))
+      // The orchestrator is the one session that has no coordinator.
+      if (!parent && params.role !== "orchestrator")
+        return failure("refused", NO_COORDINATOR);
+      if (parent && !isText(parent.data?.handle))
         return invalid(
           "parent must carry its Orca handle in data.handle",
           "/parent/data/handle",
@@ -729,6 +733,21 @@ export function createPlugin({ env, platform }) {
           await exclude(ctx, folder, seg.segments);
       }
 
+      // Orca starts workers only in folders it knows. The orchestrator's
+      // folder is one Plexus made, so make Orca know it (idempotent).
+      if (params.role === "orchestrator" && placement.kind === "folder") {
+        const added = await orca(ctx, [
+          "repo",
+          "add",
+          "--path",
+          folder,
+          "--kind",
+          "folder",
+          "--json",
+        ]);
+        if (!("result" in added)) return failure(added.code, added.reason);
+      }
+
       const started = await orca(
         ctx,
         [
@@ -747,8 +766,7 @@ export function createPlugin({ env, platform }) {
           "--display-name",
           params.name,
           ...(params.keep_open ? ["--keep-open"] : []),
-          "--from",
-          parent.data.handle,
+          ...(parent ? ["--from", parent.data.handle] : []),
           "--json",
         ],
         { stdin: params.prompt, env: sessionEnv(params.env, env, os) },
@@ -765,7 +783,8 @@ export function createPlugin({ env, platform }) {
       const data = {};
       if (isText(r.runId)) data.run = r.runId;
       if (isText(r.taskId)) data.task = r.taskId;
-      data.from = parent.data.handle;
+      if (parent) data.from = parent.data.handle;
+      else data.root = "1";
       if (isText(r.terminal)) data.handle = r.terminal;
       /** @type {SessionRef} */
       const ref = { host: HOST, id: r.dispatchId, name: params.name };

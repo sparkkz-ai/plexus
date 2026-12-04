@@ -193,6 +193,34 @@ test("plan:HO-1a-5 spawn without a coordinator is refused and runs nothing (SD25
   assert.equal(ctx.calls.length, 0);
 });
 
+test("plan:UI3-1 an orchestrator spawn needs no coordinator: no --from, and the ref is marked root", async () => {
+  const p = await plugin();
+  const ctx = fakeCtx([
+    { match: "orca repo add", stdout: { ok: true, result: { repo: {} } } },
+    { match: "orca orchestration worker-start", stdout: RECEIPT },
+  ]);
+  const { parent: _omit, ...params } = spawnParams({ role: "orchestrator" });
+  const r = await p.spawn(params, ctx);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.ref.data, {
+    run: "run_77",
+    task: "task_3c1a7e8f9a0b",
+    root: "1",
+    handle: "structworker_b81d0c2e",
+  });
+  assert.deepEqual(ctx.calls[0].argv, [
+    "orca",
+    "repo",
+    "add",
+    "--path",
+    "/w/app-node22",
+    "--kind",
+    "folder",
+    "--json",
+  ]);
+  assert.ok(!ctx.calls[1].argv.includes("--from"));
+});
+
 test("plan:HO-1a-6 an Orca error or an unreadable receipt is unavailable", async () => {
   const p = await plugin();
   const refusal = {
