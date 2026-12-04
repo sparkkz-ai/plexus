@@ -17,6 +17,7 @@ import {
   parseBlocks,
   parseInline,
 } from "../../../src/dashboard/shell/assets/chat/markdown.js";
+import { startErrorText } from "../../../src/dashboard/shell/assets/chat/start-orchestrator.js";
 
 const ORCH = "01JQ7Y00000000000000000000";
 const WORKER = "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D";
@@ -159,5 +160,31 @@ test("plan:DB-6b-7 Markdown inline: code, strong, em, safe links and job and act
       { type: "text", text: " " },
       { type: "ref", text: `action:${action}`, href: `#/action/${action}` },
     ],
+  );
+});
+
+test("ui:startErrorText names the cause of a failed orchestrator start", () => {
+  assert.equal(
+    startErrorText({
+      code: "unavailable",
+      message:
+        "host-orca spawn failed: unavailable: orca orchestration worker-start: runtime_unavailable: Orca is not running. Nothing was started; no effects were applied.",
+    }),
+    "Could not start the orchestrator: Orca is not running.",
+  );
+  assert.equal(
+    startErrorText({
+      code: "conflict",
+      message: "A live session holds orchestrator.",
+    }),
+    "An orchestrator is already running.",
+  );
+  assert.match(
+    startErrorText({ code: "unsupported", message: "x" }),
+    /cannot start sessions/,
+  );
+  assert.match(
+    startErrorText({ code: "internal", message: "x" }),
+    /server log/,
   );
 });

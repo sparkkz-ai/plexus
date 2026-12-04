@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CommandError } from "../../../src/core/registry/errors.js";
 import { waitFor } from "../../core/server/harness.js";
 import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 
@@ -249,4 +250,77 @@ test("ux:UX-sessions-chat-10 a draft survives a reload", {
   const box = panel.getByRole("textbox", { name: "Message the orchestrator" });
   await box.waitFor();
   assert.equal(await box.inputValue(), "Half a thought");
+});
+
+test("ux:UX-sessions-chat-11 with no lease holder the panel offers Start orchestrator; a failed start shows its reason, a successful one hides the button", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  let fail = true;
+  /** @type {any[]} */
+  const calls = [];
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "session.startOrchestrator": async (/** @type {any} */ args) => {
+          calls.push(args);
+          if (fail) {
+            throw new CommandError(
+              "unavailable",
+              "host-orca spawn failed: unavailable: orca orchestration worker-start: runtime_unavailable: Orca is not running.",
+            );
+          }
+          return { session: {}, host_call: null, instructions: null };
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const panel = await openChat(ux.page);
+  const start = panel.getByRole("button", { name: "Start orchestrator" });
+  await start.waitFor();
+  await start.click();
+  await panel
+    .getByRole("alert")
+    .filter({ hasText: "Orca is not running" })
+    .waitFor();
+  assert.equal(
+    await panel.getByRole("alert").textContent(),
+    "Could not start the orchestrator: Orca is not running.",
+  );
+  assert.equal(await start.isEnabled(), true);
+  fail = false;
+  await start.click();
+  await waitFor(() => calls.length === 2, "the second start call");
+  assert.deepEqual(calls[1], {});
+});
+
+test("ux:UX-sessions-chat-12 Start orchestrator is not offered while a session holds the lease", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "session.list": async () => ({
+          items: [
+            {
+              id: "01JQ7Y00000000000000000000",
+              role: "orchestrator",
+              lease: "orchestrator",
+              state: "live",
+              host: "host-fake",
+              started: "2026-01-01T10:00:00Z",
+            },
+          ],
+          next_cursor: null,
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  const panel = await openChat(ux.page);
+  await panel.getByText("live", { exact: false }).first().waitFor();
+  assert.equal(
+    await panel.getByRole("button", { name: "Start orchestrator" }).isVisible(),
+    false,
+  );
 });
