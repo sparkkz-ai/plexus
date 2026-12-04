@@ -91,3 +91,23 @@ The dashboard shows the install preview: the plugin, its interface and the secre
 **9. Publish** (optional). Publish to npm with provenance (`npm publish --provenance`). Users install it with `plexus package add integration-statuspage`.
 
 To add actions, implement `actions.list`, `validate`, `preview` and `send` (plugin/integration.md 4), add `actions.valid`, `actions.invalid` and `actions.send` scenarios, and add any CLI write commands your system has to `agent_policy` (plugin/runtime.md 4.1).
+
+**Browser sign-in** (optional, integrations only). If the system uses OAuth with PKCE, add an `x-oauth` key to the package manifest instead of asking the user to paste a token. Plexus runs the flow (a one-shot listener on `127.0.0.1`, state check, five minute limit), stores the tokens, refreshes the access token before it expires and restarts the plugin with the new one:
+
+```yaml
+secrets:
+  - { name: chat_token, description: "Set by Sign in" }
+  - { name: chat_refresh_token, required: false }
+plugins:
+  - { id: integration-chat, interface: integration, entry: { node: src/index.js }, secrets: [chat_token] }
+x-oauth:
+  authorize_url: https://chat.example/oauth/authorize
+  token_url: https://chat.example/oauth/token
+  scopes_default: [read]
+  client_id_config: oauth_client_id   # a setting under plugins.integration-chat
+  secret: chat_token                  # the plugin receives this in init.secrets
+  refresh_secret: chat_refresh_token  # the plugin never receives this
+  # optional: scopes_config, client_secret (a secret name), config_from_token: { member_id: user_id }
+```
+
+URLs must be `https` (or `http` on a loopback host) and every secret named must be declared by the package. The token endpoint is called with a form body and may answer `{access_token, refresh_token, expires_in, user_id}`; a failed refresh keeps the old token, so the plugin meets the service's refusal and returns `unauthorized`. Settings > Plugins then shows Sign in and Sign out for the plugin.

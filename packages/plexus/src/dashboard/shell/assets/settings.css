@@ -313,3 +313,10 @@
 .px-plugin-secrets {
   margin-top: 14px;
 }
+.px-plugin-oauth {
+  margin-top: 14px;
+}
+.px-plugin-oauth a[hidden],
+.px-plugin-oauth button[hidden] {
+  display: none;
+}
