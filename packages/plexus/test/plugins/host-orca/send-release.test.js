@@ -274,6 +274,30 @@ test("plan:HO-1b-5 release of a settled worker releases it without a stop", asyn
   assert.equal(stopped(ctx.calls), false);
 });
 
+test("plan:UI3-2 release of an orchestrator also closes the coordinator terminal the plugin opened for it", async () => {
+  const p = await plugin();
+  const ref = {
+    ...WORKER,
+    data: { ...WORKER.data, root: "1", coordinator: "term_c00rd" },
+  };
+  const ctx = fakeCtx([
+    show("ctx_9f13", { state: "succeeded", terminalState: "reclaimable" }),
+    {
+      match: "orca orchestration worker-release --dispatch ctx_9f13 --json",
+      stdout: ok({ state: "released" }),
+    },
+    {
+      match: "orca terminal close --terminal term_c00rd --json",
+      stdout: ok({}),
+    },
+  ]);
+  assert.deepEqual(
+    await p.release({ ref, children: "keep", worktree: "keep" }, ctx),
+    { ok: true },
+  );
+  assert.ok(ctx.calls.at(-1)?.argv.includes("term_c00rd"));
+});
+
 test("plan:HO-1b-6 release with children: keep and no live child stops then releases", async () => {
   const p = await plugin();
   const ctx = fakeCtx([

@@ -193,10 +193,14 @@ test("plan:HO-1a-5 spawn without a coordinator is refused and runs nothing (SD25
   assert.equal(ctx.calls.length, 0);
 });
 
-test("plan:UI3-1 an orchestrator spawn needs no coordinator: no --from, and the ref is marked root", async () => {
+test("plan:UI3-1 an orchestrator spawn has no coordinator, so the plugin opens one in its folder and starts from it (the ref is marked root)", async () => {
   const p = await plugin();
   const ctx = fakeCtx([
     { match: "orca repo add", stdout: { ok: true, result: { repo: {} } } },
+    {
+      match: "orca terminal create",
+      stdout: { ok: true, result: { terminal: { handle: "term_c00rd" } } },
+    },
     { match: "orca orchestration worker-start", stdout: RECEIPT },
   ]);
   const { parent: _omit, ...params } = spawnParams({ role: "orchestrator" });
@@ -206,6 +210,8 @@ test("plan:UI3-1 an orchestrator spawn needs no coordinator: no --from, and the 
     run: "run_77",
     task: "task_3c1a7e8f9a0b",
     root: "1",
+    from: "term_c00rd",
+    coordinator: "term_c00rd",
     handle: "structworker_b81d0c2e",
   });
   assert.deepEqual(ctx.calls[0].argv, [
@@ -218,7 +224,42 @@ test("plan:UI3-1 an orchestrator spawn needs no coordinator: no --from, and the 
     "folder",
     "--json",
   ]);
-  assert.ok(!ctx.calls[1].argv.includes("--from"));
+  assert.deepEqual(ctx.calls[1].argv, [
+    "orca",
+    "terminal",
+    "create",
+    "--worktree",
+    "path:/w/app-node22",
+    "--title",
+    "Plexus coordinator",
+    "--json",
+  ]);
+  const start = ctx.calls[2].argv;
+  assert.equal(start[start.indexOf("--from") + 1], "term_c00rd");
+});
+
+test("plan:UI3-1b a refused worker-start closes the coordinator terminal the plugin opened", async () => {
+  const p = await plugin();
+  const ctx = fakeCtx([
+    { match: "orca repo add", stdout: { ok: true, result: { repo: {} } } },
+    {
+      match: "orca terminal create",
+      stdout: { ok: true, result: { terminal: { handle: "term_c00rd" } } },
+    },
+    {
+      match: "orca orchestration worker-start",
+      exit: 1,
+      stdout: { ok: false, error: { code: "x", message: "no" } },
+    },
+    {
+      match: "orca terminal close --terminal term_c00rd",
+      stdout: { ok: true },
+    },
+  ]);
+  const { parent: _omit, ...params } = spawnParams({ role: "orchestrator" });
+  const r = await p.spawn(params, ctx);
+  assert.equal(r.ok, false);
+  assert.ok(ctx.calls.some((c) => c.argv.includes("close")));
 });
 
 test("plan:HO-1a-6 an Orca error or an unreadable receipt is unavailable", async () => {

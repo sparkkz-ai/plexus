@@ -431,6 +431,14 @@ export function createPlugin({ env, platform }) {
   }
 
   /**
+   * Closes a terminal the plugin opened; failures are not worth reporting.
+   * @param {Ctx} ctx @param {string} terminal
+   */
+  async function closeTerminal(ctx, terminal) {
+    await orca(ctx, ["terminal", "close", "--terminal", terminal, "--json"]);
+  }
+
+  /**
    * Writes the folder files after checking every existing one against its
    * `replace_if` (host.md 2.1): a conflict writes nothing.
    * @param {string} folder @param {FolderFile[]} files @param {string[][]} segments
@@ -748,6 +756,31 @@ export function createPlugin({ env, platform }) {
         if (!("result" in added)) return failure(added.code, added.reason);
       }
 
+      // Orca needs a sender for `worker-start`, and the plugin runs without the
+      // ORCA_ variables that name one. The orchestrator has no coordinator, so
+      // open a terminal in its folder to start from.
+      /** @type {string | undefined} */
+      let coordinator;
+      if (!parent && params.role === "orchestrator") {
+        const made = await orca(ctx, [
+          "terminal",
+          "create",
+          "--worktree",
+          `path:${folder}`,
+          "--title",
+          "Plexus coordinator",
+          "--json",
+        ]);
+        if (!("result" in made)) return failure(made.code, made.reason);
+        coordinator = made.result?.terminal?.handle;
+        if (!isText(coordinator))
+          return failure(
+            "unavailable",
+            `${bin} terminal create gave no terminal handle`,
+          );
+      }
+      const from = parent ? parent.data.handle : coordinator;
+
       const started = await orca(
         ctx,
         [
@@ -766,25 +799,33 @@ export function createPlugin({ env, platform }) {
           "--display-name",
           params.name,
           ...(params.keep_open ? ["--keep-open"] : []),
-          ...(parent ? ["--from", parent.data.handle] : []),
+          ...(isText(from) ? ["--from", from] : []),
           "--json",
         ],
         { stdin: params.prompt, env: sessionEnv(params.env, env, os) },
       );
-      if (!("result" in started))
+      if (!("result" in started)) {
+        if (coordinator) await closeTerminal(ctx, coordinator);
         return failure(started.code, `${started.reason}${leftBehind}`);
+      }
       const r = started.result ?? {};
-      if (!isText(r.dispatchId))
+      if (!isText(r.dispatchId)) {
+        if (coordinator) await closeTerminal(ctx, coordinator);
         return failure(
           "unavailable",
           `${bin} worker-start gave no dispatch id${leftBehind}`,
         );
+      }
       /** @type {Record<string, string>} */
       const data = {};
       if (isText(r.runId)) data.run = r.runId;
       if (isText(r.taskId)) data.task = r.taskId;
       if (parent) data.from = parent.data.handle;
-      else data.root = "1";
+      else {
+        data.root = "1";
+        if (isText(from)) data.from = from;
+        if (coordinator) data.coordinator = coordinator;
+      }
       if (isText(r.terminal)) data.handle = r.terminal;
       /** @type {SessionRef} */
       const ref = { host: HOST, id: r.dispatchId, name: params.name };
@@ -917,6 +958,8 @@ export function createPlugin({ env, platform }) {
             `worker ${ref.id} ended, but its worktree ${ref.worktree} was not removed: ${removed.reason}`,
           );
       }
+      if (isSpawned(ref) && isText(ref.data?.coordinator))
+        await closeTerminal(ctx, ref.data.coordinator);
       return { ok: true };
     },
 
