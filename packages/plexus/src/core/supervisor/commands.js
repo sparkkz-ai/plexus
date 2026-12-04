@@ -3,6 +3,8 @@
 // credential (`plugin.list` read; the others user) before it calls a handler,
 // and turns a thrown `PluginCommandError` into the API error shape.
 
+import { oauthSummary } from "../oauth/index.js";
+
 /**
  * A command failure with an API error code (`spec/api/README.md` 1.3).
  */
@@ -104,6 +106,9 @@ export function createPluginCommands({
               ? {
                   config_schema: await schemas.schema(id),
                   secrets: schemas.secrets(id),
+                  oauth: oauthSummary(
+                    /** @type {any} */ (supervisor).def?.(id)?.oauth,
+                  ),
                 }
               : {}),
           })),

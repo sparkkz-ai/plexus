@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { jcsSha256 } from "../jcs/index.js";
+import { readDecl } from "../oauth/index.js";
 import { isoWithOffset } from "../render/time.js";
 import { atomicWrite } from "../store/documents/store.js";
 import { PluginCommandError } from "../supervisor/commands.js";
@@ -103,6 +104,7 @@ export function buildPlan(m) {
  */
 export function pluginDefs(m, dir) {
   const decls = m.secrets ?? [];
+  const oauth = readDecl(m["x-oauth"], decls.map(secretName));
   return (m.plugins ?? []).map((/** @type {any} */ p) => ({
     id: p.id,
     interface: p.interface,
@@ -116,6 +118,7 @@ export function pluginDefs(m, dir) {
     ...((p.config_schema ?? m.config_schema)
       ? { config_schema: p.config_schema ?? m.config_schema }
       : {}),
+    ...(oauth && p.interface === "integration" ? { oauth } : {}),
     env_passthrough: p.env_passthrough ?? [],
     whoami_env: p.whoami_env ?? [],
     package: m.id,

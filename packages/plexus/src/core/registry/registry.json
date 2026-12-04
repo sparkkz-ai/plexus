@@ -1812,6 +1812,27 @@
        "required"
       ]
      }
+    },
+    "oauth": {
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "client_id_config": {
+         "type": "string",
+         "description": "The plugin setting holding the OAuth client id."
+        }
+       },
+       "required": [
+        "client_id_config"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Present from plugin.list; null when the plugin has no browser sign-in."
     }
    },
    "required": [
@@ -9044,6 +9065,344 @@
      "id": "integration-github"
     },
     "output": "(Plugin, enabled)"
+   },
+   "callers": [
+    "user"
+   ]
+  },
+  {
+   "name": "plugin.oauthStart",
+   "cli": "plugin oauth-start",
+   "summary": "Start the browser sign-in of a plugin: opens a one-shot listener on 127.0.0.1 and returns the address to open.",
+   "effect": "user",
+   "group": "plugins",
+   "positional": [
+    "id"
+   ],
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "paginated": false,
+   "since": "1.0.0",
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "url": {
+      "type": "string"
+     },
+     "expires_at": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "url",
+     "expires_at"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The plugin does not exist"
+    },
+    {
+     "code": "unsupported",
+     "when": "The plugin's manifest declares no sign-in (x-oauth)"
+    },
+    {
+     "code": "invalid",
+     "when": "The plugin's client id setting is not set"
+    },
+    {
+     "code": "conflict",
+     "when": "A sign-in for another plugin is in progress"
+    }
+   ],
+   "idempotent": "no",
+   "example": {
+    "input": {
+     "id": "integration-slack"
+    },
+    "output": {
+     "url": "https://example.test/authorize?client_id=…",
+     "expires_at": "2026-12-05T09:10:00.000Z"
+    }
+   },
+   "notes": "The listener closes after 5 minutes or when the browser returns. Completion is read from plugin.oauthStatus. Tokens are stored as the secrets the manifest names; the plugin starts again with the new token.",
+   "callers": [
+    "user"
+   ]
+  },
+  {
+   "name": "plugin.oauthStatus",
+   "cli": "plugin oauth-status",
+   "summary": "Whether a plugin is signed in, as whom, until when.",
+   "effect": "read",
+   "group": "plugins",
+   "positional": [
+    "id"
+   ],
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "paginated": false,
+   "since": "1.0.0",
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "signed_out",
+       "pending",
+       "signed_in"
+      ]
+     },
+     "client_id_set": {
+      "type": "boolean"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The account the sign-in is for, as the service reports it."
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When the access token expires; it is refreshed before."
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "While pending: the address to open in a browser."
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why the last sign-in ended or the last refresh failed."
+     }
+    },
+    "required": [
+     "id",
+     "state",
+     "client_id_set",
+     "user_id",
+     "expires_at",
+     "url",
+     "error"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The plugin does not exist"
+    },
+    {
+     "code": "unsupported",
+     "when": "The plugin's manifest declares no sign-in (x-oauth)"
+    }
+   ],
+   "idempotent": "yes",
+   "example": {
+    "input": {
+     "id": "integration-slack"
+    },
+    "output": {
+     "id": "integration-slack",
+     "state": "signed_in",
+     "client_id_set": true,
+     "user_id": "U01ABC",
+     "expires_at": "2026-12-05T21:00:00.000Z",
+     "url": null,
+     "error": null
+    }
+   },
+   "notes": "No token value is returned.",
+   "callers": [
+    "agent",
+    "reviewer",
+    "user"
+   ]
+  },
+  {
+   "name": "plugin.oauthSignOut",
+   "cli": "plugin oauth-sign-out",
+   "summary": "Sign a plugin out: delete its stored tokens.",
+   "effect": "user",
+   "group": "plugins",
+   "positional": [
+    "id"
+   ],
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "paginated": false,
+   "since": "1.0.0",
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "signed_out",
+       "pending",
+       "signed_in"
+      ]
+     },
+     "client_id_set": {
+      "type": "boolean"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The account the sign-in is for, as the service reports it."
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When the access token expires; it is refreshed before."
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "While pending: the address to open in a browser."
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why the last sign-in ended or the last refresh failed."
+     }
+    },
+    "required": [
+     "id",
+     "state",
+     "client_id_set",
+     "user_id",
+     "expires_at",
+     "url",
+     "error"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The plugin does not exist"
+    },
+    {
+     "code": "unsupported",
+     "when": "The plugin's manifest declares no sign-in (x-oauth)"
+    }
+   ],
+   "idempotent": "yes",
+   "example": {
+    "input": {
+     "id": "integration-slack"
+    },
+    "output": {
+     "id": "integration-slack",
+     "state": "signed_out",
+     "client_id_set": true,
+     "user_id": null,
+     "expires_at": null,
+     "url": null,
+     "error": null
+    }
    },
    "callers": [
     "user"

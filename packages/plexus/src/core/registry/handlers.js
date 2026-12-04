@@ -11,6 +11,7 @@ import { createInboxCommands } from "../intake/items/index.js";
 import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
 import { createDelivery } from "../mail/delivery.js";
 import { createMailCommands, MAIL_COMMANDS } from "../mail/index.js";
+import { OAUTH_COMMANDS } from "../oauth/index.js";
 import { createOutboxHandlers, OUTBOX_COMMANDS } from "../outbox/index.js";
 import { createPolicyHandlers, POLICY_COMMANDS } from "../policy/index.js";
 import {
@@ -73,6 +74,7 @@ export const IMPLEMENTED = Object.freeze([
   "plugin.enable",
   "plugin.disable",
   "plugin.restart",
+  ...OAUTH_COMMANDS,
   "package.list",
   "package.inspect",
   "package.add",
@@ -166,9 +168,12 @@ export function registryList(loaded, version) {
  * @param {{ db: import("node:sqlite").DatabaseSync }} [options.state] The
  *   state database the inbox commands read and write.
  * @param {import("../intake/items/index.js").InboxOptions} [options.inbox]
- * @param {{store: import("../secrets/store.js").SecretStore}} [options.secrets]
+ * @param {{store: import("../secrets/store.js").SecretStore, changed?: (name: string) => unknown}} [options.secrets]
  *   The secret store the `secret.*` commands use. Without it they answer
  *   like stubs.
+ * @param {{commands: Record<string, Handler>}} [options.oauth] The
+ *   `plugin.oauth*` handlers (`createOAuth`). Without it they answer like
+ *   stubs.
  * @param {Record<string, Handler>} [options.auth] The `auth.*` table
  *   `createAuth` returns. Without it they answer like stubs.
  * @param {{ list(): unknown, run(args: { id: string }): unknown }} [options.scheduler]
@@ -236,6 +241,8 @@ export function createHandlers(options) {
           }
         : (args) => fn(args);
   }
+  if (options.oauth) Object.assign(table, options.oauth.commands);
+  else for (const name of OAUTH_COMMANDS) table[name] = notImplemented(name);
   if (options.jobs) Object.assign(table, createJobHandlers(options.jobs));
   else for (const name of JOB_COMMANDS) table[name] = notImplemented(name);
   if (options.jobs) Object.assign(table, createRunHandlers(options.jobs));
@@ -254,7 +261,9 @@ export function createHandlers(options) {
                 secrets: schemas.secrets(id).map((d) => d.name),
               }))
           : undefined,
-        secretChanged: (name) => supervisor.secretChanged?.(name),
+        secretChanged:
+          options.secrets.changed ??
+          ((name) => supervisor.secretChanged?.(name)),
       }),
     );
   } else {
