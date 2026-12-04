@@ -16,6 +16,7 @@ import {
   inboxCards,
   integrationHealth,
   orchestratedJobs,
+  outboxCards,
   readFilters,
   shownColumns,
 } from "./board/model.js";
@@ -97,6 +98,8 @@ export const boardView = {
     let health = [];
     /** @type {Set<string>} */
     let orchestrated = new Set();
+    /** @type {any[]} */
+    let outbox = [];
 
     const switcher = h("nav", {
       class: "px-switcher",
@@ -118,7 +121,8 @@ export const boardView = {
     const serverFiltered = () => Object.keys(boardArgs(filters)).length > 0;
 
     /**
-     * A `board.show` reply with the Inbox column in front.
+     * A `board.show` reply with the Inbox column in front and the Outbox
+     * column at the end, whether or not it had them already.
      * @param {Reply} reply
      * @returns {Reply}
      */
@@ -128,10 +132,26 @@ export const boardView = {
         ...reply.result,
         columns: [
           { id: "inbox", title: "Inbox", kind: "inbox", cards: inbox },
-          ...(reply.result?.columns ?? []),
+          ...(reply.result?.columns ?? []).filter(
+            (/** @type {Column} */ c) =>
+              c.kind !== "inbox" && c.kind !== "outbox",
+          ),
+          {
+            id: "outbox",
+            title: "Outbox",
+            kind: "outbox",
+            cards: outboxCards(outbox),
+          },
         ],
       },
     });
+
+    async function loadOutbox() {
+      outbox = await ctx.api
+        .read("outbox.list", { state: ["submitted", "failed"], limit: 500 })
+        .then((r) => r.result.items)
+        .catch(() => []);
+    }
 
     async function loadInbox() {
       const [items, reminders] = await Promise.all([
@@ -179,6 +199,7 @@ export const boardView = {
           ? ctx.api.read("board.show", boardArgs(filters))
           : ctx.board(),
         loadInbox(),
+        loadOutbox(),
         loadWork(),
         loadHealth(),
       ]);
@@ -639,7 +660,11 @@ export const boardView = {
         ),
         list,
         col.cards.length === 0
-          ? h("p", { class: "px-muted" }, "Nothing here")
+          ? h(
+              "p",
+              { class: "px-muted" },
+              col.id === "outbox" ? "Nothing waiting" : "Nothing here",
+            )
           : null,
       );
     };
@@ -684,6 +709,13 @@ export const boardView = {
           "header",
           { class: "px-group-head" },
           toggle,
+          g.id === "outbox"
+            ? h(
+                "a",
+                { class: "px-group-link", href: "#/outbox" },
+                "Open the Outbox",
+              )
+            : null,
           g.id === "incoming" && health.length > 0
             ? h(
                 "span",
@@ -800,6 +832,11 @@ export const boardView = {
             if (last && !dragging) screen.apply(last);
           });
         }
+        if (events.some((e) => e.type === "action.state")) {
+          void loadOutbox().then(() => {
+            if (last && !dragging) screen.apply(withInbox(last));
+          });
+        }
         if (
           events.some(
             (e) =>
@@ -808,13 +845,8 @@ export const boardView = {
         ) {
           void loadInbox().then(() => {
             if (last) {
-              const cols = last.result.columns.slice(1);
-              const reply = {
-                ...last,
-                result: { ...last.result, columns: cols },
-              };
-              if (dragging) held = held ?? reply;
-              else screen.apply(withInbox(reply));
+              if (dragging) held = held ?? last;
+              else screen.apply(withInbox(last));
             }
           });
         }

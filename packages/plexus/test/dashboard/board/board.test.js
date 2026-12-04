@@ -14,6 +14,7 @@ import {
   jobIdFromTitle,
   labelChange,
   orchestratedJobs,
+  outboxCards,
   projectOf,
   readFilters,
   shownColumns,
@@ -319,4 +320,39 @@ test("ui:only live job orchestrator sessions mark their jobs", () => {
     { role: "job_orchestrator", state: "live", job: null },
   ]);
   assert.deepEqual([...set], ["a"]);
+});
+
+test("ui:outboxCards keeps the actions that wait for the user and the failed ones, newest first", () => {
+  const action = (/** @type {string} */ id, /** @type {any} */ extra) => ({
+    id,
+    integration: "jira",
+    action: "comment",
+    target: { key: "BF-1" },
+    summary: `Summary ${id}`,
+    state: "submitted",
+    awaiting: "user",
+    preview: null,
+    updated: `2027-03-03T10:0${id}:00Z`,
+    ...extra,
+  });
+  const cards = outboxCards([
+    action("1", {}),
+    action("2", { state: "failed", awaiting: null }),
+    action("3", { awaiting: "reviewer" }),
+    action("4", { state: "sent", awaiting: null }),
+  ]);
+  assert.deepEqual(
+    cards.map((c) => [c.id, c.attention, c.tile]),
+    [
+      ["action:2", "Failed", "jira comment · BF-1"],
+      ["action:1", "Needs you", "jira comment · BF-1"],
+    ],
+  );
+  const groups = groupColumns(
+    ["todo", "outbox", "done"].map((id) => ({ id, title: id, cards: [] })),
+  );
+  assert.deepEqual(
+    groups.map((g) => g.id),
+    ["todo", "outbox", "done"],
+  );
 });
