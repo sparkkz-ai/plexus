@@ -80,14 +80,11 @@ test(
         config_from_token: { member_id: "user_id" },
       },
     };
-    const secrets = createMemorySecretStore();
     const { port, supervisor } = await h.start({
-      secrets: undefined,
+      secrets: createMemorySecretStore(),
       plugins: [def],
       settings: { plugins: { [ID]: { oauth_client_id: "client-9" } } },
-      resolveSecret: undefined,
     });
-    void secrets;
     assert.equal(supervisor.state(ID).reason, "missing_secret:slack_token");
 
     const list = await call(port, "plugin.list", {});
