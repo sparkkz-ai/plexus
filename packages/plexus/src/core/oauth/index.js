@@ -433,10 +433,10 @@ export function createOAuth(o) {
           end(null);
         },
         (err) => {
-          const why =
-            err instanceof Error && /^[a-z0-9_]{1,60}$/.test(err.message)
-              ? err.message
-              : "failed";
+          const known =
+            err instanceof Error && /^[a-z0-9_]{1,60}$/.test(err.message);
+          const why = known ? err.message : "failed";
+          if (!known) log(`oauth: signing in ${id} failed: ${err}`, err);
           page(400, `Plexus: sign-in failed (${why}). You can close this tab.`);
           end(why);
         },

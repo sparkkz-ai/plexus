@@ -106,7 +106,7 @@ test(
     assert.equal(
       back200.status,
       200,
-      `${await back200.text()} ${JSON.stringify(h.logged)}`,
+      `${await back200.text()} ${JSON.stringify(h.logged.map((l) => l.message))}`,
     );
 
     await waitFor(
