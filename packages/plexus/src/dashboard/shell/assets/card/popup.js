@@ -439,7 +439,10 @@ export function jobPopup(el, slug, ctx, failed) {
         ),
       );
     } else if (s.name === "Log") {
-      tools.push(fileLink(`jobs/${job.id}/history.md`, { label: "History ↗" }));
+      tools.push(fileLink(`jobs/${job.id}/history.md`, {
+          label: "History ↗",
+          missing: "No older history yet: entries move here once the card Log is long.",
+        }));
     }
     /** @type {(Node | null)[]} */
     let extra = [];
@@ -731,7 +734,7 @@ export function jobPopup(el, slug, ctx, failed) {
         if (!at.value || !text.value.trim()) return;
         const ok = await ctx.run("reminder.add", {
           job: job.id,
-          at: new Date(at.value).toISOString(),
+          at: wholeSeconds(new Date(at.value)),
           text: text.value.trim(),
         });
         if (ok !== undefined) refetch();

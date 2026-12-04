@@ -9,6 +9,7 @@ import {
   popupSections,
   runFiles,
   tileRows,
+  wholeSeconds,
   zoneOf,
 } from "../../../src/dashboard/shell/assets/card/model.js";
 
@@ -169,4 +170,10 @@ test("plan:DB-3-6 run files list work paths with a path and attachment names wit
       { name: "shot.png", path: null, zone: null },
     ],
   );
+});
+
+test("fix:reminder-time a reminder time has no milliseconds, as the API's Timestamp requires", () => {
+  const t = wholeSeconds(new Date("2027-03-10T09:00:00.123Z"));
+  assert.equal(t, "2027-03-10T09:00:00Z");
+  assert.match(t, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/);
 });
