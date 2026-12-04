@@ -10,6 +10,7 @@ import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { errorText } from "./errors.js";
 import { logPath, PLAN_TEXT, pluginNote, timing } from "./package-plan.js";
+import { createPluginSettings, hasSettings } from "./plugin-settings.js";
 import { showToast } from "./toasts.js";
 
 /**
@@ -292,11 +293,18 @@ function confirm(title, content, label, confirmed) {
 }
 
 /**
+ * The settings section of each plugin is kept across redraws, so a form being
+ * edited survives a refetch; `open` holds the ids whose section is shown.
+ * @typedef {{ sections: Map<string, ReturnType<typeof createPluginSettings>>, open: Set<string> }} SettingsState
+ */
+
+/**
  * @param {Plugin} plugin
  * @param {ViewContext} ctx
  * @param {() => void} refetch
+ * @param {SettingsState} settings
  */
-function pluginRows(plugin, ctx, refetch) {
+function pluginRows(plugin, ctx, refetch, settings) {
   /**
    * @param {string} label
    * @param {string} command
@@ -323,6 +331,34 @@ function pluginRows(plugin, ctx, refetch) {
     );
   const troubled = plugin.last_error !== null || plugin.crashes_10m > 0;
   const path = logPath(plugin.id);
+  const configurable = hasSettings(plugin);
+  let section = settings.sections.get(plugin.id);
+  if (configurable && !section) {
+    section = createPluginSettings(plugin, ctx, {
+      restart: () => {
+        void ctx
+          .run(
+            "plugin.restart",
+            { id: plugin.id },
+            { thing: `Plugin ${plugin.id}` },
+          )
+          .then(refetch);
+      },
+    });
+    settings.sections.set(plugin.id, section);
+  }
+  const shown = settings.open.has(plugin.id);
+  const settingsRow = section
+    ? h(
+        "tr",
+        {
+          class: "px-plugin-detail px-plugin-settings-row",
+          hidden: !shown,
+        },
+        h("td", { colspan: 6 }, section.el),
+      )
+    : null;
+  if (section && shown) void section.load();
   return [
     h(
       "tr",
@@ -346,8 +382,32 @@ function pluginRows(plugin, ctx, refetch) {
               " ",
               action("Restart", "plugin.restart"),
             ],
+        section
+          ? [
+              " ",
+              h(
+                "button",
+                {
+                  type: "button",
+                  "aria-label": `Settings of ${plugin.id}`,
+                  "aria-expanded": String(shown),
+                  onclick: (/** @type {Event} */ e) => {
+                    const button = /** @type {HTMLElement} */ (e.currentTarget);
+                    const open = !settings.open.has(plugin.id);
+                    if (open) settings.open.add(plugin.id);
+                    else settings.open.delete(plugin.id);
+                    button.setAttribute("aria-expanded", String(open));
+                    if (settingsRow) settingsRow.hidden = !open;
+                    if (open) void section?.load();
+                  },
+                },
+                "Settings",
+              ),
+            ]
+          : null,
       ),
     ),
+    settingsRow,
     troubled
       ? h(
           "tr",
@@ -434,6 +494,8 @@ export const pluginsTab = {
     const body = h("div");
     el.append(body);
     const refetch = () => void screen.refetch();
+    /** @type {SettingsState} */
+    const settings = { sections: new Map(), open: new Set() };
     const screen = ctx.screen({
       container: body,
       load: async () => {
@@ -458,7 +520,7 @@ export const pluginsTab = {
             "tbody",
             {},
             r.plugins.flatMap((/** @type {Plugin} */ p) =>
-              pluginRows(p, ctx, refetch),
+              pluginRows(p, ctx, refetch, settings),
             ),
           ),
         ),
