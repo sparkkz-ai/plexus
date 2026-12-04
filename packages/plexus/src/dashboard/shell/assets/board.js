@@ -7,6 +7,8 @@
 import { announce } from "./announce.js";
 import { askOutcome, askWaiting } from "./board/ask.js";
 import { boardMenu, dropReason, planDrop } from "./board/drops.js";
+import { labelEditor } from "./board/labels.js";
+import { closeMenu, showMenu } from "./board/menu.js";
 import {
   boardArgs,
   boardLabels,
@@ -379,46 +381,84 @@ export const boardView = {
         });
     };
 
-    /** @param {string} cardId @param {HTMLElement} opener */
-    function openMenu(cardId, opener) {
-      opener.focus();
-      const items = boardMenu(columns(), work, cardId).map(
-        ({ label, target }) =>
-          h(
-            "button",
-            {
-              type: "button",
-              role: "menuitem",
-              "data-px-write": "",
-              onclick: async () => {
-                if (moveBusy(cardId)) return;
-                for (const b of menu.querySelectorAll("button")) {
-                  /** @type {HTMLButtonElement} */ (b).disabled = true;
-                }
-                await move(cardId, target);
-                dialog.close();
-              },
-            },
-            label,
-          ),
-      );
+    /**
+     * The labels dialog of a job: the label editor on its current `job.show`.
+     * @param {string} cardId
+     */
+    async function openLabels(cardId) {
+      const content = h("div", {});
+      const dialog = openDialog({
+        title: `Labels of ${slug(cardId)}`,
+        content: [content],
+        className: "px-labels-dialog",
+      });
+      const draw = async () => {
+        const job = await ctx.api
+          .read("job.show", { id: slug(cardId) })
+          .then((r) => r.result);
+        content.replaceChildren(
+          labelEditor(job, ctx, () => {
+            void draw().catch(() => {});
+            void ctx.board().catch(() => {});
+          }),
+        );
+      };
+      try {
+        await draw();
+      } catch {
+        dialog.close();
+        showToast(`Could not read ${slug(cardId)}`, { error: true });
+      }
+    }
+
+    /**
+     * The card menu, under `⋯` or at the pointer (right-click).
+     * @param {string} cardId
+     * @param {{ x: number, y: number }} at
+     */
+    function openMenu(cardId, at) {
+      const moves = boardMenu(columns(), work, cardId);
       const model = columns()
         .flatMap((c) => c.cards)
         .find((c) => c.id === cardId);
+      /** @param {typeof moves} list */
+      const entries = (list) =>
+        list.map(({ label, target }) => ({
+          label,
+          run: () => {
+            if (!moveBusy(cardId)) void move(cardId, target);
+          },
+        }));
       const extra = actionButtons(model, {
         role: "menuitem",
-        after: () => dialog.close(),
+        after: () => closeMenu(),
       });
-      const menu = h(
-        "div",
-        { role: "menu", "aria-label": `Move ${slug(cardId)}` },
-        items.length > 0 ? items : h("p", {}, "No moves here."),
-        extra.length > 0 ? [h("hr", { role: "separator" }), ...extra] : null,
-      );
-      const dialog = openDialog({
-        title: `Move ${slug(cardId)}`,
-        content: [menu],
-        className: "px-menu",
+      /** @type {import("./board/menu.js").MenuItem[][]} */
+      const groups = [
+        entries(moves.filter((m) => m.group === "column")),
+        entries(moves.filter((m) => m.group === "order")),
+        [
+          { label: "Labels…", run: () => void openLabels(cardId) },
+          {
+            label: "Chat about this",
+            write: false,
+            run: () =>
+              ctx.chatAbout(`About ${cardId} (${model?.title ?? ""}): `),
+          },
+        ],
+        extra.map((node) => ({ node })),
+      ];
+      showMenu({
+        x: at.x,
+        y: at.y,
+        label: `Actions for ${slug(cardId)}`,
+        returnFocus: () =>
+          body.querySelector(
+            `[data-card="${CSS.escape(cardId)}"] .px-tile-menu`,
+          ),
+        items: groups
+          .filter((g) => g.length > 0)
+          .flatMap((g, i) => (i === 0 ? g : ["-", ...g])),
       });
     }
 
@@ -486,12 +526,21 @@ export const boardView = {
         const button = target
           .closest("[data-card]")
           ?.querySelector(".px-tile-menu");
-        if (button && !offline())
-          openMenu(cardId, /** @type {HTMLElement} */ (button));
+        if (button && !offline()) openMenuAt(cardId, button);
       } else if (action === "file") {
         void ctx.run("file.open", { path: `jobs/${slug(cardId)}/job.md` });
       }
     });
+
+    /**
+     * Opens the card menu under a `⋯` button.
+     * @param {string} cardId
+     * @param {Element} button
+     */
+    function openMenuAt(cardId, button) {
+      const box = button.getBoundingClientRect();
+      openMenu(cardId, { x: box.left, y: box.bottom + 2 });
+    }
 
     /** @param {any} c */
     const tile = (c) => {
@@ -508,6 +557,11 @@ export const boardView = {
             narrow() || offline() || !/^(job|inbox):/.test(c.id)
               ? "false"
               : "true",
+          oncontextmenu: (/** @type {MouseEvent} */ e) => {
+            if (!job || offline() || e.shiftKey) return;
+            e.preventDefault();
+            openMenu(c.id, { x: e.clientX, y: e.clientY });
+          },
           ondragstart: (/** @type {DragEvent} */ e) => {
             if (narrow() || offline()) {
               e.preventDefault();
@@ -543,10 +597,12 @@ export const boardView = {
               {
                 type: "button",
                 class: "px-tile-menu",
-                "aria-label": `Move ${slug(c.id)}`,
+                "aria-label": `Actions for ${slug(c.id)}`,
+                "aria-haspopup": "menu",
+                title: "Actions (or right-click the card)",
                 "data-px-write": "",
                 onclick: (/** @type {Event} */ e) =>
-                  openMenu(c.id, /** @type {HTMLElement} */ (e.currentTarget)),
+                  openMenuAt(c.id, /** @type {Element} */ (e.currentTarget)),
               },
               "⋯",
             ),

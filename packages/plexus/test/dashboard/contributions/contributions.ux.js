@@ -402,7 +402,7 @@ test("ux:UX-contributions-05 an action whose $from pointer resolves to nothing i
   if (!ux) return;
   const { page, baseUrl } = ux;
   const tile = page.locator('[data-card="job:pr-418"]');
-  await tile.getByRole("button", { name: "Move pr-418" }).click();
+  await tile.getByRole("button", { name: "Actions for pr-418" }).click();
   const menu = page.getByRole("menu");
   const off = menu.getByRole("menuitem", { name: "Summarise" });
   await off.waitFor();
@@ -490,7 +490,7 @@ test("ux:UX-contributions-06 package.add installs a package whose action binds a
   const { page } = ux;
   await page
     .locator('[data-card="job:pr-418"]')
-    .getByRole("button", { name: "Move pr-418" })
+    .getByRole("button", { name: "Actions for pr-418" })
     .click();
   const menu = page.getByRole("menu");
   await menu.getByRole("menuitem", { name: "Re-review" }).waitFor();
@@ -568,7 +568,7 @@ test("plan:DB-10-6 confirm asks Run <label>? first; Cancel sends nothing; the re
   const open = async () => {
     await page
       .locator('[data-card="job:pr-418"]')
-      .getByRole("button", { name: "Move pr-418" })
+      .getByRole("button", { name: "Actions for pr-418" })
       .click();
     await page.getByRole("menuitem", { name: "Wait for author" }).click();
     await page.getByRole("heading", { name: "Run Wait for author?" }).waitFor();

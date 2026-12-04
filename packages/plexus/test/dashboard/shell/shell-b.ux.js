@@ -192,7 +192,7 @@ test("ux:UX-README-06 a failed drag-and-drop move puts the card back with an err
   board.state.failing = false;
   const slow = gate();
   board.state.hold = slow.promise;
-  await tile(page, "c").getByRole("button", { name: "Move c" }).click();
+  await tile(page, "c").getByRole("button", { name: "Actions for c" }).click();
   const up = page.getByRole("menuitem", { name: "Move up" });
   await up.click();
   await waitFor(() => board.state.moves.length === 2, "the second job.move");
@@ -266,7 +266,7 @@ test("ux:UX-README-11 at 320 px nothing scrolls sideways, drag and drop is off, 
   await active.waitFor();
 
   await page.getByRole("button", { name: "To do", exact: true }).click();
-  await tile(page, "a").getByRole("button", { name: "Move a" }).click();
+  await tile(page, "a").getByRole("button", { name: "Actions for a" }).click();
   await page.getByRole("menuitem", { name: "Move to Active" }).click();
   await waitFor(() => board.state.moves.length === 1, "job.move");
   assert.deepEqual(board.state.moves[0], {
@@ -407,7 +407,9 @@ test("ux:UX-README-13 axe-core finds no WCAG 2.2 AA violation on each screen in 
       location.hash = "#/board";
     });
     await tile(page, "a").waitFor();
-    await tile(page, "a").getByRole("button", { name: "Move a" }).click();
+    await tile(page, "a")
+      .getByRole("button", { name: "Actions for a" })
+      .click();
     await page.getByRole("menuitem").first().waitFor();
     await check("Move menu");
     await page.keyboard.press("Escape");

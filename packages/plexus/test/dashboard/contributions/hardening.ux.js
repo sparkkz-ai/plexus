@@ -194,7 +194,7 @@ test("plan:FU-26-3 a $from action that is not available is not a write control, 
   const { page } = ux;
   await page
     .locator('[data-card="job:pr-418"]')
-    .getByRole("button", { name: "Move pr-418" })
+    .getByRole("button", { name: "Actions for pr-418" })
     .click();
   const menu = page.getByRole("menu");
   const off = menu.getByRole("menuitem", { name: "Summarise" });

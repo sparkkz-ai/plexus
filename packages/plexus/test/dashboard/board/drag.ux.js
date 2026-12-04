@@ -410,9 +410,9 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
 
   const menu = async (/** @type {string} */ id) => {
     await tile(page, `job:${id}`)
-      .getByRole("button", { name: `Move ${id}` })
+      .getByRole("button", { name: `Actions for ${id}` })
       .click();
-    const m = page.getByRole("menu", { name: `Move ${id}` });
+    const m = page.getByRole("menu", { name: `Actions for ${id}` });
     await m.waitFor();
     return m;
   };
@@ -425,6 +425,8 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
     "Move to Done",
     "Move down",
     "Move to bottom",
+    "Labels…",
+    "Chat about this",
   ]);
 
   // Move to CI: the same call as a drop on CI.

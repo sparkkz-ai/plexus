@@ -21,6 +21,8 @@ export { boardView } from "./board.js";
  *   new `board.show` result; returns the unsubscribe function.
  * @property {(name: string, args?: Record<string, unknown>, options?: { thing?: string, read?: boolean }) => Promise<any>} run
  *   Runs a command and shows a failure as a toast.
+ * @property {(text: string) => void} chatAbout Opens the Chat panel with
+ *   `text` added to the message box, to ask about a card.
  * @property {(hash: string) => void} replaceHash Replaces the open screen's
  *   hash (such as the board's filters) without mounting the screen again.
  *

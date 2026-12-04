@@ -205,6 +205,9 @@ const context = {
     return () => boardListeners.delete(listener);
   },
   run,
+  chatAbout(text) {
+    chat?.compose(text);
+  },
   replaceHash(hash) {
     history.replaceState(null, "", hash);
     mainHash = hash;
