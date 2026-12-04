@@ -19,6 +19,7 @@ import { stepTarget } from "../moves.js";
 export const RULE_TEXT =
   "This column is filled by a rule; edit the card to match it";
 export const INBOX_TEXT = "Only new items and due reminders show in the Inbox";
+const OUTBOX_TEXT = "The Outbox row shows actions waiting for you";
 const NOT_MATCHED = "The card does not match this column's rule";
 const ACCEPT_FIRST = "Accept the item into To do, Active or Parked first";
 const NOT_MOVABLE = "This card does not move";
@@ -79,6 +80,7 @@ function locate(columns, cardId) {
  */
 function landing(card, to, work) {
   if (to.id === "inbox") return { refused: INBOX_TEXT };
+  if (to.id === "outbox") return { refused: OUTBOX_TEXT };
   if (to.kind !== "work") return { status: to.id, label: null };
   const match = work.find((w) => w.id === to.id)?.match;
   const label = columnLabel(match);

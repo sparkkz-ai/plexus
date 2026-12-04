@@ -1,6 +1,8 @@
 // Pure helpers for the board (ux/board.md sections 1 and 2): job ids from
 // titles, the filters and the hash, the filters the page applies itself,
-// the inbox column's cards, and label changes.
+// the inbox and outbox columns' cards, and label changes.
+
+import { needsYou, targetText } from "../outbox.js";
 
 /**
  * @typedef {{ q: string, label: string, type: string, needs: boolean, pending: boolean }} Filters
@@ -94,7 +96,7 @@ export function shownColumns(columns, f) {
   return columns.map((col) => ({
     ...col,
     cards: col.cards.filter(
-      (c) => keep(c) && (col.id !== "inbox" || keepInbox(c)),
+      (c) => keep(c) && (!["inbox", "outbox"].includes(col.id) || keepInbox(c)),
     ),
   }));
 }
@@ -147,6 +149,28 @@ export function inboxCards(items, reminders, nowMs) {
 }
 
 /**
+ * The Outbox row's cards: the outward actions that wait for the user, and
+ * the failed ones, newest first.
+ * @param {any[]} items `outbox.list` items.
+ * @returns {Card[]}
+ */
+export function outboxCards(items) {
+  return items
+    .filter((a) => needsYou(a) || a.state === "failed")
+    .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
+    .map((a) => ({
+      ...baseCard(a.updated),
+      kind: `action:${a.integration}`,
+      id: `action:${a.id}`,
+      title: a.summary,
+      tile: [`${a.integration} ${a.action}`, targetText(a)]
+        .filter(Boolean)
+        .join(" · "),
+      attention: a.state === "failed" ? "Failed" : "Needs you",
+    }));
+}
+
+/**
  * The project name of a label list, without the prefix; null for none.
  * @param {string[]} labels
  */
@@ -193,6 +217,7 @@ export const GROUPS = [
   { id: "incoming", title: "Incoming", of: ["inbox", "<work>"] },
   { id: "progress", title: "In Progress", of: ["active", "waiting"] },
   { id: "todo", title: "To Do", of: ["todo", "parked"] },
+  { id: "outbox", title: "Outbox", of: ["outbox"] },
   { id: "done", title: "Done", of: ["done"] },
 ];
 

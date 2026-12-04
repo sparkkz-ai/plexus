@@ -99,7 +99,7 @@ test("ux:UX-board-01 columns are Inbox, the work columns, To do, Active, Waiting
   // The Done group is collapsed until opened, so its cards are attached only.
   await page.locator('[data-card="job:fin"]').waitFor({ state: "attached" });
   await page.locator('[data-card^="reminder:"]').waitFor();
-  // The columns are drawn in groups: Incoming, In Progress, To Do, Done.
+  // The columns are drawn in groups: Incoming, In Progress, To Do, Outbox, Done.
   assert.deepEqual(await headers(page), [
     "Inbox 1",
     "Reviews 0",
@@ -108,6 +108,7 @@ test("ux:UX-board-01 columns are Inbox, the work columns, To do, Active, Waiting
     "Waiting 1",
     "To do 2",
     "Parked 1",
+    "Outbox 0",
     "Done 1",
   ]);
   assert.deepEqual(
@@ -122,6 +123,7 @@ test("ux:UX-board-01 columns are Inbox, the work columns, To do, Active, Waiting
       "waiting",
       "todo",
       "parked",
+      "outbox",
       "done",
     ],
   );
@@ -491,5 +493,70 @@ test("ux:UX-board-groups-02 a job with a live job orchestrator is tagged, and th
   assert.match(
     String(await page.locator(".px-health").textContent()),
     /integration-fake: /,
+  );
+});
+
+test("ux:UX-board-outbox-01 the Outbox row between To Do and Done shows the actions waiting for the user and the failed ones, each linking to its action", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const waiting = {
+    id: "01JQ9D0000000000000000000A",
+    job: null,
+    integration: "jira",
+    action: "comment",
+    target: { key: "BF-1" },
+    summary: "Comment on BF-1",
+    state: "submitted",
+    awaiting: "user",
+    policy: null,
+    preview: null,
+    updated: "2027-03-03T10:00:00+00:00",
+  };
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "outbox.list": async () => ({
+          items: [
+            waiting,
+            {
+              ...waiting,
+              id: "01JQ9D0000000000000000000B",
+              summary: "Close BF-2",
+              state: "failed",
+              awaiting: null,
+              error: { code: "http_error", reason: "boom" },
+            },
+          ],
+          next_cursor: null,
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  const group = page.locator('[data-group="outbox"]');
+  await group.waitFor();
+  assert.deepEqual(
+    await page
+      .locator("[data-group]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-group"))),
+    ["incoming", "progress", "todo", "outbox", "done"],
+  );
+  assert.match(
+    String(await group.locator(".px-group-toggle").textContent()),
+    /Outbox\s*2 cards/,
+  );
+  assert.deepEqual(
+    await group
+      .locator("[data-card]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-card"))),
+    ["action:01JQ9D0000000000000000000A", "action:01JQ9D0000000000000000000B"],
+  );
+  await group.locator('[data-card$="A"] .px-tile').click();
+  await waitFor(
+    () => page.url().endsWith("#/action/01JQ9D0000000000000000000A"),
+    "the action opens",
   );
 });
