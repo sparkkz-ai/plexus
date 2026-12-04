@@ -4522,6 +4522,136 @@
    ]
   },
   {
+   "name": "session.startOrchestrator",
+   "group": "sessions",
+   "cli": "session start-orchestrator",
+   "positional": [],
+   "summary": "Start the orchestrator through the selected host and runtime, in a plain folder beside the data folder.",
+   "effect": "user",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "folder": {
+      "type": "string",
+      "description": "Absolute folder the session runs in; created if missing. Default: plexus-orchestrator beside the data folder."
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "prompt": {
+      "type": "string",
+      "description": "Extra text after the standard start prompt.",
+      "maxLength": 20000
+     }
+    },
+    "required": []
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "session": {
+      "$ref": "#/$defs/Session"
+     },
+     "host_call": {
+      "anyOf": [
+       {
+        "type": "object",
+        "description": "With spawn: agent-tool, the tool call the caller must make, then session.confirm."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "instructions": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "With spawn: user, text the caller shows the user."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "session",
+     "host_call",
+     "instructions"
+    ]
+   },
+   "errors": [
+    {
+     "code": "conflict",
+     "when": "A live session holds the orchestrator lease"
+    },
+    {
+     "code": "invalid",
+     "when": "folder is not absolute or cannot be created"
+    },
+    {
+     "code": "unsupported",
+     "when": "The host's spawn capability is none"
+    },
+    {
+     "code": "unavailable",
+     "when": "The host or runtime plugin is not enabled, timed out or refused the start (for example Orca is not running)"
+    }
+   ],
+   "idempotent": "no",
+   "paginated": false,
+   "text_args": [
+    "prompt"
+   ],
+   "since": "1.0.0",
+   "notes": "Like session.start for a role that has no job. The model is the runtime's orchestrator tier (the default tier's model when the runtime has none). The session has no tier, no parent and report_to user; it takes the orchestrator lease when it is live and registers itself with session.register (the host adopts it by its host ref). The start prompt tells it to run plexus role orchestrator. The session is kept open (keep_open), because the orchestrator outlives its first turn.",
+   "example": {
+    "input": {},
+    "output": {
+     "session": {
+      "id": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C",
+      "role": "orchestrator",
+      "job": null,
+      "run": null,
+      "name": "plexus",
+      "host": "host-orca",
+      "host_ref": {
+       "id": "w-77"
+      },
+      "cwd": "/home/dev/plexus-orchestrator",
+      "model": "model-default",
+      "tier": null,
+      "state": "live",
+      "parent": null,
+      "report_to": "user",
+      "done_at": null,
+      "started": "2027-03-03T10:02:40+00:00",
+      "ended": null,
+      "runtime": "runtime-claude-code",
+      "keep_open": true,
+      "action": null,
+      "lease": "orchestrator",
+      "unacked": 0,
+      "delivery_overdue": false
+     },
+     "host_call": null,
+     "instructions": null
+    }
+   },
+   "callers": [
+    "user"
+   ]
+  },
+  {
    "name": "session.confirm",
    "group": "sessions",
    "cli": "session confirm",

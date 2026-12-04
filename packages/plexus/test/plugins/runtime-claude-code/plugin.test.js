@@ -92,6 +92,20 @@ describe("runtime-claude-code model", () => {
       ok: true,
       id: "haiku",
     });
+    assert.deepEqual(await p.model({ tier: "orchestrator" }), {
+      ok: true,
+      id: "sonnet",
+    });
+    const d = await plugin({ config: { models: { default: "sonnet-x" } } });
+    assert.deepEqual(await d.model({ tier: "orchestrator" }), {
+      ok: true,
+      id: "sonnet-x",
+    });
+    const set = await plugin({ config: { models: { orchestrator: "haiku" } } });
+    assert.deepEqual(await set.model({ tier: "orchestrator" }), {
+      ok: true,
+      id: "haiku",
+    });
     for (const tier of ["huge", 3, undefined]) {
       const r = await p.model({ tier });
       assert.equal(r.ok, false);

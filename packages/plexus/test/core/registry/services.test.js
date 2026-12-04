@@ -47,6 +47,7 @@ const WRITES = {
   "run.report": ["run.status"],
   "run.abandon": ["run.status"],
   "session.start": ["session.started", "lease.changed"],
+  "session.startOrchestrator": ["session.started", "lease.changed"],
   "session.register": ["session.started"],
   "session.confirm": ["session.state"],
   "session.release": ["session.state"],

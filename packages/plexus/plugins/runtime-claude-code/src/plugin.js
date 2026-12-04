@@ -516,9 +516,17 @@ export function createPlugin(deps = {}) {
     /** @param {any} params @returns {Promise<any>} */
     async model(params) {
       const tier = params?.tier;
-      if (!Object.hasOwn(DEFAULT_MODELS, tier))
+      if (tier !== "orchestrator" && !Object.hasOwn(DEFAULT_MODELS, tier))
         return invalid("/tier", `unknown tier ${String(tier)}`);
       const override = cfg.models?.[tier];
+      // The orchestrator tier is the default tier's model unless set.
+      if (tier === "orchestrator" && !(isString(override) && override)) {
+        const base = cfg.models?.default;
+        return {
+          ok: true,
+          id: isString(base) && base ? base : DEFAULT_MODELS.default,
+        };
+      }
       const key = /** @type {keyof typeof DEFAULT_MODELS} */ (tier);
       return {
         ok: true,

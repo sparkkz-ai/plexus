@@ -58,6 +58,10 @@ const PROMPTS_FILE = new URL(
   import.meta.url,
 );
 
+/** The first turn of the orchestrator `session.startOrchestrator` starts. */
+const ORCHESTRATOR_PROMPT =
+  "Run `plexus role orchestrator` and follow it. Register with `plexus session register --role orchestrator`, then read your mail with `plexus mail read`. You are a long-lived session: after you handle your mail, stay available for the next message; do not report yourself done.";
+
 /** Plugin failure codes that keep their meaning in a command reply. */
 const PASSED_ON = new Set(["invalid", "conflict", "unsupported"]);
 
@@ -122,6 +126,31 @@ async function callOk(deps, plugin, method, params) {
 }
 
 /**
+ * The runtime's model id for a tier. The `orchestrator` tier falls back to
+ * the `default` tier when the runtime does not know it.
+ * @param {SessionsDeps} deps
+ * @param {string} runtime
+ * @param {string} tier
+ * @returns {Promise<string>}
+ */
+async function modelOf(deps, runtime, tier) {
+  if (tier !== "orchestrator") {
+    return /** @type {string} */ (
+      (await callOk(deps, runtime, "model", { tier })).id
+    );
+  }
+  /** @type {Record<string, any> | undefined} */
+  let res;
+  try {
+    res = await deps.plugins.call(runtime, "model", { tier });
+  } catch {
+    res = undefined;
+  }
+  if (res?.ok === true) return /** @type {string} */ (res.id);
+  return modelOf(deps, runtime, "default");
+}
+
+/**
  * The selected host and runtime plugin ids.
  * @param {SessionsDeps} deps
  */
@@ -156,6 +185,9 @@ async function capabilities(deps, plugin) {
  * @param {string | undefined} extra
  */
 function startPrompt(deps, role, values, extra) {
+  if (role === "orchestrator") {
+    return extra ? `${ORCHESTRATOR_PROMPT}\n\n${extra}` : ORCHESTRATOR_PROMPT;
+  }
   const text = (deps.prompts ?? fs.readFileSync(PROMPTS_FILE, "utf8")).replace(
     /\r\n?/g,
     "\n",
@@ -277,6 +309,10 @@ function checkStart(d, args, record) {
         "conflict",
         `Run ${args.run} of job ${args.job} is ${r.status}${other ? " and has a worker session" : ""}, not planned.`,
       );
+    }
+  } else if (args.role === "orchestrator") {
+    if (liveHolder(d, "orchestrator")) {
+      throw new CommandError("conflict", "A live session holds orchestrator.");
     }
   } else if (liveHolder(d, `job_orchestrator:${args.job}`)) {
     throw new CommandError(
@@ -402,10 +438,12 @@ async function goLive(deps, ctx, id, ref, more = {}) {
           data: { from: "planned", to: "running" },
         });
       }
-      if (row.role === "job_orchestrator") {
+      if (row.role === "job_orchestrator" || row.role === "orchestrator") {
         const e = takeLease(
           tx.db,
-          `job_orchestrator:${row.job}`,
+          row.role === "orchestrator"
+            ? "orchestrator"
+            : `job_orchestrator:${row.job}`,
           id,
           at,
           actor,
@@ -446,13 +484,17 @@ function sessionStart(deps) {
     if (args.role === "worker" && args.run === undefined) {
       throw new CommandError("usage", "A worker session needs a run.");
     }
-    const job = await jobPlace(deps, args.job);
+    const job = args.job ? await jobPlace(deps, args.job) : null;
     const run =
       args.role === "worker" ? await runOf(deps, args.job, args.run) : null;
     checkStart(db(deps), args, run?.record ?? null);
     const base =
       args.name ??
-      (args.role === "worker" ? `${args.job}-${args.run}` : args.job);
+      (args.role === "orchestrator"
+        ? "plexus"
+        : args.role === "worker"
+          ? `${args.job}-${args.run}`
+          : args.job);
     const name = uniqueName(db(deps), selected(deps).host, base);
     const placement = resolvePlacement(args.placement, name);
 
@@ -464,10 +506,11 @@ function sessionStart(deps) {
         `Host ${host} cannot spawn sessions.`,
       );
     }
-    const tier = args.tier ?? run?.record.tier ?? "default";
-    const model = /** @type {string} */ (
-      (await callOk(deps, runtime, "model", { tier })).id
-    );
+    const tier =
+      args.role === "orchestrator"
+        ? null
+        : (args.tier ?? run?.record.tier ?? "default");
+    const model = await modelOf(deps, runtime, tier ?? "orchestrator");
     if (!deps.permissionsFor) {
       throw new CommandError(
         "unavailable",
@@ -490,7 +533,11 @@ function sessionStart(deps) {
       args.role,
       {
         job: args.job,
-        brief_path: run ? run.place.brief : path.join(job.dir, "job.md"),
+        brief_path: run
+          ? run.place.brief
+          : job
+            ? path.join(job.dir, "job.md")
+            : "",
       },
       args.prompt,
     );
@@ -550,7 +597,7 @@ function sessionStart(deps) {
           .run(
             id,
             args.role,
-            args.job,
+            args.job ?? null,
             args.run ?? null,
             name,
             host,
@@ -569,7 +616,7 @@ function sessionStart(deps) {
             {
               type: "session.started",
               actor,
-              job: args.job,
+              job: args.job ?? null,
               run: args.run ?? null,
               session: id,
               data: { role: args.role, host, name },
@@ -629,6 +676,50 @@ function sessionStart(deps) {
       host_call: res.tool_call ?? null,
       instructions: typeof res.user_steps === "string" ? res.user_steps : null,
     };
+  };
+}
+
+/**
+ * `session.startOrchestrator`: starts the orchestrator through the selected
+ * host and runtime, in a plain folder beside the data folder. The session
+ * takes the `orchestrator` lease when it is live and registers itself.
+ * @param {SessionsDeps} deps
+ * @returns {Handler}
+ */
+function sessionStartOrchestrator(deps) {
+  const start = sessionStart(deps);
+  return async (args, ctx) => {
+    const folder = path.resolve(
+      args.folder ??
+        path.join(
+          path.dirname(path.resolve(deps.dataDir)),
+          "plexus-orchestrator",
+        ),
+    );
+    if (!path.isAbsolute(args.folder ?? folder)) {
+      throw new CommandError("invalid", "The folder is not absolute.");
+    }
+    if (liveHolder(db(deps), "orchestrator")) {
+      throw new CommandError("conflict", "A live session holds orchestrator.");
+    }
+    try {
+      fs.mkdirSync(folder, { recursive: true });
+    } catch (err) {
+      throw new CommandError(
+        "invalid",
+        `The folder ${folder} cannot be created: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    return start(
+      {
+        role: "orchestrator",
+        placement: { kind: "folder", path: folder },
+        keep_open: true,
+        ...(args.name ? { name: args.name } : {}),
+        ...(args.prompt ? { prompt: args.prompt } : {}),
+      },
+      ctx,
+    );
   };
 }
 
@@ -975,6 +1066,7 @@ export async function expireStarting(deps) {
 /** The commands `createSessionCommands` answers. */
 export const SESSION_COMMANDS = Object.freeze([
   "session.start",
+  "session.startOrchestrator",
   "session.confirm",
   "session.register",
 ]);
@@ -986,6 +1078,7 @@ export const SESSION_COMMANDS = Object.freeze([
 export function createSessionCommands(deps) {
   return {
     "session.start": sessionStart(deps),
+    "session.startOrchestrator": sessionStartOrchestrator(deps),
     "session.confirm": sessionConfirm(deps),
     "session.register": sessionRegister(deps),
   };

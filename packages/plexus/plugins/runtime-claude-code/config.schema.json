@@ -10,7 +10,11 @@
       "properties": {
         "cheap": { "type": "string", "default": "haiku" },
         "default": { "type": "string", "default": "sonnet" },
-        "deep": { "type": "string", "default": "opus" }
+        "deep": { "type": "string", "default": "opus" },
+        "orchestrator": {
+          "type": "string",
+          "description": "Model of the orchestrator session; the default tier's model when not set"
+        }
       },
       "default": {}
     }
