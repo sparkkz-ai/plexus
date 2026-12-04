@@ -15,7 +15,7 @@ import { errorText } from "../errors.js";
 import { clockText, timeText } from "../time.js";
 import { showToast } from "../toasts.js";
 import { fileLink } from "./files.js";
-import { popupSections, runFiles } from "./model.js";
+import { popupSections, runFiles, wholeSeconds } from "./model.js";
 import { callRenderer, onRenderers, rendererFor } from "./renderers.js";
 
 /** A job's Markdown: hard-wrapped lines join into one paragraph. @param {string} text */
@@ -439,10 +439,13 @@ export function jobPopup(el, slug, ctx, failed) {
         ),
       );
     } else if (s.name === "Log") {
-      tools.push(fileLink(`jobs/${job.id}/history.md`, {
+      tools.push(
+        fileLink(`jobs/${job.id}/history.md`, {
           label: "History ↗",
-          missing: "No older history yet: entries move here once the card Log is long.",
-        }));
+          missing:
+            "No older history yet: entries move here once the card Log is long.",
+        }),
+      );
     }
     /** @type {(Node | null)[]} */
     let extra = [];
