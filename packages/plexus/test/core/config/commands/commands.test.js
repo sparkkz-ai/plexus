@@ -54,6 +54,20 @@ const PLEXUS_YAML = [
 /** @param {string} text */
 const sha = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 
+const PLUGIN_SCHEMA = {
+  type: "object",
+  required: ["orca_bin"],
+  additionalProperties: false,
+  properties: {
+    orca_bin: { type: "string", default: "orca" },
+    agents: {
+      type: "object",
+      additionalProperties: { type: "string" },
+      default: {},
+    },
+  },
+};
+
 const SEND = "# Send\n## Drafting a PR\nWrite a title.\n## Notes\nOld.\n";
 
 /** Core, package and user layers for `custom.list`. */
@@ -181,6 +195,8 @@ async function open(t) {
         },
       ],
       plexus: () => plexus,
+      pluginSchema: async (/** @type {string} */ id) =>
+        id === "host-orca" ? PLUGIN_SCHEMA : null,
       setPlexus(next) {
         for (const key of Object.keys(plexus)) delete plexus[key];
         Object.assign(plexus, next);
@@ -347,6 +363,43 @@ test(
       "jobs.default_type",
     ]);
     refused(await h.call("config.show", { key: "nope.nothing" }), "not_found");
+  },
+);
+
+test(
+  "plan:UI3-3 config.set checks a plugins.<id> value against the plugin's schema at the key being set",
+  OPTS,
+  async (t) => {
+    const h = await open(t);
+    const bad = await h.call("config.set", {
+      key: "plugins.host-orca.agents",
+      value: { "claude-code": 5 },
+    });
+    assert.equal(bad.ok, false, JSON.stringify(bad));
+    assert.equal(bad.error.code, "invalid");
+    assert.match(
+      bad.error.message,
+      /^plugins\.host-orca\.agents\.claude-code /,
+    );
+    assert.deepEqual(
+      bad.error.details.errors.map((/** @type {any} */ e) => e.key),
+      ["plugins.host-orca.agents.claude-code"],
+    );
+    assert.equal(h.settings().plugins?.["host-orca"], undefined);
+    const wrongType = await h.call("config.set", {
+      key: "plugins.host-orca.orca_bin",
+      value: 3,
+    });
+    assert.equal(wrongType.error.code, "invalid");
+    // A failure elsewhere in the subtree does not stop an unrelated key.
+    const ok = await h.call("config.set", {
+      key: "plugins.host-orca.agents",
+      value: { "claude-code": "claude" },
+    });
+    assert.equal(ok.ok, true, JSON.stringify(ok));
+    assert.deepEqual(h.settings().plugins["host-orca"].agents, {
+      "claude-code": "claude",
+    });
   },
 );
 

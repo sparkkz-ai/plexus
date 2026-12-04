@@ -42,8 +42,8 @@ Writes config/settings.yaml (user) or config/local.yaml (local) in the config fo
 
 Errors:
 
-- `invalid`: The key is in no config schema, or the value fails it.
-- `invalid`: The key is reserved: send_policy, reviewers, plugins, packages, host, runtime, format_version, migrations (each has its own command), or any other plexus.yaml key except proposals.custom and retention.*.
+- `invalid`: The key is in no config schema, or the value fails it (a plugins.<id>.<key> value fails that plugin's config schema; details.errors lists each failing key).
+- `invalid`: The key is reserved: send_policy, reviewers, plugins (the enabled list; plugins.<id>.<key> settings can be set), packages, host, runtime, format_version, migrations (each has its own command), or any other plexus.yaml key except proposals.custom and retention.*.
 - `invalid`: layer is local and the key is a plexus.yaml key.
 
 Example:
@@ -54,7 +54,7 @@ Example:
 
 ## secret.list
 
-Secret names declared by installed packages, and whether each has a value.
+Secret names declared by installed packages and by the running plugins, and whether each has a value. `declared_by` lists the ids of the packages that declare the name, sorted.
 
 `declared_by` lists the ids of the installed packages that declare the name, sorted.
 

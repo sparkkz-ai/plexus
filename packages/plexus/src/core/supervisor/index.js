@@ -73,6 +73,7 @@ export const PROTOCOL = 1;
  *   dir: string,
  *   entry: {node?: string, command?: string, args?: string[]},
  *   secrets?: SecretDecl[],
+ *   config_schema?: string,
  *   env_passthrough?: string[],
  *   whoami_env?: string[],
  *   package?: string,
@@ -521,6 +522,14 @@ export function createSupervisor(options) {
     /** Plugin ids in configuration order. */
     ids() {
       return [...records.keys()];
+    },
+    /**
+     * The definition a plugin was started from.
+     * @param {string} id
+     * @returns {PluginDef}
+     */
+    def(id) {
+      return record(id).def;
     },
     /**
      * The API `Plugin` of one plugin.

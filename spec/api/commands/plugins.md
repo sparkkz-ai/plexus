@@ -80,7 +80,7 @@ Example:
 
 ## plugin.list
 
-Plugins with state, protocol and crash counts.
+Plugins with state, protocol and crash counts, their config schema and declared secrets.
 
 Example:
 

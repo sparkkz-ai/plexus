@@ -17,6 +17,9 @@ export const SECRET_COMMANDS = Object.freeze([
  * @property {import("./store.js").SecretStore} store
  * @property {(args: Record<string, never>) => Promise<{packages: {id: string, secrets: string[]}[]}> | {packages: {id: string, secrets: string[]}[]}} listPackages
  *   The `package.list` handler: installed packages with their declared secrets.
+ * @property {() => { package: string, secrets: string[] }[]} [pluginSecrets]
+ *   The secrets each running plugin declares, so those of the first-party
+ *   plugins (which are no installed package) are listed too.
  * @property {(name: string) => unknown} [secretChanged] Restarts the plugins
  *   that receive the secret (plugin README 3.7).
  */
@@ -54,6 +57,12 @@ export function createSecretCommands(deps) {
         for (const name of p.secrets ?? []) {
           if (!declared.has(name)) declared.set(name, new Set());
           declared.get(name)?.add(p.id);
+        }
+      }
+      for (const p of deps.pluginSecrets?.() ?? []) {
+        for (const name of p.secrets) {
+          if (!declared.has(name)) declared.set(name, new Set());
+          declared.get(name)?.add(p.package);
         }
       }
       const secrets = [];

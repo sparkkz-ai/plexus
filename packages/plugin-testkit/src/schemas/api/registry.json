@@ -1780,6 +1780,38 @@
        "type": "null"
       }
      ]
+    },
+    "config_schema": {
+     "anyOf": [
+      {
+       "type": "object",
+       "description": "The plugin's config schema (JSON Schema 2020-12), as its manifest names it."
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Present from plugin.list; null when the plugin has no readable schema."
+    },
+    "secrets": {
+     "type": "array",
+     "description": "The secrets the plugin's manifest declares. Present from plugin.list.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "required": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "name",
+       "required"
+      ]
+     }
     }
    },
    "required": [
@@ -7363,11 +7395,11 @@
    "errors": [
     {
      "code": "invalid",
-     "when": "The key is in no config schema, or the value fails it"
+     "when": "The key is in no config schema, or the value fails it (a plugins.<id>.<key> value fails that plugin's config schema; details.errors lists each failing key)"
     },
     {
      "code": "invalid",
-     "when": "The key is reserved: send_policy, reviewers, plugins, packages, host, runtime, format_version, migrations (each has its own command), or any other plexus.yaml key except proposals.custom and retention.*"
+     "when": "The key is reserved: send_policy, reviewers, plugins (the enabled list; plugins.<id>.<key> settings can be set), packages, host, runtime, format_version, migrations (each has its own command), or any other plexus.yaml key except proposals.custom and retention.*"
     },
     {
      "code": "invalid",
@@ -7399,7 +7431,7 @@
    "group": "config",
    "cli": "secret list",
    "positional": [],
-   "summary": "Secret names declared by installed packages, and whether each has a value.",
+   "summary": "Secret names declared by installed packages and by the running plugins, and whether each has a value. `declared_by` lists the ids of the packages that declare the name, sorted.",
    "effect": "read",
    "transport": [
     "cli",
@@ -8798,7 +8830,7 @@
    "group": "plugins",
    "cli": "plugin list",
    "positional": [],
-   "summary": "Plugins with state, protocol and crash counts.",
+   "summary": "Plugins with state, protocol and crash counts, their config schema and declared secrets.",
    "effect": "read",
    "transport": [
     "cli",
