@@ -22,6 +22,22 @@ import { callRenderer, onRenderers, rendererFor } from "./renderers.js";
 const markdown = (text) => renderMarkdown(text, { softBreaks: true });
 
 const STATUSES = ["todo", "active", "waiting", "parked", "done"];
+/** @type {Record<string, string>} */
+const STATUS_LABELS = {
+  todo: "To do",
+  active: "Active",
+  waiting: "Waiting",
+  parked: "Parked",
+  done: "Done",
+};
+/** @type {Record<string, string>} */
+const STATUS_ICONS = {
+  todo: "○",
+  active: "▶",
+  waiting: "⧗",
+  parked: "⏸",
+  done: "✓",
+};
 const OPEN_ACTIONS = ["draft", "submitted", "sending", "failed"];
 const NOT_RUNNING =
   "The orchestrator is not running. The request will wait in its mailbox.";
@@ -140,20 +156,27 @@ export function jobPopup(el, slug, ctx, failed) {
 
   /** @param {any} job */
   function header(job) {
-    const select = /** @type {HTMLSelectElement} */ (
-      h(
-        "select",
-        {
-          "aria-label": "Status",
-          "data-px-write": "",
-          onchange: async () => {
-            if (!(await move(job, select.value))) select.value = job.status;
+    const statuses = h(
+      "span",
+      { class: "px-status-row", role: "group", "aria-label": "Status" },
+      STATUSES.map((s) =>
+        h(
+          "button",
+          {
+            type: "button",
+            class: "px-status-button",
+            "data-status": s,
+            "aria-label": STATUS_LABELS[s],
+            "aria-pressed": String(s === job.status),
+            title: STATUS_LABELS[s],
+            "data-px-write": "",
+            onclick: () => {
+              if (s !== job.status) void move(job, s);
+            },
           },
-        },
-        STATUSES.map((s) =>
-          h("option", { value: s, selected: s === job.status }, s),
+          h("span", { "aria-hidden": "true" }, STATUS_ICONS[s]),
         ),
-      )
+      ),
     );
     return h(
       "div",
@@ -162,7 +185,7 @@ export function jobPopup(el, slug, ctx, failed) {
         "p",
         { class: "px-card-meta" },
         `${job.id} · ${job.type} · `,
-        select,
+        statuses,
         job.outcome ? ` · ${job.outcome}` : null,
       ),
       labelEditor(job, ctx, refetch),
@@ -174,28 +197,6 @@ export function jobPopup(el, slug, ctx, failed) {
     return h(
       "div",
       { class: "px-card-actions" },
-      job.status === "parked"
-        ? null
-        : h(
-            "button",
-            {
-              type: "button",
-              "data-px-write": "",
-              onclick: () => void move(job, "parked"),
-            },
-            "Park",
-          ),
-      job.status === "done"
-        ? null
-        : h(
-            "button",
-            {
-              type: "button",
-              "data-px-write": "",
-              onclick: () => void move(job, "done"),
-            },
-            "Done",
-          ),
       fileLink(`jobs/${job.id}/job.md`, { label: "Open file ↗" }),
       h(
         "button",
