@@ -102,7 +102,12 @@ test(
     const back = new URL(u.searchParams.get("redirect_uri") ?? "");
     back.searchParams.set("code", "c");
     back.searchParams.set("state", u.searchParams.get("state") ?? "");
-    assert.equal((await fetch(back)).status, 200);
+    const back200 = await fetch(back);
+    assert.equal(
+      back200.status,
+      200,
+      `${await back200.text()} ${JSON.stringify(h.logged)}`,
+    );
 
     await waitFor(
       () => supervisor.state(ID).state === "ready",

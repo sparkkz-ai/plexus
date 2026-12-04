@@ -337,7 +337,20 @@ export function createOAuth(o) {
     });
     if (!r.ok) throw new Error(r.reason);
     await store(id, d, r.body, null);
-    await o.secretChanged?.(d.secret);
+    await restart(d.secret);
+  }
+
+  /**
+   * Tells the plugins to start again with the new secret. The tokens are
+   * already stored, so a plugin that fails to restart does not undo a sign-in.
+   * @param {string} secret
+   */
+  async function restart(secret) {
+    try {
+      await o.secretChanged?.(secret);
+    } catch (err) {
+      log(`oauth: restarting the plugins that use ${secret}`, err);
+    }
   }
 
   /**
@@ -420,8 +433,12 @@ export function createOAuth(o) {
           end(null);
         },
         (err) => {
-          page(400, "Plexus: sign-in failed. You can close this tab.");
-          end(err instanceof Error ? err.message : "failed");
+          const why =
+            err instanceof Error && /^[a-z0-9_]{1,60}$/.test(err.message)
+              ? err.message
+              : "failed";
+          page(400, `Plexus: sign-in failed (${why}). You can close this tab.`);
+          end(why);
         },
       );
     });
@@ -485,7 +502,7 @@ export function createOAuth(o) {
     forget(id);
     await o.store.delete(secretAccount(d.refresh_secret));
     await o.store.delete(secretAccount(d.secret));
-    await o.secretChanged?.(d.secret);
+    await restart(d.secret);
     return status({ id });
   }
 
