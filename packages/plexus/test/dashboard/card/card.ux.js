@@ -664,3 +664,51 @@ test("plan:UI6-files the popup lists the job's files with View (new tab, .md and
   );
   assert.equal(await pill.getAttribute("target"), "_blank");
 });
+
+test("plan:UI6-status a tile shows Status and Next under the title, one line each, cut to the tile with the whole text as the tooltip", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const long = "Waiting for the runner image to be built and published ".repeat(
+    6,
+  );
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "board.show": boardWith([
+          card("lines", {
+            kind: "job:ticket",
+            status: "active",
+            status_line: long,
+            next_line: "Switch CI",
+          }),
+          card("plain", { status: "active" }),
+        ]),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/board`);
+  const tile = page.locator('[data-card="job:lines"]');
+  await tile.waitFor();
+  const status = tile.locator('[data-line="status"]');
+  const next = tile.locator('[data-line="next"]');
+  assert.equal(await next.textContent(), "Next: Switch CI");
+  assert.equal(await status.getAttribute("title"), `Status: ${long}`);
+  const cut = await status.evaluate((e) => ({
+    one: e.getBoundingClientRect().height < 24,
+    clipped: e.scrollWidth > e.clientWidth,
+  }));
+  assert.deepEqual(cut, { one: true, clipped: true });
+  const order = await tile
+    .locator(".px-tile > *")
+    .evaluateAll((els) => els.map((e) => e.className));
+  assert.ok(
+    order.indexOf("px-tile-title") < order.indexOf("px-tile-line"),
+    "under the title",
+  );
+  assert.equal(
+    await page.locator('[data-card="job:plain"] .px-tile-line').count(),
+    0,
+  );
+});

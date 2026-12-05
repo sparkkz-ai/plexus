@@ -26,6 +26,8 @@ import { compileCustomSchema, validate } from "../schemas/index.js";
  * @property {string | null} rev
  * @property {Record<string, unknown>} ext
  * @property {string} updated
+ * @property {string} [status_line] A job's `Status:` line of its Summary.
+ * @property {string} [next_line] A job's `Next:` line of its Summary.
  *
  * @typedef {object} JobInput
  * @property {string} id Job id.
@@ -130,6 +132,50 @@ function needsApproval(action) {
   return action.state === "submitted" && action.awaiting === "user";
 }
 
+/** The lines of a Summary the tile shows (`Status: ...`, `Next: ...`). */
+export const SUMMARY_LINES = Object.freeze(["Status", "Next"]);
+const MAX_LINE = 200;
+
+/**
+ * The optional `Status:` and `Next:` lines of a Summary body, one line each.
+ * @param {string | undefined} body
+ * @returns {{ Status?: string, Next?: string }}
+ */
+export function summaryLines(body) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const line of (body ?? "").split("\n")) {
+    const m = /^(?:[-*]\s+)?(Status|Next):[ \t]*(\S.*)$/.exec(line.trim());
+    if (m && !(m[1] in out)) out[m[1]] = m[2].trim().slice(0, MAX_LINE);
+  }
+  return out;
+}
+
+/**
+ * A Summary body with its `Status:` or `Next:` line set; an empty `text`
+ * removes the line. The rest of the Summary is kept.
+ * @param {string} body
+ * @param {"Status" | "Next"} name
+ * @param {string} text One line.
+ * @returns {string}
+ */
+export function withSummaryLine(body, name, text) {
+  const mine = new RegExp(`^(?:[-*]\\s+)?${name}:`);
+  const lines = body.split("\n");
+  const at = lines.findIndex((l) => mine.test(l.trim()));
+  const kept = lines.filter((l, i) => i === at || !mine.test(l.trim()));
+  const line = text.trim() === "" ? null : `${name}: ${text.trim()}`;
+  if (at !== -1) {
+    const index = kept.indexOf(lines[at]);
+    if (line === null) kept.splice(index, 1);
+    else kept[index] = line;
+  } else if (line !== null) {
+    while (kept.length > 0 && kept.at(-1)?.trim() === "") kept.pop();
+    kept.push(line);
+  }
+  return kept.join("\n").trim();
+}
+
 /**
  * Builds the card model of a job.
  * @param {JobInput} job
@@ -141,6 +187,9 @@ export function buildJobCard(job, context = {}) {
     job.document.frontMatter ?? {}
   );
   const card = job.document.sections.find((s) => s.name === "Card");
+  const lines = summaryLines(
+    job.document.sections.find((s) => s.name === "Summary")?.body,
+  );
   const approvals = (context.actions ?? [])
     .filter((a) => a.job === job.id && needsApproval(a))
     .sort((a, b) =>
@@ -170,6 +219,8 @@ export function buildJobCard(job, context = {}) {
     rev: job.rev ?? null,
     ext: structuredClone(fm.ext ?? {}),
     updated: job.updated,
+    ...(lines.Status ? { status_line: lines.Status } : {}),
+    ...(lines.Next ? { next_line: lines.Next } : {}),
   };
 }
 

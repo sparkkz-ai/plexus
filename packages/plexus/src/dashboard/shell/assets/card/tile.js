@@ -55,6 +55,27 @@ function statusPill(card) {
 }
 
 /**
+ * A one-line `Status` or `Next` row under the title, cut to the tile's width
+ * with the whole text as its tooltip.
+ * @param {string} name
+ * @param {string | null} text
+ * @returns {HTMLElement | null}
+ */
+function progressLine(name, text) {
+  if (!text) return null;
+  return h(
+    "span",
+    {
+      class: "px-tile-line",
+      "data-line": name.toLowerCase(),
+      title: `${name}: ${text}`,
+    },
+    h("b", {}, `${name}: `),
+    text,
+  );
+}
+
+/**
  * The core's rows.
  * @param {any} card
  * @param {number} nowMs
@@ -78,6 +99,8 @@ function coreTile(card, nowMs) {
         )
       : null,
     title,
+    progressLine("Status", rows.statusLine),
+    progressLine("Next", rows.nextLine),
     h(
       "span",
       { class: "px-tile-foot" },

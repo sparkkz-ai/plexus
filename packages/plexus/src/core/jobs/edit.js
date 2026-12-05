@@ -3,6 +3,7 @@
 // `job.setCharter` (api `commands/jobs.md`, behaviour `jobs.md`).
 
 import path from "node:path";
+import { SUMMARY_LINES, withSummaryLine } from "../cards/index.js";
 import { appendEvent } from "../events/index.js";
 import { CommandError } from "../registry/errors.js";
 import {
@@ -367,6 +368,13 @@ function jobSetSection(deps) {
   return async (args, ctx) => {
     const name = args.section;
     const mode = args.mode ?? "replace";
+    const summaryLine = SUMMARY_LINES.includes(name);
+    if (summaryLine && (mode !== "replace" || args.text.includes("\n"))) {
+      throw new CommandError(
+        "invalid",
+        `${name} is one line of the Summary and takes mode replace.`,
+      );
+    }
     if (/^## /m.test(args.text)) {
       throw new CommandError("invalid", 'text has a line starting with "## ".');
     }
@@ -382,7 +390,7 @@ function jobSetSection(deps) {
         const job = await liveJob(deps, args.id, args.expect_rev);
         const type = (deps.jobTypes ?? coreJobTypes)(job.front.type);
         const typed = type?.sections?.find((s) => s.name === name);
-        if (!typed && !CORE_REPLACE.includes(name)) {
+        if (!typed && !CORE_REPLACE.includes(name) && !summaryLine) {
           throw new CommandError(
             "invalid",
             `${name} is not a section of job type ${job.front.type}.`,
@@ -408,6 +416,20 @@ function jobSetSection(deps) {
             name,
             `- ${today(deps)} ${args.text}`,
             { keep: typed.keep ?? APPEND_KEEP },
+          );
+          return;
+        }
+        if (summaryLine) {
+          const summary =
+            job.doc.sections.find(
+              (/** @type {any} */ s) => s.name === "Summary",
+            )?.body ?? "";
+          written = await docs.setSection(
+            job.file,
+            CARD_KIND,
+            "Summary",
+            withSummaryLine(summary, /** @type {any} */ (name), args.text),
+            { kindOptions: kindOptionsFor(deps, job) },
           );
           return;
         }

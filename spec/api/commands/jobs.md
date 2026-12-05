@@ -125,7 +125,7 @@ Example:
 
 Replace or append to one editable card section.
 
-replace is idempotent; append is not. The dashboard must send expect_rev.
+replace is idempotent; append is not. The dashboard must send expect_rev. Status and Next change one line of the Summary and keep the rest; the tile shows them.
 
 Errors:
 
@@ -134,6 +134,7 @@ Errors:
 - `invalid`: The section is Decisions, Sessions or Log (generated or command-only), or not a section of the job type.
 - `invalid`: The text breaks the section limit the data spec sets (e.g. Card is one line).
 - `invalid`: The text contains a line starting with "## ".
+- `invalid`: The section is Status or Next and the text has a newline.
 
 Example:
 

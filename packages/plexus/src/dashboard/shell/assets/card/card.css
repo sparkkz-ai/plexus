@@ -220,3 +220,15 @@
   color: var(--px-muted);
   border-color: var(--px-line);
 }
+.px-tile-line {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--px-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.px-tile-line b {
+  font-weight: 600;
+  color: var(--px-ink);
+}

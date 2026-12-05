@@ -14,7 +14,9 @@ import {
   DEFAULT_ROWS,
   matchesColumn,
   STATUS_COLUMNS,
+  summaryLines,
   validateCardModel,
+  withSummaryLine,
 } from "../../../src/core/cards/index.js";
 import {
   compileCustomSchema,
@@ -52,8 +54,9 @@ function assertBothSchemas(card) {
 /**
  * @param {Record<string, string>} fm Front matter values, already YAML.
  * @param {string} card Text of the Card section.
+ * @param {string} [summary] Text of the Summary section.
  */
-function jobDocument(fm, card) {
+function jobDocument(fm, card, summary = "Summary text.") {
   const text = [
     "---",
     ...Object.entries(fm).map(([k, v]) => `${k}: ${v}`),
@@ -64,7 +67,7 @@ function jobDocument(fm, card) {
     "",
     "## Summary",
     "",
-    "Summary text.",
+    summary,
     "",
     "## Where I am",
     "",
@@ -84,8 +87,9 @@ function jobDocument(fm, card) {
  * @param {string} id
  * @param {Record<string, string>} [over]
  * @param {string} [card]
+ * @param {string} [summary]
  */
-function job(id, over = {}, card = "") {
+function job(id, over = {}, card = "", summary) {
   return {
     id,
     document: jobDocument(
@@ -101,6 +105,7 @@ function job(id, over = {}, card = "") {
         ...over,
       },
       card,
+      summary,
     ),
     updated: "2027-03-03T10:00:00+00:00",
     pending: 0,
@@ -615,4 +620,34 @@ test("plan:DS-8-9 validateCardModel checks both schemas", () => {
   assert.ok(res.errors.length > 0);
   const { updated: _updated, ...missing } = card;
   assert.equal(validateCardModel(missing).ok, false);
+});
+
+test("plan:UI6-status Status and Next lines of the Summary are read, set and removed, and the job card carries them", () => {
+  const body =
+    "What it is.\n- Status: waiting on CI\nNext: merge\nStatus: second ignored";
+  assert.deepEqual(summaryLines(body), {
+    Status: "waiting on CI",
+    Next: "merge",
+  });
+  assert.deepEqual(summaryLines("Plain summary."), {});
+  assert.equal(
+    withSummaryLine(body, "Status", "CI green"),
+    "What it is.\nStatus: CI green\nNext: merge",
+  );
+  assert.equal(
+    withSummaryLine("Plain.", "Next", "ship it"),
+    "Plain.\nNext: ship it",
+  );
+  assert.equal(withSummaryLine("Plain.\nNext: x", "Next", ""), "Plain.");
+  assert.equal(withSummaryLine("", "Status", "go"), "Status: go");
+
+  const noLines = buildJobCard(job("no-lines"));
+  assert.equal("status_line" in noLines, false);
+  assert.equal("next_line" in noLines, false);
+  const withLines = buildJobCard(
+    job("with-lines", {}, "", "About it.\nStatus: CI green\nNext: merge"),
+  );
+  assert.equal(withLines.status_line, "CI green");
+  assert.equal(withLines.next_line, "merge");
+  assertBothSchemas(withLines);
 });
