@@ -85,3 +85,28 @@ test("ux:UX-board-popup-02 one icon button per status changes it, Waiting and Do
   await waitFor(() => /#\/board/.test(page.url()), "back on the board");
   await popup.waitFor({ state: "detached" });
 });
+
+test("ux:UX-board-popup-03 the popup's type select lists the job types and changes the type with job.setFields", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", { id: "a", title: "Job a", type: "alert" });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.goto(`${baseUrl}/#/card/job:a`);
+  const select = page.getByTestId("popup").getByRole("combobox", {
+    name: "Type",
+  });
+  await select.waitFor();
+  assert.equal(await select.inputValue(), "alert");
+  assert.ok(
+    (await select.locator("option").allTextContents()).includes("task"),
+  );
+  await select.selectOption("task");
+  await waitFor(
+    async () => (await ok(ux, "job.show", { id: "a" })).type === "task",
+    "a is a task",
+  );
+  await waitFor(async () => (await select.inputValue()) === "task", "select");
+});

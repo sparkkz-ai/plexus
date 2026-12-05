@@ -110,6 +110,57 @@ const cleanRef = (r) => ({
 });
 
 /**
+ * A job type change for `job.setFields` and `job.move`: the new type name, or
+ * null when the job already has it. Sections of the old type that the new type
+ * lacks stay on the card as they are (the card never loses text); sections of
+ * the new type the card lacks are added empty by `applyType`.
+ * @param {JobsDeps} deps
+ * @param {string | undefined} name
+ * @param {LoadedJob} job
+ * @returns {string | null}
+ */
+export function planType(deps, name, job) {
+  if (name === undefined) return null;
+  const type = (deps.jobTypes ?? coreJobTypes)(name);
+  if (!type) {
+    throw new CommandError("invalid", `Job type ${name} does not exist.`);
+  }
+  return name === job.front.type ? null : name;
+}
+
+/**
+ * Sets the type of a parsed card and adds the new type's missing sections
+ * before Decisions.
+ * @param {JobsDeps} deps
+ * @param {any} doc
+ * @param {string} name
+ */
+export function applyType(deps, doc, name) {
+  const type = (deps.jobTypes ?? coreJobTypes)(name);
+  doc.frontMatter.type = name;
+  for (const s of type?.sections ?? []) {
+    if (doc.sections.some((/** @type {any} */ x) => x.name === s.name))
+      continue;
+    const at = doc.sections.findIndex((/** @type {any} */ x) =>
+      ["Decisions", "Sessions", "Log"].includes(x.name),
+    );
+    doc.sections.splice(at === -1 ? doc.sections.length : at, 0, {
+      name: s.name,
+      body: "",
+    });
+  }
+}
+
+/** The card Log event of a type change. */
+export const typeLogEvent = (
+  /** @type {string} */ from,
+  /** @type {string} */ to,
+) => ({
+  type: "job.log",
+  data: { text: `type: ${from} -> ${to}` },
+});
+
+/**
  * The front matter `job.setFields` produces, and the names of the fields
  * it changes.
  * @param {JobsDeps} deps
@@ -148,12 +199,15 @@ function planFields(deps, args, job) {
     throw new CommandError("invalid", "At most one ref may have role primary.");
   }
 
+  const newType = planType(deps, args.type, job);
+  if (newType) next.type = newType;
   if (args.fields !== undefined) {
-    const type = (deps.jobTypes ?? coreJobTypes)(fm.type);
+    const typeName = newType ?? fm.type;
+    const type = (deps.jobTypes ?? coreJobTypes)(typeName);
     if (!type?.fields) {
       throw new CommandError(
         "invalid",
-        `Job type ${fm.type} declares no fields.`,
+        `Job type ${typeName} declares no fields.`,
       );
     }
     /** @type {Record<string, unknown>} */
@@ -174,7 +228,8 @@ function planFields(deps, args, job) {
   const same = (/** @type {string} */ k) =>
     JSON.stringify(next[k] ?? null) === JSON.stringify(fm[k] ?? null);
   const changed = ["title", "labels", "refs", "fields"].filter((k) => !same(k));
-  return changed.length > 0 ? { next, changed } : null;
+  if (newType) changed.push("type");
+  return changed.length > 0 ? { next, changed, type: newType } : null;
 }
 
 /**
@@ -213,8 +268,13 @@ function jobSetFields(deps) {
           CARD_KIND,
           (doc) => {
             doc.frontMatter = plan.next;
+            if (plan.type) applyType(deps, doc, plan.type);
           },
-          { kindOptions: kindOptionsFor(deps, job) },
+          {
+            kindOptions: kindOptionsOf(
+              (deps.jobTypes ?? coreJobTypes)(plan.type ?? job.front.type),
+            ),
+          },
         );
         written = await loadJob(deps, job);
       },
@@ -235,6 +295,15 @@ function jobSetFields(deps) {
               job: args.id,
               data: { fields: plan.changed },
             },
+            ...(plan.type
+              ? [
+                  {
+                    ...typeLogEvent(c.plan.job.front.type, plan.type),
+                    actor: /** @type {string} */ (ctx.actor),
+                    job: args.id,
+                  },
+                ]
+              : []),
           ],
         };
       },

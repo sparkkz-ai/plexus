@@ -2884,7 +2884,7 @@
    "positional": [
     "id"
    ],
-   "summary": "Change a job's title, labels, refs or type fields.",
+   "summary": "Change a job's title, type, labels, refs or type fields.",
    "effect": "local",
    "transport": [
     "cli",
@@ -2902,6 +2902,10 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 200
+     },
+     "type": {
+      "type": "string",
+      "description": "Change the job's type to this known job type. Sections of the old type stay; missing sections of the new type are added empty. Logged as `type: old -> new`."
      },
      "labels": {
       "type": "array",
@@ -3073,6 +3077,10 @@
        }
       ],
       "description": "null: expect the document not to exist yet (README section 4.2)."
+     },
+     "type": {
+      "type": "string",
+      "description": "Also change the job's type to this known job type (as job.setFields type), in the same write as the move."
      }
     },
     "required": [
