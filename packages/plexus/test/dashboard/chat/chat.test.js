@@ -17,6 +17,7 @@ import {
   parseBlocks,
   parseInline,
 } from "../../../src/dashboard/shell/assets/chat/markdown.js";
+import { replaceErrorText } from "../../../src/dashboard/shell/assets/chat/replace-orchestrator.js";
 import { startErrorText } from "../../../src/dashboard/shell/assets/chat/start-orchestrator.js";
 
 const ORCH = "01JQ7Y00000000000000000000";
@@ -186,5 +187,19 @@ test("ui:startErrorText names the cause of a failed orchestrator start", () => {
   assert.match(
     startErrorText({ code: "internal", message: "x" }),
     /server log/,
+  );
+});
+
+test("ui:replaceErrorText names the cause of a failed replace", () => {
+  assert.equal(
+    replaceErrorText({
+      code: "unavailable",
+      message: "host-orca spawn failed: unavailable: Orca is not running.",
+    }),
+    "Could not start the orchestrator: Orca is not running.",
+  );
+  assert.equal(
+    replaceErrorText({ code: "conflict", message: "x" }),
+    "A replacement is already starting.",
   );
 });
