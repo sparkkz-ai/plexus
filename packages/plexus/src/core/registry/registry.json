@@ -128,7 +128,8 @@
   "Outcome": {
    "enum": [
     "completed",
-    "cancelled"
+    "cancelled",
+    "dismissed"
    ]
   },
   "Label": {

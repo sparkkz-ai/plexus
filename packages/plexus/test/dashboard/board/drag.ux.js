@@ -243,6 +243,10 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
     await outcome.getByRole("radio", { name: "Completed" }).isChecked(),
     true,
   );
+  assert.equal(
+    await outcome.getByRole("radio", { name: "Dismissed" }).count(),
+    1,
+  );
   await outcome.getByRole("radio", { name: "Cancelled" }).check();
   await outcome.getByRole("button", { name: "Move" }).click();
   let confirm = page.getByRole("dialog", { name: "Mark b as cancelled?" });

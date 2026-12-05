@@ -130,7 +130,7 @@ export async function runTriage(ctx, button, card, changed) {
     }
     const moved = await ctx.run(
       "job.move",
-      { id, status: "done", outcome: "cancelled" },
+      { id, status: "done", outcome: "dismissed" },
       { thing: id },
     );
     if (moved === undefined) return;

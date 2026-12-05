@@ -211,7 +211,7 @@ test("ux:UX-board-triage-03 a triaged job in Incoming has Dismiss and Start work
   assert.deepEqual(sent[0].args, {
     id: "note",
     status: "done",
-    outcome: "cancelled",
+    outcome: "dismissed",
   });
 
   const review = page.locator('[data-card="job:rev"]');

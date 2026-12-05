@@ -16,7 +16,7 @@ import { compileCustomSchema, validate } from "../schemas/index.js";
  * @property {string} title
  * @property {string} tile
  * @property {string | null} status
- * @property {"completed" | "cancelled" | null} outcome
+ * @property {"completed" | "cancelled" | "dismissed" | null} outcome
  * @property {string | null} waiting_on
  * @property {string[]} labels
  * @property {Ref[]} refs

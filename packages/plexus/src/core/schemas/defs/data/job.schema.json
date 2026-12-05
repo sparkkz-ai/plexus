@@ -9,7 +9,7 @@
   "properties": {
     "type": { "$ref": "common.schema.json#/$defs/slug", "description": "A job type name from the job type registry. Core ships task." },
     "status": { "enum": ["todo", "active", "waiting", "parked", "done"] },
-    "outcome": { "enum": ["completed", "cancelled"] },
+    "outcome": { "enum": ["completed", "cancelled", "dismissed"] },
     "title": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\\n]+$" },
     "refs": {
       "type": "array",

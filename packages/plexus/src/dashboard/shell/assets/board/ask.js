@@ -80,6 +80,7 @@ export async function askOutcome(id) {
           h("legend", {}, "Outcome"),
           radio("completed", "Completed"),
           radio("cancelled", "Cancelled"),
+          radio("dismissed", "Dismissed"),
         ),
         h(
           "div",
