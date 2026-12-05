@@ -15,6 +15,7 @@ import { errorText } from "../errors.js";
 import { clockText, timeText } from "../time.js";
 import { showToast } from "../toasts.js";
 import { fileLink } from "./files.js";
+import { linkRef, rememberUrls, titleContent } from "./links.js";
 import { popupSections, runFiles, wholeSeconds } from "./model.js";
 import { callRenderer, onRenderers, rendererFor } from "./renderers.js";
 
@@ -838,7 +839,8 @@ export function jobPopup(el, slug, ctx, failed) {
     load,
     failed,
     render: ({ job, refs, outbox, reminders, pending }) => {
-      title.textContent = job.title;
+      rememberUrls(refs);
+      title.replaceChildren(titleContent(job.title, linkRef(job)));
       const pkg = contributed(job);
       if (pkg && "node" in pkg) {
         return [

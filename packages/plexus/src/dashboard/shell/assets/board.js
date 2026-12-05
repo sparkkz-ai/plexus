@@ -24,6 +24,7 @@ import {
 } from "./board/model.js";
 import { openNewJob } from "./board/new-job.js";
 import { triageRow } from "./board/triage.js";
+import { hydrateLinks } from "./card/links.js";
 import { onRenderers } from "./card/renderers.js";
 import { tileContent } from "./card/tile.js";
 import { actionButtons } from "./contributions.js";
@@ -853,6 +854,10 @@ export const boardView = {
             (cols.find((c) => c.cards.length > 0) ?? cols[0])?.id ?? null;
         }
         queueMicrotask(() => {
+          void hydrateLinks(body, async (refs) => {
+            const reply = await ctx.api.read("ref.get", { refs });
+            return reply.result?.items ?? [];
+          });
           renderSwitcher();
           const active = document.activeElement;
           if (
