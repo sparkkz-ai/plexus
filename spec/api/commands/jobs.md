@@ -13,6 +13,8 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `job.setSection` | `plexus job set-section <id> <section>` | local: agent, user | no | `id`: JobId<br>`section`: string<br>`text`: Markdown<br>`mode`?: replace \| append<br>`expect_rev`?: Rev or null | {id, section, rev} |
 | `job.log` | `plexus job log <id>` | local: agent, user | no | `id`: JobId<br>`text`: string | Event |
 | `job.decide` | `plexus job decide <id>` | local: agent, user | no | `id`: JobId<br>`text`: string | Event |
+| `job.addFile` | `plexus job add-file <id> <path>` | local: agent, user | yes | `id`: JobId<br>`path`: string<br>`label`?: string | {id, files} |
+| `job.removeFile` | `plexus job remove-file <id> <path>` | local: agent, user | no | `id`: JobId<br>`path`: string | {id, files} |
 | `job.setCharter` | `plexus job set-charter <id>` | local: agent, user | yes | `id`: JobId<br>`text`: Markdown<br>`expect_rev`?: Rev or null | {id, rev} |
 | `ref.parse` | `plexus ref parse` | read: agent, reviewer, user | yes | `text`: string | {refs} |
 | `ref.get` | `plexus ref get` | read: agent, reviewer, user | yes | `refs`: Ref[]<br>`refresh`?: boolean | {items} |
@@ -169,6 +171,39 @@ Example:
 
 ```json
 { "input": { "id": "node22", "text": "Pin the runner image by digest, not tag." }, "output": "(Event type job.decision)" }
+```
+
+## job.addFile
+
+Register a file as belonging to the job, so the dashboard lists it under Files with View and Edit.
+
+Stored as a line `- <label>: <path>` of the card's Files section; the path is relative to the job folder when the file is inside it, else starts with /. Registering the same file again changes its label. The job's job.md, its runs' reports and briefs and its notes are listed without being registered.
+
+Errors:
+
+- `not_found`: The job does not exist, or the file does not exist.
+- `invalid`: The path leaves the data folder, is under .plexus/, .git/ or a run's attachments/, is not a regular file, or the job already has 50 registered files.
+
+Example:
+
+```json
+{ "input": { "id": "node22", "path": "runs/1/work/plan.md", "label": "Migration plan" }, "output": { "id": "node22", "files": [ { "label": "Migration plan", "path": "runs/1/work/plan.md" } ] } }
+```
+
+## job.removeFile
+
+Stop listing a registered file under the job's Files. The file itself is not touched.
+
+Only registered files can be removed; the listed job.md, reports, briefs and notes are found, not stored.
+
+Errors:
+
+- `not_found`: The job does not exist, or the path is not a registered file of the job.
+
+Example:
+
+```json
+{ "input": { "id": "node22", "path": "runs/1/work/plan.md" }, "output": { "id": "node22", "files": [] } }
 ```
 
 ## job.setCharter

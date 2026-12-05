@@ -2,11 +2,10 @@
 // `server.stop`, `server.restart`, `event.list` and `file.open`.
 
 import { execFile as nodeExecFile, spawn } from "node:child_process";
-import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { resolveDataFile } from "../../jobs/files.js";
 import { actorView } from "../../outbox/view.js";
-import { CommandError } from "../../registry/errors.js";
 import { DEFAULT_LIMIT, encodeCursor } from "../../registry/paging.js";
 import { openerFor } from "./opener.js";
 
@@ -152,46 +151,13 @@ export function createServerCommands(deps) {
 
     /** @param {{ path: string, folder?: "data" | "config" }} args */
     async "file.open"(args) {
-      const root = path.resolve(
-        args.folder === "config" ? deps.configDir : deps.dataDir,
+      const { abs } = await resolveDataFile(
+        {
+          dataDir: args.folder === "config" ? deps.configDir : deps.dataDir,
+          platform,
+        },
+        args.path,
       );
-      const invalid = (/** @type {string} */ why) =>
-        new CommandError("invalid", `${args.path} ${why}.`);
-      if (path.isAbsolute(args.path) || /^[A-Za-z]:/.test(args.path)) {
-        throw invalid("is not a path relative to the folder");
-      }
-      const abs = path.resolve(root, ...args.path.split(/[\\/]/));
-      const fold = platform === "darwin" || platform === "win32";
-      /** @param {string} base @param {string} target */
-      const contain = (base, target) => {
-        const rel = path.relative(base, target);
-        const parts = rel
-          .split(path.sep)
-          .map((p) => (fold ? p.toLowerCase() : p));
-        if (rel === "" || parts[0] === ".." || path.isAbsolute(rel)) {
-          throw invalid("leaves the folder");
-        }
-        if (parts[0] === ".plexus" || parts[0] === ".git") {
-          throw invalid(`is under ${parts[0]}/`);
-        }
-        if (
-          parts.some((p, i) => p === "runs" && parts[i + 2] === "attachments")
-        ) {
-          throw invalid("is under a run's attachments/");
-        }
-      };
-      contain(root, abs);
-      let real;
-      let stat;
-      try {
-        real = await fs.realpath(abs);
-        stat = await fs.stat(real);
-      } catch {
-        throw new CommandError("not_found", `${args.path} does not exist.`);
-      }
-      // A symlink must not lead outside the folder or into a refused part.
-      contain(await fs.realpath(root), real);
-      if (!stat.isFile()) throw invalid("is not a regular file");
       const [file, argv] = openerFor(platform, abs);
       await execFile(file, argv);
       return { path: abs };

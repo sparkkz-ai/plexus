@@ -1,0 +1,95 @@
+/* The `/view` page: a file rendered for a browser tab. Uses the core tokens. */
+html {
+  background: var(--px-bg);
+  color: var(--px-ink);
+  font:
+    15px / 1.55 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+body {
+  margin: 0;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 20px;
+  background: var(--px-surface);
+  border-bottom: 1px solid var(--px-line);
+}
+header .path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+header form {
+  margin: 0;
+}
+button {
+  font: inherit;
+  font-size: 13px;
+  padding: 2px 12px;
+  color: var(--px-ink);
+  background: var(--px-card);
+  border: 1px solid var(--px-line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+a {
+  color: var(--px-accent);
+}
+:focus-visible {
+  outline: 2px solid var(--px-focus);
+  outline-offset: 2px;
+}
+main {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 16px 20px 32px;
+}
+main pre,
+main code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+main pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  background: var(--px-card);
+  border: 1px solid var(--px-line);
+  border-radius: 8px;
+}
+main.md pre {
+  white-space: pre;
+}
+main:not(.md) pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+main table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+main th,
+main td {
+  padding: 4px 10px;
+  border: 1px solid var(--px-line);
+}
+main blockquote {
+  margin-left: 0;
+  padding-left: 14px;
+  color: var(--px-muted);
+  border-left: 3px solid var(--px-line);
+}
+footer {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0 20px 24px;
+  font-size: 12px;
+  color: var(--px-muted);
+}

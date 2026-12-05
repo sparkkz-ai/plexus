@@ -41,6 +41,7 @@ const CONTENT_ONLY = [
   "skills/triage/SKILL.md",
   "fragments/triage.md",
   "fragments/sessions.md",
+  "fragments/files.md",
   "job-types/alert.yaml",
   "job-types/fyi.yaml",
   "job-types/review.yaml",
@@ -260,6 +261,10 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     {
       file: "fragments/sessions.md",
       roles: ["orchestrator", "job_orchestrator"],
+    },
+    {
+      file: "fragments/files.md",
+      roles: ["orchestrator", "job_orchestrator", "worker"],
     },
   ]);
   const core = await loadLayer(CONTENT);
@@ -644,5 +649,25 @@ test("plan:WT-1-placing coordinators are told to omit the placement for a run th
   }
   for (const role of ["worker", "reviewer", "poll"]) {
     assert.doesNotMatch(text(role), /## Placing sessions/, role);
+  }
+});
+
+test("plan:UI6-files-fragment orchestrators and workers are told to register a job's other files with job.addFile", async () => {
+  const core = await loadLayer(CONTENT);
+  const resolution = resolveLayers([core]);
+  const text = (/** @type {string} */ role) =>
+    assembleRole({
+      resolution,
+      core,
+      role,
+      profile: null,
+      footer: FOOTER_VALUES[role],
+    }).text;
+  for (const role of ["orchestrator", "job_orchestrator", "worker"]) {
+    assert.match(text(role), /## Job files/, role);
+    assert.match(text(role), /`job\.addFile/, role);
+  }
+  for (const role of ["reviewer", "poll"]) {
+    assert.doesNotMatch(text(role), /## Job files/, role);
   }
 });
