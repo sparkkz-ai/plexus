@@ -439,3 +439,23 @@ test("behaviour:SL1-09 the manifest declaration must be https or loopback and na
   assert.equal(readDecl({ ...good, scopes_default: "a" }, DECLARED), null);
   assert.equal(readDecl(undefined, DECLARED), null);
 });
+
+test(
+  "behaviour:SL3-11 a completed sign-in tells the server so it can poll the plugin",
+  OPTS,
+  async () => {
+    /** @type {string[]} */
+    const signed = [];
+    const t = await setup({
+      signedIn: (/** @type {string} */ id) => signed.push(id),
+    });
+    try {
+      const { answer } = await signIn(t);
+      assert.equal(answer.status, 200);
+      assert.deepEqual(signed, ["integration-slack"]);
+    } finally {
+      t.oauth.close();
+      t.idp.server.close();
+    }
+  },
+);

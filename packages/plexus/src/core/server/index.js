@@ -512,6 +512,18 @@ export async function startServer(options) {
         },
       );
     };
+    // A run of the plugin's `poll:<id>` entry, as `schedule.run` starts one.
+    // Not needed when none exists or one is already running.
+    const pollNow = async (/** @type {string} */ id) => {
+      try {
+        await scheduler.run?.({ id: `poll:${id}` });
+      } catch (err) {
+        const code = /** @type {any} */ (err)?.code;
+        if (code !== "conflict" && code !== "not_found") {
+          log(`poll after enabling ${id}: ${errorText(err)}`, err);
+        }
+      }
+    };
     const intake = createIntake({
       firstPollDone: (id) => resetBackfill(id, `schedule:poll:${id}`),
       get plugins() {
@@ -654,6 +666,7 @@ export async function startServer(options) {
       fetch: options.fetch,
       randomBytes: options.randomBytes,
       secretChanged: (name) => supervisor?.secretChanged(name),
+      signedIn: (id) => pollNow(id),
       log,
     });
     supervisor = createSupervisor({
@@ -889,6 +902,14 @@ export async function startServer(options) {
         await regenerateAgentFiles();
       },
     );
+    const enableBase = table["plugin.enable"];
+    if (enableBase) {
+      table["plugin.enable"] = async (args, c) => {
+        const result = await enableBase(args, c);
+        await pollNow(/** @type {string} */ (args.id));
+        return result;
+      };
+    }
     const handlers = { ...table, ...options.handlers };
     const invoke = createInvoke({
       registry,
