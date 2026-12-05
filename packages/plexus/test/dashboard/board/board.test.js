@@ -13,6 +13,7 @@ import {
   integrationHealth,
   jobIdFromTitle,
   labelChange,
+  layoutColumns,
   orchestratedJobs,
   outboxCards,
   projectOf,
@@ -261,29 +262,66 @@ test("plan:DB-2a-6 labels: the project name, the board's labels, and adding a se
   assert.equal(labelChange(["ci"], "  "), null);
 });
 
-test("ui:groups the columns into Incoming, In Progress, To Do and Done, counting cards", () => {
-  const col = (/** @type {string} */ id, /** @type {number} */ n) => ({
+test("ui:layoutColumns tags each section with its row, puts the To triage strip first and the Outbox before the done row", () => {
+  const section = (/** @type {string} */ id, /** @type {number} */ n) => ({
     id,
     title: id,
+    match: id === "todo" ? { status: ["todo"] } : { type: [id] },
     cards: Array.from({ length: n }, (_, i) => card(`${id}${i}`)),
   });
-  const groups = groupColumns(
-    ["inbox", "reviews", "todo", "active", "waiting", "parked", "done"].map(
-      (id, i) => col(id, i),
-    ),
-  );
+  const result = {
+    rows: [
+      {
+        id: "incoming",
+        title: "Incoming",
+        collapsed: false,
+        sections: [section("fyi", 1), section("alert", 2)],
+      },
+      {
+        id: "todo",
+        title: "To do",
+        collapsed: false,
+        sections: [section("todo", 3)],
+      },
+      {
+        id: "done",
+        title: "Done / Parked",
+        collapsed: true,
+        sections: [section("done", 4)],
+      },
+    ],
+  };
+  const cols = layoutColumns(result, [card("raw")], [card("act")]);
   assert.deepEqual(
-    groups.map((g) => [g.id, g.columns.map((c) => c.id), g.cards]),
+    cols.map((c) => [c.row, c.id, c.kind]),
     [
-      ["incoming", ["inbox", "reviews"], 1],
-      ["progress", ["active", "waiting"], 3 + 4],
-      ["todo", ["todo", "parked"], 2 + 5],
-      ["done", ["done"], 6],
+      ["incoming", "inbox", "inbox"],
+      ["incoming", "fyi", "section"],
+      ["incoming", "alert", "section"],
+      ["todo", "todo", "section"],
+      ["outbox", "outbox", "outbox"],
+      ["done", "done", "section"],
     ],
   );
   assert.deepEqual(
-    groupColumns([col("done", 1)]).map((g) => g.id),
-    ["done"],
+    cols.filter((c) => c.newJob).map((c) => c.id),
+    ["todo"],
+    "the + belongs to the first plain todo section",
+  );
+  const groups = groupColumns(cols);
+  assert.deepEqual(
+    groups.map((g) => [g.id, g.collapsed, g.columns.map((c) => c.id), g.cards]),
+    [
+      ["incoming", false, ["inbox", "fyi", "alert"], 1 + 1 + 2],
+      ["todo", false, ["todo"], 3],
+      ["outbox", false, ["outbox"], 1],
+      ["done", true, ["done"], 4],
+    ],
+  );
+  assert.deepEqual(
+    layoutColumns({ rows: result.rows.slice(0, 1) }, [], []).map((c) => c.id),
+    ["inbox", "fyi", "alert", "outbox"],
+    "without a done row the Outbox is last",
   );
 });
 
@@ -371,12 +409,5 @@ test("ui:outboxCards keeps the actions that wait for the user and the failed one
       ["action:2", "Failed", "jira comment · BF-1"],
       ["action:1", "Needs you", "jira comment · BF-1"],
     ],
-  );
-  const groups = groupColumns(
-    ["todo", "outbox", "done"].map((id) => ({ id, title: id, cards: [] })),
-  );
-  assert.deepEqual(
-    groups.map((g) => g.id),
-    ["todo", "outbox", "done"],
   );
 });

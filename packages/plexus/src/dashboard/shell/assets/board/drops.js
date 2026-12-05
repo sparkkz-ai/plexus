@@ -6,12 +6,12 @@ import { stepTarget } from "../moves.js";
 
 /**
  * @typedef {{ id: string, title: string, status: string | null, kind?: string, labels?: string[], refs?: { system: string, kind: string }[] }} Card
- * @typedef {{ id: string, title: string, kind?: string, cards: Card[] }} Column
+ * @typedef {{ id: string, title: string, kind?: string, match?: Record<string, string[]>, cards: Card[] }} Column
  * @typedef {{ id: string, title?: string, match?: Record<string, string[]> }} WorkColumn
  *   A work column of the `board.columns` config.
  * @typedef {import("../moves.js").Target} Target
  * @typedef {{ refused: string }} Refused
- * @typedef {{ accept: { item: string, status: string, labels: string[] } }} Accept
+ * @typedef {{ accept: { item: string, status: string, labels: string[], type?: string } }} Accept
  * @typedef {{ args: Record<string, any>, prompt: "waiting" | "done" | null,
  *   columns: Column[], column: string, position: number, total: number }} Move
  */
@@ -21,6 +21,8 @@ export const RULE_TEXT =
 export const INBOX_TEXT = "Only new items and due reminders show in the Inbox";
 const OUTBOX_TEXT = "The Outbox row shows actions waiting for you";
 const NOT_MATCHED = "The card does not match this column's rule";
+const UNPLACED_TEXT =
+  "These jobs match no section; edit the card or the board rows";
 const ACCEPT_FIRST = "Accept the item into To do, Active or Parked first";
 const NOT_MOVABLE = "This card does not move";
 
@@ -72,6 +74,16 @@ function locate(columns, cardId) {
 }
 
 /**
+ * The rule of a column: a section carries its `match`; a work column of
+ * `board.columns` is looked up.
+ * @param {Column} column
+ * @param {WorkColumn[]} work
+ */
+function matchOf(column, work) {
+  return column.match ?? work.find((w) => w.id === column.id)?.match;
+}
+
+/**
  * The status a job takes in a column, or a refusal.
  * @param {Card} card
  * @param {Column} to
@@ -81,6 +93,25 @@ function locate(columns, cardId) {
 function landing(card, to, work) {
   if (to.id === "inbox") return { refused: INBOX_TEXT };
   if (to.id === "outbox") return { refused: OUTBOX_TEXT };
+  if (to.id === "unplaced") return { refused: UNPLACED_TEXT };
+  if (to.kind === "section") {
+    const match = to.match ?? {};
+    const type = String(card.kind ?? "").replace(/^job:/, "");
+    if (match.type && !match.type.includes(type)) {
+      return {
+        refused: `${to.title} only takes ${match.type.join(" or ")} jobs`,
+      };
+    }
+    if (!meetsOthers(card, match)) return { refused: NOT_MATCHED };
+    const status = String(card.status ?? "todo");
+    return {
+      status:
+        match.status && !match.status.includes(status)
+          ? match.status[0]
+          : status,
+      label: columnLabel(match),
+    };
+  }
   if (to.kind !== "work") return { status: to.id, label: null };
   const match = work.find((w) => w.id === to.id)?.match;
   const label = columnLabel(match);
@@ -111,7 +142,11 @@ export function planDrop(columns, work, cardId, target) {
   if (cardId.startsWith("inbox:")) {
     if (to.id === from.column.id) return null;
     const land = landing(
-      { ...card, status: "todo", kind: "job:task" },
+      {
+        ...card,
+        status: "todo",
+        kind: `job:${matchOf(to, work)?.type?.[0] ?? "task"}`,
+      },
       to,
       work,
     );
@@ -123,6 +158,9 @@ export function planDrop(columns, work, cardId, target) {
         item: cardId.slice("inbox:".length),
         status: land.status,
         labels: land.label ? [land.label] : [],
+        ...(to.kind === "section" && matchOf(to, work)?.type?.[0]
+          ? { type: matchOf(to, work)?.type?.[0] }
+          : {}),
       },
     };
   }
@@ -133,8 +171,10 @@ export function planDrop(columns, work, cardId, target) {
   if ("refused" in land) return land;
 
   const labels = card.labels ?? [];
-  const fromMatch = work.find((w) => w.id === from.column.id)?.match;
-  const fromLabel = from.column.kind === "work" ? columnLabel(fromMatch) : null;
+  const fromMatch = matchOf(from.column, work);
+  const fromLabel = ["work", "section"].includes(from.column.kind ?? "")
+    ? columnLabel(fromMatch)
+    : null;
   /** @type {Record<string, any>} */
   const args = { id: slug(cardId) };
   if (land.status !== card.status) args.status = land.status;

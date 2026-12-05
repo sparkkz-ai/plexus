@@ -12,11 +12,11 @@ import { closeMenu, showMenu } from "./board/menu.js";
 import {
   boardArgs,
   boardLabels,
-  COLLAPSED_BY_DEFAULT,
   filterHash,
   groupColumns,
   inboxCards,
   integrationHealth,
+  layoutColumns,
   orchestratedJobs,
   outboxCards,
   readFilters,
@@ -44,23 +44,34 @@ import { inFlight } from "./write.js";
 const EMPTY_BOARD =
   "No jobs yet. Create one with + in To do, or accept an item from the inbox.";
 const NARROW = "(max-width: 639px)";
-const COLLAPSED_KEY = "px.board.collapsed";
+const COLLAPSED_KEY = "px.board.rows";
 
-/** The collapsed groups, from this browser's storage or the defaults. */
-function collapsedGroups() {
+/**
+ * The rows the user opened or closed in this browser: row id to collapsed.
+ * @returns {Record<string, boolean>}
+ */
+function rowChoices() {
   try {
     const stored = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "null");
-    if (Array.isArray(stored)) return /** @type {string[]} */ (stored);
+    if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+      return stored;
+    }
   } catch {
     // The page works without localStorage.
   }
-  return [...COLLAPSED_BY_DEFAULT];
+  return {};
 }
 
-/** @param {string[]} ids */
-function storeCollapsed(ids) {
+/**
+ * @param {string} id
+ * @param {boolean} collapsed
+ */
+function storeRowChoice(id, collapsed) {
   try {
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(ids));
+    localStorage.setItem(
+      COLLAPSED_KEY,
+      JSON.stringify({ ...rowChoices(), [id]: collapsed }),
+    );
   } catch {
     // The page works without localStorage.
   }
@@ -119,7 +130,7 @@ export const boardView = {
     el.append(section);
 
     /** @returns {Column[]} */
-    const columns = () => shownColumns(last?.result?.columns ?? [], filters);
+    const columns = () => shownColumns(last?.result?.layout ?? [], filters);
     const serverFiltered = () => Object.keys(boardArgs(filters)).length > 0;
 
     /**
@@ -132,19 +143,7 @@ export const boardView = {
       ...reply,
       result: {
         ...reply.result,
-        columns: [
-          { id: "inbox", title: "Inbox", kind: "inbox", cards: inbox },
-          ...(reply.result?.columns ?? []).filter(
-            (/** @type {Column} */ c) =>
-              c.kind !== "inbox" && c.kind !== "outbox",
-          ),
-          {
-            id: "outbox",
-            title: "Outbox",
-            kind: "outbox",
-            cards: outboxCards(outbox),
-          },
-        ],
+        layout: layoutColumns(reply.result, inbox, outboxCards(outbox)),
       },
     });
 
@@ -344,12 +343,13 @@ export const boardView = {
         const card = columns()
           .flatMap((c) => c.cards)
           .find((c) => c.id === cardId);
-        const { item, status, labels } = plan.accept;
+        const { item, status, labels, type } = plan.accept;
         acceptForm(
           ctx,
           { id: item, title: card?.title ?? "" },
           {
             labels,
+            type,
             done: async (result) => {
               if (status !== "todo") {
                 await ctx.run(
@@ -377,7 +377,7 @@ export const boardView = {
         args.outcome = outcome;
       }
       const before = last;
-      last = { ...last, result: { ...last.result, columns: plan.columns } };
+      last = { ...last, result: { ...last.result, layout: plan.columns } };
       screen.apply(last);
       const result = await ctx.run("job.move", args, { thing: id });
       if (result === undefined) {
@@ -538,7 +538,12 @@ export const boardView = {
       if (kind === "focus") focusFrom(cardId, arg);
       else if (kind === "move") {
         if (offline()) return;
-        const to = stepTarget(columns(), cardId, arg);
+        const to = stepTarget(
+          columns(),
+          cardId,
+          arg,
+          (c) => !dropReason(columns(), work, cardId, c.id),
+        );
         if (to) {
           current = to.column;
           void move(cardId, to);
@@ -660,7 +665,7 @@ export const boardView = {
       return h(
         "section",
         {
-          class: "px-column",
+          class: col.kind === "inbox" ? "px-column px-triage" : "px-column",
           style: `flex-grow: ${Math.min(Math.max(count, 1), 3)}`,
           "data-column": col.id,
           "data-current": col.id === current ? "" : null,
@@ -699,7 +704,7 @@ export const boardView = {
             " ",
             h("span", { class: "px-count" }, String(count)),
           ),
-          col.id === "todo"
+          col.newJob
             ? h(
                 "button",
                 {
@@ -725,14 +730,17 @@ export const boardView = {
       );
     };
 
-    /** @param {{ id: string, title: string, columns: Column[], cards: number }} g */
-    const group = (g) => {
+    /** @param {{ id: string, title: string, collapsed: boolean, columns: Column[], cards: number }} g
+     * @param {number} index */
+    const group = (g, index) => {
       const inner = h(
         "div",
         { class: "px-group-body", id: `px-group-${g.id}` },
-        g.columns.map(column),
+        g.columns
+          .filter((c) => c.kind !== "inbox" || c.cards.length > 0)
+          .map(column),
       );
-      const open = !collapsedGroups().includes(g.id);
+      const open = !(rowChoices()[g.id] ?? g.collapsed);
       inner.hidden = !open;
       const toggle = h(
         "button",
@@ -745,9 +753,7 @@ export const boardView = {
             const now = inner.hidden;
             inner.hidden = !now;
             toggle.setAttribute("aria-expanded", String(now));
-            const ids = collapsedGroups().filter((x) => x !== g.id);
-            if (!now) ids.push(g.id);
-            storeCollapsed(ids);
+            storeRowChoice(g.id, !now);
           },
         },
         h("span", { class: "px-chevron", "aria-hidden": "true" }),
@@ -772,7 +778,7 @@ export const boardView = {
                 "Open the Outbox",
               )
             : null,
-          g.id === "incoming" && health.length > 0
+          index === 0 && health.length > 0
             ? h(
                 "span",
                 {
@@ -824,11 +830,11 @@ export const boardView = {
         !serverFiltered() &&
         !filters.needs &&
         !filters.pending &&
-        !hasCards(r.columns ?? []),
+        !hasCards(r.layout ?? []),
       emptyText: EMPTY_BOARD,
       render: (r) => {
         /** @type {Column[]} */
-        const cols = shownColumns(r.columns ?? [], filters);
+        const cols = shownColumns(r.layout ?? [], filters);
         if (!cols.some((c) => c.id === current)) {
           current =
             (cols.find((c) => c.cards.length > 0) ?? cols[0])?.id ?? null;
@@ -845,7 +851,7 @@ export const boardView = {
             focusTile(focusId);
           }
         });
-        return groupColumns(cols).map(group);
+        return groupColumns(cols).map((g, i) => group(g, i));
       },
     });
     /** @param {Reply} reply */

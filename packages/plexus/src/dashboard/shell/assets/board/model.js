@@ -212,39 +212,132 @@ export function labelChange(labels, label) {
   };
 }
 
-/** The groups the page draws the columns in, top to bottom. */
-export const GROUPS = [
-  { id: "incoming", title: "Incoming", of: ["inbox", "<work>"] },
-  { id: "progress", title: "In Progress", of: ["active", "waiting"] },
-  { id: "todo", title: "To Do", of: ["todo", "parked"] },
-  { id: "outbox", title: "Outbox", of: ["outbox"] },
-  { id: "done", title: "Done", of: ["done"] },
-];
-
-/** The groups collapsed until the user opens them. */
-export const COLLAPSED_BY_DEFAULT = ["done"];
+/** Id of the row the page adds for the Outbox. */
+export const OUTBOX_ROW = "outbox";
 
 /**
- * The columns split into the page's groups: Incoming (the Inbox and the
- * work columns), In Progress (Active, Waiting), To Do (To do, Parked) and
- * Done. Only a group with a column is returned; each column keeps the order
- * it has in `columns`.
- * @param {Column[]} columns
- * @returns {{ id: string, title: string, columns: Column[], cards: number }[]}
+ * The rows of a `board.show` result, or rows made from its status and work
+ * columns when it has none (a server without `rows`): Incoming (the work
+ * columns), In progress, To do, Done.
+ * @param {Record<string, any> | undefined} result
+ * @returns {any[]}
+ */
+function rowsOf(result) {
+  if (Array.isArray(result?.rows)) return result.rows;
+  /** @type {Column[]} */
+  const cols = result?.columns ?? [];
+  const status = new Set(["todo", "active", "waiting", "parked", "done"]);
+  /** @type {[string, string, (c: Column) => boolean, boolean][]} */
+  const groups = [
+    ["incoming", "Incoming", (c) => !status.has(c.id), false],
+    [
+      "progress",
+      "In progress",
+      (c) => ["active", "waiting"].includes(c.id),
+      false,
+    ],
+    ["todo", "To do", (c) => ["todo", "parked"].includes(c.id), false],
+    ["done", "Done", (c) => c.id === "done", true],
+  ];
+  return groups.map(([id, title, take, collapsed]) => ({
+    id,
+    title,
+    collapsed,
+    sections: cols.filter(take),
+  }));
+}
+
+/**
+ * The page's flat list of columns, each tagged with its row: the sections
+ * of the rows in order, the Inbox as the "To triage" strip at the top of the
+ * first row, and the Outbox as a row of its own before the row `done` (else
+ * last). A section's `kind` is `section`.
+ * @param {Record<string, any> | undefined} result A `board.show` result.
+ * @param {Card[]} inbox Cards of `inboxCards`.
+ * @param {Card[]} outbox Cards of `outboxCards`.
+ * @returns {(Column & { row: string, rowTitle: string, rowCollapsed: boolean, newJob?: boolean })[]}
+ */
+export function layoutColumns(result, inbox, outbox) {
+  const rows = rowsOf(result).filter((r) => r.sections.length > 0);
+  /** @type {any[]} */
+  const out = [];
+  const outboxAt = rows.findIndex((/** @type {any} */ r) => r.id === "done");
+  const outboxColumn = {
+    id: "outbox",
+    title: "Outbox",
+    kind: "outbox",
+    row: OUTBOX_ROW,
+    rowTitle: "Outbox",
+    rowCollapsed: false,
+    cards: outbox,
+  };
+  let newJob = true;
+  rows.forEach((/** @type {any} */ row, /** @type {number} */ index) => {
+    if (index === (outboxAt >= 0 ? outboxAt : rows.length))
+      out.push(outboxColumn);
+    if (index === 0) {
+      out.push({
+        id: "inbox",
+        title: "To triage",
+        kind: "inbox",
+        row: row.id,
+        rowTitle: row.title,
+        rowCollapsed: row.collapsed === true,
+        cards: inbox,
+      });
+    }
+    for (const section of row.sections) {
+      const match = section.match ?? {};
+      const plainTodo =
+        newJob &&
+        (section.kind === "status"
+          ? section.id === "todo"
+          : Array.isArray(match.status) &&
+            match.status.includes("todo") &&
+            !match.type &&
+            !match.labels_any &&
+            !match.labels_all);
+      if (plainTodo) newJob = false;
+      out.push({
+        ...section,
+        kind: section.kind ?? "section",
+        row: row.id,
+        rowTitle: row.title,
+        rowCollapsed: row.collapsed === true,
+        ...(plainTodo ? { newJob: true } : {}),
+      });
+    }
+  });
+  if (outboxAt < 0 || rows.length === 0) out.push(outboxColumn);
+  return out;
+}
+
+/**
+ * The rows of the page, in order: each with its columns (sections) and the
+ * number of cards in them. A column keeps the order it has in `columns`.
+ * @param {(Column & { row?: string, rowTitle?: string, rowCollapsed?: boolean })[]} columns
+ * @returns {{ id: string, title: string, collapsed: boolean, columns: any[], cards: number }[]}
  */
 export function groupColumns(columns) {
-  const status = new Set(GROUPS.flatMap((g) => g.of));
-  return GROUPS.map((g) => {
-    const cols = columns.filter((c) =>
-      g.of.includes("<work>") && !status.has(c.id) ? true : g.of.includes(c.id),
-    );
-    return {
-      id: g.id,
-      title: g.title,
-      columns: cols,
-      cards: cols.reduce((n, c) => n + c.cards.length, 0),
-    };
-  }).filter((g) => g.columns.length > 0);
+  /** @type {Map<string, { id: string, title: string, collapsed: boolean, columns: any[], cards: number }>} */
+  const rows = new Map();
+  for (const col of columns) {
+    const id = col.row ?? "board";
+    let row = rows.get(id);
+    if (!row) {
+      row = {
+        id,
+        title: col.rowTitle ?? "Board",
+        collapsed: col.rowCollapsed === true,
+        columns: [],
+        cards: 0,
+      };
+      rows.set(id, row);
+    }
+    row.columns.push(col);
+    row.cards += col.cards.length;
+  }
+  return [...rows.values()];
 }
 
 /**
