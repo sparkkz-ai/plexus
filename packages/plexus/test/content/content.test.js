@@ -35,6 +35,9 @@ const SOURCE = path.join(SPEC, "instructions");
 const CONTENT = path.join(PACKAGE, "content");
 const PLUGINS = path.join(PACKAGE, "plugins");
 
+/** Core files that exist only here, not in spec/instructions (SPEC-DEBT 37). */
+const CONTENT_ONLY = ["skills/takeover/SKILL.md"];
+
 /** Footer values per role (behaviour roles.md). @type {Record<string, Record<string, string>>} */
 const FOOTER_VALUES = {
   orchestrator: {
@@ -212,6 +215,7 @@ test("plan:CT-1-parity every copied file equals its spec/instructions source byt
     await files(CONTENT),
     [
       ...(await files(path.join(SOURCE, "core"))),
+      ...CONTENT_ONLY,
       "eval/evaluation.md",
       "plexus-extension.yaml",
     ].sort(),
@@ -237,6 +241,7 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     "skills/propose",
     "skills/extend",
     "skills/review-outward",
+    "skills/takeover",
   ]);
   assert.deepEqual(manifest.fragments, [
     { file: "fragments/rules.md", roles: ROLES },
@@ -540,4 +545,27 @@ test("plan:CT-1-eval the evaluation set holds the twenty scenarios of evaluation
     assert.match(block, /\*\*Expected:\*\*/, `${id} has Expected`);
     assert.match(block, /\*\*Fails if:\*\*/, `${id} has Fails if`);
   }
+});
+
+test("plan:OR1-skill the core layer exposes the takeover skill, which only the user can invoke and which takes over without asking", async () => {
+  const core = await loadLayer(CONTENT);
+  const resolution = resolveLayers([core]);
+  assert.deepEqual(
+    resolution.findings.filter((f) => f.severity === "error"),
+    [],
+  );
+  const skill = resolution.skills.get("takeover");
+  assert.ok(skill, "the takeover skill is resolved");
+  assert.match(skill.text, /^name: takeover$/m);
+  assert.match(skill.text, /^disable-model-invocation: true$/m);
+  for (const step of [
+    "plexus role orchestrator",
+    "plexus session register --role orchestrator",
+    "session.takeover --role orchestrator",
+    "STATE.md",
+    "board.show",
+  ]) {
+    assert.ok(skill.text.includes(step), step);
+  }
+  assert.match(skill.text, /Do not ask/);
 });

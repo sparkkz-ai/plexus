@@ -10,6 +10,7 @@ skills:
   - skills/propose
   - skills/extend
   - skills/review-outward
+  - skills/takeover
 fragments:
   - file: fragments/rules.md
     roles: [orchestrator, job_orchestrator, worker, reviewer, poll]
