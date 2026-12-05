@@ -201,7 +201,7 @@ test("behaviour:SL3-06 a 429 is waited out by Retry-After inside the budget", as
   let n = 0;
   const f = fake({
     ids: [ids[0]],
-    history: (c) => {
+    history: () => {
       if (n++ === 0) {
         return {
           status: 429,
