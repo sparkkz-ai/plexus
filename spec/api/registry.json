@@ -692,7 +692,8 @@
     "starting",
     "live",
     "ended",
-    "lost"
+    "lost",
+    "superseded"
    ]
   },
   "Session": {

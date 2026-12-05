@@ -34,7 +34,7 @@ import {
   worktreePath,
 } from "./commands.js";
 import { holderOf } from "./leases/leases.js";
-import { leaseOf, toSession } from "./view.js";
+import { leaseOf, toSession, viewState } from "./view.js";
 
 /**
  * @typedef {import("./commands.js").SessionsDeps & { log?: (message: string, error: unknown) => void }} Deps
@@ -424,7 +424,9 @@ function sessionList(deps) {
       );
       rows = rows.filter((r) => wanted.has(r.id));
     }
-    if (args.state) rows = rows.filter((r) => args.state.includes(r.state));
+    if (args.state) {
+      rows = rows.filter((r) => args.state.includes(viewState(r)));
+    }
     if (args.role) rows = rows.filter((r) => r.role === args.role);
     if (args.job) rows = rows.filter((r) => r.job === args.job);
     if (args.lease !== undefined) {
