@@ -36,6 +36,19 @@ export function leaseOf(db, id) {
 }
 
 /**
+ * The `SessionState` shown for a row: a live coordinator another session
+ * took the lease from is `superseded` (it stays live in its host until the
+ * user closes it); otherwise the row's state.
+ * @param {Record<string, any>} row
+ * @returns {string}
+ */
+export function viewState(row) {
+  return row.state === "live" && row.end_reason === "superseded"
+    ? "superseded"
+    : row.state;
+}
+
+/**
  * A row as a `Session`.
  * @param {import("node:sqlite").DatabaseSync} db
  * @param {Record<string, any>} row
@@ -73,7 +86,7 @@ export function toSession(db, row, options = {}) {
     cwd: row.cwd ?? null,
     model: row.model ?? null,
     tier: row.tier ?? null,
-    state: row.state,
+    state: viewState(row),
     parent: row.parent ?? null,
     report_to: row.report_to,
     done_at: stamp(row.done_at, timezone),

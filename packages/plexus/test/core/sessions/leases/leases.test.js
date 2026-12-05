@@ -382,3 +382,36 @@ test("plan:SE-2-6 the three SE-2 commands are no longer stubs", () => {
     assert.ok(!NOT_IMPLEMENTED.includes(name), name);
   }
 });
+
+test(
+  "plan:WT-1-4 after a takeover the previous orchestrator is shown superseded, not live, until it takes the lease back",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const a = await h.orchestrator();
+    const b = liveSession(h, "orchestrator", null);
+    await h.ok("session.takeover", { role: "orchestrator" }, b.token);
+    // In its host the old session is still running.
+    assert.equal(h.row(a.session.id).state, "live");
+    const shown = await h.ok("session.list", { role: "orchestrator" });
+    const byId = Object.fromEntries(
+      shown.items.map((/** @type {any} */ s) => [s.id, s.state]),
+    );
+    assert.deepEqual(byId, { [a.session.id]: "superseded", [b.id]: "live" });
+    const live = await h.ok("session.list", {
+      role: "orchestrator",
+      state: ["live"],
+    });
+    assert.deepEqual(
+      live.items.map((/** @type {any} */ s) => s.id),
+      [b.id],
+    );
+    // The old session's token still works; taking the lease back clears it.
+    await h.ok("session.takeover", { role: "orchestrator" }, a.token);
+    const again = await h.ok("session.list", { role: "orchestrator" });
+    const states = Object.fromEntries(
+      again.items.map((/** @type {any} */ s) => [s.id, s.state]),
+    );
+    assert.deepEqual(states, { [a.session.id]: "live", [b.id]: "superseded" });
+  },
+);

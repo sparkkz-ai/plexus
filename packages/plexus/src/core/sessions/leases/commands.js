@@ -102,6 +102,20 @@ function sessionTakeover(deps) {
           const events = [
             /** @type {any} */ (takeLease(tx.db, key, me, tx.nowMs, actor)),
           ];
+          // The previous holder stays live in its host until the user closes
+          // it, but is shown `superseded`; the taker is no longer one.
+          tx.db
+            .prepare(
+              "UPDATE sessions SET end_reason = NULL, rev = rev + 1 WHERE id = ? AND end_reason = 'superseded'",
+            )
+            .run(me);
+          if (previous) {
+            tx.db
+              .prepare(
+                "UPDATE sessions SET end_reason = 'superseded', rev = rev + 1 WHERE id = ? AND state IN ('starting', 'live', 'lost')",
+              )
+              .run(previous);
+          }
           if (previous) {
             events.push(
               message(tx, {
