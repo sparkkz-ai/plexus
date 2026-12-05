@@ -28,7 +28,7 @@ test(
     assert.equal(s.parent, null);
     assert.equal(s.report_to, "user");
     assert.equal(s.name, "plexus");
-    const folder = path.join(path.dirname(h.w.dataDir), "plexus-orchestrator");
+    const folder = path.join(path.dirname(h.w.dataDir), "orchestrator");
     assert.equal(s.cwd, folder);
     assert.ok(fs.statSync(folder).isDirectory());
     const [spawn] = h.plugins.params("spawn");

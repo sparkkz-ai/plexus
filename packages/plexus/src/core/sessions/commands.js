@@ -233,12 +233,12 @@ function startPrompt(deps, role, values, extra, takeover = false) {
 }
 
 /** The folder beside the data folder that `startOrchestrator` uses. */
-const ORCHESTRATOR_FOLDER = "plexus-orchestrator";
+const ORCHESTRATOR_FOLDER = "orchestrator";
 
 /** The folders beside the data folder for sessions started with no placement. */
 const DEFAULT_FOLDERS = Object.freeze({
-  worker: "plexus-workers",
-  job_orchestrator: "plexus-job-orchestrators",
+  worker: "workers",
+  job_orchestrator: "job-orchestrators",
 });
 
 /**
