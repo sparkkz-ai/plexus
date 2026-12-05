@@ -291,7 +291,13 @@ export function createHandlers(options) {
     Object.assign(table, createPolicyHandlers(options.policy));
   else for (const name of POLICY_COMMANDS) table[name] = notImplemented(name);
   if (options.sessions) {
-    Object.assign(table, createSessionCommands(options.sessions));
+    Object.assign(
+      table,
+      createSessionCommands({
+        sendMail: (args, ctx) => table["mail.send"](args, ctx),
+        ...options.sessions,
+      }),
+    );
     Object.assign(table, createLeaseCommands(options.sessions));
   } else {
     for (const name of SESSION_COMMANDS) table[name] = notImplemented(name);

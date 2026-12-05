@@ -245,6 +245,11 @@ export async function openSessionsHarness(t, options = {}) {
     plugins,
     plexus: () => ({ host: "fake", runtime: "fake" }),
     permissionsFor,
+    // A wait moves the fake clock; `h.onSleep` lets a test act meanwhile.
+    sleep: async (/** @type {number} */ ms) => {
+      w.clock.advance(ms);
+      await h.onSleep?.();
+    },
   };
   /** @type {Record<string, any>} */
   const handlers = {
@@ -270,6 +275,8 @@ export async function openSessionsHarness(t, options = {}) {
   });
 
   const h = {
+    /** @type {(() => Promise<void> | void) | null} */
+    onSleep: /** @type {any} */ (null),
     w,
     auth,
     settings,

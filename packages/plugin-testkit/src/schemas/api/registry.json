@@ -4613,6 +4613,11 @@
       "type": "string",
       "description": "Extra text after the standard start prompt.",
       "maxLength": 20000
+     },
+     "replace": {
+      "type": "boolean",
+      "default": false,
+      "description": "Replace the live orchestrator: ask it for its hand-over (up to 90 seconds), then start a new session that takes the lease with session.takeover. The old session is not released or stopped."
      }
     },
     "required": []
@@ -4645,6 +4650,14 @@
         "type": "null"
        }
       ]
+     },
+     "previous": {
+      "$ref": "#/$defs/Ulid",
+      "description": "With replace: the session that held the lease."
+     },
+     "stale_state": {
+      "type": "boolean",
+      "description": "With replace: true when the old orchestrator wrote no hand-over in time."
      }
     },
     "required": [
@@ -4656,7 +4669,7 @@
    "errors": [
     {
      "code": "conflict",
-     "when": "A live session holds the orchestrator lease"
+     "when": "A live session holds the orchestrator lease and replace is not set"
     },
     {
      "code": "invalid",

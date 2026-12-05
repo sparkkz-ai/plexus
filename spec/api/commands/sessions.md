@@ -5,7 +5,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | Command | CLI | Effect, callers | Idempotent | Arguments | Result |
 |---|---|---|---|---|---|
 | `session.start` | `plexus session start` | local: agent, user | no | `role`: worker \| job_orchestrator<br>`job`: JobId<br>`run`?: RunId<br>`tier`?: Tier<br>`placement`?: Placement<br>`name`?: string<br>`keep_open`?: boolean<br>`prompt`?: string | {session, host_call, instructions} |
-| `session.startOrchestrator` | `plexus session start-orchestrator` | user: user | no | `folder`?: string<br>`name`?: string<br>`prompt`?: string | {session, host_call, instructions} |
+| `session.startOrchestrator` | `plexus session start-orchestrator` | user: user | no | `folder`?: string<br>`name`?: string<br>`prompt`?: string<br>`replace`?: boolean | {session, host_call, instructions, previous, stale_state} |
 | `session.confirm` | `plexus session confirm <session>` | local: agent, user | yes | `session`: IdIn<br>`host_ref`: object | Session |
 | `session.register` | `plexus session register` | local: agent, user | no | `role`: Role<br>`job`?: JobId<br>`run`?: RunId<br>`session`?: IdIn<br>`env`: object<br>`pids`?: integer[] | {session, lease, token, environment, pid} |
 | `session.done` | `plexus session done` | local: agent, user | yes | `session`?: IdIn | Session |
@@ -45,7 +45,7 @@ Like session.start for a role that has no job. The model is the runtime's orches
 
 Errors:
 
-- `conflict`: A live session holds the orchestrator lease.
+- `conflict`: A live session holds the orchestrator lease and replace is not set.
 - `invalid`: folder is not absolute or cannot be created.
 - `unsupported`: The host's spawn capability is none.
 - `unavailable`: The host or runtime plugin is not enabled, timed out or refused the start (for example Orca is not running).
