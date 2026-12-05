@@ -312,6 +312,30 @@ test("ui:integration health reads the plugin state and its poll schedule", () =>
   assert.equal(out[2].text, "slack: ready");
 });
 
+test("ui:integration health carries a failed poll's last_error, else its reason", () => {
+  const plugins = [
+    { id: "slack", interface: "integration", state: "ready" },
+    { id: "jira", interface: "integration", state: "ready" },
+  ];
+  const out = integrationHealth(plugins, [
+    {
+      id: "poll:slack",
+      last_run: "2027-03-03T10:04:00Z",
+      last_exit: "failed",
+      last_reason: null,
+      last_error: "timeout: poll did not answer in time",
+    },
+    {
+      id: "poll:jira",
+      last_run: "2027-03-03T10:04:00Z",
+      last_exit: "skipped",
+      last_reason: "outside working hours",
+    },
+  ]);
+  assert.equal(out[0].error, "timeout: poll did not answer in time");
+  assert.equal(out[1].error, "outside working hours");
+});
+
 test("ui:only live job orchestrator sessions mark their jobs", () => {
   const set = orchestratedJobs([
     { role: "job_orchestrator", state: "live", job: "a" },

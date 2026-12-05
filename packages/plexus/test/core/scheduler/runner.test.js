@@ -600,6 +600,7 @@ test(
       last_run: "2027-03-03T10:00:00+00:00",
       last_exit: "ok",
       last_reason: null,
+      last_error: null,
       last_duration_ms: 0,
       next_run: "2027-03-03T10:15:00+00:00",
     });

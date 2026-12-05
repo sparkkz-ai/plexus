@@ -405,6 +405,7 @@ export function createScheduler(options = {}) {
             last_run: iso(row.last_started_at ?? null),
             last_exit: row.last_exit ?? null,
             last_reason: row.last_reason ?? null,
+            last_error: row.last_error ?? null,
             last_duration_ms: row.last_duration_ms ?? null,
             next_run: iso(nextDue(e.id)),
           };

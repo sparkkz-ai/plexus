@@ -325,6 +325,7 @@ function pluginRows(plugin, ctx, refetch, settings) {
             },
           );
           refetch();
+          void settings.sections.get(plugin.id)?.reload();
         },
       },
       label,
@@ -344,7 +345,10 @@ function pluginRows(plugin, ctx, refetch, settings) {
           )
           .then(refetch);
       },
-      changed: refetch,
+      changed: () => {
+        refetch();
+        void settings.sections.get(plugin.id)?.reload();
+      },
     });
     settings.sections.set(plugin.id, section);
   }
@@ -551,7 +555,26 @@ export const pluginsTab = {
       ],
     });
     refetch();
-    return { refetch };
+    return {
+      refetch,
+      // A poll ending, a plugin changing state or a config change can alter
+      // what a plugin's form shows (backfill_hours is reset by the server).
+      events(events) {
+        if (
+          !events.some(
+            (e) =>
+              e.type === "schedule.run" ||
+              e.type === "plugin.state" ||
+              e.type === "config.changed",
+          )
+        ) {
+          return;
+        }
+        for (const id of settings.open)
+          void settings.sections.get(id)?.reload();
+        refetch();
+      },
+    };
   },
 };
 

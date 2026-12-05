@@ -387,9 +387,41 @@ export function createPluginSettings(plugin, ctx, actions) {
   });
   let loaded = false;
 
+  // What the form on screen was built from or last saved, and whether the
+  // user has edited it since.
+  /** @type {() => Record<string, any> | null} */
+  let formValues = () => null;
+  /** @type {() => boolean} */
+  let formDirty = () => false;
+
+  /**
+   * Reads the plugin's config again after something changed it (enable,
+   * disable, sign-out, a poll) and redraws only when it differs from what the
+   * form shows. A form being edited is left alone.
+   */
+  async function reload() {
+    if (!loaded || formDirty()) return;
+    try {
+      const reply = await ctx.api.read("config.show", {
+        key: `plugins.${plugin.id}`,
+      });
+      const { values } = settingsOf(reply.result.values, plugin.id);
+      const shown = formValues();
+      if (shown && JSON.stringify(shown) === JSON.stringify(values)) return;
+    } catch (err) {
+      if (!(err instanceof ApiError && err.code === "not_found")) return;
+      if (Object.keys(formValues() ?? {}).length === 0) return;
+    }
+    if (formDirty()) return;
+    loaded = false;
+    await load();
+  }
+
   async function load() {
     if (loaded) return;
     loaded = true;
+    formValues = () => null;
+    formDirty = () => false;
     el.replaceChildren(h("p", { class: "px-muted" }, "Loading…"));
     /** @type {Record<string, { value: unknown, layer: string }>} */
     let shown = {};
@@ -449,6 +481,11 @@ export function createPluginSettings(plugin, ctx, actions) {
       values: before,
       idBase: `px-pf-${plugin.id}`,
     });
+    formValues = () => before;
+    formDirty = () => {
+      const read = form.read();
+      return !read.ok || saveCalls(plugin.id, before, read.value).length > 0;
+    };
     const status = h("p", { class: "px-help", role: "status" });
     const save = /** @type {HTMLButtonElement} */ (
       h(
@@ -515,5 +552,5 @@ export function createPluginSettings(plugin, ctx, actions) {
     );
   }
 
-  return { el, load };
+  return { el, load, reload };
 }

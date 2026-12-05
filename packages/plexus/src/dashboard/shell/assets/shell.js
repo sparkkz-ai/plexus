@@ -232,6 +232,64 @@ function refetchAll() {
   chat?.refetch();
 }
 
+const POLL_WAIT_MS = 130000;
+
+/**
+ * The header's Refresh: reloads everything, then runs every enabled
+ * integration's poll (`schedule.run poll:<id>`, as the command does), skipping
+ * one that is already running. Resolves when those polls have ended, after
+ * toasting the error of each that failed.
+ */
+async function refreshAndPoll() {
+  refetchAll();
+  /** @type {string[]} */
+  let started = [];
+  try {
+    const [plugins, schedules] = await Promise.all([
+      api.read("plugin.list"),
+      api.read("schedule.list"),
+    ]);
+    const off = new Set(
+      plugins.result.plugins
+        .filter((/** @type {any} */ p) => p.state === "disabled")
+        .map((/** @type {any} */ p) => `poll:${p.id}`),
+    );
+    const due = schedules.result.schedules.filter(
+      (/** @type {any} */ s) =>
+        s.id.startsWith("poll:") && !s.running && !off.has(s.id),
+    );
+    const runs = await Promise.all(
+      due.map((/** @type {any} */ s) =>
+        api.write("schedule.run", { id: s.id }).then(
+          () => s.id,
+          () => null,
+        ),
+      ),
+    );
+    started = runs.filter((id) => id !== null);
+    const until = Date.now() + POLL_WAIT_MS;
+    /** @type {any[]} */
+    let list = [];
+    while (started.length > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      list = (await api.read("schedule.list")).result.schedules;
+      const busy = list.some(
+        (/** @type {any} */ s) => started.includes(s.id) && s.running,
+      );
+      if (!busy || Date.now() > until) break;
+    }
+    for (const s of list) {
+      if (!started.includes(s.id) || s.last_exit === "ok") continue;
+      const why = s.last_error ?? s.last_reason ?? s.last_exit ?? "failed";
+      showToast(`${s.id}: ${why}`, { error: true });
+    }
+  } catch (err) {
+    if (!(err instanceof api.NetworkError))
+      showToast(String(err), { error: true });
+  }
+  if (started.length > 0) refetchAll();
+}
+
 /** @param {string} name */
 function viewFor(name) {
   return views.get(name) ?? placeholderView(TITLES[name] ?? name);
@@ -406,7 +464,7 @@ function boot() {
     run: (command) => run(command),
     chat: () => panel.toggle(true),
     toggleChat: () => panel.toggle(),
-    refresh: refetchAll,
+    refresh: refreshAndPoll,
   });
   header = hdr;
   boardListeners.add((reply) => hdr.board(reply.result));
