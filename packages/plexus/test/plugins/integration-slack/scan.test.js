@@ -74,10 +74,13 @@ const msg = (
   user = "U0OTHER01",
 ) => ({ type: "message", ts, user, text });
 
+const clock = { ms: 1764400000000 };
+
 /** @param {Record<string, any>} routes @param {any} [secrets] */
 async function started(routes, secrets = { slack_token: "xoxp-fake" }) {
+  clock.ms = 1764400000000;
   const { ctx, requests } = fakeCtx({ [url("auth.test")]: AUTH, ...routes });
-  const plugin = createPlugin({ now: () => 1764400000000 });
+  const plugin = createPlugin({ now: () => clock.ms });
   assert.deepEqual(await plugin.init({ config: {}, secrets }, ctx), {
     ok: true,
   });
@@ -92,15 +95,13 @@ test("behaviour:SL1-20 without search:read the scan reads watched channels and d
     [CONVERSATIONS]: ok({
       channels: [{ id: "D0DIRECT1" }, { id: "G0GROUP01" }, { id: "C0WATCH01" }],
     }),
-    [latest("D0DIRECT1")]: ok({ messages: [msg("1764400100.000100", "old")] }),
-    [latest("G0GROUP01")]: ok({ messages: [] }),
     [since("C0WATCH01", "1764400000.000100")]: ok({
       messages: [
         msg("1764400300.000100", `${MENTION} watched`),
         msg("1764400200.000100", "plain watched message"),
       ],
     }),
-    [since("D0DIRECT1", "1764400100.000100")]: ok({
+    [since("D0DIRECT1", "1764400000.000000")]: ok({
       messages: [
         msg("1764400500.000100", "no mention here"),
         msg("1764400400.000100", `${MENTION} direct`),
@@ -119,12 +120,18 @@ test("behaviour:SL1-20 without search:read the scan reads watched channels and d
   const cursor = JSON.parse(first.cursor);
   assert.deepEqual(Object.keys(cursor).sort(), [
     "C0WATCH01",
-    "D0DIRECT1",
-    "G0GROUP01",
+    "_dm_floor",
+    "_dm_listed",
   ]);
-  assert.equal(cursor.mentions, undefined);
-  assert.equal(cursor.D0DIRECT1, "1764400100.000100");
+  assert.equal(cursor._dm_floor, "1764400000.000000");
+  assert.equal(
+    requests.some((r) => r.includes("D0DIRECT1") || r.includes("G0GROUP01")),
+    false,
+    "a baseline poll reads no direct conversation",
+  );
 
+  // The next full pass (an hour on) reads each conversation from the floor.
+  clock.ms += 3600001;
   const second = await plugin.poll(
     { config, cursor: first.cursor, jobs: [] },
     ctx,

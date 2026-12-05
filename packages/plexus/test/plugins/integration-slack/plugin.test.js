@@ -103,7 +103,10 @@ async function started(routes, clock = createClock("2025-11-29T08:00:00Z")) {
     [`GET ${API}auth.test`]: AUTH,
     ...routes,
   });
-  const plugin = createPlugin({ now: () => clock.nowMs() });
+  const plugin = createPlugin({
+    now: () => clock.nowMs(),
+    sleep: async () => {},
+  });
   const init = await plugin.init({ config: CONFIG, secrets: SECRETS }, ctx);
   assert.deepEqual(init, { ok: true });
   requests.length = 0;

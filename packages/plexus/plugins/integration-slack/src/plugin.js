@@ -17,10 +17,27 @@ const SEARCH_PAGES = 5;
 const SCAN_PAGE = 200;
 const SCAN_MAX = 100;
 const DEFAULT_RETRY_S = 60;
+// The poll's call timeout, declared in `describe`; a poll stops starting new
+// reads at BUDGET of it, so the answer reaches the server in time.
+const POLL_TIMEOUT_MS = 120000;
+const SEND_TIMEOUT_MS = 300000;
+const POLL_BUDGET = 0.8;
+// Concurrent per-conversation reads, and attempts when Slack answers 429.
+const CONCURRENCY = 4;
+const RETRIES = 2;
 // The cursor key of the mentions search (integration.md 7). The mentions scan
 // that replaces it for a token without `search:read` keeps one cursor key per
 // conversation, named by its id like a watched channel's.
 const MENTIONS = "mentions";
+// Cursor keys of the direct-conversation scan: the position of conversations
+// with no key of their own, and when the full list was last read. Slack gives
+// no last-message time for an IM in users.conversations, so conversations are
+// "active" when their own cursor moved in ACTIVE_MS, and every conversation is
+// read at most once per FULL_PASS_MS.
+const DM_FLOOR = "_dm_floor";
+const DM_LISTED = "_dm_listed";
+const ACTIVE_MS = 3 * 86400000;
+const FULL_PASS_MS = 3600000;
 const MEMBER_ID = /^[UW][A-Z0-9]+$/;
 const CHANNEL_ID = /^[CG][A-Z0-9]+$/;
 const ANY_CHANNEL_ID = /^[CDG][A-Z0-9]+$/;
@@ -162,8 +179,35 @@ function readCursor(cursor) {
   return /** @type {Record<string, string>} */ (parsed);
 }
 
-/** @param {{now: () => number}} deps */
-export function createPlugin({ now }) {
+/** @param {number} ms @returns {Promise<void>} */
+const realSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Runs `fn` over `items`, at most `limit` at a time, results in input order.
+ * @template T, R
+ * @param {T[]} items @param {number} limit @param {(item: T) => Promise<R>} fn
+ * @returns {Promise<R[]>}
+ */
+async function pool(items, limit, fn) {
+  /** @type {R[]} */
+  const out = new Array(items.length);
+  let index = 0;
+  const worker = async () => {
+    while (index < items.length) {
+      const i = index++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, worker),
+  );
+  return out;
+}
+
+/**
+ * @param {{now: () => number, sleep?: (ms: number) => Promise<void>}} deps
+ */
+export function createPlugin({ now, sleep = realSleep }) {
   let token = "";
   // The token's own member id (auth.test), the default for `member_id`.
   /** @type {string | null} */
@@ -180,6 +224,24 @@ export function createPlugin({ now }) {
    * @returns {Promise<{body: Record<string, any>, headers: Headers} | {miss: Fail, error?: string}>}
    */
   async function call(ctx, method, query) {
+    let r = await callOnce(ctx, method, query);
+    // A 429 inside a poll is waited out when the poll's budget allows.
+    for (let n = 0; n < RETRIES; n++) {
+      const until = /** @type {any} */ (ctx).retryUntil;
+      if (!("miss" in r) || r.miss.code !== "rate_limited") break;
+      const wait = (r.miss.retry_after_s ?? DEFAULT_RETRY_S) * 1000;
+      if (typeof until !== "number" || now() + wait > until) break;
+      await sleep(wait);
+      r = await callOnce(ctx, method, query);
+    }
+    return r;
+  }
+
+  /**
+   * @param {Ctx} ctx @param {string} method @param {[string, string][]} query
+   * @returns {Promise<{body: Record<string, any>, headers: Headers} | {miss: Fail, error?: string}>}
+   */
+  async function callOnce(ctx, method, query) {
     const u = new URL(API + method);
     for (const [k, v] of query) u.searchParams.append(k, v);
     /** @type {HttpResponse} */
@@ -368,9 +430,11 @@ export function createPlugin({ now }) {
   /**
    * The ids of the user's direct and group conversations, at most SCAN_MAX.
    * @param {Ctx} ctx
-   * @returns {Promise<{ids: string[]} | {miss: Fail}>}
+   * @returns {Promise<{ids: string[], baseline: string} | {miss: Fail}>}
    */
   async function directConversations(ctx) {
+    /** @type {string | null} */
+    let baseline = null;
     /** @type {string[]} */
     const ids = [];
     /** @type {string | null} */
@@ -385,6 +449,7 @@ export function createPlugin({ now }) {
       if (page) query.push(["cursor", page]);
       const r = await call(ctx, "users.conversations", query);
       if ("miss" in r) return r;
+      baseline ??= nowTs(r.headers);
       for (const c of r.body.channels ?? []) {
         if (typeof c?.id === "string" && ANY_CHANNEL_ID.test(c.id)) {
           ids.push(c.id);
@@ -394,7 +459,7 @@ export function createPlugin({ now }) {
       if (typeof next !== "string" || !next) break;
       page = next;
     }
-    return { ids: ids.slice(0, SCAN_MAX) };
+    return { ids: ids.slice(0, SCAN_MAX), baseline: baseline ?? tsOfMs(now()) };
   }
 
   /**
@@ -440,6 +505,7 @@ export function createPlugin({ now }) {
         ref_kinds: ["message"],
       },
       max_concurrency: 2,
+      timeouts: { poll: POLL_TIMEOUT_MS, "actions.send": SEND_TIMEOUT_MS },
     },
 
     /**
@@ -568,37 +634,102 @@ export function createPlugin({ now }) {
             )
           : miss;
 
-      for (const channel of channels) {
-        const since = state[channel] ?? floor ?? undefined;
-        if (since === undefined) {
-          const r = await latestInChannel(ctx, channel);
-          if ("miss" in r) return channelFailure(r.miss, channel);
-          next[channel] = r.ts;
-          continue;
+      const deadline = now() + POLL_BUDGET * POLL_TIMEOUT_MS;
+      const budgeted = { ...ctx, retryUntil: deadline };
+      // Set when the budget ran out or Slack's limit would outlast it: the
+      // conversations not reached keep their old cursor and are read next poll.
+      let cut = false;
+      let limited = false;
+      let done = 0;
+      /** @type {Fail | null} */
+      let rateFail = null;
+
+      /**
+       * Reads one conversation after its cursor. `null` when it was not
+       * reached (budget or rate limit): its cursor must stay as it was.
+       * @param {string} id @param {string | undefined} since
+       * @param {(m: any) => boolean} [keep]
+       */
+      const readConversation = async (id, since, keep) => {
+        if (limited) return null;
+        if (now() >= deadline) {
+          cut = true;
+          return null;
         }
-        const r = await historySince(ctx, channel, since);
-        if ("miss" in r) return channelFailure(r.miss, channel);
+        const r = await historySince(budgeted, id, since);
+        if ("miss" in r) {
+          if (r.miss.code === "rate_limited") {
+            limited = true;
+            rateFail = r.miss;
+            return null;
+          }
+          return r;
+        }
+        /** @type {PollItem[]} */
+        const items = [];
         let last = canonicalTs(since);
         for (const m of r.messages) {
           if (!isTs(m?.ts) || tsValue(m.ts) <= tsValue(since)) continue;
           if (tsValue(m.ts) > tsValue(last)) last = canonicalTs(m.ts);
-          add(itemOf(m, channel, member), channel, false);
+          if (!keep || keep(m)) {
+            const item = itemOf(m, id, member);
+            if (item) items.push(item);
+          }
         }
-        next[channel] = last;
+        done++;
+        return { last, items };
+      };
+
+      // Watched channels: new to the cursor, start at the latest message.
+      const watched = await pool(channels, CONCURRENCY, async (channel) => {
+        const since = state[channel] ?? floor ?? undefined;
+        if (since !== undefined) {
+          const read = await readConversation(channel, since);
+          return { channel, read, rl: read === null && limited };
+        }
+        if (limited || now() >= deadline) {
+          cut ||= !limited;
+          return { channel, read: null, baseline: tsOfMs(now()) };
+        }
+        const r = await latestInChannel(budgeted, channel);
+        if ("miss" in r) {
+          if (r.miss.code === "rate_limited") {
+            limited = true;
+            rateFail = r.miss;
+            return { channel, read: null, rl: true };
+          }
+          return { channel, read: r };
+        }
+        done++;
+        return { channel, read: null, baseline: r.ts };
+      });
+      for (const w of watched) {
+        // In channel order, like a sequential read: a rate limit before any
+        // success is the answer; a later failure does not hide it.
+        if (w.rl && done === 0 && rateFail) return rateFail;
+        if (w.read && "miss" in w.read)
+          return channelFailure(w.read.miss, w.channel);
+        if (w.baseline !== undefined) next[w.channel] = w.baseline;
+        else if (w.read) {
+          next[w.channel] = w.read.last;
+          for (const item of w.read.items) add(item, w.channel, false);
+        } else if (state[w.channel] !== undefined) {
+          next[w.channel] = state[w.channel];
+        }
       }
 
       let scan = searchBlocked;
       if (!scan) {
         const since = state[MENTIONS] ?? floor ?? undefined;
         if (since === undefined) {
-          const r = await latestMention(ctx, member);
+          const r = await latestMention(budgeted, member);
           if ("miss" in r) {
             if (r.error !== "missing_scope") return r.miss;
             searchBlocked = true;
             scan = true;
           } else next[MENTIONS] = r.ts;
         } else {
-          const r = await mentionsSince(ctx, member, since);
+          const r = await mentionsSince(budgeted, member, since);
           if ("miss" in r) {
             if (r.error !== "missing_scope") return r.miss;
             searchBlocked = true;
@@ -625,30 +756,79 @@ export function createPlugin({ now }) {
         // watched channels were read above, and every message there is an
         // item, mentioning or not).
         const mention = new RegExp(`<@${member}[|>]`);
-        const direct = await directConversations(ctx);
-        if ("miss" in direct) return direct.miss;
-        for (const id of direct.ids) {
-          if (channels.includes(id)) continue;
-          const since = state[id] ?? floor ?? undefined;
-          if (since === undefined) {
-            const r = await latestInChannel(ctx, id);
-            if ("miss" in r) return r.miss;
-            next[id] = r.ts;
+        const nowMs = now();
+        const listed = state[DM_LISTED];
+        // The full conversation list is read when none was kept, or hourly;
+        // other polls read only the conversations that were active lately.
+        const full =
+          state[DM_FLOOR] === undefined ||
+          listed === undefined ||
+          nowMs - Number(tsValue(listed) / 1000n) >= FULL_PASS_MS;
+        /** @type {string[]} */
+        let ids;
+        let dmFloor = state[DM_FLOOR] ?? floor ?? undefined;
+        let baselined = false;
+        let listedNow = listed;
+        if (full) {
+          const direct = await directConversations(budgeted);
+          if ("miss" in direct) return direct.miss;
+          ids = direct.ids;
+          // A first scan with no backfill starts at "now" and reads no
+          // conversation: a baseline poll costs the list however long it is.
+          if (dmFloor === undefined) {
+            dmFloor = direct.baseline;
+            baselined = true;
+          }
+          listedNow = direct.baseline;
+        } else {
+          const recent = nowMs - ACTIVE_MS;
+          ids = Object.keys(state).filter(
+            (k) =>
+              ANY_CHANNEL_ID.test(k) &&
+              Number(tsValue(state[k]) / 1000n) > recent,
+          );
+        }
+        ids = ids.filter((id) => !channels.includes(id));
+        const floorTs = /** @type {string} */ (dmFloor);
+        const scanned = await pool(ids, CONCURRENCY, async (id) => {
+          const position = state[id] ?? floorTs;
+          if (baselined && state[id] === undefined) return { id, read: null };
+          const read = await readConversation(
+            id,
+            position,
+            (m) => typeof m.text === "string" && mention.test(m.text),
+          );
+          return { id, read, position };
+        });
+        for (const c of scanned) {
+          const read = /** @type {any} */ (c.read);
+          if (read && "miss" in read) {
+            if (read.miss.code !== "not_found") return read.miss;
+          } else if (read) {
+            if (
+              state[c.id] !== undefined ||
+              tsValue(read.last) > tsValue(/** @type {string} */ (c.position))
+            ) {
+              next[c.id] = read.last;
+            }
+            for (const item of read.items) add(item, c.id, true);
             continue;
           }
-          const r = await historySince(ctx, id, since);
-          if ("miss" in r) return r.miss;
-          let last = canonicalTs(since);
-          for (const m of r.messages) {
-            if (!isTs(m?.ts) || tsValue(m.ts) <= tsValue(since)) continue;
-            if (tsValue(m.ts) > tsValue(last)) last = canonicalTs(m.ts);
-            if (typeof m.text === "string" && mention.test(m.text)) {
-              add(itemOf(m, id, member), id, true);
-            }
-          }
-          next[id] = last;
+          if (state[c.id] !== undefined) next[c.id] = state[c.id];
         }
+        // Keys of conversations this poll did not look at stay as they were.
+        for (const k of Object.keys(state)) {
+          if (ANY_CHANNEL_ID.test(k) && !(k in next) && !channels.includes(k)) {
+            next[k] = state[k];
+          }
+        }
+        next[DM_FLOOR] = floorTs;
+        // A pass that did not reach everything is repeated at the next poll.
+        if (full && !cut && !limited)
+          next[DM_LISTED] = /** @type {string} */ (listedNow);
+        else if (listed !== undefined) next[DM_LISTED] = listed;
       }
+      if (limited && done === 0 && rateFail) return rateFail;
 
       const all = [...found.values()].sort((a, b) =>
         a.at === b.at
@@ -690,7 +870,7 @@ export function createPlugin({ now }) {
               },
         ),
         cursor: JSON.stringify(next),
-        ...(more ? { more: true } : {}),
+        ...(more || cut ? { more: true } : {}),
       };
     },
 
