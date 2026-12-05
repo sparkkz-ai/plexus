@@ -255,3 +255,92 @@ test("plan:DB-2b-6 the Move menu offers each allowed column and the steps, with 
     [],
   );
 });
+
+test("plan:BD1-drop sections of the default rows: a drop sets the section's status, a type section refuses other types, Waiting prompts, an inbox tile prefills the type", () => {
+  const section = (
+    /** @type {string} */ id,
+    /** @type {Record<string, string[]>} */ match,
+    /** @type {any[]} */ cards = [],
+  ) => ({ id, title: id, kind: "section", match, cards });
+  const cols = [
+    {
+      id: "inbox",
+      title: "To triage",
+      kind: "inbox",
+      cards: [
+        card("inbox:01JQ9D0000000000000000000A", "new", {
+          kind: "inbox:slack",
+        }),
+      ],
+    },
+    section("fyi", { status: ["todo"], type: ["fyi"] }, [
+      card("n1", "todo", { kind: "job:fyi" }),
+    ]),
+    section("tickets", { status: ["active"], type: ["ticket"] }),
+    section("tasks", { status: ["active"] }),
+    section("todo", { status: ["todo"] }, [card("t1", "todo")]),
+    section("pending", { status: ["waiting"] }),
+    section("done", { status: ["done"] }),
+    section("parked", { status: ["parked"] }),
+    section("unplaced", {}, [card("u1", "todo")]),
+  ];
+  const tasks = planDrop(cols, [], "job:t1", { column: "tasks", index: 0 });
+  assert.ok(tasks && "args" in tasks);
+  assert.deepEqual(tasks.args, { id: "t1", status: "active" });
+
+  const wrong = planDrop(cols, [], "job:t1", { column: "tickets", index: 0 });
+  assert.deepEqual(wrong, { refused: "tickets only takes ticket jobs" });
+  assert.equal(
+    dropReason(cols, [], "job:t1", "tickets"),
+    "tickets only takes ticket jobs",
+  );
+  assert.equal(dropReason(cols, [], "job:t1", "unplaced") !== null, true);
+
+  const ticket = planDrop(
+    [
+      ...cols.slice(0, 1),
+      section("tickets", { status: ["active"], type: ["ticket"] }),
+      section("tasks", { status: ["active"] }, [
+        card("k1", "active", { kind: "job:ticket" }),
+      ]),
+    ],
+    [],
+    "job:k1",
+    { column: "tickets", index: 0 },
+  );
+  assert.equal(ticket, null, "same status: nothing to send");
+
+  const waiting = planDrop(cols, [], "job:t1", { column: "pending", index: 0 });
+  assert.ok(waiting && "args" in waiting);
+  assert.equal(waiting.prompt, "waiting");
+  assert.equal(waiting.args.status, "waiting");
+  const parked = planDrop(cols, [], "job:t1", { column: "parked", index: 0 });
+  assert.ok(parked && "args" in parked);
+  assert.equal(parked.args.status, "parked");
+  assert.equal(parked.prompt, null);
+
+  const accept = planDrop(cols, [], "inbox:01JQ9D0000000000000000000A", {
+    column: "fyi",
+    index: 0,
+  });
+  assert.deepEqual(accept, {
+    accept: {
+      item: "01JQ9D0000000000000000000A",
+      status: "todo",
+      labels: [],
+      type: "fyi",
+    },
+  });
+  const inTickets = planDrop(cols, [], "inbox:01JQ9D0000000000000000000A", {
+    column: "tickets",
+    index: 0,
+  });
+  assert.ok(inTickets && "accept" in inTickets);
+  assert.equal(inTickets.accept.type, "ticket");
+  assert.equal(inTickets.accept.status, "active");
+
+  const menu = boardMenu(cols, [], "job:t1").map((m) => m.label);
+  assert.ok(menu.includes("Move to tasks"));
+  assert.ok(!menu.includes("Move to tickets"));
+  assert.ok(menu.includes("Move to pending"));
+});

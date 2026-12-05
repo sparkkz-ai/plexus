@@ -130,17 +130,17 @@ function refEl(item) {
 
 /**
  * The Accept form (inbox-outbox.md section 1.3): a New job form prefilled
- * from the item, and `labels` when a board drop opened it.
+ * from the item, and `labels` and `type` when a board drop opened it.
  * @param {ViewContext} ctx
  * @param {{ id: string, title: string }} item
- * @param {{ labels?: string[], done: (result: any) => void }} options
+ * @param {{ labels?: string[], type?: string, done: (result: any) => void }} options
  *   `done` gets the `inbox.accept` result.
  */
 export function acceptForm(ctx, item, options) {
   let edited = false;
   const title = h("input", { type: "text", value: item.title });
   const id = h("input", { type: "text", value: slug(item.title) });
-  const type = h("input", { type: "text", value: "task" });
+  const type = h("input", { type: "text", value: options.type ?? "task" });
   const labels = h("input", {
     type: "text",
     placeholder: "a, b",

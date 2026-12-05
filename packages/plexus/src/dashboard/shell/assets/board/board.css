@@ -63,6 +63,13 @@
 .px-group {
   margin-bottom: 12px;
 }
+/* The "To triage" strip of the first row: raw inbox items and due reminders,
+   across the whole row, above its sections. */
+.px-column.px-triage {
+  flex: 1 1 100%;
+  background: color-mix(in srgb, var(--px-warn) 8%, var(--px-panel));
+  border: 1px dashed var(--px-line);
+}
 .px-group-head {
   display: flex;
   align-items: center;

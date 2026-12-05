@@ -7,7 +7,23 @@ import test from "node:test";
 import { sleep, waitFor } from "../../core/server/harness.js";
 import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 
-const RULE_TEXT = "This column is filled by a rule; edit the card to match it";
+/** The status sections of the default rows, for tests that set their own rows. */
+const STATUS_SECTIONS = [
+  { id: "todo", title: "To do", match: { status: ["todo"] } },
+  { id: "active", title: "Active", match: { status: ["active"] } },
+  { id: "waiting", title: "Waiting", match: { status: ["waiting"] } },
+  { id: "parked", title: "Parked", match: { status: ["parked"] } },
+  { id: "done", title: "Done", match: { status: ["done"] } },
+];
+
+/**
+ * A `board.rows` value of one row: the given sections, then one per status.
+ * @param {{ id: string, title: string, match: Record<string, string[]> }[]} first
+ */
+const oneRow = (first) => [
+  { id: "work", title: "Work", sections: [...first, ...STATUS_SECTIONS] },
+];
+
 const ITEM_ID = "01JQ9D0000000000000000000A";
 
 /**
@@ -78,7 +94,8 @@ const shown = (page, column) =>
  */
 async function served(ux, column) {
   const board = await ok(ux, "board.show");
-  return board.columns
+  return board.rows
+    .flatMap((/** @type {any} */ r) => r.sections)
     .find((/** @type {any} */ c) => c.id === column)
     .cards.map((/** @type {any} */ c) => c.id);
 }
@@ -140,8 +157,10 @@ test("ux:UX-board-03 a tile dropped between two tiles of its status sends before
 
   // In a work column of mixed statuses, the neighbour has the job's status.
   await ok(ux, "config.set", {
-    key: "board.columns",
-    value: [{ id: "docs", title: "Docs", match: { labels_all: ["docs"] } }],
+    key: "board.rows",
+    value: oneRow([
+      { id: "docs", title: "Docs", match: { labels_all: ["docs"] } },
+    ]),
   });
   await ok(ux, "job.create", { id: "d1", title: "D1", labels: ["docs"] });
   await ok(ux, "job.create", {
@@ -186,7 +205,7 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
   await openBoard(ux);
 
   // Waiting: Cancel aborts.
-  await drag(page, tile(page, "job:a"), head(page, "waiting"));
+  await drag(page, tile(page, "job:a"), head(page, "pending"));
   let ask = page.getByRole("dialog", { name: "Waiting on" });
   await ask.waitFor();
   await ask.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -195,7 +214,7 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
   assert.equal(sent.length, 0);
   assert.deepEqual(await shown(page, "todo"), ["job:a", "job:b"]);
 
-  await drag(page, tile(page, "job:a"), head(page, "waiting"));
+  await drag(page, tile(page, "job:a"), head(page, "pending"));
   ask = page.getByRole("dialog", { name: "Waiting on" });
   await ask.getByRole("textbox", { name: "Waiting on" }).fill("CI runner");
   await ask.getByRole("button", { name: "Move" }).click();
@@ -207,7 +226,7 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
     after: "node22",
   });
   await waitFor(
-    async () => (await shown(page, "waiting")).includes("job:a"),
+    async () => (await shown(page, "pending")).includes("job:a"),
     "a in Waiting",
   );
   await waitFor(
@@ -252,18 +271,18 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
   );
 });
 
-test("ux:UX-board-05 a drop on a label column adds its label; a non-label work column or Inbox makes no call and the tooltip gives the reason", {
+test("ux:UX-board-05 a drop on a label section adds its label; a section of another type or the Outbox makes no call and the tooltip gives the reason", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
   if (!ux) return;
   const { page } = ux;
   await ok(ux, "config.set", {
-    key: "board.columns",
-    value: [
+    key: "board.rows",
+    value: oneRow([
       { id: "ci", title: "CI", match: { labels_any: ["ci"] } },
       { id: "reviews", title: "Reviews", match: { type: ["review"] } },
-    ],
+    ]),
   });
   await ok(ux, "job.create", { id: "a", title: "Job a" });
   await ok(ux, "job.create", { id: "b", title: "Job b" });
@@ -285,8 +304,8 @@ test("ux:UX-board-05 a drop on a label column adds its label; a non-label work c
   );
 
   for (const [column, reason] of [
-    ["reviews", RULE_TEXT],
-    ["inbox", null],
+    ["reviews", "Reviews only takes review jobs"],
+    ["outbox", "The Outbox row shows actions waiting for you"],
   ]) {
     const dt = await page.evaluateHandle(() => new DataTransfer());
     await tile(page, "job:b").dispatchEvent("dragstart", { dataTransfer: dt });
@@ -308,7 +327,7 @@ test("ux:UX-board-05 a drop on a label column adds its label; a non-label work c
   }
 });
 
-test("ux:UX-board-06 an inbox tile dropped on Active opens the Accept form; nothing changes until it is submitted, then job.move sets active", {
+test("ux:UX-board-06 an inbox tile dropped on Tasks opens the Accept form; nothing changes until it is submitted, then job.move sets active", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   /** @type {import("../harness/index.js").PairedPage | null} */
@@ -351,7 +370,7 @@ test("ux:UX-board-06 an inbox tile dropped on Active opens the Accept form; noth
   const inboxTile = tile(page, `inbox:${ITEM_ID}`);
   await inboxTile.waitFor();
 
-  await drag(page, inboxTile, head(page, "active"));
+  await drag(page, inboxTile, head(page, "tasks"));
   let form = page.getByRole("dialog", { name: "Accept as a new job" });
   await form.waitFor();
   await sleep(200);
@@ -360,9 +379,9 @@ test("ux:UX-board-06 an inbox tile dropped on Active opens the Accept form; noth
   await form.waitFor({ state: "detached" });
   await sleep(200);
   assert.equal(sent.length, 0);
-  assert.deepEqual(await shown(page, "active"), []);
+  assert.deepEqual(await shown(page, "tasks"), []);
 
-  await drag(page, inboxTile, head(page, "active"));
+  await drag(page, inboxTile, head(page, "tasks"));
   form = page.getByRole("dialog", { name: "Accept as a new job" });
   await form.getByRole("button", { name: "Create" }).click();
   await waitFor(
@@ -381,8 +400,8 @@ test("ux:UX-board-06 an inbox tile dropped on Active opens the Accept form; noth
   });
   await waitFor(
     async () =>
-      (await shown(page, "active")).includes("job:review-the-retry-change"),
-    "the new job in Active",
+      (await shown(page, "tasks")).includes("job:review-the-retry-change"),
+    "the new job in Tasks",
   );
 });
 
@@ -393,15 +412,15 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
   if (!ux) return;
   const { page } = ux;
   await ok(ux, "config.set", {
-    key: "board.columns",
-    value: [
+    key: "board.rows",
+    value: oneRow([
       {
         id: "ci",
         title: "CI",
         match: { status: ["active"], labels_any: ["ci"] },
       },
       { id: "reviews", title: "Reviews", match: { type: ["review"] } },
-    ],
+    ]),
   });
   await ok(ux, "job.create", { id: "a", title: "Job a" });
   await ok(ux, "job.create", { id: "b", title: "Job b" });

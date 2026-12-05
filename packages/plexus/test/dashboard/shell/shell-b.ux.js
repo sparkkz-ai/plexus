@@ -73,16 +73,23 @@ function fakeBoard() {
     approvals: 0,
   };
   const handlers = {
-    "board.show": async () => ({
-      rev: state.rev,
-      columns: Object.entries(state.cols).map(([id, ids]) => ({
+    "board.show": async () => {
+      const columns = Object.entries(state.cols).map(([id, ids]) => ({
         id,
         title: TITLES[id],
         kind: "status",
         cards: ids.map((c) => card(c, id)),
-      })),
-      needs_you: [],
-    }),
+      }));
+      // One row, so the columns keep their order for the arrow keys.
+      return {
+        rev: state.rev,
+        columns,
+        rows: [
+          { id: "work", title: "Work", collapsed: false, sections: columns },
+        ],
+        needs_you: [],
+      };
+    },
     "job.move": async (/** @type {Record<string, any>} */ args) => {
       state.moves.push(args);
       if (state.hold) await state.hold;

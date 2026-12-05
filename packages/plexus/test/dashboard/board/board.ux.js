@@ -7,20 +7,6 @@ import test from "node:test";
 import { sleep, waitFor } from "../../core/server/harness.js";
 import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 
-/** The work columns of ux/board.md section 1.3. */
-const WORK_COLUMNS = [
-  {
-    id: "reviews",
-    title: "Reviews",
-    match: { type: ["review"], status: ["todo", "active"] },
-  },
-  {
-    id: "build",
-    title: "Build work",
-    match: { status: ["active"], labels_all: ["project:build"] },
-  },
-];
-
 /**
  * Calls a command and fails the test unless it succeeds.
  * @param {import("../harness/index.js").PairedPage} ux
@@ -65,22 +51,23 @@ const cards = (page) =>
     .locator("[data-column] [data-card]")
     .evaluateAll((els) => els.map((el) => el.getAttribute("data-card")));
 
-test("ux:UX-board-01 columns are Inbox, the work columns, To do, Active, Waiting, Parked, Done, each header with its card count", {
+test("ux:UX-board-01 rows are Incoming (To triage, FYI, Alerts, Reviews), In progress (Tickets, Tasks), To do (To do, Pending), Outbox and Done / Parked, each section header with its card count", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await ok(ux, "config.set", { key: "board.columns", value: WORK_COLUMNS });
   // node22 (seeded) is waiting with project:build.
   await ok(ux, "job.create", { id: "todo-one", title: "Todo one" });
   await ok(ux, "job.create", { id: "todo-two", title: "Todo two" });
-  await ok(ux, "job.create", {
-    id: "built",
-    title: "Built",
-    status: "active",
-    labels: ["project:build"],
-  });
+  for (const type of ["fyi", "alert", "review", "ticket"]) {
+    await ok(ux, "job.create", {
+      id: `a-${type}`,
+      title: `A ${type}`,
+      type,
+      status: type === "ticket" ? "active" : "todo",
+    });
+  }
   await ok(ux, "job.create", { id: "act", title: "Act", status: "active" });
   await ok(ux, "job.create", { id: "park", title: "Park", status: "parked" });
   await ok(ux, "job.create", { id: "fin", title: "Fin", status: "active" });
@@ -96,20 +83,21 @@ test("ux:UX-board-01 columns are Inbox, the work columns, To do, Active, Waiting
 
   await page.goto(`${baseUrl}/#/board`);
   await page.reload();
-  // The Done group is collapsed until opened, so its cards are attached only.
+  // The Done / Parked row is collapsed until opened, so its cards are attached only.
   await page.locator('[data-card="job:fin"]').waitFor({ state: "attached" });
   await page.locator('[data-card^="reminder:"]').waitFor();
-  // The columns are drawn in groups: Incoming, In Progress, To Do, Outbox, Done.
   assert.deepEqual(await headers(page), [
-    "Inbox 1",
-    "Reviews 0",
-    "Build work 1",
-    "Active 1",
-    "Waiting 1",
+    "To triage 1",
+    "FYI 1",
+    "Alerts 1",
+    "Reviews 1",
+    "Tickets 1",
+    "Tasks 1",
     "To do 2",
-    "Parked 1",
+    "Pending 1",
     "Outbox 0",
     "Done 1",
+    "Parked 1",
   ]);
   assert.deepEqual(
     await page
@@ -117,15 +105,23 @@ test("ux:UX-board-01 columns are Inbox, the work columns, To do, Active, Waiting
       .evaluateAll((els) => els.map((el) => el.getAttribute("data-column"))),
     [
       "inbox",
+      "fyi",
+      "alerts",
       "reviews",
-      "build",
-      "active",
-      "waiting",
+      "tickets",
+      "tasks",
       "todo",
-      "parked",
+      "pending",
       "outbox",
       "done",
+      "parked",
     ],
+  );
+  assert.deepEqual(
+    await page
+      .locator("[data-group]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-group"))),
+    ["incoming", "progress", "todo", "outbox", "done"],
   );
   assert.equal(
     await page.locator('[data-column="inbox"] [data-card]').count(),
@@ -137,22 +133,34 @@ test("ux:UX-board-01 columns are Inbox, the work columns, To do, Active, Waiting
     ),
     /Check the runner image/,
   );
-  assert.equal(
-    await page
-      .locator('[data-column="reviews"]')
-      .getByText("Nothing here")
-      .count(),
-    1,
-  );
+  assert.deepEqual(await columnsOf(page, "job:a-fyi"), ["fyi"]);
+  assert.deepEqual(await columnsOf(page, "job:node22"), ["pending"]);
 });
 
-test("ux:UX-board-02 a job shows only in the first matching work column, and in its status column once the rule stops matching", {
+test("ux:UX-board-02 a job shows only in the first matching section of board.rows, and moves on when the rule stops matching", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await ok(ux, "config.set", { key: "board.columns", value: WORK_COLUMNS });
+  await ok(ux, "config.set", {
+    key: "board.rows",
+    value: [
+      {
+        id: "work",
+        title: "Work",
+        sections: [
+          {
+            id: "build",
+            title: "Build work",
+            match: { status: ["active"], labels_all: ["project:build"] },
+          },
+          { id: "doing", title: "Doing", match: { status: ["active"] } },
+          { id: "waits", title: "Waits", match: { status: ["waiting"] } },
+        ],
+      },
+    ],
+  });
   const rev = (await ok(ux, "job.show", { id: "node22" })).rev;
   await ok(ux, "job.move", { id: "node22", status: "active", expect_rev: rev });
 
@@ -170,11 +178,11 @@ test("ux:UX-board-02 a job shows only in the first matching work column, and in 
   await waitFor(
     async () =>
       JSON.stringify(await columnsOf(page, "job:node22")) ===
-      JSON.stringify(["waiting"]),
-    "node22 to show only in Waiting",
+      JSON.stringify(["waits"]),
+    "node22 to show only in Waits",
   );
   assert.ok((await headers(page)).includes("Build work 0"));
-  assert.ok((await headers(page)).includes("Waiting 1"));
+  assert.ok((await headers(page)).includes("Waits 1"));
 });
 
 test("ux:UX-board-08 filters in the hash survive a reload: label goes to board.show, Needs you is applied by the page", {
@@ -442,7 +450,7 @@ test("ux:UX-board-groups-01 columns are drawn in collapsible groups with card co
   assert.equal(await toggle("progress").getAttribute("aria-expanded"), "true");
   assert.match(
     String(await toggle("progress").textContent()),
-    /In Progress\s*2 cards/,
+    /In progress\s*1 card\b/,
   );
   assert.equal(await toggle("done").getAttribute("aria-expanded"), "false");
   assert.equal(await page.locator('[data-card="job:fin"]').isVisible(), false);

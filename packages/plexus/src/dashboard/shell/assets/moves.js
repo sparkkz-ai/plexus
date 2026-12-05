@@ -6,13 +6,25 @@
 
 /**
  * @typedef {{ id: string, title: string, status: string }} Card
- * @typedef {{ id: string, title: string, kind?: string, cards: Card[] }} Column
+ * @typedef {{ id: string, title: string, kind?: string, newJob?: boolean, cards: Card[] }} Column
  * @typedef {{ column: string, index: number }} Target `index` counts the
  *   cards of the target column without the moved card.
  */
 
 /** Columns that take a move without a prompt. */
 export const MOVABLE = ["todo", "active", "parked"];
+
+/**
+ * The status a column stands for in the arrow-key steps to the next column:
+ * a status column's id, or the one status a section's rule names.
+ * @param {Column & { match?: Record<string, string[]> }} column
+ * @returns {string | null}
+ */
+function stepStatus(column) {
+  if (column.kind !== "section") return column.id;
+  const status = column.match?.status;
+  return status?.length === 1 ? status[0] : null;
+}
 
 /** @param {string} cardId */
 const slug = (cardId) => cardId.replace(/^job:/, "");
@@ -72,9 +84,11 @@ export function planMove(columns, cardId, target) {
  * @param {Column[]} columns
  * @param {string} cardId
  * @param {string} step
+ * @param {(column: Column) => boolean} [accepts] Whether a column takes the
+ *   card; the steps `prev` and `next` skip the ones that do not.
  * @returns {Target | null}
  */
-export function stepTarget(columns, cardId, step) {
+export function stepTarget(columns, cardId, step, accepts) {
   const from = locate(columns, cardId);
   if (!from) return null;
   const last = from.column.cards.length - 1;
@@ -93,7 +107,10 @@ export function stepTarget(columns, cardId, step) {
   const side = step === "next" ? 1 : step === "prev" ? -1 : 0;
   if (side === 0) return null;
   for (let i = at + side; i >= 0 && i < columns.length; i += side) {
-    if (MOVABLE.includes(columns[i].id)) {
+    if (
+      MOVABLE.includes(stepStatus(columns[i]) ?? "") &&
+      (!accepts || accepts(columns[i]))
+    ) {
       return { column: columns[i].id, index: columns[i].cards.length };
     }
   }

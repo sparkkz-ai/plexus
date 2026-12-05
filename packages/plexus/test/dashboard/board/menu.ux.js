@@ -36,7 +36,7 @@ test("ux:UX-board-menu-01 right-click and ⋯ open the same menu; arrows, Enter 
   await tile.getByRole("button", { name: "Actions for a" }).click();
   await menu.waitFor();
   const viaButton = await menu.getByRole("menuitem").allTextContents();
-  assert.ok(viaButton.includes("Move to Active"));
+  assert.ok(viaButton.includes("Move to Tasks"));
   assert.ok(!viaButton.includes("Move to To do"));
   assert.deepEqual(viaButton.slice(-2), ["Labels…", "Chat about this"]);
   assert.ok((await menu.getByRole("separator").count()) >= 2);
@@ -71,9 +71,9 @@ test("ux:UX-board-menu-01 right-click and ⋯ open the same menu; arrows, Enter 
   await page.mouse.click(5, 5);
   await menu.waitFor({ state: "detached" });
 
-  // Enter on Move to Active moves the job.
+  // Enter on Move to Tasks moves the job.
   await tile.getByRole("button", { name: "Actions for a" }).click();
-  await menu.getByRole("menuitem", { name: "Move to Active" }).focus();
+  await menu.getByRole("menuitem", { name: "Move to Tasks" }).focus();
   await page.keyboard.press("Enter");
   await waitFor(
     async () => (await ok(ux, "job.show", { id: "a" })).status === "active",
