@@ -132,6 +132,8 @@ export function readDecl(raw, declared) {
  * @param {(n: number) => Buffer} [o.randomBytes]
  * @param {(secret: string) => unknown} [o.secretChanged] Tells the plugins
  *   that receive `secret` to start again with its new value.
+ * @param {(id: string) => unknown} [o.signedIn] After a completed browser
+ *   sign-in and the restart: the server polls the plugin right away.
  * @param {(message: string, error?: unknown) => void} [o.log]
  * @param {number} [o.listenMs] How long the loopback listener waits.
  * @param {number} [o.refreshLeadMs] How long before expiry to refresh.
@@ -338,6 +340,11 @@ export function createOAuth(o) {
     if (!r.ok) throw new Error(r.reason);
     await store(id, d, r.body, null);
     await restart(d.secret);
+    try {
+      await o.signedIn?.(id);
+    } catch (err) {
+      log(`oauth: after signing in ${id}`, err);
+    }
   }
 
   /**

@@ -154,3 +154,20 @@ test(
     assert.equal(again.config.backfill_hours, 0);
   },
 );
+
+test(
+  "behaviour:SL3-10 enabling a plugin polls it at once, without a schedule.run",
+  OPTS,
+  async (t) => {
+    const { h, port } = await started(t, 0);
+    const off = await call(port, "plugin.disable", { id: ID });
+    assert.equal(off.ok, true, JSON.stringify(off));
+    const before = (await polls(h)).length;
+    const on = await call(port, "plugin.enable", { id: ID });
+    assert.equal(on.ok, true, JSON.stringify(on));
+    await waitFor(
+      async () => (await polls(h)).length > before,
+      "a poll started by the enable",
+    );
+  },
+);
