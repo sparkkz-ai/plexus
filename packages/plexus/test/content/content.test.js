@@ -640,6 +640,7 @@ test("plan:WT-1-placing coordinators are told to omit the placement for a run th
   for (const role of ["orchestrator", "job_orchestrator"]) {
     assert.match(text(role), /## Placing sessions/, role);
     assert.match(text(role), /omit `--placement`/, role);
+    assert.match(text(role), /## Releasing workers/, role);
   }
   for (const role of ["worker", "reviewer", "poll"]) {
     assert.doesNotMatch(text(role), /## Placing sessions/, role);
