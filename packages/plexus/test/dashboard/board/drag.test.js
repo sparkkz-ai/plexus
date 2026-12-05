@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   boardMenu,
   columnLabel,
+  dropHint,
   dropReason,
   INBOX_TEXT,
   planDrop,
@@ -256,7 +257,7 @@ test("plan:DB-2b-6 the Move menu offers each allowed column and the steps, with 
   );
 });
 
-test("plan:BD1-drop sections of the default rows: a drop sets the section's status, a type section refuses other types, Waiting prompts, an inbox tile prefills the type", () => {
+test("plan:BD1-drop sections of the default rows: a drop sets the section's status, a type section changes the type, Waiting prompts, an inbox tile prefills the type", () => {
   const section = (
     /** @type {string} */ id,
     /** @type {Record<string, string[]>} */ match,
@@ -289,11 +290,14 @@ test("plan:BD1-drop sections of the default rows: a drop sets the section's stat
   assert.deepEqual(tasks.args, { id: "t1", status: "active" });
 
   const wrong = planDrop(cols, [], "job:t1", { column: "tickets", index: 0 });
-  assert.deepEqual(wrong, { refused: "tickets only takes ticket jobs" });
+  assert.ok(wrong && "args" in wrong);
+  assert.deepEqual(wrong.args, { id: "t1", status: "active", type: "ticket" });
+  assert.equal(dropReason(cols, [], "job:t1", "tickets"), null);
   assert.equal(
-    dropReason(cols, [], "job:t1", "tickets"),
-    "tickets only takes ticket jobs",
+    dropHint(cols, [], "job:t1", "tickets"),
+    "Drop to make this a ticket",
   );
+  assert.equal(dropHint(cols, [], "job:t1", "tasks"), null);
   assert.equal(dropReason(cols, [], "job:t1", "unplaced") !== null, true);
 
   const ticket = planDrop(
@@ -309,6 +313,49 @@ test("plan:BD1-drop sections of the default rows: a drop sets the section's stat
     { column: "tickets", index: 0 },
   );
   assert.equal(ticket, null, "same status: nothing to send");
+
+  // A typed job dropped on a type-less section: Tasks and To do make it a task; Pending keeps the type.
+  const toTasks = planDrop(cols, [], "job:n1", { column: "tasks", index: 0 });
+  assert.ok(toTasks && "args" in toTasks);
+  assert.deepEqual(toTasks.args, { id: "n1", status: "active", type: "task" });
+  assert.equal(
+    dropHint(cols, [], "job:n1", "tasks"),
+    "Drop to make this a task",
+  );
+  const toTodo = planDrop(cols, [], "job:n1", { column: "todo", index: 0 });
+  assert.ok(toTodo && "args" in toTodo);
+  assert.deepEqual(toTodo.args, { id: "n1", type: "task", before: "t1" });
+  const toPending = planDrop(cols, [], "job:n1", {
+    column: "pending",
+    index: 0,
+  });
+  assert.ok(toPending && "args" in toPending);
+  assert.equal(toPending.args.type, undefined);
+  // The first of several types; a job that already has one of them keeps it.
+  const several = [
+    section("rev", { status: ["todo"], type: ["review", "alert"] }),
+    section("fyi", { status: ["todo"], type: ["fyi"] }, [
+      card("n1", "todo", { kind: "job:fyi" }),
+      card("n2", "todo", { kind: "job:alert" }),
+    ]),
+  ];
+  const first = planDrop(several, [], "job:n1", { column: "rev", index: 0 });
+  assert.ok(first && "args" in first);
+  assert.equal(first.args.type, "review");
+  assert.equal(
+    planDrop(several, [], "job:n2", { column: "rev", index: 0 }),
+    null,
+  );
+  // A rule the job still fails after the type change refuses the drop.
+  const refs = [
+    section("gh", { type: ["review"], ref_system: ["github"] }),
+    section("fyi", { status: ["todo"], type: ["fyi"] }, [
+      card("n1", "todo", { kind: "job:fyi" }),
+    ]),
+  ];
+  assert.deepEqual(planDrop(refs, [], "job:n1", { column: "gh", index: 0 }), {
+    refused: "The card does not match this column's rule",
+  });
 
   const waiting = planDrop(cols, [], "job:t1", { column: "pending", index: 0 });
   assert.ok(waiting && "args" in waiting);
@@ -341,6 +388,6 @@ test("plan:BD1-drop sections of the default rows: a drop sets the section's stat
 
   const menu = boardMenu(cols, [], "job:t1").map((m) => m.label);
   assert.ok(menu.includes("Move to tasks"));
-  assert.ok(!menu.includes("Move to tickets"));
+  assert.ok(menu.includes("Move to tickets"));
   assert.ok(menu.includes("Move to pending"));
 });

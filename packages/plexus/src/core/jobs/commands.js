@@ -9,7 +9,7 @@ import { paginate } from "../registry/paging.js";
 import { isoWithOffset } from "../render/time.js";
 import { compileCustomSchema } from "../schemas/index.js";
 import { dataPath } from "./archive.js";
-import { archivedConflict } from "./edit.js";
+import { applyType, archivedConflict, planType, typeLogEvent } from "./edit.js";
 import { byRank, placeAt } from "./rank.js";
 import {
   CARD_KIND,
@@ -298,6 +298,7 @@ const MOVE_CHANGES = [
   "after",
   "add_labels",
   "remove_labels",
+  "type",
 ];
 
 /**
@@ -386,6 +387,11 @@ async function planMove(deps, args, job) {
   if (JSON.stringify(next.labels) !== JSON.stringify(fm.labels ?? [])) {
     fields.push("labels");
   }
+  const newType = planType(deps, args.type, job);
+  if (newType) {
+    next.type = newType;
+    fields.push("type");
+  }
   const statusChanged =
     to !== from ||
     next.waiting_on !== fm.waiting_on ||
@@ -406,7 +412,8 @@ async function planMove(deps, args, job) {
     });
   }
   if (fields.length > 0) events.push({ type: "job.updated", data: { fields } });
-  return { next, placement, events };
+  if (newType) events.push(typeLogEvent(fm.type, newType));
+  return { next, placement, events, type: newType };
 }
 
 /**
@@ -458,9 +465,10 @@ function jobMove(deps) {
           CARD_KIND,
           (doc) => {
             doc.frontMatter = plan.next;
+            if (plan.type) applyType(deps, doc, plan.type);
           },
           // No expectRev: a queued render may append a Log line first.
-          { kindOptions: kindOptionsOf(types(job.front.type)) },
+          { kindOptions: kindOptionsOf(types(plan.type ?? job.front.type)) },
         );
         written = await reload(deps, args.id);
       },

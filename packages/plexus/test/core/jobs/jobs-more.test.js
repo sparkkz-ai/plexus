@@ -572,6 +572,86 @@ test(
 );
 
 test(
+  "plan:BD3-type job.setFields and job.move change the type and keep content",
+  OPTS,
+  async (t) => {
+    const types = {
+      task: { name: "task" },
+      alert: {
+        name: "alert",
+        sections: [{ name: "Investigation", mode: "append" }],
+      },
+      review: {
+        name: "review",
+        sections: [{ name: "Report", mode: "replace" }],
+      },
+    };
+    const h = await openJobsHarness(t, {
+      jobTypes: (/** @type {string} */ n) => /** @type {any} */ (types)[n],
+    });
+    await h.ok("job.create", { id: "a1", title: "Alert", type: "alert" });
+    await h.ok("job.setSection", {
+      id: "a1",
+      section: "Investigation",
+      text: "looked at logs",
+      mode: "append",
+    });
+    refused(
+      await h.call("job.setFields", { id: "a1", type: "nope" }),
+      "invalid",
+    );
+    refused(await h.call("job.move", { id: "a1", type: "nope" }), "invalid");
+    const rev = (await h.ok("job.show", { id: "a1" })).rev;
+    const seq = h.lastSeq();
+    await h.ok("job.setFields", { id: "a1", type: "review", expect_rev: rev });
+    assert.equal((await h.front("a1")).type, "review");
+    const text = await h.w.read("jobs/a1/job.md");
+    assert.match(
+      text,
+      /## Investigation\n\n- \d{4}-\d{2}-\d{2} looked at logs/,
+    );
+    assert.match(text, /## Report\n/);
+    assert.deepEqual(
+      h.events(seq).map((e) => [e.type, e.data]),
+      [
+        ["job.updated", { fields: ["type"] }],
+        ["job.log", { text: "type: alert -> review" }],
+      ],
+    );
+    // The stale rev is refused and nothing changes.
+    const before = await h.w.read("jobs/a1/job.md");
+    refused(
+      await h.call("job.setFields", {
+        id: "a1",
+        type: "task",
+        expect_rev: rev,
+      }),
+      "conflict",
+    );
+    refused(
+      await h.call("job.move", { id: "a1", type: "task", expect_rev: rev }),
+      "conflict",
+    );
+    assert.equal(await h.w.read("jobs/a1/job.md"), before);
+    // One atomic move: status and type together; the orphan section stays.
+    const moved = await h.ok("job.move", {
+      id: "a1",
+      status: "active",
+      type: "task",
+    });
+    assert.equal(moved.status, "active");
+    assert.equal(moved.type, "task");
+    const after = await h.w.read("jobs/a1/job.md");
+    assert.match(after, /## Investigation/);
+    assert.match(after, /## Report/);
+    // The same type is no change.
+    const quiet = h.lastSeq();
+    await h.ok("job.setFields", { id: "a1", type: "task" });
+    assert.equal(h.lastSeq(), quiet);
+  },
+);
+
+test(
   "plan:RG-5b-2 job.setSection replaces, appends and checks text",
   OPTS,
   async (t) => {

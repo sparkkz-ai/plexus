@@ -275,7 +275,7 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
   );
 });
 
-test("ux:UX-board-05 a drop on a label section adds its label; a section of another type or the Outbox makes no call and the tooltip gives the reason", {
+test("ux:UX-board-05 a drop on a label section adds its label; a section of another type changes the job's type in one job.move and the tooltip says so; the Outbox makes no call and the tooltip gives the reason", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
@@ -307,8 +307,29 @@ test("ux:UX-board-05 a drop on a label section adds its label; a section of anot
     "a labelled ci",
   );
 
+  {
+    const dt = await page.evaluateHandle(() => new DataTransfer());
+    await tile(page, "job:b").dispatchEvent("dragstart", { dataTransfer: dt });
+    await head(page, "reviews").dispatchEvent("dragover", { dataTransfer: dt });
+    assert.equal(
+      await page.locator('[data-column="reviews"]').getAttribute("title"),
+      "Drop to make this a review",
+    );
+    await head(page, "reviews").dispatchEvent("drop", { dataTransfer: dt });
+    await tile(page, "job:b").dispatchEvent("dragend", { dataTransfer: dt });
+    await waitFor(() => sent.length === 2, "job.move for the type");
+    assert.deepEqual(sent[1].args, { id: "b", type: "review" });
+    await waitFor(
+      async () => (await ok(ux, "job.show", { id: "b" })).type === "review",
+      "b is a review",
+    );
+    await waitFor(
+      async () => (await shown(page, "reviews")).includes("job:b"),
+      "b in Reviews",
+    );
+  }
+
   for (const [column, reason] of [
-    ["reviews", "Reviews only takes review jobs"],
     ["outbox", "The Outbox row shows actions waiting for you"],
   ]) {
     const dt = await page.evaluateHandle(() => new DataTransfer());
@@ -326,8 +347,7 @@ test("ux:UX-board-05 a drop on a label section adds its label; a section of anot
     await head(page, column).dispatchEvent("drop", { dataTransfer: dt });
     await tile(page, "job:b").dispatchEvent("dragend", { dataTransfer: dt });
     await sleep(200);
-    assert.equal(sent.length, 1, `no call for a drop on ${column}`);
-    assert.deepEqual(await shown(page, "todo"), ["job:b"]);
+    assert.equal(sent.length, 2, `no call for a drop on ${column}`);
   }
 });
 
@@ -442,6 +462,7 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
   const items = await (await menu("a")).getByRole("menuitem").allTextContents();
   assert.deepEqual(items, [
     "Move to CI",
+    "Move to Reviews",
     "Move to Active",
     "Move to Waiting",
     "Move to Parked",

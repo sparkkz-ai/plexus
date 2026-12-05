@@ -6,7 +6,7 @@
 
 import { announce } from "./announce.js";
 import { askOutcome, askWaiting } from "./board/ask.js";
-import { boardMenu, dropReason, planDrop } from "./board/drops.js";
+import { boardMenu, dropHint, dropReason, planDrop } from "./board/drops.js";
 import { labelEditor } from "./board/labels.js";
 import { closeMenu, showMenu } from "./board/menu.js";
 import {
@@ -656,8 +656,10 @@ export const boardView = {
       for (const el of body.querySelectorAll("[data-column]")) {
         const id = String(el.getAttribute("data-column"));
         const reason = cardId && dropReason(columns(), work, cardId, id);
-        el.toggleAttribute("title", Boolean(reason));
-        if (reason) el.setAttribute("title", reason);
+        const tip =
+          reason || (cardId && dropHint(columns(), work, cardId, id)) || null;
+        el.toggleAttribute("title", Boolean(tip));
+        if (tip) el.setAttribute("title", tip);
         if (cardId) el.setAttribute("data-drop", reason ? "no" : "ok");
         else el.removeAttribute("data-drop");
       }
