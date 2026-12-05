@@ -23,6 +23,7 @@ import {
   shownColumns,
 } from "./board/model.js";
 import { openNewJob } from "./board/new-job.js";
+import { triageRow } from "./board/triage.js";
 import { onRenderers } from "./card/renderers.js";
 import { tileContent } from "./card/tile.js";
 import { actionButtons } from "./contributions.js";
@@ -313,6 +314,12 @@ export const boardView = {
       drawBar();
     }
 
+    /** Loads the inbox and the board again after a triage button. */
+    const afterTriage = async () => {
+      await loadInbox();
+      await ctx.board().catch(() => {});
+    };
+
     /** @type {Map<string, ReturnType<typeof inFlight>>} */
     const moving = new Map();
     /**
@@ -568,8 +575,11 @@ export const boardView = {
       openMenu(cardId, { x: box.left, y: box.bottom + 2 });
     }
 
-    /** @param {any} c */
-    const tile = (c) => {
+    /**
+     * @param {any} c
+     * @param {Column & { row?: string }} col The column that shows it.
+     */
+    const tile = (c, col) => {
       const job = String(c.id).startsWith("job:");
       const li = h(
         "li",
@@ -632,6 +642,7 @@ export const boardView = {
               },
               "⋯",
             ),
+        triageRow(ctx, c, col, afterTriage),
       );
       return li;
     };
@@ -660,7 +671,7 @@ export const boardView = {
         {
           "aria-label": `${col.title}, ${col.cards.length} ${col.cards.length === 1 ? "card" : "cards"}`,
         },
-        col.cards.map(tile),
+        col.cards.map((c) => tile(c, col)),
       );
       return h(
         "section",

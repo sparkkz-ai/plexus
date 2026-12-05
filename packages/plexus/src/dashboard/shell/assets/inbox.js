@@ -140,7 +140,29 @@ export function acceptForm(ctx, item, options) {
   let edited = false;
   const title = h("input", { type: "text", value: item.title });
   const id = h("input", { type: "text", value: slug(item.title) });
-  const type = h("input", { type: "text", value: options.type ?? "task" });
+  const type = /** @type {HTMLSelectElement} */ (
+    h(
+      "select",
+      {},
+      h("option", { value: options.type ?? "task" }, options.type ?? "task"),
+    )
+  );
+  // The job types the server knows, core and custom, once they arrive.
+  ctx.api
+    .read("jobType.list")
+    .then((r) => {
+      const keep = type.value;
+      const names = new Set([
+        keep,
+        ...r.result.types.map((/** @type {any} */ t) => t.name),
+      ]);
+      type.replaceChildren(
+        ...[...names].map((name) =>
+          h("option", { value: name, selected: name === keep }, name),
+        ),
+      );
+    })
+    .catch(() => {});
   const labels = h("input", {
     type: "text",
     placeholder: "a, b",
