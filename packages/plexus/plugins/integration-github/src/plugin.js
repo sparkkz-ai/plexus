@@ -48,7 +48,7 @@ const DECISIVE_REVIEWS = Object.freeze([
  * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
  * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string}>}} Ctx
  * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}}} Found
- * @typedef {{found: Found} | {code: string} | {retryAfter: number}} Outcome
+ * @typedef {{found: Found} | {code: string, detail?: string} | {retryAfter: number}} Outcome
  * @typedef {{at: number, outcome: Promise<Outcome>}} CacheEntry
  * @typedef {{type: string, text: string, by?: string}} PollEvent
  * @typedef {{key: string, kind: string, title: string, url?: string, updated: string, refs?: Ref[], event?: PollEvent}} PollItem
@@ -141,7 +141,12 @@ const rateLimited = (o) => ({
 function pollFailure(o) {
   if ("retryAfter" in o) return rateLimited(o);
   const code = "code" in o ? o.code : "internal";
-  return { ok: false, code, reason: `a GitHub request failed (${code})` };
+  const detail = "detail" in o && o.detail ? `: ${o.detail}` : "";
+  return {
+    ok: false,
+    code,
+    reason: `a GitHub request failed (${code}${detail})`,
+  };
 }
 
 /** @param {{miss: Outcome}} r */
@@ -265,11 +270,26 @@ export function createPlugin({ now }) {
         (res.headers.get("x-ratelimit-remaining") === "0" ||
           res.headers.has("retry-after")));
     if (limited) return { retryAfter: retryAfter(res) };
-    if (res.status === 404) return { code: "not_found" };
+    const detail = `HTTP ${res.status}`;
+    if (res.status === 404) return { code: "not_found", detail };
     if (res.status === 401 || res.status === 403)
-      return { code: "unauthorized" };
-    if (res.status >= 500) return { code: "unavailable" };
-    return { code: "internal" };
+      return { code: "unauthorized", detail };
+    if (res.status >= 500) return { code: "unavailable", detail };
+    return { code: "internal", detail };
+  }
+
+  /**
+   * A thrown request (no answer): the network error's code, never its text,
+   * which can hold the URL.
+   * @param {any} e @returns {Outcome}
+   */
+  function unreachable(e) {
+    const c = e?.cause?.code ?? e?.code ?? e?.name;
+    const detail =
+      typeof c === "string" && /^[A-Za-z0-9_]{1,60}$/.test(c)
+        ? `no answer, ${c}`
+        : "no answer";
+    return { code: "unavailable", detail };
   }
 
   /**
@@ -281,8 +301,8 @@ export function createPlugin({ now }) {
     let res;
     try {
       res = await request(ctx, path);
-    } catch {
-      return { miss: { code: "unavailable" } };
+    } catch (e) {
+      return { miss: unreachable(e) };
     }
     if (!res.ok) return { miss: failure(res) };
     return { body: await res.json(), headers: res.headers };
@@ -304,14 +324,17 @@ export function createPlugin({ now }) {
     let path = searchPath(q);
     for (let page = 1; page <= SEARCH_PAGES; page++) {
       let res;
+      /** @type {Outcome | null} */
+      let thrown = null;
       try {
         res = await request(ctx, path);
-      } catch {
+      } catch (e) {
         res = null;
+        thrown = unreachable(e);
       }
       if (!res?.ok) {
         /** @type {Outcome} */
-        const miss = res ? failure(res) : { code: "unavailable" };
+        const miss = res ? failure(res) : /** @type {Outcome} */ (thrown);
         if (page === 1 || "retryAfter" in miss) {
           return { miss, status: res?.status };
         }

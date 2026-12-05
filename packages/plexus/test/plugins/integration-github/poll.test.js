@@ -695,6 +695,24 @@ describe("IG-1b poll failures", () => {
     }
   });
 
+  test("SL3-09 a failed poll's reason names the HTTP status or the network error code", async () => {
+    const down = Object.assign(new Error("fetch failed"), {
+      cause: { code: "UND_ERR_CONNECT_TIMEOUT" },
+    });
+    for (const [reply, text] of /** @type {[any, string][]} */ ([
+      [{ status: 503, body: {} }, "HTTP 503"],
+      [down, "UND_ERR_CONNECT_TIMEOUT"],
+    ])) {
+      const { plugin, ctx } = await started({ [REVIEW]: reply });
+      const r = await plugin.poll(
+        { config: CONFIG, cursor: null, jobs: [] },
+        ctx,
+      );
+      assert.equal(r.code, "unavailable");
+      assert.ok(r.reason.includes(text), r.reason);
+    }
+  });
+
   test("IG-1b poll gives unauthorized for a 401", async () => {
     const { plugin, ctx } = await started({
       [REVIEW]: { status: 401, body: { message: "Bad credentials" } },
