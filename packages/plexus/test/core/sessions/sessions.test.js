@@ -990,7 +990,7 @@ test(
     const h = await openSessionsHarness(t);
     const orch = await h.orchestrator();
     const run = await h.plannedRun();
-    const folder = path.join(path.dirname(h.w.dataDir), "plexus-workers");
+    const folder = path.join(path.dirname(h.w.dataDir), "workers");
     const res = await h.ok(
       "session.start",
       { role: "worker", job: "node22", run },
@@ -1026,7 +1026,7 @@ test(
       { kind: "new_worktree", repo: inside, branch: "b" },
       {
         kind: "folder",
-        path: path.join(path.dirname(h.w.dataDir), "plexus-orchestrator"),
+        path: path.join(path.dirname(h.w.dataDir), "orchestrator"),
       },
     ]) {
       const res = await h.call(

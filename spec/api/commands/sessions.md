@@ -53,7 +53,7 @@ Errors:
 Example:
 
 ```json
-{ "input": {}, "output": { "session": { "id": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C", "role": "orchestrator", "job": null, "run": null, "name": "plexus", "host": "host-orca", "host_ref": { "id": "w-77" }, "cwd": "/home/dev/plexus-orchestrator", "model": "model-default", "tier": null, "state": "live", "parent": null, "report_to": "user", "done_at": null, "started": "2027-03-03T10:02:40+00:00", "ended": null, "runtime": "runtime-claude-code", "keep_open": true, "action": null, "lease": "orchestrator", "unacked": 0, "delivery_overdue": false }, "host_call": null, "instructions": null } }
+{ "input": {}, "output": { "session": { "id": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C", "role": "orchestrator", "job": null, "run": null, "name": "plexus", "host": "host-orca", "host_ref": { "id": "w-77" }, "cwd": "/home/dev/orchestrator", "model": "model-default", "tier": null, "state": "live", "parent": null, "report_to": "user", "done_at": null, "started": "2027-03-03T10:02:40+00:00", "ended": null, "runtime": "runtime-claude-code", "keep_open": true, "action": null, "lease": "orchestrator", "unacked": 0, "delivery_overdue": false }, "host_call": null, "instructions": null } }
 ```
 
 ## session.confirm

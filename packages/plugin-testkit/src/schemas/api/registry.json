@@ -4661,7 +4661,7 @@
     "properties": {
      "folder": {
       "type": "string",
-      "description": "Absolute folder the session runs in; created if missing. Default: plexus-orchestrator beside the data folder."
+      "description": "Absolute folder the session runs in; created if missing. Default: orchestrator beside the data folder."
      },
      "name": {
       "type": "string",
@@ -4762,7 +4762,7 @@
       "host_ref": {
        "id": "w-77"
       },
-      "cwd": "/home/dev/plexus-orchestrator",
+      "cwd": "/home/dev/orchestrator",
       "model": "model-default",
       "tier": null,
       "state": "live",
