@@ -24,7 +24,7 @@ export const defaultApp = (homedir) =>
  * @param {string} app the .app bundle
  */
 export function renderPlist(template, app) {
-  const exe = path.join(app, "Contents", "MacOS", "Plexus");
+  const exe = path.posix.join(app, "Contents", "MacOS", "Plexus");
   return template.replace("{{EXECUTABLE}}", xml(exe));
 }
 
