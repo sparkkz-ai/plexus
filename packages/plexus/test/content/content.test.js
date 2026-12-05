@@ -38,6 +38,8 @@ const PLUGINS = path.join(PACKAGE, "plugins");
 /** Core files that exist only here, not in spec/instructions (SPEC-DEBT 37). */
 const CONTENT_ONLY = [
   "skills/takeover/SKILL.md",
+  "skills/triage/SKILL.md",
+  "fragments/triage.md",
   "job-types/alert.yaml",
   "job-types/fyi.yaml",
   "job-types/review.yaml",
@@ -248,10 +250,12 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     "skills/extend",
     "skills/review-outward",
     "skills/takeover",
+    "skills/triage",
   ]);
   assert.deepEqual(manifest.fragments, [
     { file: "fragments/rules.md", roles: ROLES },
     { file: "fragments/commands.md", roles: ROLES },
+    { file: "fragments/triage.md", roles: ["orchestrator"] },
   ]);
   const core = await loadLayer(CONTENT);
   assert.equal(core.type, "core");
@@ -574,4 +578,45 @@ test("plan:OR1-skill the core layer exposes the takeover skill, which only the u
     assert.ok(skill.text.includes(step), step);
   }
   assert.match(skill.text, /Do not ask/);
+});
+
+test("plan:BD1-triage the triage skill covers who needs the user, the type from jobType.list and plain text, and only the orchestrator is pointed to it", async () => {
+  const core = await loadLayer(CONTENT);
+  const resolution = resolveLayers([core]);
+  assert.deepEqual(
+    resolution.findings.filter((f) => f.severity === "error"),
+    [],
+  );
+  const skill = resolution.skills.get("triage");
+  assert.ok(skill, "the triage skill is resolved");
+  assert.match(skill.text, /^name: triage$/m);
+  for (const part of [
+    "inbox.dismiss",
+    "inbox.accept",
+    "jobType.list",
+    "`fyi`",
+    "`alert`",
+    "`review`",
+    "`ticket`",
+    "plain text",
+    ":emoji:",
+    "<@U",
+    "<url|text>",
+    "Summary",
+    "playbook",
+  ]) {
+    assert.ok(skill.text.includes(part), part);
+  }
+  const text = (/** @type {string} */ role) =>
+    assembleRole({
+      resolution,
+      core,
+      role,
+      profile: null,
+      footer: FOOTER_VALUES[role],
+    }).text;
+  assert.match(text("orchestrator"), /## Inbox triage/);
+  for (const role of ROLES.filter((r) => r !== "orchestrator")) {
+    assert.doesNotMatch(text(role), /## Inbox triage/, role);
+  }
 });
