@@ -8,4 +8,7 @@ plugins:
     entry: { node: src/index.js }
     whoami_env: [ORCA_AGENT_SESSION_ID, ORCA_TERMINAL_HANDLE]
     env_passthrough: []
+fragments:
+  - { file: fragments/coordinator.md, roles: [orchestrator, job_orchestrator] }
+  - { file: fragments/worker.md, roles: [worker] }
 config_schema: config.schema.json

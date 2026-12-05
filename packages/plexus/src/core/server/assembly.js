@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
+import { selectLayers } from "../assembler/select.js";
 import { applyPlexusDefaults } from "../config/index.js";
 import { coreJobTypes, findJob, loadJob } from "../jobs/index.js";
 import { loadLayer, loadUserLayer, resolveLayers } from "../layers/index.js";
@@ -20,6 +21,11 @@ import { MANIFEST_FILE } from "../packages/index.js";
 
 const CORE_CONTENT = fileURLToPath(
   new URL("../../../content/", import.meta.url),
+);
+
+/** The first-party packages shipped inside the plexus package. */
+const FIRST_PARTY_DIR = fileURLToPath(
+  new URL("../../../plugins/", import.meta.url),
 );
 
 // plexus.yaml is not a front matter document: a kind with no grammar has the
@@ -75,30 +81,83 @@ export async function installedPackages(dataDir, plexus, log) {
 }
 
 /**
- * Loads the core, installed package and user layers; a layer that fails to
- * load is logged and left out.
+ * Loads the core, first-party package, installed package and user layers; a
+ * layer that fails to load is logged and left out. With `plexus`, the
+ * first-party packages of its `plugins:` are loaded and the layers ordered by
+ * `selectLayers`, so a host or runtime package's fragments count only while
+ * it is the selected host or runtime (instructions README 2.1, plugin
+ * README 2.6).
  * @param {object} o
  * @param {string} o.configDir
  * @param {InstalledPackage[]} o.packages
  * @param {(message: string, error: unknown) => void} o.log
+ * @param {Record<string, any>} [o.plexus] plexus.yaml, for the first-party layers.
+ * @param {string} [o.firstPartyDir] Defaults to the bundled plugins folder.
  */
-export async function loadLayers({ configDir, packages, log }) {
+export async function loadLayers({
+  configDir,
+  packages,
+  log,
+  plexus,
+  firstPartyDir = FIRST_PARTY_DIR,
+}) {
   /** @type {import("../layers/index.js").Layer[]} */
   const layers = [];
   const load = async (
     /** @type {string} */ what,
     /** @type {() => Promise<any>} */ fn,
+    /** @type {import("../layers/index.js").Layer[]} */ into = layers,
   ) => {
     try {
-      layers.push(await fn());
+      into.push(await fn());
     } catch (err) {
       log(`loading the ${what} layer: ${errorText(err)}`, err);
     }
   };
   await load("core", () => loadLayer(CORE_CONTENT));
-  for (const p of packages) await load(p.id, () => loadLayer(p.dir));
-  await load("user", () => loadUserLayer(configDir));
-  return layers;
+  /** @type {import("../layers/index.js").Layer[]} */
+  const firstParty = [];
+  // The selected host and runtime count as enabled without `plugins:`.
+  const ids = plexus
+    ? [
+        ...new Set([
+          ...(Array.isArray(plexus.plugins) ? plexus.plugins : []),
+          ...(plexus.host ? [`host-${plexus.host}`] : []),
+          ...(plexus.runtime ? [`runtime-${plexus.runtime}`] : []),
+        ]),
+      ]
+    : [];
+  if (plexus) {
+    for (const id of ids) {
+      const dir = path.join(firstPartyDir, id);
+      try {
+        await fs.access(path.join(dir, MANIFEST_FILE));
+      } catch {
+        continue;
+      }
+      await load(id, () => loadLayer(dir), firstParty);
+    }
+  }
+  /** @type {import("../layers/index.js").Layer[]} */
+  const installed = [];
+  for (const p of packages) await load(p.id, () => loadLayer(p.dir), installed);
+  /** @type {import("../layers/index.js").Layer[]} */
+  const user = [];
+  await load("user", () => loadUserLayer(configDir), user);
+  const core = layers[0];
+  if (!plexus || !core) return [...layers, ...installed, ...user];
+  return selectLayers({
+    core,
+    firstParty,
+    installed,
+    user: user[0],
+    plexus: /** @type {import("../assembler/select.js").PlexusSelection} */ ({
+      host: plexus.host,
+      runtime: plexus.runtime,
+      plugins: ids,
+      packages: packages.map((p) => p.id),
+    }),
+  });
 }
 
 /**
@@ -108,9 +167,10 @@ export async function loadLayers({ configDir, packages, log }) {
  * @param {string} o.configDir
  * @param {InstalledPackage[]} o.packages
  * @param {(message: string, error: unknown) => void} o.log
+ * @param {Record<string, any>} [o.plexus] plexus.yaml, for the first-party layers.
  */
-export async function loadResolver({ configDir, packages, log }) {
-  const layers = await loadLayers({ configDir, packages, log });
+export async function loadResolver({ configDir, packages, log, plexus }) {
+  const layers = await loadLayers({ configDir, packages, log, plexus });
   const resolution = resolveLayers(layers);
   for (const f of resolution.findings) {
     if (f.severity === "error") log(`layers: ${f.path}: ${f.message}`, null);

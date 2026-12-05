@@ -7,4 +7,7 @@ plugins:
     interface: host
     entry: { node: src/index.js }
     whoami_env: []
+fragments:
+  - { file: fragments/coordinator.md, roles: [orchestrator, job_orchestrator] }
+  - { file: fragments/worker.md, roles: [worker] }
 config_schema: config.schema.json

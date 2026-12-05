@@ -6,4 +6,9 @@ plugins:
   - id: runtime-claude-code
     interface: runtime
     entry: { node: src/index.js }
+fragments:
+  - {
+      file: fragments/runtime.md,
+      roles: [orchestrator, job_orchestrator, worker, reviewer, poll],
+    }
 config_schema: config.schema.json
