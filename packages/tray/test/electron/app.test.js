@@ -239,6 +239,8 @@ test("fix:tray-exit-log the tray records why it quits: menu Quit, a signal, Elec
   assert.ok(exitLog.some((l) => /signal SIGTERM/.test(l)));
   proc.emit("SIGHUP", "SIGHUP");
   assert.ok(exitLog.some((l) => /signal SIGHUP/.test(l)));
+  find(fake.trays[0].menu, "Quit tray app").click();
+  assert.ok(exitLog.some((l) => /menu: Quit/.test(l)));
   fake.emit("before-quit");
   assert.ok(exitLog.some((l) => /before-quit/.test(l)));
   fake.emit("quit", {}, 0);
@@ -250,7 +252,7 @@ test("fix:tray-exit-log the tray records why it quits: menu Quit, a signal, Elec
   assert.ok(exitLog.some((l) => /process exit 0/.test(l)));
 });
 
-test("fix:tray-refuse-quit a quit request that did not come from the menu is refused and logged; menu Quit and a system shutdown still end the tray", async () => {
+test("fix:tray-refuse-quit a quit request that did not come from the menu is logged and exits non-zero so launchd restarts the tray; menu Quit and a system shutdown exit 0", async () => {
   /** @type {string[]} */
   const exitLog = [];
   const { fake, seen } = await start({
@@ -258,16 +260,34 @@ test("fix:tray-refuse-quit a quit request that did not come from the menu is ref
     proc: new EventEmitter(),
     exitLog,
   });
+  const exits = () => fake.calls.filter((c) => c[0] === "exit");
   let prevented = 0;
   fake.emit("before-quit", { preventDefault: () => prevented++ });
-  assert.equal(prevented, 1);
-  assert.equal(seen.closed, 0);
-  assert.ok(exitLog.some((l) => /before-quit refused/.test(l)));
-  find(fake.trays[0].menu, "Quit tray app").click();
-  fake.emit("before-quit", { preventDefault: () => prevented++ });
-  assert.equal(prevented, 1);
+  assert.equal(prevented, 0);
+  assert.deepEqual(exits(), [["exit", 75]]);
   assert.equal(seen.closed, 1);
-  fake.emitPower("shutdown");
-  fake.emit("before-quit", { preventDefault: () => prevented++ });
-  assert.equal(prevented, 1);
+  assert.ok(exitLog.some((l) => /before-quit not from the menu.*75/.test(l)));
+});
+
+test("fix:tray-refuse-quit the menu Quit and a system shutdown leave the quit alone, so the tray exits 0", async () => {
+  const { fake } = await start({
+    platform: "darwin",
+    proc: new EventEmitter(),
+  });
+  const exits = () => fake.calls.filter((c) => c[0] === "exit");
+  find(fake.trays[0].menu, "Quit tray app").click();
+  assert.deepEqual(
+    fake.calls.filter((c) => c[0] === "quit"),
+    [["quit"]],
+  );
+  fake.emit("before-quit", {});
+  assert.deepEqual(exits(), []);
+
+  const again = await start({ platform: "darwin", proc: new EventEmitter() });
+  again.fake.emitPower("shutdown");
+  again.fake.emit("before-quit", {});
+  assert.deepEqual(
+    again.fake.calls.filter((c) => c[0] === "exit"),
+    [],
+  );
 });

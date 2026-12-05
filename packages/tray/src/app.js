@@ -19,6 +19,9 @@ import { createWindows, fromElectron } from "./windows/index.js";
 const ICON =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAL0lEQVR4nO3OIQEAAAgDMJKQk7B0gRg3E/Ornr2kEhAQEBAQEBAQEBAQEBAQSAce3wbEiEWrcxcAAAAASUVORK5CYII=";
 
+/** Exit code of a quit that did not come from the menu; launchd restarts on it. */
+export const RESTART_EXIT_CODE = 75;
+
 /** The buttons of the tray's own notices, as the menu items they run. */
 const NOTICE_BUTTONS = { Start: "start", "Open log": "log" };
 
@@ -117,9 +120,9 @@ export async function run(o) {
   proc.on("exit", (/** @type {number} */ code) =>
     exitLog(`process exit ${code}`),
   );
-  // The tray ends only by its own menu Quit or by the system shutting down. Any
-  // other quit request (it has been seen to arrive with no signal and no menu
-  // click, alongside other apps quitting) is refused.
+  // The tray exits 0 only for its own menu Quit or a system shutdown. Any other
+  // quit request (seen with no signal and no menu click) exits non-zero, so the
+  // launchd agent (KeepAlive SuccessfulExit false) restarts it.
   let quitAllowed = false;
   o.electron.powerMonitor?.on("shutdown", () => {
     quitAllowed = true;
@@ -236,19 +239,21 @@ export async function run(o) {
   // right click opens the menu; macOS opens the menu on either.
   if (platform === "win32") icon.on("click", () => void menu.run("dashboard"));
   app.on("second-instance", () => void menu.run("dashboard"));
-  app.on("before-quit", (/** @type {any} */ event) => {
-    if (!quitAllowed && typeof event?.preventDefault === "function") {
-      event.preventDefault();
-      exitLog(
-        `before-quit refused (not from the menu; up ${Math.round(process.uptime())}s)`,
-      );
-      return;
-    }
-    exitLog("before-quit");
+  app.on("before-quit", () => {
     windows.closeAll();
     notifications.close();
     tray.close();
     icon.destroy();
+    if (quitAllowed) {
+      exitLog("before-quit");
+      return;
+    }
+    // macOS has already begun terminating the process, so refusing is not
+    // possible. Exit non-zero so the launchd agent starts the tray again.
+    exitLog(
+      `before-quit not from the menu: exiting ${RESTART_EXIT_CODE} (up ${Math.round(process.uptime())}s)`,
+    );
+    app.exit(RESTART_EXIT_CODE);
   });
 
   render();
