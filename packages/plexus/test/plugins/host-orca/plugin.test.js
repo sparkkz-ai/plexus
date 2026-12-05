@@ -640,3 +640,71 @@ test("plan:HO-1a-16 whoami takes the chat session first, then the terminal", asy
   assert.equal(none.code, "not_found");
   assert.equal(ctx.calls.length, 2);
 });
+
+test("plan:WT-1-2a folder files for a placement folder that does not exist are refused and nothing is created", async (t) => {
+  const { rootDir } = await createTempFolders(t);
+  const missing = path.join(rootDir, "other-data", "jobs", "j", "runs", "1");
+  const p = await plugin({ platform: process.platform });
+  const ctx = fakeCtx([]);
+  const r = await p.spawn(
+    spawnParams({
+      placement: { kind: "folder", path: missing },
+      folder_files: [{ path: SETTINGS, content: "{}" }],
+    }),
+    ctx,
+  );
+  assert.equal(r.code, "invalid");
+  assert.match(r.reason, /does not exist/);
+  assert.equal(ctx.calls.length, 0);
+  await assert.rejects(fs.stat(path.join(rootDir, "other-data")));
+});
+
+test("plan:WT-1-2b a plain folder Orca does not know is added as a folder and the start is tried once more", async (t) => {
+  const { rootDir } = await createTempFolders(t);
+  const p = await plugin({ platform: process.platform });
+  const unknown = {
+    ok: false,
+    error: { code: "selector_not_found", message: "No workspace matches" },
+  };
+  const ctx = fakeCtx([
+    { match: "orca orchestration worker-start", exit: 1, stdout: unknown },
+    {
+      match: `orca repo add --path ${rootDir} --kind folder`,
+      stdout: { ok: true, result: {} },
+    },
+    { match: "orca orchestration worker-start", stdout: RECEIPT },
+  ]);
+  const r = await p.spawn(
+    spawnParams({ placement: { kind: "folder", path: rootDir } }),
+    ctx,
+  );
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(
+    ctx.calls.map((c) => c.argv.slice(1, 3).join(" ")),
+    ["orchestration worker-start", "repo add", "orchestration worker-start"],
+  );
+  assert.equal(ctx.calls[2].options.stdin, PROMPT);
+});
+
+test("plan:WT-1-2c a git checkout Orca does not know is not added", async (t) => {
+  const { rootDir } = await createTempFolders(t);
+  await fs.mkdir(path.join(rootDir, ".git"));
+  const p = await plugin({ platform: process.platform });
+  const ctx = fakeCtx([
+    {
+      match: "orca orchestration worker-start",
+      exit: 1,
+      stdout: {
+        ok: false,
+        error: { code: "selector_not_found", message: "No workspace" },
+      },
+    },
+  ]);
+  const r = await p.spawn(
+    spawnParams({ placement: { kind: "folder", path: rootDir } }),
+    ctx,
+  );
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /selector_not_found/);
+  assert.equal(ctx.calls.length, 1);
+});

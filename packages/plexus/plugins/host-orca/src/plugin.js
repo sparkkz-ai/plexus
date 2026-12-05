@@ -326,6 +326,25 @@ function folderFileSegments(files, paths) {
   return { segments };
 }
 
+/** @param {string} p */
+async function exists(p) {
+  try {
+    await fsp.lstat(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** @param {string} p */
+async function isDirectory(p) {
+  try {
+    return (await fsp.stat(p)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** @param {string} file @returns {Promise<Buffer | null>} */
 async function readIfThere(file) {
   try {
@@ -431,6 +450,22 @@ export function createPlugin({ env, platform }) {
   }
 
   /**
+   * Makes Orca know a plain folder (`repo add --kind folder`, idempotent).
+   * @param {Ctx} ctx @param {string} folder
+   */
+  async function addFolder(ctx, folder) {
+    return orca(ctx, [
+      "repo",
+      "add",
+      "--path",
+      folder,
+      "--kind",
+      "folder",
+      "--json",
+    ]);
+  }
+
+  /**
    * Closes a terminal the plugin opened; failures are not worth reporting.
    * @param {Ctx} ctx @param {string} terminal
    */
@@ -445,6 +480,13 @@ export function createPlugin({ env, platform }) {
    * @returns {Promise<Failure | null>}
    */
   async function writeFolderFiles(folder, files, segments) {
+    // The placement folder must exist: creating it would leave a folder
+    // behind wherever a mistaken path pointed.
+    if (!(await isDirectory(folder)))
+      return invalid(
+        `placement folder ${folder} does not exist`,
+        "/placement/path",
+      );
     const targets = segments.map((s) => paths.join(folder, ...s));
     for (const [i, f] of files.entries()) {
       const existing = await readIfThere(targets[i]);
@@ -744,15 +786,7 @@ export function createPlugin({ env, platform }) {
       // Orca starts workers only in folders it knows. The orchestrator's
       // folder is one Plexus made, so make Orca know it (idempotent).
       if (params.role === "orchestrator" && placement.kind === "folder") {
-        const added = await orca(ctx, [
-          "repo",
-          "add",
-          "--path",
-          folder,
-          "--kind",
-          "folder",
-          "--json",
-        ]);
+        const added = await addFolder(ctx, folder);
         if (!("result" in added)) return failure(added.code, added.reason);
       }
 
@@ -781,7 +815,7 @@ export function createPlugin({ env, platform }) {
       }
       const from = parent ? parent.data.handle : coordinator;
 
-      const started = await orca(
+      const startArgs = /** @type {[Ctx, string[], ExecOptions]} */ ([
         ctx,
         [
           "orchestration",
@@ -803,7 +837,20 @@ export function createPlugin({ env, platform }) {
           "--json",
         ],
         { stdin: params.prompt, env: sessionEnv(params.env, env, os) },
-      );
+      ]);
+      let started = await orca(...startArgs);
+      // A plain folder Orca does not know yet (the folder Plexus gives a
+      // session with no worktree): add it, then start once more.
+      if (
+        !("result" in started) &&
+        started.orca === "selector_not_found" &&
+        placement.kind === "folder" &&
+        (await isDirectory(folder)) &&
+        !(await exists(paths.join(folder, ".git")))
+      ) {
+        const added = await addFolder(ctx, folder);
+        if ("result" in added) started = await orca(...startArgs);
+      }
       if (!("result" in started)) {
         if (coordinator) await closeTerminal(ctx, coordinator);
         return failure(started.code, `${started.reason}${leftBehind}`);

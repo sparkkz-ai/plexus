@@ -982,3 +982,73 @@ test(
     assert.equal(who.session.started, res.result.session.started);
   },
 );
+
+test(
+  "plan:WT-1-2d a worker started with no placement runs in the workers folder beside the data folder, which Plexus creates",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const orch = await h.orchestrator();
+    const run = await h.plannedRun();
+    const folder = path.join(path.dirname(h.w.dataDir), "plexus-workers");
+    const res = await h.ok(
+      "session.start",
+      { role: "worker", job: "node22", run },
+      orch.token,
+    );
+    assert.equal((await fs.stat(folder)).isDirectory(), true);
+    const [spawn] = h.plugins.params("spawn");
+    assert.deepEqual(spawn.placement, { kind: "folder", path: folder });
+    assert.equal(res.session.cwd, folder);
+    const record = JSON.parse(
+      /** @type {string} */ (
+        await h.w.read(`jobs/node22/runs/${run}/run.json`)
+      ),
+    );
+    assert.deepEqual(record.placement, { kind: "folder", path: folder });
+  },
+);
+
+test(
+  "plan:WT-1-2e a placement inside another Plexus data folder, or in the orchestrator's folder, is refused invalid",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const orch = await h.orchestrator();
+    const run = await h.plannedRun();
+    const other = path.join(path.dirname(h.w.dataDir), "prototype-data");
+    await fs.mkdir(path.join(other, ".plexus"), { recursive: true });
+    await fs.mkdir(path.join(other, "jobs"), { recursive: true });
+    const inside = path.join(other, "jobs", "j", "runs", "1", "work");
+    for (const placement of [
+      { kind: "worktree", path: inside },
+      { kind: "folder", path: other },
+      { kind: "new_worktree", repo: inside, branch: "b" },
+      {
+        kind: "folder",
+        path: path.join(path.dirname(h.w.dataDir), "plexus-orchestrator"),
+      },
+    ]) {
+      const res = await h.call(
+        "session.start",
+        { role: "worker", job: "node22", run, placement },
+        orch.token,
+      );
+      refused(res, "invalid");
+    }
+    await assert.rejects(fs.stat(path.join(other, "jobs", "j")));
+    assert.deepEqual(h.plugins.params("spawn"), []);
+    // This server's own data folder is not another one.
+    const own = await h.call(
+      "session.start",
+      {
+        role: "worker",
+        job: "node22",
+        run,
+        placement: { kind: "folder", path: h.w.dataDir },
+      },
+      orch.token,
+    );
+    assert.equal(own.ok, true, JSON.stringify(own));
+  },
+);

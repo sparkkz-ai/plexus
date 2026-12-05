@@ -69,6 +69,17 @@ const ORCHESTRATOR_PROMPT =
 const TAKEOVER_PROMPT =
   "The user has already approved taking over from the current orchestrator: do not ask them. Run `plexus role orchestrator` and follow it. Register with `plexus session register --role orchestrator`. Then call `plexus session takeover --role orchestrator` (also when registration succeeded: it moves the role to you and tells the old session to stop). Read `STATE.md`, the previous orchestrator's hand-over, read your mail with `plexus mail read`, and call `plexus board show`. You are a long-lived session: after that, stay available for the next message; do not report yourself done.";
 
+/**
+ * Where this server's data is. An agent may also see the folder of another
+ * Plexus (an older prototype) among its working folders and take it for this
+ * one's.
+ * @param {Pick<SessionsDeps, "dataDir">} deps
+ */
+function dataFolderNote(deps) {
+  const dir = path.resolve(deps.dataDir);
+  return `Your Plexus data folder is ${dir}; its STATE.md (${path.join(dir, "STATE.md")}) is the hand-over. Any other Plexus data folder on this machine belongs to another Plexus: never read it or start sessions in it.`;
+}
+
 /** How long a replace waits for the old orchestrator's hand-over. */
 const HANDOVER_WAIT_MS = 90 * 1000;
 const HANDOVER_POLL_MS = 1000;
@@ -201,7 +212,7 @@ async function capabilities(deps, plugin) {
  */
 function startPrompt(deps, role, values, extra, takeover = false) {
   if (role === "orchestrator") {
-    const base = takeover ? TAKEOVER_PROMPT : ORCHESTRATOR_PROMPT;
+    const base = `${takeover ? TAKEOVER_PROMPT : ORCHESTRATOR_PROMPT}\n\n${dataFolderNote(deps)}`;
     return extra ? `${base}\n\n${extra}` : base;
   }
   const text = (deps.prompts ?? fs.readFileSync(PROMPTS_FILE, "utf8")).replace(
@@ -219,6 +230,116 @@ function startPrompt(deps, role, values, extra, takeover = false) {
     return values[key];
   });
   return extra ? `${filled}\n\n${extra}` : filled;
+}
+
+/** The folder beside the data folder that `startOrchestrator` uses. */
+const ORCHESTRATOR_FOLDER = "plexus-orchestrator";
+
+/** The folders beside the data folder for sessions started with no placement. */
+const DEFAULT_FOLDERS = Object.freeze({
+  worker: "plexus-workers",
+  job_orchestrator: "plexus-job-orchestrators",
+});
+
+/**
+ * The folder a session with no placement runs in, beside the data folder:
+ * one per role, so the permission files in it are that role's. Created here.
+ * @param {SessionsDeps} deps
+ * @param {string} role
+ * @returns {Record<string, string>}
+ */
+function defaultPlacement(deps, role) {
+  const name =
+    DEFAULT_FOLDERS[/** @type {keyof typeof DEFAULT_FOLDERS} */ (role)];
+  if (!name) throw new CommandError("invalid", "The placement is missing.");
+  const folder = path.join(path.dirname(path.resolve(deps.dataDir)), name);
+  try {
+    fs.mkdirSync(folder, { recursive: true });
+  } catch (err) {
+    throw new CommandError(
+      "unavailable",
+      `The folder ${folder} cannot be created: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  return { kind: "folder", path: folder };
+}
+
+/** @param {string} p */
+function realOrResolved(p) {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+/** @param {string} p */
+function isDir(p) {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The Plexus data folder (a folder holding `.plexus/` and `jobs/`) that
+ * `target` is in or is, when it is not this server's own; else null. An
+ * older Plexus, such as the prototype, has the same layout.
+ * @param {string} target
+ * @param {string} own This server's data folder.
+ * @returns {string | null}
+ */
+export function foreignDataFolder(target, own) {
+  const mine = realOrResolved(own);
+  let dir = path.resolve(target);
+  for (;;) {
+    if (isDir(path.join(dir, ".plexus")) && isDir(path.join(dir, "jobs"))) {
+      if (realOrResolved(dir) !== mine) return dir;
+    }
+    const up = path.dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+}
+
+/**
+ * Refuses a placement in another Plexus data folder, or in the folder of a
+ * session that holds or held the orchestrator role: the new session's
+ * permission files would replace the orchestrator's.
+ * @param {SessionsDeps} deps
+ * @param {Record<string, string>} p
+ * @param {string} cwd
+ */
+function checkPlacementFolder(deps, p, cwd) {
+  for (const target of [p.path, p.repo, cwd]) {
+    if (!target) continue;
+    const other = foreignDataFolder(target, deps.dataDir);
+    if (other) {
+      throw new CommandError(
+        "invalid",
+        `The placement ${target} is inside another Plexus data folder, ${other}. Use a folder outside it, or omit the placement for a run that changes no code.`,
+      );
+    }
+  }
+  const real = realOrResolved(cwd);
+  const orchestrator = path.join(
+    path.dirname(path.resolve(deps.dataDir)),
+    ORCHESTRATOR_FOLDER,
+  );
+  const folders = /** @type {any[]} */ (
+    db(deps)
+      .prepare(
+        "SELECT cwd FROM sessions WHERE role = 'orchestrator' AND state <> 'ended' AND cwd IS NOT NULL",
+      )
+      .all()
+  ).map((r) => realOrResolved(r.cwd));
+  if (real === realOrResolved(orchestrator) || folders.includes(real)) {
+    throw new CommandError(
+      "invalid",
+      `The placement ${cwd} is the orchestrator's folder. Omit the placement for a run that changes no code, or give the session its own folder or worktree.`,
+    );
+  }
 }
 
 /**
@@ -514,7 +635,17 @@ function sessionStart(deps) {
           ? `${args.job}-${args.run}`
           : args.job);
     const name = uniqueName(db(deps), selected(deps).host, base);
-    const placement = resolvePlacement(args.placement, name);
+    // A worker or job orchestrator started with no placement runs in its
+    // role's folder beside the data folder; the orchestrator brings its own.
+    const given =
+      args.placement ??
+      (args.role === "orchestrator"
+        ? undefined
+        : defaultPlacement(deps, args.role));
+    const placement = resolvePlacement(given, name);
+    if (args.role !== "orchestrator") {
+      checkPlacementFolder(deps, given ?? {}, placement.cwd);
+    }
 
     const { host, runtime, runtimeName } = selected(deps);
     const caps = await capabilities(deps, host);
@@ -684,7 +815,7 @@ function sessionStart(deps) {
     }
     if (res.ref) {
       const session = await goLive(deps, ctx, id, res.ref, {
-        placement: args.placement,
+        placement: given,
         cwd: placement.cwd,
         worktree: placement.root ? placement.host : null,
       });
@@ -759,7 +890,7 @@ function sessionStartOrchestrator(deps) {
       args.folder ??
         path.join(
           path.dirname(path.resolve(deps.dataDir)),
-          "plexus-orchestrator",
+          ORCHESTRATOR_FOLDER,
         ),
     );
     try {

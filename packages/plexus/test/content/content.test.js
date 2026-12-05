@@ -40,6 +40,7 @@ const CONTENT_ONLY = [
   "skills/takeover/SKILL.md",
   "skills/triage/SKILL.md",
   "fragments/triage.md",
+  "fragments/sessions.md",
   "job-types/alert.yaml",
   "job-types/fyi.yaml",
   "job-types/review.yaml",
@@ -256,6 +257,10 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     { file: "fragments/rules.md", roles: ROLES },
     { file: "fragments/commands.md", roles: ROLES },
     { file: "fragments/triage.md", roles: ["orchestrator"] },
+    {
+      file: "fragments/sessions.md",
+      roles: ["orchestrator", "job_orchestrator"],
+    },
   ]);
   const core = await loadLayer(CONTENT);
   assert.equal(core.type, "core");
@@ -618,5 +623,25 @@ test("plan:BD1-triage the triage skill covers who needs the user, the type from 
   assert.match(text("orchestrator"), /## Inbox triage/);
   for (const role of ROLES.filter((r) => r !== "orchestrator")) {
     assert.doesNotMatch(text(role), /## Inbox triage/, role);
+  }
+});
+
+test("plan:WT-1-placing coordinators are told to omit the placement for a run that changes no code", async () => {
+  const core = await loadLayer(CONTENT);
+  const resolution = resolveLayers([core]);
+  const text = (/** @type {string} */ role) =>
+    assembleRole({
+      resolution,
+      core,
+      role,
+      profile: null,
+      footer: FOOTER_VALUES[role],
+    }).text;
+  for (const role of ["orchestrator", "job_orchestrator"]) {
+    assert.match(text(role), /## Placing sessions/, role);
+    assert.match(text(role), /omit `--placement`/, role);
+  }
+  for (const role of ["worker", "reviewer", "poll"]) {
+    assert.doesNotMatch(text(role), /## Placing sessions/, role);
   }
 });
