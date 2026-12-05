@@ -1,0 +1,6 @@
+name: review
+title: Review
+description: A pull request to review; the review agent's report is kept on the card.
+sections:
+  - name: Report
+    mode: replace

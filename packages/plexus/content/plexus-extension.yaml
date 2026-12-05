@@ -11,6 +11,11 @@ skills:
   - skills/extend
   - skills/review-outward
   - skills/takeover
+job_types:
+  - job-types/ticket.yaml
+  - job-types/fyi.yaml
+  - job-types/alert.yaml
+  - job-types/review.yaml
 fragments:
   - file: fragments/rules.md
     roles: [orchestrator, job_orchestrator, worker, reviewer, poll]

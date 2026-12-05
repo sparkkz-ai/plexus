@@ -190,6 +190,48 @@ test(
   },
 );
 
+test(
+  "plan:BD1-types core ships ticket, fyi, alert and review, and inbox.accept creates them",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await h.put(
+      ".plexus/packages/pack/plexus-extension.yaml",
+      'id: pack\nversion: 1.0.0\nrequires:\n  plexus: "*"\nschedules:\n  - id: digest\n    role: poll\n    skill: inbox\n    prompt: Digest.\n    interval: 1h\n',
+    );
+    await commitFile(
+      h.configDir,
+      "plexus.yaml",
+      "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\npackages:\n  - id: pack\n",
+      "seed packages",
+    );
+    const server = await h.start({ secrets: memorySecrets() });
+    const { types } = await ok(server.port, "jobType.list");
+    const byName = Object.fromEntries(
+      types.map((/** @type {any} */ x) => [x.name, x]),
+    );
+    for (const name of ["task", "ticket", "fyi", "alert", "review"]) {
+      assert.equal(byName[name]?.layer, "core", name);
+    }
+    assert.ok(byName.alert.sections.includes("Investigation"));
+    assert.ok(byName.review.sections.includes("Report"));
+    for (const type of ["ticket", "fyi", "alert", "review"]) {
+      const { item } = await ok(server.port, "inbox.add", {
+        source: "pack/digest",
+        key: `k-${type}`,
+        title: `A ${type}`,
+      });
+      const accepted = await ok(server.port, "inbox.accept", {
+        id: item.id,
+        create: { id: `a-${type}`, type },
+      });
+      assert.equal(accepted.job.type, type);
+      const job = await ok(server.port, "job.show", { id: `a-${type}` });
+      assert.equal(job.type, type);
+    }
+  },
+);
+
 test("plan:SV-7-4 secret commands use the secret store", OPTS, async (t) => {
   const h = await openServerHarness(t);
   const secrets = memorySecrets();

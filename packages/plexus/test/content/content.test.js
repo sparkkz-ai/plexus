@@ -36,7 +36,13 @@ const CONTENT = path.join(PACKAGE, "content");
 const PLUGINS = path.join(PACKAGE, "plugins");
 
 /** Core files that exist only here, not in spec/instructions (SPEC-DEBT 37). */
-const CONTENT_ONLY = ["skills/takeover/SKILL.md"];
+const CONTENT_ONLY = [
+  "skills/takeover/SKILL.md",
+  "job-types/alert.yaml",
+  "job-types/fyi.yaml",
+  "job-types/review.yaml",
+  "job-types/ticket.yaml",
+];
 
 /** Footer values per role (behaviour roles.md). @type {Record<string, Record<string, string>>} */
 const FOOTER_VALUES = {
