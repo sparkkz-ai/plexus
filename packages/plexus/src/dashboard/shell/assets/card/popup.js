@@ -92,11 +92,13 @@ export function jobPopup(el, slug, ctx, failed) {
   el.append(title, body);
   /** @type {Set<string>} */
   const editing = new Set();
+  /** @type {string[]} */
+  let knownTypes = [];
 
   async function load() {
     const reply = await ctx.api.read("job.show", { id: slug });
     const job = reply.result;
-    const [refs, outbox, reminders, pending] = await Promise.all([
+    const [refs, outbox, reminders, pending, types] = await Promise.all([
       job.refs.length > 0
         ? soft(
             ctx.api.read("ref.get", { refs: job.refs }),
@@ -126,7 +128,13 @@ export function jobPopup(el, slug, ctx, failed) {
           ),
         [],
       ),
+      soft(
+        ctx.api.read("jobType.list"),
+        (r) => (r.types ?? []).map((/** @type {any} */ t) => t.name),
+        [],
+      ),
     ]);
+    knownTypes = types;
     return { ...reply, result: { job, refs, outbox, reminders, pending } };
   }
 
@@ -152,6 +160,42 @@ export function jobPopup(el, slug, ctx, failed) {
     await ctx.run("job.move", args, { thing: `Job ${job.id}` });
     refetch();
     return true;
+  }
+
+  /**
+   * The job's type as a select of the known types (`job.setFields type`);
+   * plain text when the list is not known.
+   * @param {any} job
+   */
+  function typeSelect(job) {
+    if (knownTypes.length === 0) return String(job.type);
+    const names = knownTypes.includes(job.type)
+      ? knownTypes
+      : [job.type, ...knownTypes];
+    const select = /** @type {HTMLSelectElement} */ (
+      h(
+        "select",
+        {
+          class: "px-type-select",
+          "aria-label": "Type",
+          "data-px-write": "",
+          onchange: async () => {
+            const type = select.value;
+            if (type === job.type) return;
+            const done = await ctx.run(
+              "job.setFields",
+              { id: job.id, type, expect_rev: job.rev },
+              { thing: `Job ${job.id}` },
+            );
+            if (done === undefined) select.value = job.type;
+            refetch();
+          },
+        },
+        names.map((n) => h("option", { value: n }, n)),
+      )
+    );
+    select.value = job.type;
+    return select;
   }
 
   /** @param {any} job */
@@ -184,7 +228,9 @@ export function jobPopup(el, slug, ctx, failed) {
       h(
         "p",
         { class: "px-card-meta" },
-        `${job.id} · ${job.type} · `,
+        `${job.id} · `,
+        typeSelect(job),
+        " · ",
         statuses,
         job.outcome ? ` · ${job.outcome}` : null,
       ),

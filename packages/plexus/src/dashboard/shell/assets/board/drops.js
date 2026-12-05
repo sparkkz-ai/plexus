@@ -84,25 +84,57 @@ function matchOf(column, work) {
 }
 
 /**
+ * The type a drop on a section gives the job, or null for no change. A
+ * section that selects by type gives its first type (none when the job has
+ * one of them). A section with no type rule makes a job of a type that other
+ * sections select by `task`, when it takes active jobs (Tasks) or when the
+ * job would be placed back in a typed section; Pending, Parked and Done keep
+ * the type.
+ * @param {Card} card
+ * @param {string} type
+ * @param {Column} to
+ * @param {Record<string, string[]>} match
+ * @param {Column[]} columns
+ * @returns {string | null}
+ */
+function typeFor(card, type, to, match, columns) {
+  if (match.type) return match.type.includes(type) ? null : match.type[0];
+  const typed = columns.filter(
+    (c) => c.id !== to.id && c.kind === "section" && c.match?.type,
+  );
+  if (!typed.some((c) => c.match?.type?.includes(type))) return null;
+  const status =
+    match.status && !match.status.includes(String(card.status ?? "todo"))
+      ? match.status[0]
+      : String(card.status ?? "todo");
+  const reclaimed = typed.some(
+    (c) =>
+      c.match?.type?.includes(type) &&
+      (!c.match.status || c.match.status.includes(status)) &&
+      columns.indexOf(c) < columns.indexOf(to),
+  );
+  return match.status?.includes("active") || reclaimed ? "task" : null;
+}
+
+/**
  * The status a job takes in a column, or a refusal.
  * @param {Card} card
  * @param {Column} to
  * @param {WorkColumn[]} work
- * @returns {{ status: string, label: string | null } | Refused}
+ * @param {Column[]} columns
+ * @returns {{ status: string, label: string | null, type?: string } | Refused}
  */
-function landing(card, to, work) {
+function landing(card, to, work, columns) {
   if (to.id === "inbox") return { refused: INBOX_TEXT };
   if (to.id === "outbox") return { refused: OUTBOX_TEXT };
   if (to.id === "unplaced") return { refused: UNPLACED_TEXT };
   if (to.kind === "section") {
     const match = to.match ?? {};
     const type = String(card.kind ?? "").replace(/^job:/, "");
-    if (match.type && !match.type.includes(type)) {
-      return {
-        refused: `${to.title} only takes ${match.type.join(" or ")} jobs`,
-      };
+    const newType = typeFor(card, type, to, match, columns);
+    if (!meetsOthers({ ...card, kind: `job:${newType ?? type}` }, match)) {
+      return { refused: NOT_MATCHED };
     }
-    if (!meetsOthers(card, match)) return { refused: NOT_MATCHED };
     const status = String(card.status ?? "todo");
     return {
       status:
@@ -110,6 +142,7 @@ function landing(card, to, work) {
           ? match.status[0]
           : status,
       label: columnLabel(match),
+      ...(newType ? { type: newType } : {}),
     };
   }
   if (to.kind !== "work") return { status: to.id, label: null };
@@ -149,6 +182,7 @@ export function planDrop(columns, work, cardId, target) {
       },
       to,
       work,
+      columns,
     );
     if ("refused" in land) return land;
     if (!["todo", "active", "parked"].includes(land.status))
@@ -167,7 +201,7 @@ export function planDrop(columns, work, cardId, target) {
   if (!cardId.startsWith("job:")) return { refused: NOT_MOVABLE };
   const same = from.column.id === to.id;
   if (same && from.index === target.index) return null;
-  const land = landing(card, to, work);
+  const land = landing(card, to, work, columns);
   if ("refused" in land) return land;
 
   const labels = card.labels ?? [];
@@ -178,6 +212,7 @@ export function planDrop(columns, work, cardId, target) {
   /** @type {Record<string, any>} */
   const args = { id: slug(cardId) };
   if (land.status !== card.status) args.status = land.status;
+  if (land.type && !same) args.type = land.type;
   let nextLabels = labels;
   if (!same) {
     if (land.label && !labels.includes(land.label)) {
@@ -212,7 +247,12 @@ export function planDrop(columns, work, cardId, target) {
     else if (before) args.after = slug(before.id);
   }
   if (Object.keys(args).length === 1) return null;
-  list.splice(index, 0, { ...card, status: land.status, labels: nextLabels });
+  list.splice(index, 0, {
+    ...card,
+    status: land.status,
+    labels: nextLabels,
+    ...(args.type ? { kind: `job:${args.type}` } : {}),
+  });
   return {
     args,
     prompt,
@@ -244,6 +284,27 @@ export function dropReason(columns, work, cardId, columnId) {
     : null;
   return plan && "refused" in plan ? plan.refused : null;
 }
+
+/**
+ * What a drop on a column will do beyond moving, for its tooltip, or null.
+ * @param {Column[]} columns
+ * @param {WorkColumn[]} work
+ * @param {string} cardId
+ * @param {string} columnId
+ */
+export function dropHint(columns, work, cardId, columnId) {
+  const to = columns.find((c) => c.id === columnId);
+  if (!to || !cardId.startsWith("job:")) return null;
+  const plan = planDrop(columns, work, cardId, {
+    column: columnId,
+    index: to.cards.length,
+  });
+  const type = plan && "args" in plan ? plan.args.type : null;
+  return type ? `Drop to make this ${article(type)} ${type}` : null;
+}
+
+/** @param {string} word */
+const article = (word) => (/^[aeiou]/i.test(word) ? "an" : "a");
 
 /**
  * The Move menu's moves for a job: each column that takes it, then the
