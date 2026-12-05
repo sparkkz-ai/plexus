@@ -42,6 +42,7 @@ const CONTENT_ONLY = [
   "fragments/triage.md",
   "fragments/sessions.md",
   "fragments/files.md",
+  "fragments/status.md",
   "job-types/alert.yaml",
   "job-types/fyi.yaml",
   "job-types/review.yaml",
@@ -264,6 +265,10 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     },
     {
       file: "fragments/files.md",
+      roles: ["orchestrator", "job_orchestrator", "worker"],
+    },
+    {
+      file: "fragments/status.md",
       roles: ["orchestrator", "job_orchestrator", "worker"],
     },
   ]);
@@ -669,5 +674,25 @@ test("plan:UI6-files-fragment orchestrators and workers are told to register a j
   }
   for (const role of ["reviewer", "poll"]) {
     assert.doesNotMatch(text(role), /## Job files/, role);
+  }
+});
+
+test("plan:UI6-status-fragment orchestrators and workers are told to keep the Status and Next lines current", async () => {
+  const core = await loadLayer(CONTENT);
+  const resolution = resolveLayers([core]);
+  const text = (/** @type {string} */ role) =>
+    assembleRole({
+      resolution,
+      core,
+      role,
+      profile: null,
+      footer: FOOTER_VALUES[role],
+    }).text;
+  for (const role of ["orchestrator", "job_orchestrator", "worker"]) {
+    assert.match(text(role), /## Status and Next on the card/, role);
+    assert.match(text(role), /section: "Status"/, role);
+  }
+  for (const role of ["reviewer", "poll"]) {
+    assert.doesNotMatch(text(role), /## Status and Next on the card/, role);
   }
 });

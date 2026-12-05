@@ -19,6 +19,8 @@ const READ_ONLY = ["Sessions", "Log"];
  * @property {string} id Row 5: the job id or a short id.
  * @property {string} age Row 5: the time since `updated`.
  * @property {"✓" | "✕" | "⊘" | null} mark Row 5: a done job's outcome.
+ * @property {string | null} statusLine The job's `Status:` line, under the title.
+ * @property {string | null} nextLine The job's `Next:` line, under the title.
  *
  * @typedef {object} PopupSection
  * @property {string} name
@@ -78,6 +80,8 @@ export function tileRows(card, nowMs) {
     attention: card.attention ?? null,
     pending: card.pending === true,
     title: String(card.title ?? ""),
+    statusLine: card.status_line ? String(card.status_line) : null,
+    nextLine: card.next_line ? String(card.next_line) : null,
     text,
     chips,
     id: job ? id.slice(4) : id.slice(id.indexOf(":") + 1).slice(-8),

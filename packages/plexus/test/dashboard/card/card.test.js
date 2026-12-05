@@ -250,3 +250,15 @@ test("plan:UI6-files the Files list: job.md, reports (Review report for a review
     false,
   );
 });
+
+test("plan:UI6-status tile rows carry the Status and Next lines when the card has them", () => {
+  const rows = tileRows(
+    card({ status_line: "Waiting on CI", next_line: "Merge it" }),
+    NOW,
+  );
+  assert.equal(rows.statusLine, "Waiting on CI");
+  assert.equal(rows.nextLine, "Merge it");
+  const none = tileRows(card(), NOW);
+  assert.equal(none.statusLine, null);
+  assert.equal(none.nextLine, null);
+});
