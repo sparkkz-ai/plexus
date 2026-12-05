@@ -96,7 +96,7 @@ export const boardView = {
     let work = [];
     /** @type {Reply | null} */
     let held = null;
-    /** @type {{ id: string, text: string, ok: boolean }[]} */
+    /** @type {{ id: string, text: string, ok: boolean, error?: string }[]} */
     let health = [];
     /** @type {Set<string>} */
     let orchestrated = new Set();
@@ -783,8 +783,12 @@ export const boardView = {
                 health.map((x) =>
                   h(
                     "span",
-                    { "data-ok": x.ok ? "" : null, "data-integration": x.id },
-                    x.text,
+                    {
+                      "data-ok": x.ok ? "" : null,
+                      "data-integration": x.id,
+                      title: x.error ?? null,
+                    },
+                    x.error ? `${x.text}: ${x.error}` : x.text,
                   ),
                 ),
               )

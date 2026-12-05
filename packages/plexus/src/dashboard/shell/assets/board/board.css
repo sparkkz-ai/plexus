@@ -230,6 +230,12 @@
   font-size: 12px;
   color: var(--px-muted);
 }
+.px-health [data-integration] {
+  max-width: 60ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .px-health [data-integration]:not([data-ok]) {
   color: var(--px-warn);
 }

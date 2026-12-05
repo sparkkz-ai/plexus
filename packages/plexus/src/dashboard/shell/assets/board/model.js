@@ -251,8 +251,8 @@ export function groupColumns(columns) {
  * The integration health strip: one entry per integration plugin, from the
  * plugin's state and its poll schedule (`poll:<plugin id>`).
  * @param {{ id: string, interface: string, state: string }[]} plugins
- * @param {{ id: string, last_run: string | null, last_exit: string | null }[]} schedules
- * @returns {{ id: string, text: string, ok: boolean }[]}
+ * @param {{ id: string, last_run: string | null, last_exit: string | null, last_reason?: string | null, last_error?: string | null }[]} schedules
+ * @returns {{ id: string, text: string, ok: boolean, error?: string }[]}
  */
 export function integrationHealth(plugins, schedules) {
   return plugins
@@ -272,10 +272,13 @@ export function integrationHealth(plugins, schedules) {
       const time = Number.isNaN(at.getTime())
         ? ""
         : ` ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+      const ok = poll.last_exit === "ok";
+      const error = ok ? "" : (poll.last_error ?? poll.last_reason ?? "");
       return {
         id: p.id,
         text: `${p.id}: ${poll.last_exit}${time}`,
-        ok: poll.last_exit === "ok",
+        ok,
+        ...(error ? { error: error.slice(0, 300) } : {}),
       };
     });
 }

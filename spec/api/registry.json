@@ -1975,6 +1975,17 @@
        "type": "null"
       }
      ]
+    },
+    "last_error": {
+     "anyOf": [
+      {
+       "type": "string",
+       "description": "The error text of the last failed run (a plugin's failure), when there is one."
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "required": [

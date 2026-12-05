@@ -35,7 +35,7 @@ function dismissed(kind) {
  * @param {HTMLElement} container
  * @param {{ run: (command: string) => Promise<unknown>,
  *   chat?: () => void, toggleChat?: () => void,
- *   refresh?: () => void }} actions
+ *   refresh?: () => unknown }} actions
  */
 export function createHeader(container, actions) {
   /** @type {NeedsYouItem[]} */
@@ -52,6 +52,27 @@ export function createHeader(container, actions) {
     hidden: true,
     onclick: () => toggleDrawer(),
   });
+  const refresh = h(
+    "button",
+    {
+      type: "button",
+      class: "px-refresh",
+      onclick: async () => {
+        if (refresh.dataset.polling) return;
+        refresh.dataset.polling = "1";
+        refresh.textContent = "Polling…";
+        refresh.setAttribute("aria-busy", "true");
+        try {
+          await actions.refresh?.();
+        } finally {
+          delete refresh.dataset.polling;
+          refresh.removeAttribute("aria-busy");
+          refresh.textContent = "Refresh";
+        }
+      },
+    },
+    "Refresh",
+  );
   const dot = h("span", {
     class: "px-dot",
     "data-testid": "connection",
@@ -140,15 +161,7 @@ export function createHeader(container, actions) {
       flag,
       projectBox,
       theme,
-      h(
-        "button",
-        {
-          type: "button",
-          class: "px-refresh",
-          onclick: () => actions.refresh?.(),
-        },
-        "Refresh",
-      ),
+      refresh,
       h(
         "button",
         {
