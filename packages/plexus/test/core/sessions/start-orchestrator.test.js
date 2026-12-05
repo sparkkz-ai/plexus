@@ -306,3 +306,17 @@ test(
     );
   },
 );
+
+test(
+  "plan:WT-1-2f the orchestrator's first turn names this server's data folder and its STATE.md",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const res = await h.call("session.startOrchestrator", {});
+    assert.equal(res.ok, true, JSON.stringify(res));
+    const [spawn] = h.plugins.params("spawn");
+    const dir = path.resolve(h.w.dataDir);
+    assert.ok(spawn.prompt.includes(`Your Plexus data folder is ${dir};`));
+    assert.ok(spawn.prompt.includes(path.join(dir, "STATE.md")));
+  },
+);
