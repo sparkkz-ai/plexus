@@ -39,14 +39,31 @@ const escapeHtml = (text) =>
     .replaceAll('"', "&quot;");
 
 /**
+ * A leading `---` block of a Markdown file, apart from the text after it.
+ * @param {string} text
+ * @returns {{ front: string | null, body: string }}
+ */
+function splitFrontMatter(text) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  return m
+    ? { front: m[1], body: text.slice(m[0].length) }
+    : { front: null, body: text };
+}
+
+/**
  * The page for a file.
  * @param {{ path: string, text: string, markdown: boolean }} file `path` is
  *   relative to the data folder, with `/`.
  * @returns {string}
  */
 export function viewPage(file) {
-  const body = file.markdown
-    ? `<main class="md">${md.render(file.text)}</main>`
+  const split = file.markdown ? splitFrontMatter(file.text) : null;
+  const body = split
+    ? `<main class="md">${
+        split.front === null
+          ? ""
+          : `<details><summary>Front matter</summary><pre>${escapeHtml(split.front)}</pre></details>\n`
+      }${md.render(split.body)}</main>`
     : `<main><pre>${escapeHtml(file.text)}</pre></main>`;
   const path = escapeHtml(file.path);
   return `<!doctype html>

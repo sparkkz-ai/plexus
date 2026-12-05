@@ -9,10 +9,13 @@ import {
 } from "../../../src/dashboard/shell/assets/card/links.js";
 import {
   ageShort,
+  latestReportPath,
   matchRenderer,
   popupSections,
+  relatedFiles,
   runFiles,
   tileRows,
+  viewUrl,
   wholeSeconds,
   zoneOf,
 } from "../../../src/dashboard/shell/assets/card/model.js";
@@ -203,4 +206,47 @@ test("plan:UI6-link the title links to a ticket's Jira issue and a review's GitH
   );
   assert.equal(safeUrl("javascript:alert(1)"), null);
   assert.equal(safeUrl(null), null);
+});
+
+test("plan:UI6-files the Files list: job.md, reports (Review report for a review), briefs, notes and registered files, each with a View link only for .md and .txt", () => {
+  const job = {
+    id: "rev1",
+    type: "review",
+    runs: [
+      { run: "2", status: "running" },
+      { run: "1", status: "done" },
+    ],
+    notes: ["a.md", "b.json"],
+    sections: {
+      Files:
+        "- Plan: runs/1/work/plan.md\n- Spec: /docs/spec.md\n- Same: runs/1/report.md\n- Up: ../other/x.txt",
+    },
+  };
+  const files = relatedFiles(job);
+  assert.deepEqual(
+    files.map((f) => [f.label, f.path, f.view]),
+    [
+      ["Job file", "jobs/rev1/job.md", true],
+      ["Same", "jobs/rev1/runs/1/report.md", true],
+      ["Run 2 brief", "jobs/rev1/runs/2/brief.md", true],
+      ["Run 1 brief", "jobs/rev1/runs/1/brief.md", true],
+      ["Note: a.md", "jobs/rev1/notes/a.md", true],
+      ["Note: b.json", "jobs/rev1/notes/b.json", false],
+      ["Plan", "jobs/rev1/runs/1/work/plan.md", true],
+      ["Spec", "docs/spec.md", true],
+      ["Up", "jobs/other/x.txt", true],
+    ],
+  );
+  const task = relatedFiles({ ...job, type: "task", sections: {} });
+  assert.equal(task[1].label, "Run 1 report");
+  assert.equal(latestReportPath(job), "jobs/rev1/runs/1/report.md");
+  assert.equal(latestReportPath({ id: "x", runs: [] }), null);
+  assert.equal(viewUrl("jobs/a b/n.md"), "/view?path=jobs%2Fa%20b%2Fn.md");
+  assert.equal(viewUrl("jobs/a/data.json"), null);
+  assert.equal(
+    popupSections({ sections: { Files: "- x: y", Summary: "s" } }).some(
+      (x) => x.name === "Files",
+    ),
+    false,
+  );
 });

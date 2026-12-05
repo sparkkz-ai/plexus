@@ -131,6 +131,7 @@ export function popupSections(job) {
   /** @type {PopupSection[]} */
   const out = [];
   for (const name of names) {
+    if (name === "Files") continue;
     let text = String(sections[name] ?? "").trim();
     if (!text && !ALWAYS.includes(name)) continue;
     if (name === "Log") {
@@ -204,4 +205,112 @@ export function runFiles(job, run) {
  */
 export function wholeSeconds(date) {
   return date.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/** Run states whose report file exists. */
+const REPORTED = new Set(["done", "partial", "failed"]);
+
+/**
+ * Runs, the highest number first.
+ * @template {{ run: string | number }} R
+ * @param {R[]} runs
+ * @returns {R[]}
+ */
+const byRunNumber = (runs) =>
+  [...runs].sort((a, b) => Number(b.run) - Number(a.run));
+
+/**
+ * The page that shows a data-folder file in a browser tab, for `.md` and
+ * `.txt` files; null for any other file.
+ * @param {string} path Relative to the data folder.
+ * @returns {string | null}
+ */
+export function viewUrl(path) {
+  return /\.(md|txt)$/i.test(path)
+    ? `/view?path=${encodeURIComponent(path)}`
+    : null;
+}
+
+/**
+ * The files of the card's Files section: lines `- <label>: <path>`, the path
+ * relative to the job folder or, with a leading `/`, to the data folder.
+ * @param {string} jobId
+ * @param {string} body
+ * @returns {{ label: string, path: string }[]}
+ */
+function registeredFiles(jobId, body) {
+  /** @type {{ label: string, path: string }[]} */
+  const out = [];
+  for (const line of body.split("\n")) {
+    const m = /^[-*]\s+(.+?): (\S.*)$/.exec(line.trim());
+    if (!m) continue;
+    const given = m[2].trim().replaceAll("\\", "/");
+    const parts = (
+      given.startsWith("/") ? given.slice(1) : `jobs/${jobId}/${given}`
+    ).split("/");
+    /** @type {string[]} */
+    const kept = [];
+    for (const p of parts) {
+      if (p === "..") kept.pop();
+      else if (p !== "." && p !== "") kept.push(p);
+    }
+    out.push({ label: m[1], path: kept.join("/") });
+  }
+  return out;
+}
+
+/**
+ * The files that belong to a job (section 3.3): its `job.md`, each run's
+ * report and brief, its notes, then the files registered with `job.addFile`.
+ * A registered file that is also found by itself keeps its label.
+ * @param {{ id: string, type?: string, runs?: { run: string | number, status: string }[], notes?: string[], sections?: Record<string, string> }} job
+ * @returns {{ label: string, path: string, kind: "job" | "report" | "brief" | "note" | "registered", view: boolean }[]}
+ */
+export function relatedFiles(job) {
+  const base = `jobs/${job.id}`;
+  const review = job.type === "review";
+  const runs = byRunNumber(job.runs ?? []);
+  const reported = runs.filter((r) => REPORTED.has(r.status));
+  /** @type {{ label: string, path: string, kind: "job" | "report" | "brief" | "note" | "registered" }[]} */
+  const found = [
+    { label: "Job file", path: `${base}/job.md`, kind: "job" },
+    ...reported.map((r) => ({
+      label: review
+        ? reported.length === 1
+          ? "Review report"
+          : `Review report, run ${r.run}`
+        : `Run ${r.run} report`,
+      path: `${base}/runs/${r.run}/report.md`,
+      kind: /** @type {const} */ ("report"),
+    })),
+    ...runs.map((r) => ({
+      label: `Run ${r.run} brief`,
+      path: `${base}/runs/${r.run}/brief.md`,
+      kind: /** @type {const} */ ("brief"),
+    })),
+    ...(job.notes ?? []).map((name) => ({
+      label: `Note: ${name}`,
+      path: `${base}/notes/${name}`,
+      kind: /** @type {const} */ ("note"),
+    })),
+  ];
+  for (const f of registeredFiles(job.id, job.sections?.Files ?? "")) {
+    const at = found.findIndex((x) => x.path === f.path);
+    if (at === -1) found.push({ ...f, kind: "registered" });
+    else found[at] = { ...found[at], label: f.label };
+  }
+  return found.map((f) => ({ ...f, view: viewUrl(f.path) !== null }));
+}
+
+/**
+ * The newest run report of a job, for the Review button: its path, or null.
+ * @param {{ id: string, runs?: { run: string | number, status: string }[] }} job
+ * @returns {string | null}
+ */
+export function latestReportPath(job) {
+  const reported = byRunNumber(job.runs ?? []).filter((r) =>
+    REPORTED.has(r.status),
+  );
+  const last = reported[0];
+  return last ? `jobs/${job.id}/runs/${last.run}/report.md` : null;
 }

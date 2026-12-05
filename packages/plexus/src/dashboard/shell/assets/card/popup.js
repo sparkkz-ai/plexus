@@ -16,7 +16,14 @@ import { clockText, timeText } from "../time.js";
 import { showToast } from "../toasts.js";
 import { fileLink } from "./files.js";
 import { linkRef, rememberUrls, titleContent } from "./links.js";
-import { popupSections, runFiles, wholeSeconds } from "./model.js";
+import {
+  latestReportPath,
+  popupSections,
+  relatedFiles,
+  runFiles,
+  viewUrl,
+  wholeSeconds,
+} from "./model.js";
 import { callRenderer, onRenderers, rendererFor } from "./renderers.js";
 
 /** A job's Markdown: hard-wrapped lines join into one paragraph. @param {string} text */
@@ -61,6 +68,32 @@ const part = (name, body, tools = []) =>
     h("header", {}, h("h3", {}, name), ...tools),
     ...body,
   );
+
+/** The external-window icon: a box with an arrow leaving it. */
+function externalIcon() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [k, v] of Object.entries({
+    viewBox: "0 0 16 16",
+    width: "12",
+    height: "12",
+    "aria-hidden": "true",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "1.6",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+  })) {
+    svg.setAttribute(k, v);
+  }
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute(
+    "d",
+    "M9 2h5v5M14 2 7.5 8.5M12 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3.5",
+  );
+  svg.append(path);
+  return svg;
+}
 
 /** @param {unknown} err */
 function report(err) {
@@ -239,12 +272,77 @@ export function jobPopup(el, slug, ctx, failed) {
     );
   }
 
+  /**
+   * Opens the job's newest review report in a browser tab; plain text while
+   * there is none.
+   * @param {any} job
+   */
+  function reviewPill(job) {
+    const report = latestReportPath(job);
+    const url = report && viewUrl(report);
+    return url
+      ? h(
+          "a",
+          {
+            class: "px-pill-link",
+            href: url,
+            target: "_blank",
+            rel: "noopener noreferrer",
+            title: "Open the review report in a new tab",
+          },
+          "Review ",
+          externalIcon(),
+        )
+      : h(
+          "span",
+          { class: "px-pill-link px-muted", title: "No review report yet" },
+          "Review: no report yet",
+        );
+  }
+
+  /**
+   * The job's files, each with View (a browser tab, `.md` and `.txt` only)
+   * and Edit (the operating system's editor, `file.open`).
+   * @param {any} job
+   */
+  function filesPart(job) {
+    return part("Files", [
+      h(
+        "ul",
+        { class: "px-files" },
+        relatedFiles(job).map((f) =>
+          h(
+            "li",
+            { class: "px-file-row", "data-file-row": f.path },
+            h("span", { class: "px-file-label" }, f.label),
+            h("span", { class: "px-file-path px-muted" }, f.path),
+            f.view
+              ? h(
+                  "a",
+                  {
+                    class: "px-file-view",
+                    href: viewUrl(f.path),
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    "aria-label": `View ${f.label}`,
+                  },
+                  "View ",
+                  externalIcon(),
+                )
+              : null,
+            fileLink(f.path, { label: "Edit", missing: "Not written yet" }),
+          ),
+        ),
+      ),
+    ]);
+  }
+
   /** @param {any} job */
   function actionRow(job) {
     return h(
       "div",
       { class: "px-card-actions" },
-      fileLink(`jobs/${job.id}/job.md`, { label: "Open file ↗" }),
+      job.type === "review" ? reviewPill(job) : null,
       h(
         "button",
         { type: "button", onclick: () => void ask(job) },
@@ -847,6 +945,7 @@ export function jobPopup(el, slug, ctx, failed) {
           header(job),
           actionRow(job),
           ...flags(outbox, pending),
+          filesPart(job),
           pkg.node,
           ...popupSections(job)
             .filter((s) => s.name === "Sessions")
@@ -866,6 +965,7 @@ export function jobPopup(el, slug, ctx, failed) {
         header(job),
         actionRow(job),
         ...flags(outbox, pending),
+        filesPart(job),
         charter(job),
         ...popupSections(job).map((s) => section(job, s)),
         job.waiting_on

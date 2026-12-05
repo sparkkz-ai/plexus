@@ -316,14 +316,26 @@ test("ux:UX-board-14 file links show their zone chip, attachments have no link, 
   const { page, baseUrl } = ux;
   await page.goto(`${baseUrl}/#/card/job:node22`);
   const popup = page.getByTestId("popup");
+  // The Files list repeats some of these files; the other parts are checked here.
   /** @param {string} p */
-  const link = (p) => popup.locator(`[data-file="${p}"]`);
+  const link = (p) =>
+    popup.locator(
+      `[data-section]:not([data-section="Files"]) [data-file="${p}"]`,
+    );
   /** @param {string} p */
   const zone = async (p) =>
     String(await link(p).locator(".px-zone").textContent()).trim();
 
-  await link("jobs/node22/job.md").waitFor();
-  assert.equal(await zone("jobs/node22/job.md"), "server");
+  const files = popup.locator('[data-section="Files"]');
+  await files.locator('[data-file="jobs/node22/job.md"]').waitFor();
+  assert.equal(
+    String(
+      await files
+        .locator('[data-file="jobs/node22/job.md"] .px-zone')
+        .textContent(),
+    ).trim(),
+    "server",
+  );
   assert.equal(await zone("jobs/node22/history.md"), "server");
   assert.equal(await zone("jobs/node22/notes/ci-images.md"), "workspace");
 
@@ -557,4 +569,98 @@ test("plan:UI6-link a ticket title is a link that opens the issue in a new tab a
   ]);
   assert.equal(opened.url(), "https://example.test/browse/FW-1");
   assert.ok(!page.url().includes("#/card/"), "the popup did not open");
+});
+
+test("plan:UI6-files the popup lists the job's files with View (new tab, .md and .txt only) and Edit (file.open), and a review job has a Review button for its newest report", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @type {any[]} */
+  const opened = [];
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "job.show": async (/** @type {any} */ args) => ({
+          id: args.id,
+          type: "review",
+          status: "active",
+          outcome: null,
+          title: "Review the retry change",
+          labels: [],
+          refs: [],
+          waiting_on: null,
+          rank: "a0V",
+          created: UPDATED,
+          updated: UPDATED,
+          pending: 0,
+          archived: false,
+          rev: "7",
+          fields: {},
+          ext: {},
+          sections: {
+            Summary: "s",
+            Files: "- Migration plan: runs/1/work/plan.md\n- Data: data.json",
+          },
+          charter: null,
+          notes: [],
+          runs: ["2", "1"].map((run) => ({
+            job: args.id,
+            run,
+            status: "done",
+            tier: "default",
+            session: null,
+            parent: null,
+            created: UPDATED,
+            started: UPDATED,
+            ended: UPDATED,
+          })),
+          sessions: [],
+          note: null,
+        }),
+        "file.open": async (/** @type {any} */ args) => {
+          opened.push(args);
+          return { path: args.path };
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/card/job:rev1`);
+  const files = page.getByTestId("popup").locator('[data-section="Files"]');
+  const row = (/** @type {string} */ p) =>
+    files.locator(`[data-file-row="${p}"]`);
+  await row("jobs/rev1/job.md").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: /Open file/ }).count(),
+    0,
+  );
+  await row("jobs/rev1/runs/2/report.md")
+    .getByText("Review report, run 2")
+    .waitFor();
+  const view = row("jobs/rev1/runs/1/work/plan.md").getByRole("link", {
+    name: /View/,
+  });
+  assert.equal(
+    await view.getAttribute("href"),
+    "/view?path=jobs%2Frev1%2Fruns%2F1%2Fwork%2Fplan.md",
+  );
+  assert.equal(await view.getAttribute("target"), "_blank");
+  assert.equal(await view.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(
+    await row("jobs/rev1/data.json").getByRole("link").count(),
+    0,
+    "a .json file has no View",
+  );
+  await row("jobs/rev1/data.json")
+    .getByRole("button", { name: "Edit" })
+    .click();
+  await waitFor(() => opened.length === 1, "file.open to be called");
+  assert.deepEqual(opened[0], { path: "jobs/rev1/data.json" });
+
+  const pill = page.getByTestId("popup").locator("a.px-pill-link");
+  assert.equal(
+    await pill.getAttribute("href"),
+    "/view?path=jobs%2Frev1%2Fruns%2F2%2Freport.md",
+  );
+  assert.equal(await pill.getAttribute("target"), "_blank");
 });
