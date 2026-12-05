@@ -128,3 +128,13 @@
 .px-start-orch-msg {
   margin: 6px 0 0;
 }
+.px-replace-orch-box[hidden] {
+  display: none;
+}
+.px-replace-orch-status,
+.px-replace-orch-warn {
+  margin: 6px 0 0;
+}
+.px-replace-orch-status:empty {
+  display: none;
+}

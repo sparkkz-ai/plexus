@@ -324,3 +324,135 @@ test("ux:UX-sessions-chat-12 Start orchestrator is not offered while a session h
     false,
   );
 });
+
+const OLD = "01JQ7Y00000000000000000000";
+const NEW = "01JQ7Y00000000000000000001";
+
+/** @param {string} id */
+function holderList(id) {
+  return {
+    items: [
+      {
+        id,
+        role: "orchestrator",
+        lease: "orchestrator",
+        state: "live",
+        host: "host-fake",
+        started: "2026-01-01T10:00:00Z",
+      },
+    ],
+    next_cursor: null,
+  };
+}
+
+test("ux:UX-sessions-chat-14 while a session holds the lease the panel offers New orchestrator session: it confirms in plain words, shows progress, the stale-state warning, and that the new session took over", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  let holder = OLD;
+  /** @type {any[]} */
+  const calls = [];
+  /** @type {() => void} */
+  let release = () => {};
+  const gate = new Promise((resolve) => {
+    release = () => resolve(undefined);
+  });
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "session.list": async () => holderList(holder),
+        "session.startOrchestrator": async (/** @type {any} */ args) => {
+          calls.push(args);
+          await gate;
+          return {
+            session: { id: NEW },
+            host_call: null,
+            instructions: null,
+            stale_state: true,
+          };
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const panel = await openChat(ux.page);
+  const replace = panel.getByRole("button", {
+    name: "New orchestrator session",
+  });
+  await replace.waitFor();
+  assert.equal(
+    await panel.getByRole("button", { name: "Start orchestrator" }).isVisible(),
+    false,
+  );
+
+  await replace.click();
+  const dialog = ux.page.getByRole("dialog", {
+    name: "New orchestrator session",
+  });
+  await dialog
+    .getByText("asked to write its hand-over", { exact: false })
+    .waitFor();
+  assert.match(
+    (await dialog.textContent()) ?? "",
+    /The old session keeps running until you close it/,
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(calls.length, 0);
+
+  await replace.click();
+  await dialog.getByRole("button", { name: "Replace orchestrator" }).click();
+  await panel
+    .getByText("Asking the current orchestrator to hand over", { exact: false })
+    .waitFor();
+  await waitFor(() => calls.length === 1, "the replace call");
+  assert.deepEqual(calls, [{ replace: true }]);
+  assert.equal(await replace.isDisabled(), true);
+  release();
+  await panel
+    .getByText("Waiting for it to take over", { exact: false })
+    .waitFor();
+  await panel
+    .getByText(
+      "The old session did not write a hand-over; the new one may be missing recent state.",
+    )
+    .waitFor();
+
+  holder = NEW;
+  await ux.page.getByRole("button", { name: "Close chat" }).click();
+  await openChat(ux.page);
+  await panel
+    .getByText("New orchestrator took over. You can close the old session.")
+    .waitFor();
+});
+
+test("ux:UX-sessions-chat-15 a failed replace shows its reason and leaves the button usable", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "session.list": async () => holderList(OLD),
+        "session.startOrchestrator": async () => {
+          throw new CommandError(
+            "unavailable",
+            "host-orca spawn failed: unavailable: orca orchestration worker-start: runtime_unavailable: Orca is not running.",
+          );
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const panel = await openChat(ux.page);
+  const replace = panel.getByRole("button", {
+    name: "New orchestrator session",
+  });
+  await replace.click();
+  await ux.page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Replace orchestrator" })
+    .click();
+  await panel
+    .getByRole("alert")
+    .filter({ hasText: "Orca is not running" })
+    .waitFor();
+  assert.equal(await replace.isEnabled(), true);
+});
