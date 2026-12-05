@@ -6,6 +6,7 @@ import path from "node:path";
 import { findJob, listPlaces, loadJob, timezoneOf } from "../jobs/read.js";
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
+import { holderOf } from "../sessions/leases/leases.js";
 import {
   prepareDocument,
   serialiseFrontMatter,
@@ -253,13 +254,30 @@ function runReport(deps) {
   return async (args, ctx) => {
     const { place, record: seen } = await runOf(deps, args.job, args.run);
     const caller = ctx.caller;
-    if (caller.credential !== "user" && caller.session !== seen.session) {
+    // A run abandoned before its report (its session was released or lost)
+    // takes a late report once: from the user, or from the coordinator that
+    // started it or holds the orchestrator role, which saw the work.
+    const late =
+      seen.status === "abandoned" &&
+      (await deps.store.read(place.report)) === null;
+    const coordinator =
+      late &&
+      caller.session !== undefined &&
+      (caller.session === seen.parent ||
+        caller.session === holderOf(deps.state.db, "orchestrator"));
+    if (
+      caller.credential !== "user" &&
+      caller.session !== seen.session &&
+      !coordinator
+    ) {
       throw new CommandError(
         "forbidden",
-        `Only the user or run ${args.run}'s worker session may report it.`,
+        late
+          ? `Only the user, run ${args.run}'s worker session or its coordinator may report it.`
+          : `Only the user or run ${args.run}'s worker session may report it.`,
       );
     }
-    if (seen.status !== "running") {
+    if (seen.status !== "running" && !late) {
       // A repeat of the report already written changes nothing.
       const written = await deps.store.read(place.report);
       if (written && seen.status in STATUS_OF_RESULT) {
@@ -275,19 +293,25 @@ function runReport(deps) {
     }
     /** @type {RunRecord | null} */
     let record = null;
+    /** @type {string} */
+    let from = "running";
     return ctx.write({
       job: args.job,
       async check() {
         const current = /** @type {RunRecord} */ (
           await readRecord(deps.store, place)
         );
-        if (current.status !== "running") {
-          throw notRunning(args, current.status);
-        }
+        const open =
+          current.status === "running" ||
+          (late &&
+            current.status === "abandoned" &&
+            (await deps.store.read(place.report)) === null);
+        if (!open) throw notRunning(args, current.status);
         return current;
       },
       async documents(docs, c) {
         const text = reportText(args);
+        from = /** @type {RunRecord} */ (c.plan).status;
         record = {
           .../** @type {RunRecord} */ (c.plan),
           status:
@@ -303,9 +327,7 @@ function runReport(deps) {
         const r = /** @type {RunRecord} */ (/** @type {unknown} */ (record));
         return {
           result: summaryOf(r),
-          events: [
-            statusEvent(r, "running", /** @type {string} */ (ctx.actor)),
-          ],
+          events: [statusEvent(r, from, /** @type {string} */ (ctx.actor))],
         };
       },
     });

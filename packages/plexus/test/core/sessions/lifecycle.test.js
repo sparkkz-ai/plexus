@@ -591,3 +591,69 @@ test(
     assert.equal(h.row(session.id).state, "lost");
   },
 );
+
+test(
+  "plan:WT-1-3 a run abandoned by release before its report takes one late report from its coordinator, not from another agent",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session, run, token } = await worker(h);
+    // A second worker: an agent that is neither the run's session nor its coordinator.
+    const other = await h.plannedRun();
+    await h.ok(
+      "session.start",
+      {
+        role: "worker",
+        job: "node22",
+        run: other,
+        placement: { kind: "folder", path: workPath(h) },
+      },
+      orch.token,
+    );
+    const otherToken = h.plugins.params("spawn").at(-1).env.PLEXUS_TOKEN;
+    await h.ok("session.release", { session: session.id }, orch.token);
+    assert.equal((await h.runJson(run)).status, "abandoned");
+    // The released worker's token is refused; another agent is forbidden.
+    assert.equal(
+      (await h.call("run.report", reportInput("done", run), token)).ok,
+      false,
+    );
+    refused(
+      await h.call("run.report", reportInput("done", run), otherToken),
+      "forbidden",
+    );
+    const ok = await h.ok("run.report", reportInput("done", run), orch.token);
+    assert.equal(ok.status, "done");
+    assert.equal((await h.runJson(run)).status, "done");
+    const moved = h
+      .events()
+      .filter((/** @type {any} */ e) => e.type === "run.status")
+      .at(-1);
+    assert.deepEqual(moved.data, { from: "abandoned", to: "done" });
+    assert.equal(moved.actor, `session:${orch.session.id}`);
+    // Once reported, it is closed again: the coordinator may not replace it.
+    refused(
+      await h.call("run.report", reportInput("failed", run), orch.token),
+      "forbidden",
+    );
+    assert.equal((await h.runJson(run)).status, "done");
+  },
+);
+
+test(
+  "plan:WT-1-3c the user records a late report on a run abandoned before its report",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session, run } = await worker(h);
+    await h.ok("session.release", { session: session.id }, orch.token);
+    const ok = await h.ok("run.report", reportInput("partial", run));
+    assert.equal(ok.status, "partial");
+    assert.match(
+      /** @type {string} */ (
+        await h.w.read(`jobs/node22/runs/${run}/report.md`)
+      ),
+      /^result: partial$/m,
+    );
+  },
+);
