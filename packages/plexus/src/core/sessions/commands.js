@@ -45,12 +45,15 @@ import { leaseOf, sessionView } from "./view.js";
  *   prompts?: string,
  *   plexusVersion?: string,
  *   instructions?: import("./leases/commands.js").Instructions,
+ *   sendMail?: Handler,
+ *   sleep?: (ms: number) => Promise<void>,
  * }} SessionsDeps
  *   `ids` mints session ids; `plexus` is the `host` and `runtime` of
  *   `plexus.yaml`; `permissionsFor` gives the permission files of a role
  *   (no session is spawned without them); `prompts` overrides the text of
  *   the `prompts.md` template; `instructions` is what `role.show` assembles
- *   from, read at call time.
+ *   from, read at call time; `sendMail` is the server's `mail.send` (it
+ *   wakes the recipient); `sleep` waits between polls (injected in tests).
  */
 
 const PROMPTS_FILE = new URL(
@@ -61,6 +64,17 @@ const PROMPTS_FILE = new URL(
 /** The first turn of the orchestrator `session.startOrchestrator` starts. */
 const ORCHESTRATOR_PROMPT =
   "Run `plexus role orchestrator` and follow it. Register with `plexus session register --role orchestrator`, then read your mail with `plexus mail read`. You are a long-lived session: after you handle your mail, stay available for the next message; do not report yourself done.";
+
+/** The first turn of a replacement the user has already approved. */
+const TAKEOVER_PROMPT =
+  "The user has already approved taking over from the current orchestrator: do not ask them. Run `plexus role orchestrator` and follow it. Register with `plexus session register --role orchestrator`. Then call `plexus session takeover --role orchestrator` (also when registration succeeded: it moves the role to you and tells the old session to stop). Read `STATE.md`, the previous orchestrator's hand-over, read your mail with `plexus mail read`, and call `plexus board show`. You are a long-lived session: after that, stay available for the next message; do not report yourself done.";
+
+/** How long a replace waits for the old orchestrator's hand-over. */
+const HANDOVER_WAIT_MS = 90 * 1000;
+const HANDOVER_POLL_MS = 1000;
+
+const HANDOVER_REQUEST =
+  "The user is replacing you with a new orchestrator session. Write your hand-over now: call `state.set --text-file <file>` with what is running, what waits on whom and what you would do next. Then answer this request with `mail.send user --kind answer --reply-to <this message id>` saying it is written. After that do nothing more.";
 
 /** Plugin failure codes that keep their meaning in a command reply. */
 const PASSED_ON = new Set(["invalid", "conflict", "unsupported"]);
@@ -183,10 +197,12 @@ async function capabilities(deps, plugin) {
  * @param {string} role
  * @param {Record<string, string>} values
  * @param {string | undefined} extra
+ * @param {boolean} [takeover] The user has approved a takeover.
  */
-function startPrompt(deps, role, values, extra) {
+function startPrompt(deps, role, values, extra, takeover = false) {
   if (role === "orchestrator") {
-    return extra ? `${ORCHESTRATOR_PROMPT}\n\n${extra}` : ORCHESTRATOR_PROMPT;
+    const base = takeover ? TAKEOVER_PROMPT : ORCHESTRATOR_PROMPT;
+    return extra ? `${base}\n\n${extra}` : base;
   }
   const text = (deps.prompts ?? fs.readFileSync(PROMPTS_FILE, "utf8")).replace(
     /\r\n?/g,
@@ -295,8 +311,9 @@ export async function runOf(deps, job, run) {
  * @param {Db} d
  * @param {Record<string, any>} args
  * @param {RunRecord | null} record
+ * @param {boolean} [replacing] A replacement orchestrator may start beside the holder.
  */
-function checkStart(d, args, record) {
+function checkStart(d, args, record, replacing = false) {
   if (args.role === "worker") {
     const r = /** @type {RunRecord} */ (record);
     const other = d
@@ -311,7 +328,7 @@ function checkStart(d, args, record) {
       );
     }
   } else if (args.role === "orchestrator") {
-    if (liveHolder(d, "orchestrator")) {
+    if (!replacing && liveHolder(d, "orchestrator")) {
       throw new CommandError("conflict", "A live session holds orchestrator.");
     }
   } else if (liveHolder(d, `job_orchestrator:${args.job}`)) {
@@ -439,15 +456,15 @@ async function goLive(deps, ctx, id, ref, more = {}) {
         });
       }
       if (row.role === "job_orchestrator" || row.role === "orchestrator") {
-        const e = takeLease(
-          tx.db,
+        const key =
           row.role === "orchestrator"
             ? "orchestrator"
-            : `job_orchestrator:${row.job}`,
-          id,
-          at,
-          actor,
-        );
+            : `job_orchestrator:${row.job}`;
+        // A replacement started beside a live holder takes the lease itself,
+        // with session.takeover, so the old session is told to stop.
+        const holder = liveHolder(tx.db, key);
+        const e =
+          holder && holder !== id ? null : takeLease(tx.db, key, id, at, actor);
         if (e) events.push(e);
       }
       return { events };
@@ -481,13 +498,14 @@ export function endRows(deps, tx, row, reason, actor) {
  */
 function sessionStart(deps) {
   return async (args, ctx) => {
+    const replacing = args.takeover === true;
     if (args.role === "worker" && args.run === undefined) {
       throw new CommandError("usage", "A worker session needs a run.");
     }
     const job = args.job ? await jobPlace(deps, args.job) : null;
     const run =
       args.role === "worker" ? await runOf(deps, args.job, args.run) : null;
-    checkStart(db(deps), args, run?.record ?? null);
+    checkStart(db(deps), args, run?.record ?? null, replacing);
     const base =
       args.name ??
       (args.role === "orchestrator"
@@ -540,6 +558,7 @@ function sessionStart(deps) {
             : "",
       },
       args.prompt,
+      replacing,
     );
     /** @type {Record<string, unknown>} */
     const runtimeParams = { name: runtimeName, model };
@@ -585,7 +604,7 @@ function sessionStart(deps) {
     await ctx.write({
       job: args.job,
       check(c) {
-        checkStart(c.db, args, run?.record ?? null);
+        checkStart(c.db, args, run?.record ?? null, replacing);
       },
       rows(tx) {
         tx.db
@@ -688,7 +707,54 @@ function sessionStart(deps) {
  */
 function sessionStartOrchestrator(deps) {
   const start = sessionStart(deps);
-  return async (args, ctx) => {
+  const sleep =
+    deps.sleep ??
+    ((/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)));
+  /** @type {Promise<Record<string, any>> | null} */
+  let replacing = null;
+
+  /**
+   * Asks the live orchestrator for its hand-over; waits for its answer or a
+   * change of STATE.md. Resolves true when neither came in time.
+   * @param {string} holder
+   * @param {HandlerContext} ctx
+   */
+  async function askHandover(holder, ctx) {
+    if (!deps.sendMail) return true;
+    const d = db(deps);
+    const stateSeq = () =>
+      /** @type {any} */ (
+        d
+          .prepare(
+            "SELECT COALESCE(MAX(seq), 0) AS n FROM events WHERE type = 'state.changed'",
+          )
+          .get()
+      ).n;
+    const before = stateSeq();
+    const sent = /** @type {any} */ (
+      await deps.sendMail(
+        { to: `session:${holder}`, kind: "request", body: HANDOVER_REQUEST },
+        ctx,
+      )
+    );
+    const deadline = deps.clock.nowMs() + HANDOVER_WAIT_MS;
+    for (;;) {
+      const req = /** @type {any} */ (
+        d.prepare("SELECT resolved_at FROM messages WHERE id = ?").get(sent.id)
+      );
+      if (req?.resolved_at || stateSeq() > before) return false;
+      if (deps.clock.nowMs() >= deadline) return true;
+      await sleep(HANDOVER_POLL_MS);
+    }
+  }
+
+  /**
+   * @param {Record<string, any>} args
+   * @param {HandlerContext} ctx
+   * @param {boolean} takeover
+   * @returns {Promise<Record<string, any>>}
+   */
+  async function startNew(args, ctx, takeover) {
     const folder = path.resolve(
       args.folder ??
         path.join(
@@ -696,20 +762,6 @@ function sessionStartOrchestrator(deps) {
           "plexus-orchestrator",
         ),
     );
-    if (!path.isAbsolute(args.folder ?? folder)) {
-      throw new CommandError("invalid", "The folder is not absolute.");
-    }
-    // Already running (or starting): return it, so a startup script or a
-    // second click is harmless.
-    const running = /** @type {any} */ (
-      db(deps)
-        .prepare(
-          `SELECT id FROM sessions WHERE role = 'orchestrator'
-             AND state IN ('starting', 'live') ORDER BY created_at DESC LIMIT 1`,
-        )
-        .get()
-    );
-    if (running) return { session: sessionView(db(deps), running.id) };
     try {
       fs.mkdirSync(folder, { recursive: true });
     } catch (err) {
@@ -718,16 +770,70 @@ function sessionStartOrchestrator(deps) {
         `The folder ${folder} cannot be created: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
-    return start(
-      {
-        role: "orchestrator",
-        placement: { kind: "folder", path: folder },
-        keep_open: true,
-        ...(args.name ? { name: args.name } : {}),
-        ...(args.prompt ? { prompt: args.prompt } : {}),
-      },
-      ctx,
+    return /** @type {Promise<Record<string, any>>} */ (
+      start(
+        {
+          role: "orchestrator",
+          placement: { kind: "folder", path: folder },
+          keep_open: true,
+          takeover,
+          ...(args.name ? { name: args.name } : {}),
+          ...(args.prompt ? { prompt: args.prompt } : {}),
+        },
+        ctx,
+      )
     );
+  }
+
+  return async (args, ctx) => {
+    if (args.folder !== undefined && !path.isAbsolute(args.folder)) {
+      throw new CommandError("invalid", "The folder is not absolute.");
+    }
+    const d = db(deps);
+    const holder = liveHolder(d, "orchestrator");
+    // A replacement already started beside the holder, or an orchestrator
+    // still starting: return it, so a second click is harmless.
+    const lease = /** @type {any} */ (
+      d
+        .prepare(
+          "SELECT acquired_at FROM role_leases WHERE role = 'orchestrator'",
+        )
+        .get()
+    );
+    const running = /** @type {any} */ (
+      d
+        .prepare(
+          `SELECT id FROM sessions WHERE role = 'orchestrator'
+             AND state IN ('starting', 'live')
+             AND (? IS NULL OR (id <> ? AND created_at >= ?))
+           ORDER BY created_at DESC LIMIT 1`,
+        )
+        .get(args.replace ? holder : null, holder, lease?.acquired_at ?? 0)
+    );
+    const held = args.replace
+      ? running
+      : /** @type {any} */ (
+          d
+            .prepare(
+              `SELECT id FROM sessions WHERE role = 'orchestrator'
+                 AND state IN ('starting', 'live') ORDER BY created_at DESC LIMIT 1`,
+            )
+            .get()
+        );
+    if (held) return { session: sessionView(d, held.id) };
+    if (!args.replace || !holder) return startNew(args, ctx, false);
+
+    if (replacing) return replacing;
+    replacing = (async () => {
+      try {
+        const stale = await askHandover(holder, ctx);
+        const res = await startNew(args, ctx, true);
+        return { ...res, previous: holder, stale_state: stale };
+      } finally {
+        replacing = null;
+      }
+    })();
+    return replacing;
   };
 }
 
