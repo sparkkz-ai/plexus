@@ -67,6 +67,49 @@
               }
             }
           }
+        },
+        "rows": {
+          "description": "Rows of the board, top to bottom. Each row holds sections side by side; a section is a match rule as in columns. A card is in the first section, in row and section order, whose rule matches it. Absent or empty: the default rows (Incoming, In progress, To do, Done / Parked). Work columns in `columns` are not used by rows.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "sections"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "common.schema.json#/$defs/slug" },
+              "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "collapsed": { "type": "boolean", "default": false },
+              "sections": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "required": ["id", "title", "match"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "$ref": "common.schema.json#/$defs/slug" },
+                    "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+                    "match": {
+                      "type": "object",
+                      "minProperties": 1,
+                      "additionalProperties": false,
+                      "properties": {
+                        "status": { "type": "array", "minItems": 1, "items": { "enum": ["todo", "active", "waiting", "parked", "done"] } },
+                        "type": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/slug" } },
+                        "labels_any": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/label" } },
+                        "labels_all": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/label" } },
+                        "ref_system": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/slug" } },
+                        "ref_kind": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/slug" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

@@ -473,6 +473,57 @@ test(
 );
 
 test(
+  "plan:BD1-rows board.show returns rows with sections: the default rows, then board.rows, with board.columns left to columns",
+  OPTS,
+  async (t) => {
+    const h = await openJobsHarness(t);
+    await h.put(
+      "jobs/f1/job.md",
+      cardText({ type: "fyi", status: "todo", title: "A message", rank: "e" }),
+    );
+    const sections = (/** @type {any} */ board) =>
+      Object.fromEntries(
+        board.rows.flatMap((/** @type {any} */ r) =>
+          r.sections.map((/** @type {any} */ s) => [
+            s.id,
+            s.cards.map((/** @type {any} */ c) => c.id),
+          ]),
+        ),
+      );
+    const board = await h.ok("board.show", {});
+    assert.deepEqual(
+      board.rows.map((/** @type {any} */ r) => r.id),
+      ["incoming", "progress", "todo", "done"],
+    );
+    assert.deepEqual(sections(board).fyi, ["job:f1"]);
+    assert.deepEqual(sections(board).pending, ["job:node22"]);
+    const placed = Object.values(sections(board)).flat();
+    assert.equal(placed.length, new Set(placed).size, "one section per job");
+
+    h.settings.board.columns = [
+      { id: "docs", title: "Docs", match: { type: ["fyi"] } },
+    ];
+    h.settings.board.rows = [
+      {
+        id: "only",
+        title: "Only",
+        sections: [{ id: "all", title: "All", match: { status: ["waiting"] } }],
+      },
+    ];
+    const custom = await h.ok("board.show", {});
+    assert.deepEqual(
+      custom.rows.map((/** @type {any} */ r) => r.id),
+      ["only"],
+    );
+    assert.deepEqual(sections(custom), {
+      all: ["job:node22"],
+      unplaced: ["job:f1"],
+    });
+    assert.deepEqual(columnIds(custom, "docs"), ["job:f1"]);
+  },
+);
+
+test(
   "plan:RG-5a-3 board.show derives needs-you items from state",
   OPTS,
   async (t) => {

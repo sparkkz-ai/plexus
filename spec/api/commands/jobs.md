@@ -4,7 +4,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 
 | Command | CLI | Effect, callers | Idempotent | Arguments | Result |
 |---|---|---|---|---|---|
-| `board.show` | `plexus board` | read: agent, reviewer, user | yes | `label`?: Label<br>`type`?: string<br>`text`?: string | {rev, columns, needs_you, backup, storage, contributions} |
+| `board.show` | `plexus board` | read: agent, reviewer, user | yes | `label`?: Label<br>`type`?: string<br>`text`?: string | {rev, columns, rows, needs_you, backup, storage, contributions} |
 | `job.list` | `plexus job list` | read: agent, reviewer, user | yes | `status`?: Status[]<br>`label`?: Label<br>`type`?: string<br>`ref`?: string<br>`archived`?: boolean<br>`limit`?: Limit<br>`cursor`?: Cursor | page of JobSummary |
 | `job.show` | `plexus job show <id>` | read: agent, reviewer, user | yes | `id`: JobId<br>`note`?: string | Job |
 | `job.create` | `plexus job create` | local: agent, user | keyed | `id`: JobId<br>`title`: string<br>`type`?: string<br>`status`?: Status<br>`labels`?: Label[]<br>`refs`?: Ref[]<br>`fields`?: object<br>`card`?: string<br>`summary`?: Markdown | Job |
@@ -24,7 +24,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 
 ## board.show
 
-The board and what needs the user: columns with card models in order, needs-you items, backup and storage status, and dashboard contributions.
+The board and what needs the user: columns and rows (sections of the board settings) with card models in order, needs-you items, backup and storage status, and dashboard contributions.
 
 Status columns are todo, active, waiting, parked, done, in that order. Work columns come from config and list cards whose fields match their rules. Cards in a column are in rank order. Archived jobs are not shown. Needs-you items are derived from state on each call: approval (submitted actions with awaiting user), question (messages in the user box after its acknowledged position), failed_delivery, failed_send (failed actions), backup (no backup, or older than backup.warn_after_days), storage (above storage.warn_size_gb), plugin (failed or disabled after crashes), proposal (config proposals in state proposed). An item clears when the state that produced it changes. The filter args apply to columns only. The board has no inbox or reminder column: the dashboard builds those cards from inbox.list and reminder.list. Accepting an inbox item into a status other than todo is inbox.accept followed by job.move.
 

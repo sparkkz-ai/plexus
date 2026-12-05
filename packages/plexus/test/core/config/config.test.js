@@ -432,6 +432,25 @@ test("data:config-layering-order", async (t) => {
   assert.equal(r.sources["logs.max_file_mb"], "core");
 });
 
+test("plan:BD1-rows board.rows is a settings key: valid rows load, a bad section is refused", async (t) => {
+  const ok = await settingsWith(t, {
+    settings:
+      "board:\n  rows:\n    - id: r\n      title: R\n      collapsed: true\n      sections:\n        - {id: s, title: S, match: {type: [review], status: [todo]}}\n",
+  });
+  assert.equal(ok.settings.board.rows[0].collapsed, true);
+  assert.deepEqual(ok.settings.board.rows[0].sections[0].match, {
+    type: ["review"],
+    status: ["todo"],
+  });
+  assert.equal(ok.settings.board.rows[0].sections[0].match.status.length, 1);
+  await rejectsConfig(() =>
+    settingsWith(t, {
+      settings:
+        "board:\n  rows:\n    - id: r\n      title: R\n      sections:\n        - {id: s, title: S, match: {color: [red]}}\n",
+    }),
+  );
+});
+
 test("data:config-layering-replace-whole", async (t) => {
   const r = await settingsWith(t, {
     settings:

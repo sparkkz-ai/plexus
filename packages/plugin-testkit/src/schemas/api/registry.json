@@ -2271,7 +2271,7 @@
    "group": "jobs",
    "cli": "board",
    "positional": [],
-   "summary": "The board and what needs the user: columns with card models in order, needs-you items, backup and storage status, and dashboard contributions.",
+   "summary": "The board and what needs the user: columns and rows (sections of the board settings) with card models in order, needs-you items, backup and storage status, and dashboard contributions.",
    "effect": "read",
    "transport": [
     "cli",
@@ -2332,6 +2332,62 @@
         "title",
         "kind",
         "cards"
+       ]
+      }
+     },
+     "rows": {
+      "type": "array",
+      "description": "The board's rows (setting board.rows, else the default rows): sections side by side, each with the job cards whose match rule is the first to hold for them. A job is in exactly one section; a job no section matches is in a section `unplaced` of the last row.",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "collapsed": {
+         "type": "boolean"
+        },
+        "sections": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "title": {
+            "type": "string"
+           },
+           "match": {
+            "type": "object",
+            "description": "The section's rule, as the settings give it (board.md 1.3)."
+           },
+           "cards": {
+            "type": "array",
+            "items": {
+             "$ref": "#/$defs/CardModel"
+            }
+           }
+          },
+          "required": [
+           "id",
+           "title",
+           "match",
+           "cards"
+          ]
+         }
+        }
+       },
+       "required": [
+        "id",
+        "title",
+        "collapsed",
+        "sections"
        ]
       }
      },
