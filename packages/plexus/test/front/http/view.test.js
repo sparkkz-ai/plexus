@@ -211,3 +211,15 @@ test("plan:UI6-view the Edit form calls file.open with the user's credential and
   assert.deepEqual(h.invoked[0].input, { path: "jobs/a/n.md" });
   assert.equal(h.invoked[0].request.cookie, "cookie-user");
 });
+
+test("plan:UI6-view a Markdown front matter block is shown apart from the text", async (t) => {
+  const h = await open(t);
+  await h.put("jobs/a/r.md", "---\nresult: done\n---\n## Result\n\ndone\n");
+  const res = await h.get(view("jobs/a/r.md"));
+  assert.match(
+    res.text,
+    /<details><summary>Front matter<\/summary><pre>result: done<\/pre><\/details>/,
+  );
+  assert.match(res.text, /<h2>Result<\/h2>/);
+  assert.doesNotMatch(res.text, /<hr>/);
+});

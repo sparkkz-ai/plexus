@@ -93,3 +93,11 @@ footer {
   font-size: 12px;
   color: var(--px-muted);
 }
+main details {
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--px-muted);
+}
+main summary {
+  cursor: pointer;
+}
