@@ -447,7 +447,7 @@ export async function startServer(options) {
     };
     let plexus = await readPlexus(configDir);
     let packages = await installedPackages(dataDir, plexus, log);
-    const layers = await loadResolver({ configDir, packages, log });
+    const layers = await loadResolver({ configDir, packages, log, plexus });
     /** @type {import("../storage/retention.js").RetentionDeps} */
     const jobsDeps = {
       store,
@@ -729,7 +729,9 @@ export async function startServer(options) {
       try {
         if (reload) {
           packages = await installedPackages(dataDir, plexus, log);
-          skills = (await loadResolver({ configDir, packages, log })).skills();
+          skills = (
+            await loadResolver({ configDir, packages, log, plexus })
+          ).skills();
         }
       } catch (err) {
         log(`reloading packages and skills: ${errorText(err)}`, err);
@@ -868,7 +870,7 @@ export async function startServer(options) {
         plugins: supervisor,
         plexusVersion: version,
         whoamiEnv: (id) => defs.find((d) => d.id === id)?.whoami_env ?? [],
-        layers: () => loadLayers({ configDir, packages, log }),
+        layers: () => loadLayers({ configDir, packages, log, plexus }),
         hostChanged: async (id) => {
           selected.add(id);
           await regenerateAgentFiles();

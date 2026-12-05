@@ -580,3 +580,37 @@ test(
     assert.equal(who.result.session.started, started.session.started);
   },
 );
+
+test(
+  "plan:WT-1-fragments role.show includes the selected host's and runtime's first-party fragments",
+  OPTS,
+  async (t) => {
+    for (const [host, other] of [
+      ["orca", "Claude Code"],
+      ["claude-code", "Orca"],
+    ]) {
+      const h = await openServerHarness(t);
+      await commitFile(
+        h.configDir,
+        "plexus.yaml",
+        // Both hosts enabled for orca; no `plugins:` at all for claude-code,
+        // where the selected host and runtime still count.
+        `format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nhost: ${host}\nruntime: claude-code\n${host === "orca" ? "plugins:\n  - host-orca\n  - host-claude-code\n  - runtime-claude-code\n" : ""}`,
+        "seed host and runtime",
+      );
+      const server = await h.start({ secrets: memorySecrets(), plugins: [] });
+      const worker = await ok(server.port, "role.show", { role: "worker" });
+      const name = host === "orca" ? "Orca" : "Claude Code";
+      assert.match(worker.text, new RegExp(`^## Host: ${name}$`, "m"));
+      assert.doesNotMatch(worker.text, new RegExp(`^## Host: ${other}$`, "m"));
+      assert.match(worker.text, /^## Runtime: Claude Code$/m);
+      if (host === "orca") {
+        assert.match(worker.text, /plexus session register --role worker/);
+      }
+      const orch = await ok(server.port, "role.show", {
+        role: "orchestrator",
+      });
+      assert.match(orch.text, new RegExp(`^## Host: ${name}$`, "m"));
+    }
+  },
+);
