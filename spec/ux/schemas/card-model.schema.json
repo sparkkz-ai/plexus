@@ -12,7 +12,7 @@
     "title": {"type": "string"},
     "tile": {"type": "string", "description": "One-line tile text."},
     "status": {"type": ["string", "null"]},
-    "outcome": {"enum": ["completed", "cancelled", null], "description": "Outcome of a done job; else null."},
+    "outcome": {"enum": ["completed", "cancelled", "dismissed", null], "description": "Outcome of a done job; else null."},
     "waiting_on": {"type": ["string", "null"], "description": "What a waiting job waits on; else null."},
     "updated": {"type": "string", "format": "date-time", "description": "When the card's source last changed."},
     "labels": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._/-]*)?$"}},

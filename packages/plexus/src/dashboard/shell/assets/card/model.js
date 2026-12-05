@@ -18,7 +18,7 @@ const READ_ONLY = ["Sessions", "Log"];
  * @property {string[]} chips Row 4: at most 4, then `+n`.
  * @property {string} id Row 5: the job id or a short id.
  * @property {string} age Row 5: the time since `updated`.
- * @property {"✓" | "✕" | null} mark Row 5: a done job's outcome.
+ * @property {"✓" | "✕" | "⊘" | null} mark Row 5: a done job's outcome.
  *
  * @typedef {object} PopupSection
  * @property {string} name
@@ -88,7 +88,9 @@ export function tileRows(card, nowMs) {
           ? "✕"
           : card.outcome === "completed"
             ? "✓"
-            : null
+            : card.outcome === "dismissed"
+              ? "⊘"
+              : null
         : null,
   };
 }

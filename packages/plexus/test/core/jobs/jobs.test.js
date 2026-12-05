@@ -162,6 +162,23 @@ test("behaviour:JOB-06", OPTS, async (t) => {
   });
 });
 
+test("behaviour:JOB-06 dismissed", OPTS, async (t) => {
+  const h = await openJobsHarness(t);
+  await h.ok("job.create", { id: "a1", title: "A", status: "todo" });
+  refused(
+    await h.call("job.move", { id: "a1", status: "done", outcome: "ignored" }),
+    "usage",
+  );
+  assert.equal((await h.front("a1")).status, "todo");
+  const res = await h.ok("job.move", {
+    id: "a1",
+    status: "done",
+    outcome: "dismissed",
+  });
+  assert.equal(res.outcome, "dismissed");
+  assert.equal((await h.front("a1")).outcome, "dismissed");
+});
+
 test("behaviour:JOB-07", OPTS, async (t) => {
   const h = await openJobsHarness(t);
   await h.put(

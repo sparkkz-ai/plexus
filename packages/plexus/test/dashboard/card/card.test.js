@@ -73,6 +73,10 @@ test("plan:DB-3-1 tile rows: attention and pending in row 1, waiting text, chips
     tileRows(card({ status: "done", outcome: "completed" }), NOW).mark,
     "✓",
   );
+  assert.equal(
+    tileRows(card({ status: "done", outcome: "dismissed" }), NOW).mark,
+    "⊘",
+  );
   assert.equal(tileRows(card(), NOW).text, null);
   assert.equal(
     tileRows(card({ id: "inbox:01JQ9D0000000000000000000A" }), NOW).id,
