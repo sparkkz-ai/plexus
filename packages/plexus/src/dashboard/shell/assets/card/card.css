@@ -34,11 +34,24 @@
 .px-tile-age {
   flex: none;
 }
+.px-tile-foot {
+  flex-wrap: wrap;
+}
 .px-tile-foot .px-tile-chips {
-  flex-wrap: nowrap;
   margin-top: 0;
   min-width: 0;
-  overflow: hidden;
+}
+.px-tile-foot .px-chip {
+  flex: none;
+  max-width: 100%;
+}
+.px-title-link {
+  color: var(--px-accent);
+  text-decoration: none;
+}
+.px-title-link:hover,
+.px-title-link:focus-visible {
+  text-decoration: underline;
 }
 .px-pill {
   flex: none;

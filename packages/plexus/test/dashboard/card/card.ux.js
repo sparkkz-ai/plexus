@@ -490,3 +490,71 @@ test("ux:UX-board-popup-01 a popup section shows its text and nothing else", {
     "PR #412 open; waiting for the CI runner image.",
   );
 });
+
+test("plan:UI6-link a ticket title is a link that opens the issue in a new tab and not the popup; type pills do not truncate", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ref = { system: "jira", kind: "issue", id: "FW-1", role: "primary" };
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "board.show": boardWith([
+          card("tk", {
+            kind: "job:ticket",
+            title: "Credential expiry",
+            refs: [ref],
+            labels: ["project:feeds"],
+          }),
+          card("plain", { kind: "job:ticket", title: "No ref" }),
+        ]),
+        "ref.get": async () => ({
+          items: [
+            {
+              ref,
+              title: "x",
+              state: null,
+              url: "https://example.test/browse/FW-1",
+              parent: null,
+              attention: null,
+              fetched: null,
+              error: null,
+            },
+          ],
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/board`);
+  const link = page.locator('[data-card="job:tk"] a.px-title-link');
+  await link.waitFor();
+  assert.equal(await link.getAttribute("target"), "_blank");
+  assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(
+    await link.getAttribute("href"),
+    "https://example.test/browse/FW-1",
+  );
+  assert.equal(
+    await page.locator('[data-card="job:plain"] a.px-title-link').count(),
+    0,
+    "no URL, plain text",
+  );
+  const cut = await page
+    .locator(".px-tile-foot .px-chip")
+    .evaluateAll(
+      (els) => els.filter((e) => e.scrollWidth > e.clientWidth).length,
+    );
+  assert.equal(cut, 0, "no chip is truncated");
+  await page
+    .context()
+    .route("https://example.test/**", (r) =>
+      r.fulfill({ body: "<title>jira</title>", contentType: "text/html" }),
+    );
+  const [opened] = await Promise.all([
+    page.context().waitForEvent("page"),
+    link.click(),
+  ]);
+  assert.equal(opened.url(), "https://example.test/browse/FW-1");
+  assert.ok(!page.url().includes("#/card/"), "the popup did not open");
+});

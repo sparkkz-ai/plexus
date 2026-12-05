@@ -4,6 +4,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  linkRef,
+  safeUrl,
+} from "../../../src/dashboard/shell/assets/card/links.js";
+import {
   ageShort,
   matchRenderer,
   popupSections,
@@ -180,4 +184,23 @@ test("fix:reminder-time a reminder time has no milliseconds, as the API's Timest
   const t = wholeSeconds(new Date("2027-03-10T09:00:00.123Z"));
   assert.equal(t, "2027-03-10T09:00:00Z");
   assert.match(t, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/);
+});
+
+test("plan:UI6-link the title links to a ticket's Jira issue and a review's GitHub PR, from the primary ref; other types and refs have none; only web URLs are followed", () => {
+  const jira = { system: "jira", kind: "issue", id: "FW-1", role: "primary" };
+  const pr = { system: "github", kind: "pr", id: "o/a#4", role: "primary" };
+  assert.deepEqual(
+    linkRef(card({ kind: "job:ticket", refs: [pr, jira] })),
+    jira,
+  );
+  assert.deepEqual(linkRef(card({ kind: "job:review", refs: [pr] })), pr);
+  assert.equal(linkRef(card({ kind: "job:review", refs: [jira] })), null);
+  assert.equal(linkRef(card({ kind: "job:task", refs: [jira] })), null);
+  assert.equal(linkRef({ type: "ticket", refs: [jira] }), jira);
+  assert.equal(
+    safeUrl("https://x.atlassian.net/browse/FW-1"),
+    "https://x.atlassian.net/browse/FW-1",
+  );
+  assert.equal(safeUrl("javascript:alert(1)"), null);
+  assert.equal(safeUrl(null), null);
 });

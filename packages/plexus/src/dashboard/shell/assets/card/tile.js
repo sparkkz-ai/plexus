@@ -3,6 +3,7 @@
 // list item, focus, the attention and pending borders, drag and `⋯`.
 
 import { h } from "../dom.js";
+import { markLinked } from "./links.js";
 import { tileRows } from "./model.js";
 import { callRenderer, rendererFor } from "./renderers.js";
 
@@ -61,6 +62,8 @@ function statusPill(card) {
  */
 function coreTile(card, nowMs) {
   const rows = tileRows(card, nowMs);
+  const title = h("span", { class: "px-tile-title" }, rows.title);
+  markLinked(title, card);
   return [
     rows.attention || rows.pending
       ? h(
@@ -74,7 +77,7 @@ function coreTile(card, nowMs) {
             : null,
         )
       : null,
-    h("span", { class: "px-tile-title" }, rows.title),
+    title,
     h(
       "span",
       { class: "px-tile-foot" },
