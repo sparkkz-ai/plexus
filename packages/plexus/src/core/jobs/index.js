@@ -28,6 +28,8 @@ export const JOB_COMMANDS = Object.freeze([
   "job.setSection",
   "job.log",
   "job.decide",
+  "job.addFile",
+  "job.removeFile",
   "job.setCharter",
   "ref.parse",
   "ref.get",

@@ -3395,6 +3395,205 @@
    ]
   },
   {
+   "name": "job.addFile",
+   "group": "jobs",
+   "cli": "job add-file",
+   "positional": [
+    "id",
+    "path"
+   ],
+   "summary": "Register a file as belonging to the job, so the dashboard lists it under Files with View and Edit.",
+   "effect": "local",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/JobId"
+     },
+     "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "A file of the data folder: relative to the job folder, or starting with / for the data folder, or an absolute path inside the data folder."
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "Shown in the list; the file name when omitted."
+     }
+    },
+    "required": [
+     "id",
+     "path"
+    ]
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/JobId"
+     },
+     "files": {
+      "type": "array",
+      "description": "The registered files after the change, in order.",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "label": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "label",
+        "path"
+       ]
+      }
+     }
+    },
+    "required": [
+     "id",
+     "files"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The job does not exist, or the file does not exist"
+    },
+    {
+     "code": "invalid",
+     "when": "The path leaves the data folder, is under .plexus/, .git/ or a run's attachments/, is not a regular file, or the job already has 50 registered files"
+    }
+   ],
+   "idempotent": "yes",
+   "paginated": false,
+   "since": "1.0.0",
+   "notes": "Stored as a line `- <label>: <path>` of the card's Files section; the path is relative to the job folder when the file is inside it, else starts with /. Registering the same file again changes its label. The job's job.md, its runs' reports and briefs and its notes are listed without being registered.",
+   "example": {
+    "input": {
+     "id": "node22",
+     "path": "runs/1/work/plan.md",
+     "label": "Migration plan"
+    },
+    "output": {
+     "id": "node22",
+     "files": [
+      {
+       "label": "Migration plan",
+       "path": "runs/1/work/plan.md"
+      }
+     ]
+    }
+   },
+   "callers": [
+    "agent",
+    "user"
+   ]
+  },
+  {
+   "name": "job.removeFile",
+   "group": "jobs",
+   "cli": "job remove-file",
+   "positional": [
+    "id",
+    "path"
+   ],
+   "summary": "Stop listing a registered file under the job's Files. The file itself is not touched.",
+   "effect": "local",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/JobId"
+     },
+     "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "The path as job.show shows it in the Files section."
+     }
+    },
+    "required": [
+     "id",
+     "path"
+    ]
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/JobId"
+     },
+     "files": {
+      "type": "array",
+      "description": "The registered files after the change, in order.",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "label": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "label",
+        "path"
+       ]
+      }
+     }
+    },
+    "required": [
+     "id",
+     "files"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The job does not exist, or the path is not a registered file of the job"
+    }
+   ],
+   "idempotent": "no",
+   "paginated": false,
+   "since": "1.0.0",
+   "notes": "Only registered files can be removed; the listed job.md, reports, briefs and notes are found, not stored.",
+   "example": {
+    "input": {
+     "id": "node22",
+     "path": "runs/1/work/plan.md"
+    },
+    "output": {
+     "id": "node22",
+     "files": []
+    }
+   },
+   "callers": [
+    "agent",
+    "user"
+   ]
+  },
+  {
    "name": "job.setCharter",
    "group": "jobs",
    "cli": "job set-charter",

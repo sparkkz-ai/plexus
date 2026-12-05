@@ -16,6 +16,14 @@ import { dayTime, isoWithOffset } from "../render/time.js";
 import { compileCustomSchema } from "../schemas/index.js";
 import { checkLogText, parseDocument } from "../store/documents/index.js";
 import {
+  checkedStoredPath,
+  cleanLabel,
+  FILES_SECTION,
+  MAX_FILES,
+  parseFiles,
+  renderFiles,
+} from "./files.js";
+import {
   CARD_KIND,
   coreJobTypes,
   findJob,
@@ -37,7 +45,7 @@ import {
 const CHARTER_KIND = "Charter";
 const HISTORY_KIND = "History";
 /** Sections no `job.setSection` writes (documents.md 3.2). */
-const COMMAND_ONLY = new Set(["Decisions", "Sessions", "Log"]);
+const COMMAND_ONLY = new Set(["Decisions", "Sessions", "Log", FILES_SECTION]);
 const CORE_REPLACE = ["Card", "Summary", "Where I am", "Next steps"];
 /** Entries a job type append section keeps by default (documents.md 1.5). */
 const APPEND_KEEP = 20;
@@ -505,6 +513,86 @@ function jobDecide(deps) {
 }
 
 /**
+ * `job.addFile` (add is true) and `job.removeFile`: change the registered
+ * files of the card's Files section.
+ * @param {JobsDeps} deps
+ * @param {boolean} add
+ * @returns {Handler}
+ */
+function jobFile(deps, add) {
+  return async (args, ctx) => {
+    /** @type {{ label: string, path: string }[]} */
+    let files = [];
+    return ctx.write({
+      job: args.id,
+      detail: FILES_SECTION,
+      async check() {
+        const job = await liveJob(deps, args.id);
+        const jobDir = path
+          .relative(deps.dataDir, job.dir)
+          .split(path.sep)
+          .join("/");
+        const given = /** @type {string} */ (args.path);
+        const stored = add
+          ? await checkedStoredPath(deps, jobDir, given)
+          : given;
+        return { job, stored };
+      },
+      async documents(docs, c) {
+        const { job, stored } = c.plan;
+        const body =
+          job.doc.sections.find(
+            (/** @type {any} */ s) => s.name === FILES_SECTION,
+          )?.body ?? "";
+        const current = parseFiles(body);
+        if (add) {
+          const label = cleanLabel(args.label, path.posix.basename(stored));
+          const at = current.findIndex((f) => f.path === stored);
+          if (at === -1 && current.length >= MAX_FILES) {
+            throw new CommandError(
+              "invalid",
+              `A job keeps at most ${MAX_FILES} registered files.`,
+            );
+          }
+          files =
+            at === -1
+              ? [...current, { label, path: stored }]
+              : current.map((f, i) => (i === at ? { label, path: stored } : f));
+        } else {
+          files = current.filter((f) => f.path !== stored);
+          if (files.length === current.length) {
+            throw new CommandError(
+              "not_found",
+              `${stored} is not a registered file of ${args.id}.`,
+            );
+          }
+        }
+        await docs.setSection(
+          job.file,
+          CARD_KIND,
+          FILES_SECTION,
+          renderFiles(files),
+          { kindOptions: kindOptionsFor(deps, job) },
+        );
+      },
+      rows() {
+        return {
+          result: { id: args.id, files },
+          events: [
+            {
+              type: "job.section",
+              actor: /** @type {string} */ (ctx.actor),
+              job: args.id,
+              data: { section: FILES_SECTION },
+            },
+          ],
+        };
+      },
+    });
+  };
+}
+
+/**
  * @param {JobsDeps} deps
  * @returns {Handler}
  */
@@ -582,6 +670,8 @@ export function createEditCommands(deps) {
     "job.setSection": jobSetSection(deps),
     "job.log": jobLog(deps),
     "job.decide": jobDecide(deps),
+    "job.addFile": jobFile(deps, true),
+    "job.removeFile": jobFile(deps, false),
     "job.setCharter": jobSetCharter(deps),
   };
 }

@@ -26,6 +26,8 @@ fragments:
     roles: [orchestrator]
   - file: fragments/sessions.md
     roles: [orchestrator, job_orchestrator]
+  - file: fragments/files.md
+    roles: [orchestrator, job_orchestrator, worker]
 protected:
   - { kind: fragment, name: core/rules, heading: Rules }
   - { kind: skill, name: send, heading: Approval }

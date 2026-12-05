@@ -936,6 +936,7 @@ export async function startServer(options) {
       log,
       events: stream,
       pairing: auth.pairing,
+      dataDir,
       ext: (pkg, file) => readExtFile({ dataDir, configDir }, pkg, file),
     });
     const listener = http.createServer((req, res) => {

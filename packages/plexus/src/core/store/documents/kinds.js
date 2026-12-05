@@ -85,6 +85,7 @@ export function canonicalOrder(kind, options) {
         "Summary",
         "Where I am",
         "Next steps",
+        "Files",
         ...types.map((s) => s.name),
         "Decisions",
         "Sessions",

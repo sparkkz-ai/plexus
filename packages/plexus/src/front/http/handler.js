@@ -2,10 +2,20 @@
 // listener over `invoke`. The server process (SV-1) owns the lock, the port
 // and the listener; it passes this function to `http.createServer`.
 
+import fs from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveDataFile } from "../../core/jobs/files.js";
 import { failure, INTERNAL_MESSAGE } from "../../core/registry/index.js";
 import { ArgsError, bodyArgs, queryArgs } from "./args.js";
 import { extPath, readStatic, staticFile } from "./static.js";
+import {
+  MAX_VIEW_BYTES,
+  VIEW_CSP,
+  VIEW_EXTENSIONS,
+  viewMessage,
+  viewPage,
+} from "./view.js";
 
 /**
  * @typedef {import("node:http").IncomingMessage} IncomingMessage
@@ -42,6 +52,8 @@ import { extPath, readStatic, staticFile } from "./static.js";
  * @property {{ redeem(code: string, userAgent?: string): Promise<string | null> }} [pairing]
  *   Serves `GET /pair` (section 5): uses a code and resolves with the new
  *   cookie value, or null.
+ * @property {string} [dataDir] The data folder; serves `GET /view` and
+ *   `POST /view/edit` (files of the data folder as pages) when given.
  * @property {(pkg: string, file: string) => Promise<{ body: Buffer, type: string } | null>} [ext]
  *   Serves `GET /ext/<package>/<file>` (section 1): the file, or null.
  */
@@ -393,6 +405,156 @@ export function createHttpHandler(options) {
   }
 
   /**
+   * The user credential a request presents, or a refusal page sent.
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   * @param {string} requestId
+   * @returns {Promise<boolean>}
+   */
+  async function viewUser(req, res, requestId) {
+    const token = bearerToken(req.headers.authorization);
+    const presented =
+      token !== undefined
+        ? { token }
+        : { cookie: sessionCookie(req.headers.cookie) };
+    const identity =
+      presented.token !== undefined || presented.cookie !== undefined
+        ? await credentials.authenticate(presented)
+        : null;
+    if (identity?.credential === "user") return true;
+    sendView(
+      res,
+      requestId,
+      identity ? 403 : 401,
+      viewMessage(
+        identity
+          ? "Only the user can view files."
+          : "This browser is not signed in. Open Plexus from the tray app or run: plexus open",
+      ),
+    );
+    return false;
+  }
+
+  /**
+   * A `/view` response: no script, nothing sniffed, no referrer.
+   * @param {ServerResponse} res
+   * @param {string} requestId
+   * @param {number} status
+   * @param {string} body
+   * @param {Record<string, string>} [extra]
+   */
+  function sendView(res, requestId, status, body, extra = {}) {
+    send(res, status, requestId, HTML, body, {
+      "Content-Security-Policy": VIEW_CSP,
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      ...extra,
+    });
+  }
+
+  /**
+   * `GET /view?path=`: a `.md` or `.txt` file of the data folder as a page.
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   * @param {string} requestId
+   * @param {string} query
+   * @param {string} dataDir
+   */
+  async function view(req, res, requestId, query, dataDir) {
+    if (!(await viewUser(req, res, requestId))) return;
+    const rel = new URLSearchParams(query).get("path") ?? "";
+    const refuse = (/** @type {number} */ status, /** @type {string} */ m) =>
+      sendView(res, requestId, status, viewMessage(m));
+    if (rel === "") {
+      refuse(400, "No file was named.");
+      return;
+    }
+    const ext = path.extname(rel).toLowerCase();
+    if (!VIEW_EXTENSIONS.has(ext)) {
+      refuse(415, "Only .md and .txt files can be viewed.");
+      return;
+    }
+    try {
+      const { real } = await resolveDataFile({ dataDir }, rel);
+      if (!VIEW_EXTENSIONS.has(path.extname(real).toLowerCase())) {
+        refuse(415, "Only .md and .txt files can be viewed.");
+        return;
+      }
+      const stat = await fs.stat(real);
+      if (stat.size > MAX_VIEW_BYTES) {
+        refuse(413, "The file is too large to view. Open it with Edit.");
+        return;
+      }
+      const text = await fs.readFile(real, "utf8");
+      sendView(
+        res,
+        requestId,
+        200,
+        viewPage({
+          path: rel.replaceAll("\\", "/"),
+          text,
+          markdown: ext === ".md",
+        }),
+      );
+    } catch (err) {
+      const code = /** @type {any} */ (err)?.code;
+      if (code === "not_found") refuse(404, "That file does not exist.");
+      else if (code === "invalid") refuse(403, "That file cannot be viewed.");
+      else throw err;
+    }
+  }
+
+  /**
+   * `POST /view/edit` (a form on the page): `file.open` for the file, then
+   * back to the page.
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   * @param {string} requestId
+   */
+  async function viewEdit(req, res, requestId) {
+    if (!(await viewUser(req, res, requestId))) return;
+    /** @type {Buffer[]} */
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 4096) {
+        sendView(res, requestId, 413, viewMessage("The request is too large."));
+        return;
+      }
+      chunks.push(chunk);
+    }
+    const rel =
+      new URLSearchParams(Buffer.concat(chunks).toString("utf8")).get("path") ??
+      "";
+    const token = bearerToken(req.headers.authorization);
+    /** @type {import("../../core/registry/invoke.js").Request} */
+    const request = {
+      transport: "http",
+      client: "dashboard",
+      request_id: requestId,
+    };
+    if (token !== undefined) request.token = token;
+    else {
+      const cookie = sessionCookie(req.headers.cookie);
+      if (cookie !== undefined) request.cookie = cookie;
+    }
+    const outcome = await invoke("file.open", { path: rel }, request);
+    if (outcome?.ok === true) {
+      sendView(res, requestId, 303, "", {
+        Location: `/view?path=${encodeURIComponent(rel)}`,
+      });
+      return;
+    }
+    sendView(
+      res,
+      requestId,
+      typeof outcome?.status === "number" ? outcome.status : 500,
+      viewMessage(outcome?.error?.message ?? "The file could not be opened."),
+    );
+  }
+
+  /**
    * `GET /pair?code=` (section 5): H1 has passed.
    * @param {IncomingMessage} req
    * @param {ServerResponse} res
@@ -490,6 +652,14 @@ export function createHttpHandler(options) {
     }
     if (req.method === "GET" && pathname === "/pair" && options.pairing) {
       await pair(req, res, requestId, query, options.pairing);
+      return;
+    }
+    if (options.dataDir && pathname === "/view" && req.method === "GET") {
+      await view(req, res, requestId, query, options.dataDir);
+      return;
+    }
+    if (options.dataDir && pathname === "/view/edit" && req.method === "POST") {
+      await viewEdit(req, res, requestId);
       return;
     }
     if (req.method === "GET" && pathname === "/signin") {
