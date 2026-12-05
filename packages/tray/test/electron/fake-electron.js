@@ -3,7 +3,7 @@
 // `clipboard`, `shell` and `nativeImage`. Everything is recorded in `calls`.
 
 /**
- * @param {{ lock?: boolean, mac?: boolean }} [o]
+ * @param {{ lock?: boolean, mac?: boolean, dark?: boolean }} [o]
  */
 export function createFakeElectron(o = {}) {
   /** @type {Record<string, any[]>} */
@@ -46,6 +46,10 @@ export function createFakeElectron(o = {}) {
       this.events = {};
       this.destroyed = false;
       trays.push(this);
+    }
+    /** @param {any} image */
+    setImage(image) {
+      this.image = image;
     }
     /** @param {string} t */
     setToolTip(t) {
@@ -152,6 +156,21 @@ export function createFakeElectron(o = {}) {
     nativeImage: {
       /** @param {string} url */
       createFromDataURL: (url) => ({ url }),
+      createEmpty: () => ({
+        reps: /** @type {any[]} */ ([]),
+        /** @param {any} r */
+        addRepresentation(r) {
+          this.reps.push(r);
+        },
+      }),
+    },
+    nativeTheme: {
+      shouldUseDarkColors: o.dark ?? false,
+      /** @param {string} name @param {Function} fn */
+      on(name, fn) {
+        handlers[`theme:${name}`] ??= [];
+        handlers[`theme:${name}`].push(fn);
+      },
     },
     dialog: {
       /** @param {any} opts */
