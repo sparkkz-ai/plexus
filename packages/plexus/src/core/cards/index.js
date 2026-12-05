@@ -79,6 +79,11 @@ import { compileCustomSchema, validate } from "../schemas/index.js";
  * @typedef {{id: string, title: string, match: ColumnMatch}} WorkColumn
  *
  * @typedef {{id: string, title: string, kind: "status" | "work", cards: CardModel[]}} BoardColumn
+ *
+ * @typedef {{id: string, title: string, match: ColumnMatch}} SectionConfig
+ * @typedef {{id: string, title: string, collapsed?: boolean, sections: SectionConfig[]}} RowConfig
+ * @typedef {{id: string, title: string, match: ColumnMatch, cards: CardModel[]}} BoardSection
+ * @typedef {{id: string, title: string, collapsed: boolean, sections: BoardSection[]}} BoardRow
  */
 
 /**
@@ -335,6 +340,115 @@ export function buildColumns(cards, workColumns = []) {
   const columns = [...work, ...status];
   for (const c of columns) c.cards.sort(compareCards);
   return columns;
+}
+
+/**
+ * The rows of the board when the setting `board.rows` is absent: Incoming
+ * (triaged jobs by type), In progress, To do with Pending, and a collapsed
+ * Done / Parked. A job goes in the first section, in row order, that matches
+ * it, so the To do section holds the todo jobs Incoming did not claim.
+ * @type {readonly RowConfig[]}
+ */
+export const DEFAULT_ROWS = Object.freeze([
+  {
+    id: "incoming",
+    title: "Incoming",
+    sections: [
+      { id: "fyi", title: "FYI", match: { status: ["todo"], type: ["fyi"] } },
+      {
+        id: "alerts",
+        title: "Alerts",
+        match: { status: ["todo"], type: ["alert"] },
+      },
+      {
+        id: "reviews",
+        title: "Reviews",
+        match: { status: ["todo"], type: ["review"] },
+      },
+    ],
+  },
+  {
+    id: "progress",
+    title: "In progress",
+    sections: [
+      {
+        id: "tickets",
+        title: "Tickets",
+        match: { status: ["active"], type: ["ticket"] },
+      },
+      { id: "tasks", title: "Tasks", match: { status: ["active"] } },
+    ],
+  },
+  {
+    id: "todo",
+    title: "To do",
+    sections: [
+      { id: "todo", title: "To do", match: { status: ["todo"] } },
+      { id: "pending", title: "Pending", match: { status: ["waiting"] } },
+    ],
+  },
+  {
+    id: "done",
+    title: "Done / Parked",
+    collapsed: true,
+    sections: [
+      { id: "done", title: "Done", match: { status: ["done"] } },
+      { id: "parked", title: "Parked", match: { status: ["parked"] } },
+    ],
+  },
+]);
+
+/** Id of the section that takes a job no configured section matches. */
+export const UNPLACED_SECTION = "unplaced";
+
+/**
+ * Places job cards in the rows of the board (`board.rows`): each card goes
+ * in the first section, in row and section order, whose `match` holds for
+ * it; a section id used twice keeps its first. A card no section matches
+ * goes in an `unplaced` section added to the last row, so no job is hidden.
+ * Cards in each section are in rank order.
+ * @param {CardModel[]} cards Job cards (archived jobs already left out).
+ * @param {readonly RowConfig[]} [rows] Settings key `board.rows`; the
+ *   default rows when absent or empty.
+ * @returns {BoardRow[]}
+ */
+export function buildRows(cards, rows) {
+  if (!rows?.length) rows = DEFAULT_ROWS;
+  /** @type {Set<string>} */
+  const seen = new Set();
+  /** @type {BoardRow[]} */
+  const out = rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    collapsed: row.collapsed === true,
+    sections: row.sections
+      .filter((s) => !seen.has(s.id) && seen.add(s.id))
+      .map((s) => ({
+        id: s.id,
+        title: s.title,
+        match: s.match ?? {},
+        cards: [],
+      })),
+  }));
+  const all = out.flatMap((row) => row.sections);
+  /** @type {CardModel[]} */
+  const unplaced = [];
+  for (const card of cards) {
+    const target = all.find((s) => matchesColumn(card, s.match));
+    if (target) target.cards.push(card);
+    else unplaced.push(card);
+  }
+  if (unplaced.length > 0 && out.length > 0) {
+    out[out.length - 1].sections.push({
+      id: UNPLACED_SECTION,
+      title: "Other",
+      match: {},
+      cards: unplaced,
+    });
+  }
+  for (const s of out.flatMap((row) => row.sections))
+    s.cards.sort(compareCards);
+  return out;
 }
 
 const REGISTRY_PATH = path.join(

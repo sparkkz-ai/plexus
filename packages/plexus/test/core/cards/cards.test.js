@@ -9,7 +9,9 @@ import {
   buildInboxCard,
   buildJobCard,
   buildReminderCard,
+  buildRows,
   compareCards,
+  DEFAULT_ROWS,
   matchesColumn,
   STATUS_COLUMNS,
   validateCardModel,
@@ -447,6 +449,104 @@ test("plan:DS-8-6 buildColumns places each job once: first work column, else sta
     buildColumns(cards).map((c) => c.id),
     ["todo", "active", "waiting", "parked", "done"],
   );
+});
+
+test("plan:BD1-rows buildRows places each job in the first matching section of the default rows", () => {
+  const card = (/** @type {string} */ id, /** @type {any} */ extra) =>
+    buildJobCard(job(id, extra));
+  const cards = [
+    card("a-fyi", { type: "fyi", status: "todo" }),
+    card("a-alert", { type: "alert", status: "todo" }),
+    card("a-review", { type: "review", status: "todo" }),
+    card("t-todo", { status: "todo" }),
+    card("t-ticket", { type: "ticket", status: "active" }),
+    card("t-task", { status: "active" }),
+    card("t-fyi-active", { type: "fyi", status: "active" }),
+    card("w", { status: "waiting", waiting_on: "x" }),
+    card("p", { status: "parked" }),
+    card("d", {
+      status: "done",
+      outcome: "completed",
+      closed: "2027-03-03T11:00:00+00:00",
+    }),
+  ];
+  const rows = buildRows(cards);
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.collapsed, r.sections.map((s) => s.id)]),
+    [
+      ["incoming", false, ["fyi", "alerts", "reviews"]],
+      ["progress", false, ["tickets", "tasks"]],
+      ["todo", false, ["todo", "pending"]],
+      ["done", true, ["done", "parked"]],
+    ],
+  );
+  const bySection = Object.fromEntries(
+    rows.flatMap((r) =>
+      r.sections.map((s) => [s.id, s.cards.map((c) => c.id)]),
+    ),
+  );
+  assert.deepEqual(bySection, {
+    fyi: ["job:a-fyi"],
+    alerts: ["job:a-alert"],
+    reviews: ["job:a-review"],
+    tickets: ["job:t-ticket"],
+    tasks: ["job:t-fyi-active", "job:t-task"],
+    todo: ["job:t-todo"],
+    pending: ["job:w"],
+    done: ["job:d"],
+    parked: ["job:p"],
+  });
+  const total = rows.flatMap((r) => r.sections).flatMap((s) => s.cards);
+  assert.equal(total.length, cards.length, "each job is in one section");
+  assert.deepEqual(buildRows(cards, []), rows, "empty rows mean the default");
+  assert.deepEqual(buildRows(cards, DEFAULT_ROWS), rows);
+});
+
+test("plan:BD1-rows custom rows: first section wins, a repeated id is dropped, an unmatched job goes to Other", () => {
+  const cards = [
+    buildJobCard(job("x", { status: "active", labels: "[project:build]" })),
+    buildJobCard(job("y", { status: "active" })),
+    buildJobCard(
+      job("z", {
+        status: "done",
+        outcome: "completed",
+        closed: "2027-03-03T11:00:00+00:00",
+      }),
+    ),
+  ];
+  const rows = buildRows(cards, [
+    {
+      id: "one",
+      title: "One",
+      sections: [
+        {
+          id: "build",
+          title: "Build",
+          match: { labels_all: ["project:build"] },
+        },
+        { id: "build", title: "Again", match: { status: ["active"] } },
+      ],
+    },
+    {
+      id: "two",
+      title: "Two",
+      collapsed: true,
+      sections: [
+        { id: "doing", title: "Doing", match: { status: ["active"] } },
+      ],
+    },
+  ]);
+  assert.deepEqual(
+    rows.map((r) => r.sections.map((s) => [s.id, s.cards.map((c) => c.id)])),
+    [
+      [["build", ["job:x"]]],
+      [
+        ["doing", ["job:y"]],
+        ["unplaced", ["job:z"]],
+      ],
+    ],
+  );
+  assert.equal(rows[1].collapsed, true);
 });
 
 test("plan:DS-8-7 ranking: rank ascending by byte order, ties by job id", () => {

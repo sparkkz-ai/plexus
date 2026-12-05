@@ -1,7 +1,7 @@
 // `board.show`: columns of card models, needs-you items, backup and storage
 // status (api `commands/jobs.md`, ux `board.md`).
 
-import { buildColumns, buildJobCard } from "../cards/index.js";
+import { buildColumns, buildJobCard, buildRows } from "../cards/index.js";
 import { deriveNeedsYou } from "../needs-you/index.js";
 import { isoWithOffset } from "../render/time.js";
 import {
@@ -132,6 +132,7 @@ export function boardShow(deps) {
     return {
       rev: deps.state.storeRev(),
       columns: buildColumns(cards, settings.board?.columns ?? []),
+      rows: buildRows(cards, settings.board?.rows),
       needs_you: deriveNeedsYou(deps, actions, backup, storage),
       backup,
       storage,
