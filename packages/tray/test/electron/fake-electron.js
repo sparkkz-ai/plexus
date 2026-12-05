@@ -26,6 +26,7 @@ export function createFakeElectron(o = {}) {
     setPath: (name, dir) => calls.push(["setPath", name, dir]),
     requestSingleInstanceLock: () => o.lock !== false,
     quit: () => calls.push(["quit"]),
+    exit: (/** @type {number} */ code) => calls.push(["exit", code]),
     whenReady: () => Promise.resolve(),
     /** @param {string} name @param {Function} fn */
     on(name, fn) {
