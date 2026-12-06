@@ -7,15 +7,17 @@ A run is a brief in and a report out. A session is one agent conversation in a h
 ```
  run.create --> planned --worker session live--> running --run.report--> done | partial | failed
                    |                               |
-                   +-----------run.abandon---------+--> abandoned
+                   +-----------run.abandon---------+--> abandoned --one late run.report--> done | partial | failed
                                                    +--worker session released or ended before a report
 ```
 
 | Command | Effect | Rule |
 |---|---|---|
 | `run.create {job, brief, series?, tier?}` | local | Next number in the series (`<n>` or `<series>-<n>`, from 1). Writes `brief.md` and `run.json` with status `planned`. The job must not be archived (`conflict`). |
-| `run.report {job, run, result, context, body}` | local | Caller is the run's worker session, or the user. Run is `running`; otherwise `conflict`. The body must have the six headings and its Result must agree with `result` (data `documents.md` section 6.2); otherwise `invalid`. Writes `report.md` and sets the run status from `result`. A repeat with the same input changes nothing. |
+| `run.report {job, run, result, context, body}` | local | Caller is the run's worker session, or the user. Run is `running`; otherwise `conflict`, except for the late report below. The body must have the six headings and its Result must agree with `result` (data `documents.md` section 6.2); otherwise `invalid`. Writes `report.md` and sets the run status from `result`. A repeat with the same input changes nothing. |
 | `run.abandon {job, run, reason?}` | local | From `planned` or `running`. A `running` run's worker session is released first. |
+
+A run that is `abandoned` and has no `report.md` takes one late `run.report`: the run moves from `abandoned` to `done`, `partial` or `failed` by `result`. The caller is the user, the run's own session, or the run's coordinator (the session in the run's `parent` or the holder of the `orchestrator` lease), who saw the work of a worker that was released before it could report. Once `report.md` exists the run is terminal again. `session.release` still abandons a `running` run (RS-09).
 
 A run has at most one worker session that is not `ended`. Terminal run states never change. The brief is immutable once the run leaves `planned`.
 
@@ -32,16 +34,18 @@ A run has at most one worker session that is not `ended`. Terminal run states ne
                                                          live --session.release--+
 ```
 
+A coordinator whose lease another session took (`session.takeover`) is marked `end_reason = superseded` without a change of state: it stays `live` in its host, with its token and mailbox working, until the user closes it. Session views show such a session as `superseded` (`Session.state`; `session.list --state superseded` selects it). Taking the lease back clears the mark. `ended` replaces it.
+
 `ended` records `end_reason`: `released`, `spawn_failed`, `start_timeout`, `lost`, `exited` (poll runs, and a done session the host no longer lists).
 
 ### session.start
 
-`session.start {role, job?, run?, tier?, placement, name?, keep_open?, prompt?}`, effect local. Roles `worker` and `job_orchestrator`. The server alone starts `reviewer` and `poll` sessions. An orchestrator is started by the user and joins with `session.register`.
+`session.start {role, job?, run?, tier?, placement?, name?, keep_open?, prompt?}`, effect local. Roles `worker` and `job_orchestrator`. The server alone starts `reviewer` and `poll` sessions. An orchestrator is started by the user, from a terminal or with `session.startOrchestrator` (below), and joins with `session.register`.
 
 | # | Step | Refusal or failure |
 |---|---|---|
 | 1 | Worker: the run exists and is `planned`. Job orchestrator: no `live` session holds `job_orchestrator:<job>`. | `conflict` |
-| 2 | Resolve the placement: `folder`, `worktree` (existing) or `new_worktree {repo, branch, base?}`. | `invalid` |
+| 2 | Resolve the placement: `folder`, `worktree` (existing) or `new_worktree {repo, branch, base?}`. With no placement, a worker or job orchestrator runs in a folder Plexus creates beside the data folder for the role: `workers` or `job-orchestrators` (the data folder's parent holds them; `run.json` records `{kind: folder, path}`). A placement inside another Plexus data folder (an ancestor-or-self holding `.plexus/` and `jobs/` that is not this server's, such as an older prototype) is refused, and so is one equal to an orchestrator's folder (`orchestrator`, or the working folder of an orchestrator session that has not ended). | `invalid` |
 | 3 | Runtime `model(tier)` and `permissions(role)` (plugin specification, `runtime.md`). | `invalid` for an unknown tier |
 | 4 | Insert the session `starting`, `parent` = the caller's session, `report_to` (below). Mint its session token (auth.md). | — |
 | 5 | Branch on the host's `spawn` capability (table below). | — |
@@ -56,6 +60,27 @@ A run has at most one worker session that is not `ended`. Terminal run states ne
 A session still `starting` after `sessions.start_timeout` (10 min, applied by `core:timers`) is `ended` with `start_timeout`; its run stays `planned`.
 
 `report_to`, the box that receives news about the session: the caller's role box if the caller holds a lease (`role:orchestrator` or `role:job_orchestrator:<job>`), else `session:<caller>`; `user` for a user call and for server-started sessions.
+
+### session.startOrchestrator
+
+`session.startOrchestrator {folder?, name?, prompt?, replace?}`, effect `user` (the user alone calls it; the dashboard's Start orchestrator button does). It runs the `session.start` steps for role `orchestrator`, which has no job, with these differences:
+
+- The placement is a plain folder, `folder` or by default `orchestrator` beside the data folder, created if missing (`invalid` if it is not absolute or cannot be created). It is not a git repository.
+- The model is the runtime's `orchestrator` tier (the model lookup in `data/config.md` section 4).
+- The session has no `tier`, no parent and `report_to: user`; it is started with `keep_open`.
+- The first turn is fixed: run `plexus role orchestrator`, register with `plexus session register --role orchestrator`, read mail and stay available. It also names this server's data folder, and `prompt` follows it.
+- The host adopts the session when it registers (`session.register` step 2); it takes the lease when it goes live.
+
+While an orchestrator session is `starting` or `live`, the call returns that session and spawns nothing, so a second click is harmless.
+
+With `replace: true` and a live lease holder:
+
+1. A `request` mail from the user asks the holder (its session box, with a wake at once) to write `STATE.md` with `state.set` and to answer.
+2. The call waits up to 90 s for the answer or a `state.changed` event; after that it goes on with `stale_state: true` in the result.
+3. It starts a new orchestrator that does not take the lease when it goes live: a session that goes live beside another live holder never takes the lease itself. Its first turn tells it to register, call `session.takeover {role: orchestrator}` without asking the user, read `STATE.md`, its mail and `board.show`.
+4. The result carries `previous` (the holder) and `stale_state`. The old session gets the usual takeover notice, is shown `superseded` and is not released.
+
+While a replacement exists (an orchestrator created after the holder's lease, holding none), or another replace call is in flight, the call returns it.
 
 ### session.register
 
@@ -113,10 +138,11 @@ Lease keys: `orchestrator` and `job_orchestrator:<job-id>`. Each lease has one r
 | Command | Caller | Rule |
 |---|---|---|
 | `session.register` | a hand-started coordinator | Takes the free lease (above). |
+| `session.startOrchestrator` | the user | The new session takes the free `orchestrator` lease when it goes live. With `replace` and a live holder it does not; it takes the lease itself with `session.takeover` (above). |
 | `session.start {role: job_orchestrator}` | a coordinator or the user | The new session takes `job_orchestrator:<job>` when it becomes live, and the job's charter is created if absent. |
 | `session.takeover {role, job?}` | a session of that role (`orchestrator`, or `job_orchestrator` of that job) presenting its session token | Takes the lease whether free or held. The previous holder gets a `notice` with `session` set. The server calls the host plugin's `whoami` with `takeover_of` = the previous holder, so the host routes wake-ups to the caller. Taking a lease the caller holds changes nothing. |
 
-A session of another role is refused `forbidden`. A lease has no expiry; it ends when its holder ends or is taken over. While a session does not hold a lease it must not read that role box (`forbidden`) and must not call `outbox.approveFromChat` or `state.set` for it. The previous holder stops when it reads the takeover notice (roles.md).
+A session of another role is refused `forbidden`. A session that goes live while another live session holds its lease never takes the lease itself. A lease has no expiry; it ends when its holder ends or is taken over. While a session does not hold a lease it must not read that role box (`forbidden`) and must not call `outbox.approveFromChat` or `state.set` for it. The previous holder stops when it reads the takeover notice (roles.md).
 
 ## Worktree removal
 

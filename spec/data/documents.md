@@ -106,6 +106,10 @@ Characters are Unicode code points after normalisation (section 1.3, rule 6).
 
 "Writer: server" means agents change the document only through commands. The user may edit any file in an editor; section 7 says how the server treats that. The extension manifest (`plexus-extension.yaml` in a package) and its schema belong to the plugin spec.
 
+### 2.1 Job types the core ships
+
+The core layer provides the job type `task` built in, with no extra sections, and the types `ticket`, `fyi`, `alert` and `review` as job type files (`job-types/<name>.yaml`) listed in the core manifest's `job_types` (instructions `README.md`). `ticket` and `fyi` add no sections; `alert` adds the append section `Investigation`; `review` adds the replace section `Report`. A job type of the same name in a package or in the user layer shadows the core's. `jobs.default_type` stays `task`.
+
 ## 3. Job card (`job.md`)
 
 ### 3.1 Front matter
@@ -128,9 +132,10 @@ Canonical order and modes:
 | # | Name | Mode | Content |
 |---|---|---|---|
 | 1 | Card | replace | One line shown on the tile. |
-| 2 | Summary | replace | What the job is and its scope. |
+| 2 | Summary | replace | What the job is and its scope. It may hold the lines `Status: <text>` and `Next: <text>` (the first line of each, one line each); the tile shows them (3.5). |
 | 3 | Where I am | replace | Current state in prose. |
 | 4 | Next steps | replace | Free Markdown, usually a list. |
+| 4a | Files | command-only, optional | Files the job registers (3.6). Present only once a file is registered; written only by `job.addFile` and `job.removeFile`. |
 | 5… | job type sections | replace or append | In the type's order. |
 | n-2 | Decisions | append | Decision entries. |
 | n-1 | Sessions | generated | Rendered from the session registry. |
@@ -153,6 +158,14 @@ The Sessions section lists sessions whose `job` is this job: every session in st
 ```
 
 `<since or range>` is `since YYYY-MM-DD HH:MM` for open sessions and `YYYY-MM-DD HH:MM–HH:MM` (or with both dates when they differ) for ended ones. The charter's Sessions section uses the same format, restricted to role `job_orchestrator`.
+
+### 3.5 Status and Next lines
+
+The Summary may hold the lines `Status: ...` and `Next: ...`: the first line that starts with each, one line. The card model (API `CardModel`) then has the optional `status_line` and `next_line`, each at most 200 characters and present only when the Summary has the line. `job.setSection` accepts the section names `Status` and `Next`: the text replaces that one line of the Summary (with empty text, removes it) and the rest of the Summary is kept; the text must be one line.
+
+### 3.6 Files
+
+The optional section `Files` follows Next steps. Each line is `- <label>: <path>`; the path is relative to the job folder, or, with a leading `/`, relative to the data folder. Only the commands `job.addFile {id, path, label?}` and `job.removeFile {id, path}` change it (both `local`, agent and user); `job.setSection` refuses `Files`. The path must name a regular file inside the data folder, not under `.plexus/`, `.git/` or a run's `attachments/`; a job has at most 50 registered files. Registering the same file again changes its label. The job's `job.md`, its runs' briefs and reports and its notes are listed by the dashboard without being registered.
 
 ## 4. Compaction
 

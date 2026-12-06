@@ -15,6 +15,8 @@ The server listens on `127.0.0.1` only, on `server.port` (default 7420). All rou
 | `GET /` and `GET /assets/<file>` | The dashboard page and its static files | None (the page loads, then needs the cookie for `/api`) | No |
 | `GET /ext/<package>/<file>` | A file under the enabled package's `ui/` folder: a `cardRenderer` module, listed in its install preview, as `text/javascript`, or `ui/tokens.css` as `text/css`. Any other path returns 404 | None | No |
 | `GET /custom/ui/tokens.css` | The user layer's token sheet, `custom/ui/tokens.css` in the config folder, as `text/css`; 404 when absent | None | No |
+| `GET /view?path=<path>` | One `.md` or `.txt` file of the data folder as a standalone page, for a new browser tab (section 1.3). `path` is relative to the data folder | The user's cookie or token | No |
+| `POST /view/edit` | The page's Edit form: runs `file.open` for `path` (form field), then redirects back to the page | The user's cookie or token | No |
 
 Both `/ext/` and `/custom/` responses carry `Cache-Control: no-cache`. The page links the core sheet first, then each package's `tokens.css` in layer order, then the user layer's.
 
@@ -27,6 +29,12 @@ Each top-level arg is one query parameter. Strings are sent as they are. Integer
 ### 1.2 Request body
 
 `POST` bodies are `Content-Type: application/json`, UTF-8, at most 5 MB, holding the args object. An empty body means `{}`. A different content type returns 415 with code `usage`. A body over 5 MB returns 413 with code `usage`.
+
+### 1.3 The `/view` page
+
+`GET /view?path=<path>` shows a file the user can already open with `file.open`, in a browser tab, without an editor. Only the user credential is accepted: no or an unknown credential is 401 with a page that says to open Plexus from the tray or run `plexus open`; an agent or reviewer credential is 403. The path must name a regular file of the data folder, and after links are followed still inside it, not under `.plexus/`, `.git/` or a run's `attachments/` (the rule `file.open` and `job.addFile` share). Answers: 200 with the page; 400 no path; 404 no such file; 403 a file that may not be shown; 413 over 2 MiB ("Open it with Edit"); 415 an extension other than `.md` and `.txt`. A `.md` file is rendered as Markdown with raw HTML escaped; a `.txt` file is shown as text.
+
+The response is external content and says so in its headers: `Content-Security-Policy` allows no script, image or frame and only this server as a form target, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`. The page has no script. Its Edit form posts to `/view/edit` (4 KB at most), which runs `file.open` as the signed-in user and answers `303` back to `/view?path=<path>`; a refusal shows its message as a page.
 
 ## 2. Request checks
 

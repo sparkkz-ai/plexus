@@ -91,7 +91,7 @@ Errors:
 - `not_found`: The job does not exist.
 - `conflict`: expect_rev is given and differs from the current rev; details.current_rev holds it.
 - `usage`: labels is given together with add_labels or remove_labels, or refs together with add_refs or remove_refs.
-- `invalid`: fields fail the job type schema.
+- `invalid`: fields fail the job type schema, or type is not a known job type.
 - `invalid`: More than one ref has role primary.
 
 Example:
@@ -131,7 +131,7 @@ Errors:
 
 - `not_found`: The job does not exist.
 - `conflict`: expect_rev is given and differs from the current rev; details.current_rev holds it.
-- `invalid`: The section is Decisions, Sessions or Log (generated or command-only), or not a section of the job type.
+- `invalid`: The section is Decisions, Sessions, Log or Files (generated or command-only), or not a section of the job type.
 - `invalid`: The text breaks the section limit the data spec sets (e.g. Card is one line).
 - `invalid`: The text contains a line starting with "## ".
 - `invalid`: The section is Status or Next and the text has a newline.
@@ -240,7 +240,7 @@ Example:
 
 Title, state and url of refs, from ref_cache or the integration.
 
-One item per input ref, in input order. A ref whose integration fails has error set and the cached values, if any.
+One item per input ref, in input order. A ref whose integration fails has error set and the cached values, if any. A row seeded by inbox.accept (fetched_at 0) is fetched again, and keeps the seeded url when the integration gives none.
 
 Example:
 

@@ -20,10 +20,16 @@ The move rules are the data specification's (README section 5.1):
 |---|---|---|
 | to `waiting` | `waiting_on`, 1–200 characters | set `waiting_on` |
 | out of `waiting` | — | remove `waiting_on` |
-| to `done` | `outcome`: `completed` or `cancelled` | set `outcome`; set `closed` to now |
+| to `done` | `outcome`: `completed`, `cancelled` or `dismissed` | set `outcome`; set `closed` to now |
 | out of `done` | — | remove `outcome` and `closed`; an archived job moves back to `jobs/<id>/` |
 
-`job.move {id, status?, outcome?, waiting_on?, before?, after?, add_labels?, remove_labels?, expect_rev?}`, effect local, does status, position and labels in one call. Its errors are in the registry. Without `before` or `after`, a job that changes column takes the last rank in it. The rank algorithm is the data specification's (README section 5.3); callers never send rank strings.
+`dismissed` is for a job that was looked at and set aside, as a triaged alert or review nobody needs to act on; `cancelled` is for work that was started or planned and then dropped.
+
+`job.move {id, status?, outcome?, waiting_on?, before?, after?, add_labels?, remove_labels?, type?, expect_rev?}`, effect local, does status, position, labels and type in one call. Its errors are in the registry. Without `before` or `after`, a job that changes column takes the last rank in it. The rank algorithm is the data specification's (README section 5.3); callers never send rank strings.
+
+## Changing a job's type
+
+`job.setFields {type}` and `job.move {type}` change a job's type; `job.move` does it in the same atomic write as a status and rank change, which is how a drop on a board section changes all three. The type must be one the layer resolver knows, else `invalid`; `expect_rev` is honoured. The card keeps every section it has. Sections of the new type that the card lacks are added empty, before Decisions. Sections of the old type that the new type lacks stay as orphans: they are still shown and parsed, only no longer typed, and they come back under the old type if the job returns to it. The change writes `job.updated` with `fields` containing `type`, and one Log line `type: <old> -> <new>` (a `job.log` event).
 
 ## Creation
 
@@ -81,7 +87,7 @@ JOB-02. Given job `node22` in `archive/2026/`, when `job.create {id: node22}` ru
 JOB-03. Given an unknown type, when a job is created, then it is refused `invalid`.
 JOB-04. Given an active job, when `job.move` sets `waiting` without `waiting_on`, then it is refused `invalid`.
 JOB-05. Given a waiting job, when it moves to `active`, then `waiting_on` is removed.
-JOB-06. Given an active job, when it moves to `done` without `outcome`, then it is refused `invalid`; with `outcome: cancelled`, then `closed` is set.
+JOB-06. Given an active job, when it moves to `done` without `outcome`, then it is refused `invalid`; with `outcome: cancelled` or `outcome: dismissed`, then `closed` is set; any other outcome is refused.
 JOB-07. Given a done job, when it moves to `todo`, then `outcome` and `closed` are removed.
 JOB-08. Given a done job closed 15 days ago with all sessions ended and no open action, when `core:archive` runs, then the folder is at `archive/<year>/<id>/` in one commit.
 JOB-09. Given a done job closed 15 days ago with a live session, or a submitted action, or a proposed config proposal, when `core:archive` runs, then it is not moved.

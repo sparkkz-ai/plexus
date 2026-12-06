@@ -25,7 +25,7 @@ The credential and effect class decide most calls (API README section 2). The se
 | `read` commands | yes | yes | yes | yes | yes |
 | `job.*`, `run.create`, `outbox.draft/edit/submit/discard`, `mail.send`, `config.propose` | yes | yes | yes | no | no |
 | `session.start`, `session.release` | yes ¹ | yes ¹ | yes ¹ | no | no |
-| `run.report` | own run | no | no | no | no |
+| `run.report` | own run | late report ² | late report ² | no | no |
 | `session.done` | yes | yes | yes | no | yes |
 | `session.takeover` | no | own job | `orchestrator` | no | no |
 | `outbox.approveFromChat` | no | lease holder | lease holder | no | no |
@@ -36,13 +36,15 @@ The credential and effect class decide most calls (API README section 2). The se
 
 ¹ Subject to the caller rules in runs-sessions.md.
 
+² Only the one late report of an `abandoned` run that has no report, and only for a run the session started (its `parent`) or, for the orchestrator, any such run (runs-sessions.md, Run states). Any other `run.report` from these roles is refused `forbidden`.
+
 A "no" is refused `forbidden`. Zone 3 files are written with file tools, not commands (zones.md).
 
 ## Orchestrator
 
 | Phase | Calls | Server checks and effects |
 |---|---|---|
-| Start | `plexus role orchestrator`. The user opens the session; it calls `session.register {role: orchestrator}` with the file token; the CLI caches the returned token for that host session (runs-sessions.md, session.register). When the user asked for a takeover: `session.takeover {role: orchestrator}`. Then `mail.read`. | Register takes the free lease; a held lease is `conflict` until takeover. |
+| Start | `plexus role orchestrator`. The user opens the session, or starts it with `session.startOrchestrator` (the dashboard's Start orchestrator button), whose first turn tells it to run `plexus role orchestrator`, register, read its mail and stay available, and names this server's data folder and its `STATE.md` as the hand-over, so that it does not take another Plexus's folder on the machine for it; it calls `session.register {role: orchestrator}` with the file token; the CLI caches the returned token for that host session (runs-sessions.md, session.register). When the user asked for a takeover (the dashboard's New orchestrator session, `session.startOrchestrator {replace: true}`): `session.takeover {role: orchestrator}` without asking again, then read `STATE.md`. Then `mail.read`. | Register takes the free lease; a held lease is `conflict` until takeover. The previous holder is shown `superseded`. |
 | Each turn | `mail.read`; act; `mail.ack` up to the last message handled. Chat words approve an action only where the outlet has `chat_approval`; then `outbox.approveFromChat`. Otherwise the coordinator points the user to the dashboard or tray. | Unacknowledged mail becomes overdue after 15 min. |
 | Work | `inbox.accept` or `inbox.dismiss`; `job.create`; `session.start {role: job_orchestrator}`, or `run.create` + `session.start {role: worker}`; on `worker_done`, read the report and verify before reporting done; `session.release`. | `worker_done` arrives in `role:orchestrator` for sessions it started. |
 | Config change | The orchestrator has no job, so it proposes through one: it writes the proposed files under `jobs/<job>/notes/proposals/<name>/` and calls `config.propose {name, reason, job}`. | Without `job`: `usage`. proposals.md. |

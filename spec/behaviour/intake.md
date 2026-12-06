@@ -21,7 +21,13 @@ A poll returns items and a new cursor. The server stores both in one transaction
 | 4 | One transaction: upsert items (below), apply `sets`, store the new cursor. | Nothing stored; exit `failed`. |
 | 5 | If any item is new: one `notice` to `role:orchestrator` with `data.items` = the new item ids. | — |
 
-On the first run the plugin decides the baseline. The server stores what it returns like any other result.
+On the first run the plugin decides the baseline. The server stores what it returns like any other result. An integration's `plugins.<id>.backfill_hours` setting, when it declares one, tells it how much history to fetch on that first run; the core sets it back to 0 afterwards (data `config.md` section 3).
+
+### When a poll runs
+
+Besides its schedule (`poll:<plugin-id>`, data `config.md` section 4), a poll runs at once, as `schedule.run` starts one, when the integration is enabled (`plugin.enable`) and when a browser sign-in for it finishes. Enabling or finishing the sign-in does not wait for the next slot. A poll already running is not overlapped, and a missing entry is ignored.
+
+Disabling an integration (`plugin.disable`) clears its poll cursor in the same write, and resets its `backfill_hours` to 0, so enabling it again baselines again instead of continuing from a stale cursor.
 
 ## De-duplication
 

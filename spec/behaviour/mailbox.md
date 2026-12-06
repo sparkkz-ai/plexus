@@ -52,10 +52,10 @@ The user acknowledges the `user` box the same way, by cursor. Needs-you items ar
 
 Rules:
 
-1. Wakes are due 1, 5 and 15 minutes after the oldest unacknowledged message, then every 30 minutes, until the cursor covers it.
-2. One wake covers every unacknowledged message of the recipient. Its text is fixed: `You have <n> unread Plexus messages. Run: plexus mail read`. It must not contain any subject or body.
+1. Wakes are due 1, 5 and 15 minutes after the oldest unacknowledged message, until the cursor covers it. From 15 minutes on, with re-notices on (`delivery.renotice_after`, default `15m`), `core:delivery` sends one coalesced re-notice per box (the session's own box and each role box it holds) every `delivery.renotice_after` after the box's last wake, while the recipient is `live` on a `wake: live` host. A message counts toward at most `delivery.renotice_max` re-notices (default 8), and they stop when the cursor covers the box. With `delivery.renotice_after` `0` or `null`, re-notices are off and a wake is due every 30 minutes after the 15-minute one.
+2. One wake covers every unacknowledged message of the recipient. Its text is fixed: `You have <n> unread Plexus messages. Run: plexus mail read`. It must not contain any subject or body. A re-notice has its own fixed text, again without subject or body: `You have <n> unacknowledged message(s) in <box> (<k> <kind>, ...). Read your mail now and acknowledge each one you handle.`
 3. A wake is also attempted at once after the transaction that inserts a message, unless the host's `completion_push` covers it (runs-sessions.md, `session.done`).
-4. Each attempt appends one `deliveries` row `{message_id, attempt, channel, at, outcome, error?, next_at}`. A failed attempt records event `delivery.failed`. An attempt never changes the message.
+4. Each attempt appends one `deliveries` row `{message_id, attempt, channel, at, outcome, error?, next_at}`; a re-notice appends one row for each message it covers, with `at` later than 15 minutes after that message. A failed attempt records event `delivery.failed`. An attempt never changes the message.
 
 ## Overdue
 
@@ -66,6 +66,8 @@ An overdue message in a session or role box:
 1. appears in needs-you as one `failed_delivery` item per mailbox (needs-you.md);
 2. counts in `/health` `deliveries`;
 3. is a finding of doctor check `delivery`.
+
+When a box with overdue mail was re-noticed, the `failed_delivery` text and the `delivery` finding for it end with ` (re-sent N times, last YYYY-MM-DD HH:MMZ)`, where N is the number of distinct wake times later than 15 minutes after their message and the time is UTC.
 
 It stops being overdue when the cursor covers it. A message left in the box of a session that has ended stays overdue until the user reads and acknowledges that box from the dashboard. The user may read and acknowledge any box.
 
@@ -79,7 +81,7 @@ MB-01. Given a live session on a `wake: live` host, when a message is sent to it
 MB-02. Given any wake, then its text contains neither the subject nor the body of any message.
 MB-03. Given three unacknowledged messages for one session, when `core:delivery` runs, then one wake is sent and it says 3.
 MB-04. Given a `wake: none` host, when a message is sent, then the host plugin's `send` is not called and the message is readable with `mail.read`.
-MB-05. Given an unacknowledged message at 10:00 and wakes that fail, then attempts happen at 10:00, 10:01, 10:05, 10:15, 10:45 and 11:15, each with a `deliveries` row and a `delivery.failed` event.
+MB-05. Given re-notices off (`delivery.renotice_after: null`), an unacknowledged message at 10:00 and wakes that fail, then attempts happen at 10:00, 10:01, 10:05, 10:15, 10:45 and 11:15, each with a `deliveries` row and a `delivery.failed` event.
 MB-06. Given a message unacknowledged for 15 minutes, then `board.show` has one `failed_delivery` item for its mailbox and `/health` counts it; after `mail.ack` covers it, the item is gone and no wake follows.
 MB-07. Given messages seq 1–5, when the recipient acks 3, then `mail.read` returns 4 and 5; `mail.ack upto: 2` afterwards leaves the cursor at 3.
 MB-08. Given a role box with cursor 7, when the lease moves to a new session, then that session's `mail.read` returns seq 8 onward.

@@ -19,7 +19,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 
 Start a worker or job orchestrator session through the host plugin.
 
-The caller's session (if any) becomes parent. The server mints a session token bound to the new session and its role and passes it to the host plugin, which sets it as PLEXUS_TOKEN in the session's environment; with spawn: agent-tool it is inside host_call. The token appears in no other result, log or event. With spawn: cli the session is live on return; with agent-tool or user it is starting until session.confirm or session.register. A worker run moves to running when its session goes live. tier defaults to the run's tier. name defaults to <job>-<run> for a worker (node22-3) and <job> for a job orchestrator.
+The caller's session (if any) becomes parent. The server mints a session token bound to the new session and its role and passes it to the host plugin, which sets it as PLEXUS_TOKEN in the session's environment; with spawn: agent-tool it is inside host_call. The token appears in no other result, log or event. With spawn: cli the session is live on return; with agent-tool or user it is starting until session.confirm or session.register. A worker run moves to running when its session goes live. tier defaults to the run's tier. name defaults to <job>-<run> for a worker (node22-3) and <job> for a job orchestrator. Without a placement a worker or job orchestrator runs in a folder Plexus creates beside the data folder: workers or job-orchestrators.
 
 Errors:
 
@@ -27,7 +27,7 @@ Errors:
 - `usage`: role is worker and run is missing.
 - `conflict`: role is worker and the run is not planned.
 - `conflict`: role is job_orchestrator and a live session holds role:job_orchestrator:<job>.
-- `invalid`: The placement path is missing, not absolute, or new_worktree lacks repo or branch.
+- `invalid`: The placement path is missing, not absolute, or new_worktree lacks repo or branch; the placement is inside another Plexus data folder or in an orchestrator's folder.
 - `unsupported`: The host's spawn capability is none.
 - `unavailable`: The host or runtime plugin is not enabled or timed out.
 
@@ -41,11 +41,10 @@ Example:
 
 Start the orchestrator through the selected host and runtime, in a plain folder beside the data folder.
 
-Like session.start for a role that has no job. The model is the runtime's orchestrator tier (the default tier's model when the runtime has none). The session has no tier, no parent and report_to user; it takes the orchestrator lease when it is live and registers itself with session.register (the host adopts it by its host ref). The start prompt tells it to run plexus role orchestrator. The session is kept open (keep_open), because the orchestrator outlives its first turn.
+Like session.start for a role that has no job. The model is the runtime's orchestrator tier (the default tier's model when the runtime has none). The session has no tier, no parent and report_to user; it takes the orchestrator lease when it is live and registers itself with session.register (the host adopts it by its host ref). The start prompt tells it to run plexus role orchestrator. The session is kept open (keep_open), because the orchestrator outlives its first turn. While an orchestrator session is starting or live and replace is not set, the call returns that session and starts nothing. With replace and a live holder it asks the holder for a hand-over (waits up to 90 seconds, then sets stale_state), starts a session that does not take the lease when it goes live, and that session takes it with session.takeover; if a replacement already exists or one is in flight, the call returns it.
 
 Errors:
 
-- `conflict`: A live session holds the orchestrator lease and replace is not set.
 - `invalid`: folder is not absolute or cannot be created.
 - `unsupported`: The host's spawn capability is none.
 - `unavailable`: The host or runtime plugin is not enabled, timed out or refused the start (for example Orca is not running).
@@ -148,7 +147,7 @@ Example:
 
 Move a coordinator role lease to the calling session.
 
-Takes a free or held lease. The previous holder gets a notice message. The server calls the host plugin's whoami with takeover_of set to the previous holder, so the host routes the role's wake-ups to the caller. Taking a lease the caller already holds changes nothing.
+Takes a free or held lease. The previous holder gets a notice message. The server calls the host plugin's whoami with takeover_of set to the previous holder, so the host routes the role's wake-ups to the caller. Taking a lease the caller already holds changes nothing. The previous holder stays live in its host, with its token and mailbox, until the user closes it; its Session.state reads superseded meanwhile, and taking the lease back clears that.
 
 Errors:
 
