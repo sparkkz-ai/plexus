@@ -14,21 +14,25 @@ const ORIGIN = "http://127.0.0.1:1";
 const needs = (kind, id, text) => ({ kind, id, text, command: null });
 
 /**
- * @param {{ platform: string, lock?: boolean, proc?: EventEmitter, exitLog?: string[] }} o
+ * @param {{ platform: string, dark?: boolean, lock?: boolean, proc?: EventEmitter, exitLog?: string[] }} o
  */
 async function start(o) {
   const fake = createFakeElectron({
     lock: o.lock,
     mac: o.platform === "darwin",
+    dark: o.dark,
   });
   /** @type {any} */
-  const seen = { shell: null, needs: null, closed: 0, watched: 0, calls: [] };
+  const seen = {
+    shell: null,
+    needs: null,
+    closed: 0,
+    watched: 0,
+    calls: [],
+    snap: { state: "Running", status: "Plexus is running", needsYou: [] },
+  };
   const tray = {
-    snapshot: () => ({
-      state: "running",
-      status: "Plexus is running",
-      needsYou: [],
-    }),
+    snapshot: () => seen.snap,
     /** @param {Function} fn */
     onNeedsYou: (fn) => {
       seen.needs = fn;
@@ -290,4 +294,41 @@ test("fix:tray-refuse-quit the menu Quit and a system shutdown leave the quit al
     again.fake.calls.filter((c) => c[0] === "exit"),
     [],
   );
+});
+
+test("ui:ICON-1-02 the tray icon follows the server state, needs-you and the theme", async () => {
+  const { fake, seen } = await start({ platform: "darwin" });
+  const tray = fake.trays[0];
+  /** @param {any} img */
+  const sig = (img) => img.reps.map((r) => r.buffer.toString("base64")).join();
+  assert.deepEqual(
+    tray.image.reps.map((/** @type {any} */ r) => r.scaleFactor),
+    [1, 2, 3],
+  );
+  const seenIcons = new Set([sig(tray.image)]);
+  /** @type {[string, number][]} */
+  const steps = [
+    ["Needs you", 2],
+    ["Starting", 0],
+    ["Stopped", 0],
+    ["Crashed", 0],
+  ];
+  for (const [state, n] of steps) {
+    seen.snap = {
+      state,
+      status: "x",
+      needsYou: Array.from({ length: n }, () => ({})),
+    };
+    seen.shell.render(seen.snap);
+    seenIcons.add(sig(tray.image));
+  }
+  assert.equal(seenIcons.size, 5);
+  const before = tray.image;
+  seen.shell.render(seen.snap);
+  assert.equal(tray.image, before, "an unchanged state keeps the image");
+  const dark = fake.listeners("theme:updated");
+  assert.equal(dark.length, 1);
+  fake.electron.nativeTheme.shouldUseDarkColors = true;
+  dark[0]();
+  assert.notEqual(sig(tray.image), sig(before));
 });

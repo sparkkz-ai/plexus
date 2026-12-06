@@ -9,15 +9,12 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { appUserModelId } from "./app-id.cjs";
+import { createIconImage, iconKey, iconState } from "./icon.js";
 import { createTrayMain } from "./main/index.js";
 import { createMenu } from "./main/menu.js";
 import { createNotifications } from "./main/notifications.js";
 import { createNotifier } from "./notifier.js";
 import { createWindows, fromElectron } from "./windows/index.js";
-
-/** A 32 by 32 blue square, until the product has an icon. */
-const ICON =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAL0lEQVR4nO3OIQEAAAgDMJKQk7B0gRg3E/Ornr2kEhAQEBAQEBAQEBAQEBAQSAce3wbEiEWrcxcAAAAASUVORK5CYII=";
 
 /** Exit code of a quit that did not come from the menu; launchd restarts on it. */
 export const RESTART_EXIT_CODE = 75;
@@ -81,6 +78,7 @@ export function toNative(items, run) {
  */
 export async function run(o) {
   const { app, Tray, Menu, nativeImage, dialog, clipboard, shell } = o.electron;
+  const theme = o.electron.nativeTheme;
   const platform = o.platform ?? process.platform;
   const log = o.log ?? stderr;
   const clock = o.clock ?? { nowMs: () => Date.now() };
@@ -151,10 +149,35 @@ export async function run(o) {
   let menu;
   /** @type {ReturnType<typeof createNotifications>} */
   let notifications;
-  const icon = new Tray(nativeImage.createFromDataURL(ICON));
+  /** @type {{ snapshot(): any } | undefined} */
+  let trayModel;
+  let iconShown = "";
+  /** The icon for the current state and theme; set only when it changed. */
+  const paintIcon = () => {
+    const snap = trayModel?.snapshot();
+    const s = iconState(snap?.state ?? "Starting", snap?.needsYou?.length ?? 0);
+    const dark = theme?.shouldUseDarkColors ?? true;
+    const key = iconKey(s, dark, platform === "darwin" ? "wide" : "square");
+    if (key === iconShown) return;
+    iconShown = key;
+    icon.setImage(createIconImage(nativeImage, s, { dark, platform }));
+  };
+  const icon = new Tray(
+    createIconImage(nativeImage, iconState("Starting", 0), {
+      dark: theme?.shouldUseDarkColors ?? true,
+      platform,
+    }),
+  );
+  iconShown = iconKey(
+    iconState("Starting", 0),
+    theme?.shouldUseDarkColors ?? true,
+    platform === "darwin" ? "wide" : "square",
+  );
+  theme?.on("updated", paintIcon);
 
   const render = () => {
     if (!menu) return;
+    paintIcon();
     icon.setToolTip(menu.iconLabel());
     icon.setContextMenu(
       Menu.buildFromTemplate(
@@ -182,6 +205,7 @@ export async function run(o) {
     log,
   });
   const { tray } = main;
+  trayModel = tray;
   const windows = createWindows({
     tray,
     host: fromElectron(o.electron),
