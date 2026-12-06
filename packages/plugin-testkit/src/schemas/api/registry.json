@@ -2993,7 +2993,7 @@
     },
     {
      "code": "invalid",
-     "when": "fields fail the job type schema"
+     "when": "fields fail the job type schema, or type is not a known job type"
     },
     {
      "code": "invalid",
@@ -3242,7 +3242,7 @@
     },
     {
      "code": "invalid",
-     "when": "The section is Decisions, Sessions or Log (generated or command-only), or not a section of the job type"
+     "when": "The section is Decisions, Sessions, Log or Files (generated or command-only), or not a section of the job type"
     },
     {
      "code": "invalid",
@@ -3903,7 +3903,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "One item per input ref, in input order. A ref whose integration fails has error set and the cached values, if any.",
+   "notes": "One item per input ref, in input order. A ref whose integration fails has error set and the cached values, if any. A row seeded by inbox.accept (fetched_at 0) is fetched again, and keeps the seeded url when the integration gives none.",
    "example": {
     "input": {
      "refs": [
@@ -4588,7 +4588,7 @@
     },
     {
      "code": "conflict",
-     "when": "The run is not running (a report is replaceable only while the run is running; writing it makes the run terminal), unless the call repeats the report already written"
+     "when": "The run is not running (a report is replaceable only while the run is running; writing it makes the run terminal), unless the call repeats the report already written, or the run is abandoned and has no report (one late report is accepted)"
     },
     {
      "code": "invalid",
@@ -4596,7 +4596,7 @@
     },
     {
      "code": "forbidden",
-     "when": "The caller is not the run's worker session or the user"
+     "when": "The caller is not the run's worker session or the user; for the late report of an abandoned run, the run's coordinator (its parent session or the orchestrator lease holder) may also report"
     }
    ],
    "idempotent": "yes",
@@ -4605,7 +4605,7 @@
     "body"
    ],
    "since": "1.0.0",
-   "notes": "A repeat call with the same input changes nothing. ended is set.",
+   "notes": "A repeat call with the same input changes nothing. ended is set. A run that session.release or a lost session abandoned before it reported takes one late report from the user, the run's own session or its coordinator: the run moves from abandoned to done, partial or failed.",
    "example": {
     "input": {
      "job": "node22",
@@ -4799,7 +4799,7 @@
     },
     {
      "code": "invalid",
-     "when": "The placement path is missing, not absolute, or new_worktree lacks repo or branch"
+     "when": "The placement path is missing, not absolute, or new_worktree lacks repo or branch; the placement is inside another Plexus data folder or in an orchestrator's folder"
     },
     {
      "code": "unsupported",
@@ -4816,7 +4816,7 @@
     "prompt"
    ],
    "since": "1.0.0",
-   "notes": "The caller's session (if any) becomes parent. The server mints a session token bound to the new session and its role and passes it to the host plugin, which sets it as PLEXUS_TOKEN in the session's environment; with spawn: agent-tool it is inside host_call. The token appears in no other result, log or event. With spawn: cli the session is live on return; with agent-tool or user it is starting until session.confirm or session.register. A worker run moves to running when its session goes live. tier defaults to the run's tier. name defaults to <job>-<run> for a worker (node22-3) and <job> for a job orchestrator.",
+   "notes": "The caller's session (if any) becomes parent. The server mints a session token bound to the new session and its role and passes it to the host plugin, which sets it as PLEXUS_TOKEN in the session's environment; with spawn: agent-tool it is inside host_call. The token appears in no other result, log or event. With spawn: cli the session is live on return; with agent-tool or user it is starting until session.confirm or session.register. A worker run moves to running when its session goes live. tier defaults to the run's tier. name defaults to <job>-<run> for a worker (node22-3) and <job> for a job orchestrator. Without a placement a worker or job orchestrator runs in a folder Plexus creates beside the data folder: workers or job-orchestrators.",
    "example": {
     "input": {
      "role": "worker",
@@ -4947,10 +4947,6 @@
    },
    "errors": [
     {
-     "code": "conflict",
-     "when": "A live session holds the orchestrator lease and replace is not set"
-    },
-    {
      "code": "invalid",
      "when": "folder is not absolute or cannot be created"
     },
@@ -4969,7 +4965,7 @@
     "prompt"
    ],
    "since": "1.0.0",
-   "notes": "Like session.start for a role that has no job. The model is the runtime's orchestrator tier (the default tier's model when the runtime has none). The session has no tier, no parent and report_to user; it takes the orchestrator lease when it is live and registers itself with session.register (the host adopts it by its host ref). The start prompt tells it to run plexus role orchestrator. The session is kept open (keep_open), because the orchestrator outlives its first turn.",
+   "notes": "Like session.start for a role that has no job. The model is the runtime's orchestrator tier (the default tier's model when the runtime has none). The session has no tier, no parent and report_to user; it takes the orchestrator lease when it is live and registers itself with session.register (the host adopts it by its host ref). The start prompt tells it to run plexus role orchestrator. The session is kept open (keep_open), because the orchestrator outlives its first turn. While an orchestrator session is starting or live and replace is not set, the call returns that session and starts nothing. With replace and a live holder it asks the holder for a hand-over (waits up to 90 seconds, then sets stale_state), starts a session that does not take the lease when it goes live, and that session takes it with session.takeover; if a replacement already exists or one is in flight, the call returns it.",
    "example": {
     "input": {},
     "output": {
@@ -5528,7 +5524,7 @@
    "idempotent": "no",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "Takes a free or held lease. The previous holder gets a notice message. The server calls the host plugin's whoami with takeover_of set to the previous holder, so the host routes the role's wake-ups to the caller. Taking a lease the caller already holds changes nothing.",
+   "notes": "Takes a free or held lease. The previous holder gets a notice message. The server calls the host plugin's whoami with takeover_of set to the previous holder, so the host routes the role's wake-ups to the caller. Taking a lease the caller already holds changes nothing. The previous holder stays live in its host, with its token and mailbox, until the user closes it; its Session.state reads superseded meanwhile, and taking the lease back clears that.",
    "example": {
     "input": {
      "role": "orchestrator"
@@ -6380,7 +6376,7 @@
    "idempotent": "no",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "create.title defaults to the item title. The item's refs are added to the job; the first becomes primary when the job has none.",
+   "notes": "create.title defaults to the item title. The item's refs are added to the job; the first becomes primary when the job has none. An item with a url and no refs gets a ref {system: source, kind, id: key}. The item's url is kept for the first ref as a cached link (ref.get has not fetched it yet), so the job's title can link to it at once.",
    "example": {
     "input": {
      "id": "7Q3W1Z6Y",
@@ -9255,6 +9251,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
+   "notes": "An integration's poll runs at once after it is enabled, as schedule.run starts it, instead of at the next slot (a poll already running is not overlapped).",
    "example": {
     "input": {
      "id": "integration-github"
@@ -9307,6 +9304,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
+   "notes": "Deletes the integration's poll cursor (poll:<id>) in the same write, so enabling it again baselines, and sets plugins.<id>.backfill_hours back to 0 when it is above 0.",
    "example": {
     "input": {
      "id": "integration-github"
@@ -9863,7 +9861,7 @@
     "properties": {
      "dir": {
       "type": "string",
-      "description": "Absolute path outside the data folder."
+      "description": "Absolute path outside the data folder. A leading ~ is not expanded."
      },
      "no_attachments": {
       "type": "boolean",

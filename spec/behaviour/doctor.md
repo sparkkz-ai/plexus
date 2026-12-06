@@ -33,7 +33,7 @@ Exit code (API `cli.md` section 5): 0 when no finding fails; 9 when any `error`,
 | `secrets` | no | A declared secret has no value; the agent file token is missing or not owner-only; the user token is missing | error | `plexus secret set <name>`, `plexus restart`, `plexus init` |
 | `permissions` | no | A runtime permission file is missing or differs from what the runtime plugin would write now | warn | `plexus restart` |
 | `overlays` | no | An overlay's target changed since its base, or a heading it names is gone (warn); an operation skipped as "heading already exists: <h>" or "duplicate heading in target: <h>" (warn); an invalid overlay found on disk, including one whose target does not exist (plugin `layers.md` sections 2.3 and 3) (error) | warn or error | `Review <overlay path>` |
-| `delivery` | yes | Overdue messages, with counts per mailbox | warn | `Open the dashboard header` |
+| `delivery` | yes | Overdue messages, with counts per mailbox and, for a box that was re-noticed, ` (re-sent N times, last YYYY-MM-DD HH:MMZ)` (mailbox.md, Overdue) | warn | `Open the dashboard header` |
 | `schedules` | yes | An entry whose last 3 runs exited `failed` or `timeout` | warn | `plexus doctor --check schedules --json` |
 | `backup` | no | No backup, or older than `backup.warn_after_days` | warn | `Back up from the dashboard (Settings, Backup)` |
 | `size` | no | Data folder above `storage.warn_size_gb`, areas listed; a large history or journal file | warn | `Lower retention, or compact history from the dashboard` |

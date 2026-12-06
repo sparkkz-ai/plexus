@@ -7,7 +7,7 @@
   "required": ["type", "status", "title", "refs", "labels", "rank", "created", "ext"],
   "additionalProperties": false,
   "properties": {
-    "type": { "$ref": "common.schema.json#/$defs/slug", "description": "A job type name from the job type registry. Core ships task." },
+    "type": { "$ref": "common.schema.json#/$defs/slug", "description": "A job type name from the job type registry. Core ships task, ticket, fyi, alert and review." },
     "status": { "enum": ["todo", "active", "waiting", "parked", "done"] },
     "outcome": { "enum": ["completed", "cancelled", "dismissed"] },
     "title": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\\n]+$" },

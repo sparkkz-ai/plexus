@@ -74,7 +74,7 @@ Example:
 
 Accept an item: create a job from it or link it to an existing job.
 
-create.title defaults to the item title. The item's refs are added to the job; the first becomes primary when the job has none.
+create.title defaults to the item title. The item's refs are added to the job; the first becomes primary when the job has none. An item with a url and no refs gets a ref {system: source, kind, id: key}. The item's url is kept for the first ref as a cached link (ref.get has not fetched it yet), so the job's title can link to it at once.
 
 Errors:
 

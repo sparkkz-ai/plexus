@@ -72,18 +72,22 @@ An outlet with no `send_policy` entry has `{mode: ask, actions: {}, chat_approva
 | `server.port` | integer 1024–65535 | 7420 | Loopback port. Usually set in local.yaml. |
 | `jobs.archive_after_days` | integer ≥ 0 | 14 | Days after `closed` before a done job moves to `archive/`. 0 archives at the next `core:archive` run. |
 | `jobs.default_type` | job type name | `task` | Type of a job created without one. |
-| `board.columns` | list of `{id, title, match}` | `[]` | Work columns. A card matches when every given criterion matches: `status`, `type`, `ref_system`, `ref_kind` (card has a ref with one of the values) and `labels_any` are "one of"; `labels_all` needs every label. `match` has no other criteria, and the board config has no saved filters: the dashboard keeps filters in the page address. The UX spec owns how columns are drawn. |
+| `board.columns` | list of `{id, title, match}` | `[]` | Work columns. A card matches when every given criterion matches: `status`, `type`, `ref_system`, `ref_kind` (card has a ref with one of the values) and `labels_any` are "one of"; `labels_all` needs every label. `match` has no other criteria, and the board config has no saved filters: the dashboard keeps filters in the page address. The UX spec owns how columns are drawn. `board.show` returns them as `columns`, which the dashboard no longer draws; they have no effect on `board.rows`. |
+| `board.rows` | list of `{id, title, collapsed?, sections: [{id, title, match}]}` | `[]` (the default rows below) | The rows of the board, each with sections that hold job cards (at most 12 rows of 8 sections). `match` is as for `board.columns`. A job goes in the first section, in row order and then section order, whose `match` holds; a section id used twice keeps its first. A job no section matches goes in a section `unplaced` (title "Other") of the last row. The Inbox and Outbox are not rows: the page adds them. Absent or empty, the rows are Incoming (sections FYI, Alerts and Reviews: status `todo` with type `fyi`, `alert` and `review`), In progress (Tickets: status `active` and type `ticket`; Tasks: status `active`), To do (To do: status `todo`, the jobs Incoming did not claim; Pending: status `waiting`) and Done / Parked (collapsed; Done: status `done`; Parked: status `parked`). `board.show` returns `rows: [{id, title, collapsed, sections: [{id, title, match, cards}]}]`. The UX spec owns how they are drawn. |
 | `backup.warn_after_days` | integer ≥ 1 | 7 | The header and `doctor` warn when the last backup is older, or none exists. |
 | `storage.warn_size_gb` | number > 0 | 2 | Size report warning threshold for the data folder. |
 | `review.decision_timeout_minutes` | integer ≥ 1 | 30 | An action awaiting a reviewer with no decision by then waits for the user instead. |
 | `sessions.start_timeout` | duration | `10m` | A session still `starting` after this is ended. |
 | `sessions.lost_after` | duration | `24h` | A session `lost` for this long is ended; its running run becomes `abandoned`. Measured from `sessions.last_seen_at`, falling back to `started_at`. |
 | `delivery.overdue_after` | duration | `15m` | An unacknowledged message older than this is overdue and shown to the user. |
+| `delivery.renotice_after` | duration ≥ `1m`, `0` or `null` | `15m` | From 15 minutes after a message, `core:delivery` nudges a live recipient with one coalesced re-notice per box this often while mail stays unacknowledged (mailbox.md, Wake-ups). `0` or `null` turns re-notices off and restores the wake every 30 minutes. |
+| `delivery.renotice_max` | integer ≥ 1 | 8 | The most re-notices that count toward any one message. |
 | `git.author_name` | string | `Plexus` | Author and committer name of server commits. |
 | `git.author_email` | string | `plexus@localhost` | Author and committer email. |
 | `logs.max_file_mb` | integer ≥ 1 | 20 | A server log file is closed and a new one started at this size. |
 | `schedules.<entry-id>` | `{enabled?, interval?, cron?, working_hours?}` | per entry (section 4) | Overrides one scheduler entry. `interval` and `cron` are exclusive; giving one replaces the entry's default of either kind. |
-| `plugins.<plugin-id>` | object | from the plugin's schema | Plugin settings, validated by the plugin's config schema. Never secrets: a secret is named here and its value lives in the secret store. |
+| `plugins.<plugin-id>` | object | from the plugin's schema | Plugin settings, validated by the plugin's config schema. Never secrets: a secret is named here and its value lives in the secret store. `config.set` writes one setting at a time with the key `plugins.<plugin-id>.<key>` (two or more segments after `plugins`) into the user or local layer, and validates the result against the plugin's schema; `plugins` alone is the enabled list in `plexus.yaml`, which `config.set` refuses. A failure is `invalid` with `details.errors: [{key, message}]` for the key being set or below it, so a `required` key that is still missing elsewhere does not stop an unrelated change. |
+| `plugins.<integration-id>.backfill_hours` | number ≥ 0 | 0 | An integration that declares it in its config schema. Read by an integration's first poll, when it has no cursor: how many hours of history the poll fetches. The core resets it to 0 once a poll that ran with a value above 0 has finished, and when the plugin is disabled (the write is a `config.set` in the user layer: `config.changed` with actor `schedule:poll:<id>` or the disabling caller), so a later enable starts fresh. |
 
 ## 4. Scheduler entries
 
@@ -96,10 +100,10 @@ Entry ids: `core:<name>` for the core, `poll:<plugin-id>` for an integration's p
 | `core:backup-check` | interval `6h` | no | Shows the backup warning when the last backup is older than `backup.warn_after_days`. |
 | `core:size-report` | interval `6h` | no | Measures folder size by area; stores it in `meta.last_size_report`. |
 | `core:sessions-reconcile` | interval `1m` | no | Calls each host plugin's `list`; a session missing from two consecutive results becomes `lost`; applies `sessions.lost_after`. |
-| `core:delivery` | interval `1m` | no | Wakes recipients of unacknowledged messages: 1, 5 and 15 minutes after the message, then every 30 minutes. |
+| `core:delivery` | interval `1m` | no | Wakes recipients of unacknowledged messages: 1, 5 and 15 minutes after the message, then one coalesced re-notice per box every `delivery.renotice_after` (every 30 minutes when that is `0` or `null`). |
 | `core:timers` | interval `1m` | no | Applies `review.decision_timeout_minutes` and `sessions.start_timeout`. |
 | `core:refs-refresh` | interval `30m` | yes | Refreshes `ref_cache` for refs of jobs not done. |
-| `poll:<plugin-id>` | interval `15m` unless the plugin declares one | yes | Calls the integration's `poll`. |
+| `poll:<plugin-id>` | interval `15m` unless the plugin declares one | yes | Calls the integration's `poll`. Also run at once by `plugin.enable` and when a browser sign-in finishes, and cleared by `plugin.disable` (behaviour intake.md). |
 
 Cron expressions have five fields (minute, hour, day of month, month, day of week) in `timezone`. Each field takes `*`, numbers, ranges `a-b`, steps `/n` and comma lists; months and days of week also take three-letter English names; day of week 0 and 7 are Sunday; when both day fields are restricted a day matching either fires. `@` macros are not accepted. The minimum interval is `1m`.
 
@@ -131,3 +135,5 @@ The CLI, MCP server, tray app and server all resolve both folders this way. v1 s
 | Integration secret `<name>` | `plexus` | `secret:<name>` |
 
 Secret names match `^[a-z][a-z0-9_]{0,63}$`. An integration secret is read from the OS secret store; when the store has no value for it, or there is no OS store or it refuses, it is read from `PLEXUS_SECRET_<NAME upper-cased>` (the environment-variable backend). `secret.set` and `secret.delete` act on the OS store only. The user credential never uses the environment-variable backend. Secret values are never in either folder, so no config proposal can carry one.
+
+**Browser sign-in.** A plugin whose manifest declares `x-oauth` can be signed in from the dashboard (`plugin.oauthStart`). The tokens are stored as the two secrets the declaration names. What is kept about the sign-in besides them (the user id, when the access token expires, the last refresh error) is in `plugin_state` under the key `core.oauth` for the plugin id (state.md). Setting or deleting the access-token secret by hand (`secret.set`, `secret.delete`) is a static token: it wins, the managed sign-in ends and the refresh token is deleted. A plugin setting that the declaration lists in `config_from_token` is filled from the sign-in's user id when no layer sets it.

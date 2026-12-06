@@ -166,7 +166,7 @@ The **ref key** `<system>:<kind>:<id>` identifies a ref in `ref_cache` and event
 
 ### 5.1 Job status
 
-Statuses `todo`, `active`, `waiting`, `parked`, `done`; outcome `completed` or `cancelled`. Any status may move to any other, including to itself only when a field changes. Effects of a move:
+Statuses `todo`, `active`, `waiting`, `parked`, `done`; outcome `completed`, `cancelled` or `dismissed`. Any status may move to any other, including to itself only when a field changes. Effects of a move:
 
 | Move | Required input | Effect on front matter |
 |---|---|---|

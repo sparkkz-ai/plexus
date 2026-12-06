@@ -62,14 +62,14 @@ Example:
 
 Write report.md and set the run status from result.
 
-A repeat call with the same input changes nothing. ended is set.
+A repeat call with the same input changes nothing. ended is set. A run that session.release or a lost session abandoned before it reported takes one late report from the user, the run's own session or its coordinator: the run moves from abandoned to done, partial or failed.
 
 Errors:
 
 - `not_found`: The job or run does not exist.
-- `conflict`: The run is not running (a report is replaceable only while the run is running; writing it makes the run terminal), unless the call repeats the report already written.
+- `conflict`: The run is not running (a report is replaceable only while the run is running; writing it makes the run terminal), unless the call repeats the report already written, or the run is abandoned and has no report (one late report is accepted).
 - `invalid`: body lacks one of the headings ## Result, ## What was done, ## Evidence, ## Open questions, ## Proposed outward actions, ## Context.
-- `forbidden`: The caller is not the run's worker session or the user.
+- `forbidden`: The caller is not the run's worker session or the user; for the late report of an abandoned run, the run's coordinator (its parent session or the orchestrator lease holder) may also report.
 
 Example:
 

@@ -95,6 +95,8 @@ Example:
 
 Enable a plugin and start it; resets its crash count.
 
+An integration's poll runs at once after it is enabled, as schedule.run starts it, instead of at the next slot (a poll already running is not overlapped).
+
 Errors:
 
 - `not_found`: The plugin does not exist.
@@ -110,6 +112,8 @@ Example:
 ## plugin.disable
 
 Stop and disable a plugin.
+
+Deletes the integration's poll cursor (poll:<id>) in the same write, so enabling it again baselines, and sets plugins.<id>.backfill_hours back to 0 when it is above 0.
 
 Errors:
 
