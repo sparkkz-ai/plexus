@@ -330,5 +330,22 @@ test("ui:ICON-1-02 the tray icon follows the server state, needs-you and the the
   assert.equal(dark.length, 1);
   fake.electron.nativeTheme.shouldUseDarkColors = true;
   dark[0]();
-  assert.notEqual(sig(tray.image), sig(before));
+  assert.equal(
+    sig(tray.image),
+    sig(before),
+    "the macOS menu bar is always dark: the theme does not change the icon",
+  );
+});
+
+test("ui:ICON-1-03 on Windows the icon follows the system theme", async () => {
+  const { fake } = await start({ platform: "win32" });
+  const tray = fake.trays[0];
+  /** @param {any} img */
+  const sig = (img) => img.reps.map((r) => r.buffer.toString("base64")).join();
+  const before = sig(tray.image);
+  fake.electron.nativeTheme.shouldUseDarkColors = !(
+    fake.electron.nativeTheme.shouldUseDarkColors ?? true
+  );
+  fake.listeners("theme:updated")[0]();
+  assert.notEqual(sig(tray.image), before);
 });
