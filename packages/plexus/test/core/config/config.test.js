@@ -337,6 +337,15 @@ const SETTINGS_CASES = [
   ["sessions.start_timeout", "10m", "sessions: {start_timeout: 5m}\n", "5m"],
   ["sessions.lost_after", "24h", "sessions: {lost_after: 2h}\n", "2h"],
   ["delivery.overdue_after", "15m", "delivery: {overdue_after: 30m}\n", "30m"],
+  ["delivery.renotice_after", "15m", "delivery: {renotice_after: 1h}\n", "1h"],
+  ["delivery.renotice_after", "15m", "delivery: {renotice_after: 0}\n", 0],
+  [
+    "delivery.renotice_after",
+    "15m",
+    "delivery: {renotice_after: null}\n",
+    null,
+  ],
+  ["delivery.renotice_max", 8, "delivery: {renotice_max: 3}\n", 3],
   ["git.author_name", "Plexus", "git: {author_name: Me}\n", "Me"],
   [
     "git.author_email",

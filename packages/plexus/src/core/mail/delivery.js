@@ -13,10 +13,13 @@
  * @property {{ nowMs(): number }} clock
  * @property {{ call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>> }} plugins
  * @property {string} [plexusVersion]
+ * @property {() => Record<string, any>} [settings]
  * @property {(message: string, error?: unknown) => void} [log]
  *
  * @typedef {(spec: Omit<WriteCommand, "command" | "actor">) => Promise<unknown>} Write
  */
+
+import { parseDuration } from "../scheduler/index.js";
 
 /** The scheduler entry. */
 export const DELIVERY = "core:delivery";
@@ -35,6 +38,47 @@ export function dueAt(createdMs, k) {
   const minutes =
     k <= OFFSETS.length ? OFFSETS[k - 1] : 15 + 30 * (k - OFFSETS.length);
   return createdMs + minutes * MINUTE;
+}
+
+/** `delivery.renotice_after` and `delivery.renotice_max` defaults. */
+export const RENOTICE_AFTER = "15m";
+export const RENOTICE_MAX = 8;
+
+/** Attempts of the initial schedule (`OFFSETS`). */
+const INITIAL_ATTEMPTS = OFFSETS.length;
+
+/** The initial schedule ends here; later wakes of a message are re-notices. */
+const INITIAL_WINDOW = OFFSETS[OFFSETS.length - 1] * MINUTE;
+
+/**
+ * `delivery.renotice_after` in milliseconds, or null when re-notices are off
+ * (`0` or `null`). Never below one minute.
+ * @param {Record<string, any> | undefined} settings
+ * @returns {number | null}
+ */
+export function renoticeMs(settings) {
+  const v = settings?.delivery?.renotice_after;
+  if (v === null || v === 0 || v === "0") return null;
+  return Math.max(MINUTE, parseDuration(v ?? RENOTICE_AFTER));
+}
+
+/**
+ * @param {Record<string, any> | undefined} settings
+ * @returns {number}
+ */
+export const renoticeMax = (settings) =>
+  Number(settings?.delivery?.renotice_max ?? RENOTICE_MAX);
+
+/**
+ * @param {string} box
+ * @param {Record<string, number>} kinds unacknowledged messages per kind
+ */
+export function renoticeText(box, kinds) {
+  const n = Object.values(kinds).reduce((a, b) => a + b, 0);
+  const list = Object.entries(kinds)
+    .map(([kind, count]) => `${count} ${kind}`)
+    .join(", ");
+  return `You have ${n} unacknowledged message${n === 1 ? "" : "s"} in ${box} (${list}). Read your mail now and acknowledge each one you handle.`;
 }
 
 /** @param {number} n */
@@ -181,6 +225,98 @@ export function createDelivery(deps) {
   }
 
   /**
+   * One coalesced nudge for the unacknowledged messages of `box` that a
+   * re-notice is due for. One `deliveries` row per message covered.
+   * @param {Record<string, any>} session
+   * @param {string} box
+   * @param {number} now
+   * @param {Write} write
+   * @param {string} actor
+   */
+  async function renotice(session, box, now, write, actor) {
+    const settings = deps.settings?.();
+    const every = renoticeMs(settings);
+    if (every === null) return;
+    const max = renoticeMax(settings);
+    const rows = /** @type {any[]} */ (
+      db()
+        .prepare(
+          `SELECT id, kind, created_at,
+             (SELECT COUNT(*) FROM deliveries d WHERE d.message_id = messages.id
+                AND d.at > messages.created_at + ${INITIAL_WINDOW}) AS sent,
+             (SELECT MAX(d.at) FROM deliveries d WHERE d.message_id = messages.id) AS last
+           FROM messages WHERE ${unackedWhere([box])} ORDER BY seq`,
+        )
+        .all(box)
+    );
+    const eligible = rows.filter(
+      (m) => now - Number(m.created_at) >= INITIAL_WINDOW && m.sent < max,
+    );
+    if (!eligible.length) return;
+    const last = Math.max(...rows.map((m) => Number(m.last ?? m.created_at)));
+    if (now < last + every) return;
+    if ((await capabilities(session.host)).wake !== "live") return;
+    /** @type {Record<string, number>} */
+    const kinds = {};
+    for (const m of rows) kinds[m.kind] = (kinds[m.kind] ?? 0) + 1;
+    /** @type {string | null} */
+    let error = null;
+    try {
+      const res = await deps.plugins.call(session.host, "send", {
+        ref: JSON.parse(session.host_ref ?? "{}"),
+        text: renoticeText(box, kinds),
+      });
+      if (res?.ok !== true) error = String(res?.code ?? "failed");
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+    await write({
+      rows(tx) {
+        /** @type {any[]} */
+        const events = [];
+        for (const m of eligible) {
+          const k = Number(
+            /** @type {any} */ (
+              tx.db
+                .prepare(
+                  "SELECT COUNT(*) AS n FROM deliveries WHERE message_id = ?",
+                )
+                .get(m.id)
+            ).n,
+          );
+          tx.db
+            .prepare(
+              `INSERT INTO deliveries (message_id, attempt, channel, at, outcome, error, next_at)
+               VALUES (?, ?, 'host_send', ?, ?, ?, ?)`,
+            )
+            .run(
+              m.id,
+              k + 1,
+              tx.nowMs,
+              error === null ? "ok" : "failed",
+              error,
+              tx.nowMs + every,
+            );
+          if (error !== null) {
+            events.push({
+              type: "delivery.failed",
+              actor,
+              data: {
+                message_id: m.id,
+                mailbox: box,
+                kind: m.kind,
+                attempt: k + 1,
+                error,
+              },
+            });
+          }
+        }
+        return events.length ? { events } : {};
+      },
+    });
+  }
+
+  /**
    * The wake at once after a message is inserted (rule 3).
    * @param {string} box
    * @param {string} messageId
@@ -230,27 +366,43 @@ export function createDelivery(deps) {
       );
       for (const session of live) {
         const boxes = boxesOf(db(), session.id);
+        // With re-notices on, messages past the initial schedule are left to them.
+        const scheduled = renoticeMs(deps.settings?.()) !== null;
         const oldest = /** @type {any} */ (
           db()
             .prepare(
-              `SELECT id, created_at,
-                 (SELECT COUNT(*) FROM deliveries d WHERE d.message_id = messages.id) AS done
-               FROM messages WHERE ${unackedWhere(boxes)}
+              `SELECT id, created_at, done FROM (
+                 SELECT id, created_at, seq,
+                   (SELECT COUNT(*) FROM deliveries d WHERE d.message_id = messages.id) AS done
+                 FROM messages WHERE ${unackedWhere(boxes)})
+               WHERE ? = 0 OR (done < ${INITIAL_ATTEMPTS} AND created_at >= ? - ${INITIAL_WINDOW})
                ORDER BY created_at, seq LIMIT 1`,
             )
-            .get(...boxes)
+            .get(...boxes, scheduled ? 1 : 0, now)
         );
-        if (!oldest) continue;
-        if (now < dueAt(Number(oldest.created_at), Number(oldest.done) + 1)) {
-          continue;
+        if (oldest) {
+          if (
+            now >= dueAt(Number(oldest.created_at), Number(oldest.done) + 1)
+          ) {
+            try {
+              await attempt(session, String(oldest.id), write, actor);
+            } catch (err) {
+              log(
+                `waking session ${session.id} failed: ${err instanceof Error ? err.message : err}`,
+                err,
+              );
+            }
+          }
         }
-        try {
-          await attempt(session, String(oldest.id), write, actor);
-        } catch (err) {
-          log(
-            `waking session ${session.id} failed: ${err instanceof Error ? err.message : err}`,
-            err,
-          );
+        for (const box of boxes) {
+          try {
+            await renotice(session, box, now, write, actor);
+          } catch (err) {
+            log(
+              `re-noticing ${box} failed: ${err instanceof Error ? err.message : err}`,
+              err,
+            );
+          }
         }
       }
     },

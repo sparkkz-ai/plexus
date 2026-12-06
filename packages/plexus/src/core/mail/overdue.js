@@ -17,6 +17,22 @@ export function overdueMs(settings) {
   return parseDuration(settings?.delivery?.overdue_after ?? OVERDUE_AFTER);
 }
 
+/** Wakes later than this after their message are repeats (re-notices). */
+const REPEATS_AFTER_MS = 15 * 60 * 1000;
+
+/**
+ * " (re-sent 3 times, last 2026-12-06 12:34Z)" for an overdue box, or "".
+ * @param {{ renotices: number, last_renotice_at: number | null }} b
+ */
+export function renoticeNote(b) {
+  if (!b.renotices || b.last_renotice_at === null) return "";
+  const at = new Date(b.last_renotice_at)
+    .toISOString()
+    .slice(0, 16)
+    .replace("T", " ");
+  return ` (re-sent ${b.renotices} time${b.renotices === 1 ? "" : "s"}, last ${at}Z)`;
+}
+
 /** Unacknowledged messages outside the `user` box. */
 const UNACKED = `FROM messages m
   WHERE m.mailbox <> 'user'
@@ -28,16 +44,26 @@ const UNACKED = `FROM messages m
  * @param {Db} db
  * @param {number} nowMs
  * @param {number} afterMs
- * @returns {{ box: string, count: number }[]}
+ * @returns {{ box: string, count: number, renotices: number, last_renotice_at: number | null }[]}
  */
 export function overdueBoxes(db, nowMs, afterMs) {
   return db
     .prepare(
-      `SELECT m.mailbox AS box, COUNT(*) AS count ${UNACKED} AND m.created_at <= ?
+      `SELECT m.mailbox AS box, COUNT(*) AS count,
+         (SELECT COUNT(DISTINCT d.at) FROM deliveries d JOIN messages x ON x.id = d.message_id
+           WHERE x.mailbox = m.mailbox AND d.at > x.created_at + ${REPEATS_AFTER_MS} AND x.seq > COALESCE((SELECT acked_seq FROM acks a WHERE a.mailbox = m.mailbox), 0)) AS renotices,
+         (SELECT MAX(d.at) FROM deliveries d JOIN messages x ON x.id = d.message_id
+           WHERE x.mailbox = m.mailbox AND d.at > x.created_at + ${REPEATS_AFTER_MS} AND x.seq > COALESCE((SELECT acked_seq FROM acks a WHERE a.mailbox = m.mailbox), 0)) AS last
+       ${UNACKED} AND m.created_at <= ?
        GROUP BY m.mailbox ORDER BY MIN(m.created_at), m.mailbox`,
     )
     .all(nowMs - afterMs)
-    .map((r) => ({ box: String(r.box), count: Number(r.count) }));
+    .map((r) => ({
+      box: String(r.box),
+      count: Number(r.count),
+      renotices: Number(r.renotices),
+      last_renotice_at: r.last === null ? null : Number(r.last),
+    }));
 }
 
 /**
