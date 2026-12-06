@@ -1,6 +1,6 @@
 # Plexus specification: instruction text
 
-This unit is the text agents are given: the shared Rules, the five role texts, the core skills, the templates, and the fragments that the first-party host and runtime plugins contribute. A build agent ships the files under `core/` and `plugins/` as they are. This README specifies how they are assembled and what each must contain. The design document wins over this unit; the plugin spec (`plugin/layers.md`) owns the layer resolver, overlays and protected-section rules this unit uses.
+This unit is the text agents are given: the shared Rules, the five role texts, the core skills, the core job types, the templates, and the fragments that the first-party host and runtime plugins contribute. A build agent ships the files under `core/` and `plugins/` as they are. This README specifies how they are assembled and what each must contain. The design document wins over this unit; the plugin spec (`plugin/layers.md`) owns the layer resolver, overlays and protected-section rules this unit uses.
 
 "Must" is a requirement a test checks. "May" is permitted, not required.
 
@@ -12,7 +12,8 @@ This unit is the text agents are given: the shared Rules, the five role texts, t
 | `core/fragments/rules.md` | The Rules, shared by every role. Protected |
 | `core/fragments/commands.md` | How to call commands and read errors, for every role |
 | `core/roles/<role>.md` | Role text for `orchestrator`, `job_orchestrator`, `worker`, `reviewer`, `poll` |
-| `core/skills/<name>/SKILL.md` | Core skills: `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward` |
+| `core/skills/<name>/SKILL.md` | Core skills: `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward`, `takeover` |
+| `core/job-types/<name>.yaml` | Core job types besides the built-in `task`: `ticket`, `fyi`, `alert`, `review` (2.6) |
 | `core/templates/*.md` | Job card, brief, report, charter, journal entry, proposal reason, start prompts |
 | `plugins/<plugin id>/fragments/*.md` | Fragments the first-party host and runtime plugins contribute |
 | `evaluation.md` | Twenty scenarios to check the text works |
@@ -28,7 +29,8 @@ The core contributes resources to the lowest layer of the layer resolver (plugin
 |---|---|---|
 | role | the five files in `core/roles/` | role id (file stem) |
 | fragment | `core/fragments/rules.md`, `core/fragments/commands.md` | `core/rules`, `core/commands` |
-| skill | the seven folders in `core/skills/` | skill name |
+| skill | the eight folders in `core/skills/` | skill name |
+| job type | the four files in `core/job-types/` (`task` stays built in) | type name |
 
 Templates are not a layer kind. They are core-only in v1; a package or the user changes how they are filled by overlaying the skill that describes them (`runs`, `jobs`).
 
@@ -70,7 +72,8 @@ Consequences under rules L1 to L6 of `plugin/layers.md` section 3:
 The core ships its manifest as `plexus-extension.yaml` at the root of the core content folder (`content/` in the `plexus` package; `core/` in this unit), with `id: core`, `version` equal to the `plexus` package version and `requires: {plexus: "*"}` (the schema requires both; the core always matches its own server). Besides `protected`, it lists:
 
 ```yaml
-skills: [skills/jobs, skills/runs, skills/send, skills/inbox, skills/propose, skills/extend, skills/review-outward]
+skills: [skills/jobs, skills/runs, skills/send, skills/inbox, skills/propose, skills/extend, skills/review-outward, skills/takeover]
+job_types: [job-types/ticket.yaml, job-types/fyi.yaml, job-types/alert.yaml, job-types/review.yaml]
 fragments:
   - {file: fragments/rules.md, roles: [orchestrator, job_orchestrator, worker, reviewer, poll]}
   - {file: fragments/commands.md, roles: [orchestrator, job_orchestrator, worker, reviewer, poll]}
@@ -78,7 +81,18 @@ fragments:
 
 Roles and templates are found by path (`roles/<role>.md`, `templates/<name>.md`); they are not manifest fields.
 
-### 2.5 Templates
+### 2.5 Core skills that need a note
+
+- `inbox` carries the triage rules (IT13): decide whether the user needs the item, a plain-text title and Summary (never raw Slack markup), a type from `jobType.list`, and what accepting does and does not start.
+- `jobs` carries the card parts that only commands write: the Summary lines `Status` and `Next`, and the `Files` section (`job.addFile`, `job.removeFile`).
+- `runs` carries the placement rule (omit `--placement` for a run that changes no code; never place a session in the coordinator's own folder or another Plexus's), the release rule (release only after the report; a worker that cannot report goes to the user) and the late report of an abandoned run.
+- `takeover` has `disable-model-invocation: true`: only the user starts it (`/takeover`). It runs `plexus role orchestrator`, registers, calls `session.takeover --role orchestrator` without asking, reads `STATE.md`, both mailboxes and `board.show`, and reports in one line.
+
+### 2.6 Core job types
+
+`job-types/<name>.yaml` files follow the job type schema (data `schemas/job-type.schema.json`) and are listed in the manifest's `job_types`. `ticket` and `fyi` add no section. `alert` adds the section `Investigation`, whose text is appended to. `review` adds the section `Report`, whose text is replaced as a whole. A user or package type of the same name shadows a core type (plugin `layers.md`).
+
+### 2.7 Templates
 
 | Template | Filled by | Used for |
 |---|---|---|
@@ -129,19 +143,22 @@ A third-party host or runtime plugin must contribute fragments covering the same
 | IT3 | Command conventions are a separate, unprotected core fragment `core/commands`. | They are guidance an organisation may adapt; the Rules stay short. |
 | IT4 | Assembly order: Rules, role, fragments, profile, playbook and charter, footer (2.2). | Behaviour `roles.md` gives the order; this fixes the headings and the fragment order within it. |
 | IT5 | Templates are core-only, not a layer kind. | Their formats are fixed by the data spec; the skills that describe filling them are overlayable. |
-| IT6 | Core skills: `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward`. `review-outward` is the default reviewer skill. | One skill per task an agent loads on demand; `send` is the name the design uses; `review-outward` is the name the UX and API examples use. |
+| IT6 | Core skills: `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward`, `takeover`. `review-outward` is the default reviewer skill; `takeover` is user-invoked only. | One skill per task an agent loads on demand; `send` is the name the design uses; `review-outward` is the name the UX and API examples use. |
 | IT7 | `{{…}}` marks server-filled values; `<…>` marks agent-written text. | Agents must not leave server placeholders in documents; the two forms are distinguishable by a check. |
 | IT8 | A worker asks questions through `mail.send` to the `report_to` that `auth.whoami` returns. | The worker footer does not carry `report_to`; `auth.whoami` returns the Session with it. |
 | IT9 | A hand-started coordinator runs `session.register` once from its own shell and does not export or repeat the token; the CLI's session token cache supplies it to later CLI and MCP calls (API `cli.md` section 2). | Agent shells on both v1 hosts do not keep environment variables between commands, and the token must stay out of the transcript. |
 | IT10 | On Orca a worker sends Orca's `worker_done` after `session.done`, with a body naming the report path and result only. | `completion_push: true` requires the worker fragment to say how; the body carries no claims, which the coordinator reads from the report. |
 | IT11 | Orchestrator handles `chat` and `request` both from the user; both are answered with `mail.send user --kind answer --reply-to`. | Mailbox spec: only the user sends `chat` and `request`; an answer resolves a request. |
 | IT12 | The reviewer is told to reject when unsure. | A wrong approval sends; a wrong rejection costs a redraft and leaves the user to decide. |
+| IT13 | Triage rules, placement and release rules, Status and Next, and Files live in the `inbox`, `runs` and `jobs` skills, not in extra core fragments or a `triage` skill. | The orchestrator's start text must stay within 2,000 words (3, rule 7); skills load on demand. |
+| IT14 | An orchestrator started by the dashboard button or `/takeover` is told in its first message that the user approved the takeover, so Start step 2 does not ask; the first message also names its data folder, the only one it may read. | `session.startOrchestrator` with `replace` and `/takeover` are the user's yes; another Plexus's folder on the same machine is not this Plexus's state. |
 
 ## 6. Names introduced
 
 | Name | Meaning |
 |---|---|
-| Skill names `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward` | Core skills |
+| Skill names `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward`, `takeover` | Core skills |
+| Files `core/job-types/ticket.yaml`, `fyi.yaml`, `alert.yaml`, `review.yaml`; manifest key `job_types` | Core job types |
 | Fragment ids `core/rules`, `core/commands` | Core fragments |
 | Fragment ids `host-orca/coordinator`, `host-orca/worker`, `host-claude-code/coordinator`, `host-claude-code/worker`, `runtime-claude-code/runtime` | First-party plugin fragments |
 | `plexus-extension.yaml` at the root of the core content folder (`content/` in the `plexus` package; `core/` in this unit), package id `core` | The core manifest |

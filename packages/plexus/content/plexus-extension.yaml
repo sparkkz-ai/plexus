@@ -11,7 +11,6 @@ skills:
   - skills/extend
   - skills/review-outward
   - skills/takeover
-  - skills/triage
 job_types:
   - job-types/ticket.yaml
   - job-types/fyi.yaml
@@ -22,16 +21,6 @@ fragments:
     roles: [orchestrator, job_orchestrator, worker, reviewer, poll]
   - file: fragments/commands.md
     roles: [orchestrator, job_orchestrator, worker, reviewer, poll]
-  - file: fragments/triage.md
-    roles: [orchestrator]
-  - file: fragments/idle.md
-    roles: [orchestrator]
-  - file: fragments/sessions.md
-    roles: [orchestrator, job_orchestrator]
-  - file: fragments/files.md
-    roles: [orchestrator, job_orchestrator, worker]
-  - file: fragments/status.md
-    roles: [orchestrator, job_orchestrator, worker]
 protected:
   - { kind: fragment, name: core/rules, heading: Rules }
   - { kind: skill, name: send, heading: Approval }

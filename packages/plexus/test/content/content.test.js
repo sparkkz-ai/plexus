@@ -35,21 +35,6 @@ const SOURCE = path.join(SPEC, "instructions");
 const CONTENT = path.join(PACKAGE, "content");
 const PLUGINS = path.join(PACKAGE, "plugins");
 
-/** Core files that exist only here, not in spec/instructions (SPEC-DEBT 37). */
-const CONTENT_ONLY = [
-  "skills/takeover/SKILL.md",
-  "skills/triage/SKILL.md",
-  "fragments/triage.md",
-  "fragments/idle.md",
-  "fragments/sessions.md",
-  "fragments/files.md",
-  "fragments/status.md",
-  "job-types/alert.yaml",
-  "job-types/fyi.yaml",
-  "job-types/review.yaml",
-  "job-types/ticket.yaml",
-];
-
 /** Footer values per role (behaviour roles.md). @type {Record<string, Record<string, string>>} */
 const FOOTER_VALUES = {
   orchestrator: {
@@ -227,7 +212,6 @@ test("plan:CT-1-parity every copied file equals its spec/instructions source byt
     await files(CONTENT),
     [
       ...(await files(path.join(SOURCE, "core"))),
-      ...CONTENT_ONLY,
       "eval/evaluation.md",
       "plexus-extension.yaml",
     ].sort(),
@@ -254,25 +238,16 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     "skills/extend",
     "skills/review-outward",
     "skills/takeover",
-    "skills/triage",
+  ]);
+  assert.deepEqual(manifest.job_types, [
+    "job-types/ticket.yaml",
+    "job-types/fyi.yaml",
+    "job-types/alert.yaml",
+    "job-types/review.yaml",
   ]);
   assert.deepEqual(manifest.fragments, [
     { file: "fragments/rules.md", roles: ROLES },
     { file: "fragments/commands.md", roles: ROLES },
-    { file: "fragments/triage.md", roles: ["orchestrator"] },
-    { file: "fragments/idle.md", roles: ["orchestrator"] },
-    {
-      file: "fragments/sessions.md",
-      roles: ["orchestrator", "job_orchestrator"],
-    },
-    {
-      file: "fragments/files.md",
-      roles: ["orchestrator", "job_orchestrator", "worker"],
-    },
-    {
-      file: "fragments/status.md",
-      roles: ["orchestrator", "job_orchestrator", "worker"],
-    },
   ]);
   const core = await loadLayer(CONTENT);
   assert.equal(core.type, "core");
@@ -597,16 +572,21 @@ test("plan:OR1-skill the core layer exposes the takeover skill, which only the u
   assert.match(skill.text, /Do not ask/);
 });
 
-test("plan:BD1-triage the triage skill covers who needs the user, the type from jobType.list and plain text, and only the orchestrator is pointed to it", async () => {
+/** @param {string} name */
+async function coreSkill(name) {
   const core = await loadLayer(CONTENT);
   const resolution = resolveLayers([core]);
   assert.deepEqual(
     resolution.findings.filter((f) => f.severity === "error"),
     [],
   );
-  const skill = resolution.skills.get("triage");
-  assert.ok(skill, "the triage skill is resolved");
-  assert.match(skill.text, /^name: triage$/m);
+  const skill = resolution.skills.get(name);
+  assert.ok(skill, `the ${name} skill is resolved`);
+  return skill.text;
+}
+
+test("plan:BD1-triage the inbox skill covers who needs the user, the type from jobType.list and plain text, and the orchestrator is pointed to it", async () => {
+  const text = await coreSkill("inbox");
   for (const part of [
     "inbox.dismiss",
     "inbox.accept",
@@ -622,79 +602,53 @@ test("plan:BD1-triage the triage skill covers who needs the user, the type from 
     "Summary",
     "playbook",
   ]) {
-    assert.ok(skill.text.includes(part), part);
+    assert.ok(text.includes(part), part);
   }
-  const text = (/** @type {string} */ role) =>
-    assembleRole({
-      resolution,
-      core,
-      role,
-      profile: null,
-      footer: FOOTER_VALUES[role],
-    }).text;
-  assert.match(text("orchestrator"), /## Inbox triage/);
-  for (const role of ROLES.filter((r) => r !== "orchestrator")) {
-    assert.doesNotMatch(text(role), /## Inbox triage/, role);
-  }
+  const role = await fs.readFile(
+    path.join(CONTENT, "roles", "orchestrator.md"),
+    "utf8",
+  );
+  assert.match(role, /`inbox` skill \(decide from the user's playbook/);
 });
 
-test("plan:WT-1-placing coordinators are told to omit the placement for a run that changes no code", async () => {
-  const core = await loadLayer(CONTENT);
-  const resolution = resolveLayers([core]);
-  const text = (/** @type {string} */ role) =>
-    assembleRole({
-      resolution,
-      core,
-      role,
-      profile: null,
-      footer: FOOTER_VALUES[role],
-    }).text;
-  for (const role of ["orchestrator", "job_orchestrator"]) {
-    assert.match(text(role), /## Placing sessions/, role);
-    assert.match(text(role), /omit `--placement`/, role);
-    assert.match(text(role), /## Releasing workers/, role);
-  }
-  for (const role of ["worker", "reviewer", "poll"]) {
-    assert.doesNotMatch(text(role), /## Placing sessions/, role);
-  }
+test("plan:WT-1-placing the runs skill omits the placement for a run that changes no code and releases only after the report", async () => {
+  const text = await coreSkill("runs");
+  assert.match(text, /Omit `--placement`/);
+  assert.match(text, /another Plexus/);
+  assert.match(text, /Release only after the report/);
+  assert.match(text, /late `run\.report`/);
 });
 
-test("plan:UI6-files-fragment orchestrators and workers are told to register a job's other files with job.addFile", async () => {
-  const core = await loadLayer(CONTENT);
-  const resolution = resolveLayers([core]);
-  const text = (/** @type {string} */ role) =>
-    assembleRole({
-      resolution,
-      core,
-      role,
-      profile: null,
-      footer: FOOTER_VALUES[role],
-    }).text;
-  for (const role of ["orchestrator", "job_orchestrator", "worker"]) {
-    assert.match(text(role), /## Job files/, role);
-    assert.match(text(role), /`job\.addFile/, role);
-  }
-  for (const role of ["reviewer", "poll"]) {
-    assert.doesNotMatch(text(role), /## Job files/, role);
-  }
+test("plan:WT-1-datafolder the orchestrator is told its data folder is the only one it may read", async () => {
+  const role = await fs.readFile(
+    path.join(CONTENT, "roles", "orchestrator.md"),
+    "utf8",
+  );
+  assert.match(role, /Plexus data folder, which your first message names/);
+  assert.match(role, /never read it or start sessions in it/);
 });
 
-test("plan:UI6-status-fragment orchestrators and workers are told to keep the Status and Next lines current", async () => {
-  const core = await loadLayer(CONTENT);
-  const resolution = resolveLayers([core]);
-  const text = (/** @type {string} */ role) =>
-    assembleRole({
-      resolution,
-      core,
-      role,
-      profile: null,
-      footer: FOOTER_VALUES[role],
-    }).text;
-  for (const role of ["orchestrator", "job_orchestrator", "worker"]) {
-    assert.match(text(role), /## Status and Next on the card/, role);
-    assert.match(text(role), /section: "Status"/, role);
-  }
-  for (const role of ["reviewer", "poll"]) {
-    assert.doesNotMatch(text(role), /## Status and Next on the card/, role);
-  }
+test("plan:DL1-idle the orchestrator re-reads both boxes and the inbox before going idle", async () => {
+  const role = await fs.readFile(
+    path.join(CONTENT, "roles", "orchestrator.md"),
+    "utf8",
+  );
+  assert.match(
+    role,
+    /Before going idle after any task, read both boxes and the inbox/,
+  );
+  assert.match(role, /re-notice/);
+});
+
+test("plan:UI6-files the jobs skill tells agents to register a job's other files with job.addFile", async () => {
+  const text = await coreSkill("jobs");
+  assert.match(text, /## Files/);
+  assert.match(text, /`job\.addFile/);
+  assert.match(text, /`job\.removeFile`/);
+});
+
+test("plan:UI6-status the jobs skill tells agents to keep the Status and Next lines current", async () => {
+  const text = await coreSkill("jobs");
+  assert.match(text, /`job\.setSection <id> Status /);
+  assert.match(text, /`job\.setSection <id> Next /);
 });

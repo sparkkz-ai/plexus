@@ -48,7 +48,7 @@
       "additionalProperties": false,
       "properties": {
         "session": {"type": "string", "description": "The core's session id (ULID)"},
-        "role": {"enum": ["job_orchestrator", "worker", "reviewer"]},
+        "role": {"enum": ["orchestrator", "job_orchestrator", "worker", "reviewer"]},
         "name": {"type": "string", "minLength": 1, "maxLength": 120},
         "title": {"type": "string", "maxLength": 200},
         "prompt": {"type": "string", "minLength": 1, "maxLength": 20000},

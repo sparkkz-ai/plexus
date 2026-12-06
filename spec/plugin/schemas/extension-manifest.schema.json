@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "patternProperties": {"^x-": {}},
   "properties": {
+    "x-oauth": {"description": "Browser sign-in for an integration plugin (plugin README 2.2.1); the server ignores a declaration it cannot read"},
     "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}$"},
     "version": {"type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?$"},
     "description": {"type": "string", "maxLength": 300},
