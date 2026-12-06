@@ -200,6 +200,84 @@ describe("runtime-claude-code launch", () => {
     assert.equal(e.argv.at(-1), edge);
   });
 
+  test("plan:RC-1-9b MCP: folder form also denies the servers of enabled Claude Code plugins, not plexus's own", async (t) => {
+    const { rootDir } = await createTempFolders(t);
+    const cfg = path.join(rootDir, "claude-config");
+    const put = (/** @type {string} */ file, /** @type {unknown} */ doc) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(doc));
+    };
+    const install = (/** @type {string} */ name, /** @type {string} */ dir) => {
+      const root = path.join(cfg, "plugins", "cache", dir);
+      put(path.join(root, ".claude-plugin", "plugin.json"), { name });
+      return root;
+    };
+    const chat = install("chat", "chat");
+    put(path.join(chat, ".mcp.json"), { mcpServers: { chat: {} } });
+    const browser = install("browser", "browser");
+    put(path.join(browser, ".mcp.json"), { browser: {}, "second-one": {} });
+    const kit = install("kit-tools", "kit-tools");
+    put(path.join(kit, ".claude-plugin", "plugin.json"), {
+      name: "kit-tools",
+      mcpServers: { inline: {} },
+    });
+    const own = install("plexus", "plexus");
+    put(path.join(own, ".mcp.json"), { mcpServers: { plexus: {} } });
+    const off = install("off", "off");
+    put(path.join(off, ".mcp.json"), { mcpServers: { off: {} } });
+    const bare = install("bare", "bare");
+    put(path.join(cfg, "settings.json"), {
+      enabledPlugins: {
+        "chat@m": true,
+        "browser@m": true,
+        "kit-tools@m": true,
+        "plexus@m": true,
+        "off@m": false,
+        "bare@m": true,
+        "gone@m": true,
+      },
+    });
+    put(path.join(cfg, "plugins", "installed_plugins.json"), {
+      plugins: {
+        "chat@m": [{ installPath: chat }],
+        "browser@m": [{ installPath: browser }],
+        "kit-tools@m": [{ installPath: kit }],
+        "plexus@m": [{ installPath: own }],
+        "off@m": [{ installPath: off }],
+        "bare@m": [{ installPath: bare }],
+      },
+    });
+    const run = async (/** @type {Record<string, string>} */ env) => {
+      const p = createPlugin({ homedir: () => HOME, env });
+      assert.equal((await p.init({ config: {} })).ok, true);
+      return p.permissions(params("worker"));
+    };
+    const mcpDeny = (/** @type {any} */ r) =>
+      folderSettings(r).deny.filter((/** @type {string} */ x) =>
+        x.startsWith("mcp__"),
+      );
+    const w = await run({ CLAUDE_CONFIG_DIR: cfg });
+    assert.deepEqual(mcpDeny(w), [
+      "mcp__kit-home",
+      "mcp__kit-project",
+      "mcp__plugin_browser_browser",
+      "mcp__plugin_browser_second-one",
+      "mcp__plugin_chat_chat",
+      "mcp__plugin_kit-tools_inline",
+    ]);
+    assert.ok(folderSettings(w).allow.includes("mcp__plugin_plexus_plexus"));
+    assert.ok(
+      w.unmapped.some((/** @type {any} */ u) =>
+        /enabled plugins; claude\.ai connector/.test(u.note),
+      ),
+    );
+    // Without CLAUDE_CONFIG_DIR the folder is ~/.claude under the home.
+    assert.deepEqual(mcpDeny(await run({})), [
+      "mcp__kit-home",
+      "mcp__kit-project",
+    ]);
+  });
+
   test("plan:RC-1-10 launch params of the wrong shape are invalid", async () => {
     const p = await plugin();
     for (const [bad, field] of /** @type {[any, string][]} */ ([
