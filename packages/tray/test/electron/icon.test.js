@@ -10,7 +10,7 @@ import {
   renderIconPixels,
 } from "../../src/icon.js";
 
-test("ui:ICON-1-01 every server state, needs-you flag and theme gives a distinct image", () => {
+test("ux:UX-tray-17 every server state, needs-you flag and theme gives a distinct image", () => {
   const seen = new Set();
   for (const server of /** @type {const} */ ([
     "running",
@@ -28,7 +28,7 @@ test("ui:ICON-1-01 every server state, needs-you flag and theme gives a distinct
   assert.equal(seen.size, 16);
 });
 
-test("ui:ICON-1-03 states map to dots; sizes and PNG are right at 1x, 2x and 3x", () => {
+test("ux:UX-tray-17 states map to dots; sizes and PNG are right at 1x, 2x and 3x", () => {
   assert.deepEqual(iconState("Needs you", 1), {
     server: "running",
     needsYou: true,

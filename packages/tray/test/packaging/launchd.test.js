@@ -1,4 +1,4 @@
-// fix:tray-launchd the tray's launchd agent restarts it unless it exited 0.
+// UX-tray-16 the tray's launchd agent restarts it unless it exited 0.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { renderPlist } from "../../launchd/install.mjs";
 
-test("fix:tray-launchd the plist runs the app's own executable, restarts on a non-zero exit only, throttled to 30 s", async () => {
+test("ux:UX-tray-16 the plist runs the app's own executable, restarts on a non-zero exit only, throttled to 30 s", async () => {
   const template = await readFile(
     fileURLToPath(
       new URL("../../launchd/plexus.tray.plist.template", import.meta.url),

@@ -211,7 +211,7 @@ test("plan:TR-4a-13 Quit closes the windows, the tray and the icon; a second lau
   assert.equal(tray.destroyed, true);
 });
 
-test("fix:tray-state the tray keeps Electron's files in the OS cache folder, never the config folder, and sets it before the single-instance lock", async () => {
+test("ux:UX-tray-13 the tray keeps Electron's files in the OS cache folder, never the config folder, and sets it before the single-instance lock", async () => {
   assert.equal(
     userDataDir("darwin", {}, "/Users/u"),
     "/Users/u/Library/Caches/plexus/tray",
@@ -233,7 +233,7 @@ test("fix:tray-state the tray keeps Electron's files in the OS cache folder, nev
   assert.ok(!set[2].includes("Application Support"));
 });
 
-test("fix:tray-exit-log the tray records why it quits: menu Quit, a signal, Electron's before-quit and exit code", async () => {
+test("ux:UX-tray-14 the tray records why it quits: menu Quit, a signal, Electron's before-quit and exit code", async () => {
   const proc = new EventEmitter();
   /** @type {string[]} */
   const exitLog = [];
@@ -256,7 +256,7 @@ test("fix:tray-exit-log the tray records why it quits: menu Quit, a signal, Elec
   assert.ok(exitLog.some((l) => /process exit 0/.test(l)));
 });
 
-test("fix:tray-refuse-quit a quit request that did not come from the menu is logged and exits non-zero so launchd restarts the tray; menu Quit and a system shutdown exit 0", async () => {
+test("ux:UX-tray-15 a quit request that did not come from the menu is logged and exits non-zero so launchd restarts the tray; menu Quit and a system shutdown exit 0", async () => {
   /** @type {string[]} */
   const exitLog = [];
   const { fake, seen } = await start({
@@ -273,7 +273,7 @@ test("fix:tray-refuse-quit a quit request that did not come from the menu is log
   assert.ok(exitLog.some((l) => /before-quit not from the menu.*75/.test(l)));
 });
 
-test("fix:tray-refuse-quit the menu Quit and a system shutdown leave the quit alone, so the tray exits 0", async () => {
+test("ux:UX-tray-15 the menu Quit and a system shutdown leave the quit alone, so the tray exits 0", async () => {
   const { fake } = await start({
     platform: "darwin",
     proc: new EventEmitter(),
@@ -296,7 +296,7 @@ test("fix:tray-refuse-quit the menu Quit and a system shutdown leave the quit al
   );
 });
 
-test("ui:ICON-1-02 the tray icon follows the server state, needs-you and the theme", async () => {
+test("ux:UX-tray-17 the tray icon follows the server state, needs-you and the theme", async () => {
   const { fake, seen } = await start({ platform: "darwin" });
   const tray = fake.trays[0];
   /** @param {any} img */
@@ -337,7 +337,7 @@ test("ui:ICON-1-02 the tray icon follows the server state, needs-you and the the
   );
 });
 
-test("ui:ICON-1-03 on Windows the icon follows the system theme", async () => {
+test("ux:UX-tray-17 on Windows the icon follows the system theme", async () => {
   const { fake } = await start({ platform: "win32" });
   const tray = fake.trays[0];
   /** @param {any} img */

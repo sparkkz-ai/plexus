@@ -70,7 +70,7 @@ test("ux:UX-settings-plugin-08 after Disable the form shows the server's reset b
   );
 });
 
-test("ux:UX-shell-refresh-01 Refresh shows Polling…, runs each enabled idle poll once and toasts a failed poll's error", {
+test("ux:UX-README-16 Refresh shows Polling…, runs each enabled idle poll once and toasts a failed poll's error", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   /** @type {string[]} */
