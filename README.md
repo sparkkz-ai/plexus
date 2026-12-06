@@ -51,7 +51,7 @@ npm test
 npm run check:spec
 ```
 
-Working on Plexus itself (worktrees, the live install, restarts, releases) is covered in [docs/development.md](docs/development.md).
+Working on Plexus itself: keep the clone on `main` and make each change in a git worktree on an `iter/*` branch. The live install's app folder is a detached worktree of the same repository; it only moves to a merged `origin/main` (there is no build step) and the server is then restarted. [CONTRIBUTING.md](CONTRIBUTING.md) has the checkout table, and [docs/development.md](docs/development.md) the full loop, restarts, scratch servers and releases.
 
 ## Quick start
 
