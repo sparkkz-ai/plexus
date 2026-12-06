@@ -18,10 +18,10 @@ import { STATES } from "./main/states.js";
 
 const SERVER_COLOURS = {
   dark: {
-    running: [48, 209, 88],
-    starting: [255, 159, 10],
+    running: [40, 235, 90],
+    starting: [255, 176, 0],
     stopped: [142, 142, 147],
-    failed: [255, 69, 58],
+    failed: [255, 72, 60],
   },
   light: {
     running: [36, 138, 61],
@@ -30,10 +30,10 @@ const SERVER_COLOURS = {
     failed: [215, 0, 21],
   },
 };
-const NEEDS_COLOUR = { dark: [255, 159, 10], light: [226, 105, 0] };
+const NEEDS_COLOUR = { dark: [255, 150, 0], light: [226, 105, 0] };
 const LETTERS = { dark: [255, 255, 255], light: [28, 28, 30] };
 /** Opacity of the right dot when nothing needs the user. */
-const DIM = 0.28;
+const DIM = 0.35;
 
 /** @param {import("./main/states.js").TrayState} state @param {number} count */
 export function iconState(state, count) {
@@ -81,25 +81,25 @@ const LAYOUTS = {
   wide: {
     w: 34,
     h: 18,
-    stroke: 1.7,
-    r: 2.5,
+    stroke: 1.9,
+    r: 3.6,
     dots: [
-      [4, 9],
-      [30, 9],
+      [4.6, 9],
+      [29.4, 9],
     ],
     glyphs: [
-      { g: P, x: 9.5, y: 4, w: 6, h: 10 },
-      { g: X, x: 18, y: 4, w: 6.5, h: 10 },
+      { g: P, x: 10.5, y: 4, w: 5.6, h: 10 },
+      { g: X, x: 18.4, y: 4, w: 6, h: 10 },
     ],
   },
   square: {
     w: 16,
     h: 16,
     stroke: 1.5,
-    r: 2,
+    r: 2.8,
     dots: [
-      [4.5, 3],
-      [11.5, 3],
+      [4, 3.2],
+      [12, 3.2],
     ],
     glyphs: [
       { g: P, x: 1.5, y: 7, w: 5.5, h: 8 },

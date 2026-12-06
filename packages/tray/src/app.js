@@ -152,11 +152,15 @@ export async function run(o) {
   /** @type {{ snapshot(): any } | undefined} */
   let trayModel;
   let iconShown = "";
+  // The macOS menu bar is drawn dark whatever the app theme says (it follows
+  // the wallpaper), so macOS always gets the light-on-dark icon.
+  const iconDark = () =>
+    platform === "darwin" ? true : (theme?.shouldUseDarkColors ?? true);
   /** The icon for the current state and theme; set only when it changed. */
   const paintIcon = () => {
     const snap = trayModel?.snapshot();
     const s = iconState(snap?.state ?? "Starting", snap?.needsYou?.length ?? 0);
-    const dark = theme?.shouldUseDarkColors ?? true;
+    const dark = iconDark();
     const key = iconKey(s, dark, platform === "darwin" ? "wide" : "square");
     if (key === iconShown) return;
     iconShown = key;
@@ -164,13 +168,13 @@ export async function run(o) {
   };
   const icon = new Tray(
     createIconImage(nativeImage, iconState("Starting", 0), {
-      dark: theme?.shouldUseDarkColors ?? true,
+      dark: iconDark(),
       platform,
     }),
   );
   iconShown = iconKey(
     iconState("Starting", 0),
-    theme?.shouldUseDarkColors ?? true,
+    iconDark(),
     platform === "darwin" ? "wide" : "square",
   );
   theme?.on("updated", paintIcon);
