@@ -12,7 +12,7 @@
         "agent": {"type": "string", "description": "Default name hosts use for this runtime, e.g. claude"}
       }
     },
-    "tier": {"enum": ["cheap", "default", "deep"]},
+    "tier": {"enum": ["cheap", "default", "deep", "orchestrator"]},
     "role": {"enum": ["orchestrator", "job_orchestrator", "worker", "poll", "reviewer"]},
     "launchParams": {
       "type": "object",

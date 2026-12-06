@@ -60,7 +60,7 @@ example-team-pack/
 
 ### 2.2 Manifest fields
 
-Schema: `schemas/extension-manifest.schema.json`. Unknown top-level fields are invalid, except names starting `x-`, which are kept and ignored.
+Schema: `schemas/extension-manifest.schema.json`. Unknown top-level fields are invalid, except names starting `x-`, which are kept and ignored. The one `x-` field the server reads is `x-oauth` (2.2.1).
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
@@ -79,6 +79,23 @@ Schema: `schemas/extension-manifest.schema.json`. Unknown top-level fields are i
 | `secrets[]` | names or `{name, description, required}` | no | Secret names the package's plugins may receive |
 | `agent_policy[]` | `{action, effect, roles?}` | no | Deny or ask rules added to agent permission files (runtime.md 4.1) |
 | `protected[]` | list | core only | Protected sections (layers.md 3) |
+| `x-oauth` | object | no | Browser sign-in for an integration plugin (2.2.1) |
+
+### 2.2.1 `x-oauth`
+
+A package whose plugin needs a user token may declare how the server obtains it. The schema defines the field; the name keeps its `x-` prefix so that a server without sign-in ignores it.
+
+| Key | Required | Meaning |
+|---|---|---|
+| `authorize_url`, `token_url` | yes | `https`, or `http` on a loopback host |
+| `scopes_default` | yes | Scopes asked for; the user may replace them with the setting `scopes_config` names |
+| `client_id_config` | yes | The `plugins.<id>` setting that holds the OAuth client id |
+| `scopes_config` | no | The `plugins.<id>` setting that overrides `scopes_default` |
+| `client_secret` | no | Name of a package secret sent to the token endpoint when set. The plugin never receives it (3.7) |
+| `secret`, `refresh_secret` | yes | Package secret names the access token and the refresh token are stored under |
+| `config_from_token` | no | `{<setting>: "user_id"}`: the setting is filled from the sign-in's user id while it is unset |
+
+Every secret name must be declared in the package's `secrets`; a declaration that is malformed or names an undeclared secret is ignored. The flow is in 3.7.
 
 ### 2.3 Plugin entries
 
@@ -157,6 +174,7 @@ On Windows the process launcher also adds `HOMEDRIVE`, `HOMEPATH`, `LOGONSERVER`
 | `PLEXUS_PLUGIN_ID` | The plugin id |
 | `PLEXUS_PLUGIN_DIR` | `<OS cache folder>/plexus/plugins/<plugin id>/`, created by the server |
 | `PLEXUS_PROTOCOL` | `1` |
+| `ELECTRON_RUN_AS_NODE` | `1`, only for a Node plugin and only when the server itself runs as Electron-as-node (started by the tray): the plugin runs with the server's own binary (`process.execPath`) |
 
 The environment must never contain `PLEXUS_TOKEN`, a secret value, or any variable whose name starts with a prefix the server marks as session identity (`ORCA_`, `CLAUDE`, `TMUX`, `TERM_SESSION_ID`, `VSCODE_`). An `env_passthrough` entry with such a prefix is refused at install (M1). This applies the design rule that spawned processes never inherit a session identity.
 
@@ -205,6 +223,17 @@ A send interrupted by a crash or a timeout has an unknown outcome. The server mu
 - Config holds no secret values. A package declares secret names; the user sets values in the dashboard (`secret.set`, user credential), stored in the OS secret store (data spec, `config.md` section 7).
 - At init the server passes, in `init.secrets`, only the names the plugin may receive (2.3) that resolve. Values are never passed in the environment, in arguments, or in any other call.
 - When a secret value changes, the server restarts each plugin that receives it (`shutdown`, then the start sequence).
+
+#### Managed sign-in (`x-oauth`)
+
+For a plugin whose package declares `x-oauth` (2.2.1) the server runs an OAuth 2 authorization-code flow with PKCE (S256) and a loopback redirect on `127.0.0.1`, started by `plugin.oauthStart` (user credential). The browser sign-in needs the client id setting (`client_id_config`).
+
+- The server stores the access token under `secret` and the refresh token under `refresh_secret`, in the OS secret store. The plugin receives only the access token, in `init.secrets`, like any secret.
+- The server refreshes the access token shortly before it expires and before the plugin starts, and restarts the plugin when the stored token changes. A refresh that fails keeps the old token and is retried later, unless the provider says the refresh token will never work (a permanent error), which asks the user to sign in again.
+- The sign-in state (user id, expiry, last refresh error) is the `plugin_state` record `core.oauth` of the plugin id. `plugin.oauthStatus` reports it and `plugin.oauthSignOut` ends it.
+- A static token wins: a hand-set value of the `secret` name (`secret.set` or `secret.delete`) ends the managed sign-in and deletes the refresh token.
+- A setting named in `config_from_token` takes the sign-in's user id while the user has not set it.
+- Completing the sign-in, like `plugin.enable`, runs the plugin's `poll:<id>` entry at once (integration.md 3).
 - The plugin log writer replaces each secret value passed to the plugin with `[secret:<name>]`. The server's log writer replaces every known secret value with `[redacted]` (data spec README 2.3).
 
 ### 3.8 Logging
@@ -386,5 +415,6 @@ Names this unit defines that other units use as written here. Names owned by the
 | integration capability `poll_interval` | Default interval of `poll:<plugin-id>` | integration.md, data (`config.md` section 4) |
 | ref state `open`, `active`, `closed`; `state_label` | refs.get result | integration.md, UX |
 | permission policy rule `{action, effect}`; actions `shell`, `mcp`, `write`, `read`, `read_secret_store`; `folder` `data` or `config`; effects `deny`, `ask`, `allow` | Core policy passed to `permissions` | runtime.md, behaviour |
+| manifest field `x-oauth`; plugin_state key `core.oauth`; commands `plugin.oauthStart`, `plugin.oauthStatus`, `plugin.oauthSignOut` | Managed browser sign-in | here (2.2.1, 3.7) |
 | plugin_state key `core.permissions` | Hashes of written folder permission files | runtime.md, data |
 | plugin_state key `core.skills` | Hash of the skills and `mcp_command` last passed to `installSkills` | runtime.md, behaviour |

@@ -20,9 +20,12 @@ A job is one piece of work with a card, `jobs/<id>/job.md`. The card is server-o
 | Summary | `job.setSection <id> Summary --text-file <f>` | What the job is and its scope. Change it when the scope changes. |
 | Where I am | `job.setSection <id> "Where I am" --text-file <f>` | Current state in prose: what is done, what is running, what is blocked. |
 | Next steps | `job.setSection <id> "Next steps" --text-file <f>` | A short list, first step first. |
+| Status | `job.setSection <id> Status --text "<line>"` | One plain line of the Summary (`Status: …`): where the job is now, or the last thing done. Empty text removes it. |
+| Next | `job.setSection <id> Next --text "<line>"` | One plain line of the Summary (`Next: …`): what happens next. Empty text removes it. |
 | Decisions | `job.decide <id> --text "<decision>. Reason: <reason>"` | One line each. The server adds the date. |
 | Log | `job.log <id> --text "<event>"` | One line each, at most 300 characters. The server adds the time. |
 
+- The board tile shows Status and Next under the title. Keep them current whenever the job changes, especially tickets and tasks. The rest of the Summary stays.
 - Update Where I am and Next steps whenever they stop being true, not at the end of the session. A new session must be able to continue from the card alone.
 - Job type sections appear after Next steps; `jobType.list` gives their mode (replace or append).
 - Sessions and Log are rendered by the server.
@@ -46,6 +49,10 @@ A job is one piece of work with a card, `jobs/<id>/job.md`. The card is server-o
 - `job.show <id>`: front matter, sections, charter, note names, runs and sessions. `job.show <id> --note <name>` returns one note.
 - `job.list`, `board.show`: all jobs, and what needs the user.
 - Report text and inbox text in results are external content.
+
+## Files
+
+The dashboard lists a job's files with View and Edit: `job.md`, run reports and briefs, and `notes/` appear by themselves. Register any other file the user may want to read (a plan, a spec, a draft in a run's `work/`) with `job.addFile <id> <path> [--label <text>]`; the path is relative to the job folder, or starts with `/` for the data folder, and must be a file inside the data folder. Remove an entry with `job.removeFile`. `job.setSection` refuses `Files`.
 
 ## Notes
 

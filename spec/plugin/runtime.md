@@ -17,7 +17,9 @@ Capabilities: `{interactive, agent}`. `interactive` is true when `launch` can st
 
 ## 2. Model tiers
 
-Tiers are `cheap`, `default` and `deep`. `model({tier})` returns the id to pass to the harness or host. The user may override each tier in `plugins.<runtime plugin id>.models.<tier>`; the plugin must return the override when set. An unknown tier is `invalid`.
+Tiers are `cheap`, `default`, `deep` and `orchestrator`. `model({tier})` returns the id to pass to the harness or host. The user may override each tier in `plugins.<runtime plugin id>.models.<tier>`; the plugin must return the override when set. An unknown tier is `invalid`.
+
+The `orchestrator` tier is the model of the orchestrator session (`session.startOrchestrator`). Without an override it is the `default` tier's model. A plugin may answer the `orchestrator` tier with its `default` model itself (`runtime-claude-code` does), or answer `invalid`; when the answer is not `ok`, the core asks for the `default` tier instead. `runtime-claude-code` adds `models.orchestrator` to its config schema (no default value). The API's `Tier` and the `sessions.tier` column stay `cheap`, `default` and `deep`: an orchestrator session stores no tier.
 
 ## 3. launch
 

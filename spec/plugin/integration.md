@@ -38,13 +38,15 @@ Params `{config, cursor, jobs}`. Result `{ok, items, cursor, sets?, more?}`.
 | Rule | |
 |---|---|
 | PL1 | `cursor` is the string the plugin returned last time, or null on the first poll. The core stores it only when the result is `ok` |
-| PL2 | First poll (null cursor): the plugin must return no historical events. It returns current members of its sets and a cursor positioned at "now" |
+| PL2 | First poll (null cursor): the plugin must return no historical events, unless its config asks for a backfill (Slack: `backfill_hours`, section 7); the first poll then returns the history since that time, with events. Otherwise it returns current members of its sets and a cursor positioned at "now" |
 | PL3 | `items` holds new or changed things since the cursor. Each `key` is stable for the external thing; the core upserts inbox rows by the source (the scheduler entry id) and `key`. Returning the same item twice is harmless |
 | PL4 | `event` describes what changed (`{type, text, by?}`) and is appended to the item's event list. Events caused by the user's own account should be omitted |
 | PL5 | `sets` maps a set name to the complete list of keys now in it. A key that was in the previous result for that set and is absent now leaves the inbox (data spec, `state.md` section 2.2, `left_set`). A set not returned keeps its last membership |
 | PL6 | `more: true` asks the scheduler to call again at once with the new cursor, at most 10 times in a row |
 | PL7 | `jobs` lists open jobs with their `tracked` refs. The plugin should report changes to those refs as items with `refs` naming them, so the core can route them to the job |
 | PL8 | `rate_limited` with `retry_after_s` makes the scheduler skip the entry until then |
+
+The scheduler calls `poll` through the entry `poll:<plugin id>`. Disabling the plugin (`plugin.disable`) deletes its stored cursor, so a later enable is a first poll again. `plugin.enable`, and a completed browser sign-in (plugin README 3.7), run the entry at once, as `schedule.run` does, instead of waiting for the next slot; they never overlap a poll that is running, and a conflict or a missing entry is ignored.
 
 `body`, `summary`, `title` and `event.text` are external content. The core stores them with the source and shows them to agents only inside the external-content envelope.
 
@@ -81,11 +83,17 @@ A `timeout` or `crashed` result means the outcome is unknown. The action becomes
 
 ## 5. Worked example: GitHub (`integration-github`, v1)
 
-Secret `github_token`. Config: `{repos: [owner/name], me: <login>, api_url?, allow_default_branch_push?}`. Capabilities `{refs, poll, actions: true, ref_kinds: [pr, issue]}`. Timeouts: `poll` 120 s, `actions.send` 300 s.
+Secret `github_token`. Config: `{me: <login>, repos?: [owner/name], watch?, ignore_authors?, own_pr_events?, api_url?, allow_default_branch_push?}`. Capabilities `{refs, poll, actions: true, ref_kinds: [pr, issue]}`. Timeouts: `poll` 120 s, `actions.send` 300 s.
 
 **refs.** `parse` recognises `https://github.com/<o>/<r>/pull/<n>`, `…/issues/<n>` and `<o>/<r>#<n>`; ids are `<o>/<r>#<n>`, kind `pr` or `issue`. `get` maps PR state: draft or open without review → `open`; open with reviews or checks running → `active`; merged or closed → `closed`, `state_label` `merged` or `closed`. `attention` is "review requested" when the user is a requested reviewer, "changes requested" or "CI failed" on the user's own PRs.
 
-**poll.** Cursor `{"since": <ISO time>}`. Reads the open members of the sets `review_requested` (`review-requested:<me>`) and `assigned` (issues and PRs with `assignee:<me>`) in full on every poll, with no time filter, as PL5 requires. Reads `author:<me>` PRs updated since `since` minus 2 minutes, plus each tracked ref. Events come only from things updated since `since` minus 2 minutes. Searches are limited to the configured `repos`; tracked refs are read wherever they are. Items: key `<o>/<r>#<n>`, kind `pr` or `issue`, event types `opened`, `review_requested`, `commented`, `reviewed`, `checks_failed`, `merged`, `closed`. Sets: `review_requested`, `assigned`.
+**poll.** Cursor `{"since": <ISO time>}`. Reads the open members of the sets `review_requested` (`review-requested:<me>`) and `assigned` (issues and PRs with `assignee:<me>`) in full on every poll, with no time filter, as PL5 requires. Reads `author:<me>` PRs updated since `since` minus 2 minutes, plus each tracked ref. Events come only from things updated since `since` minus 2 minutes. Searches are limited to the configured `repos`; when `repos` is unset they cover every repository the token can see. Tracked refs are read wherever they are. Items: key `<o>/<r>#<n>`, kind `pr` or `issue`, event types `opened`, `review_requested`, `commented`, `reviewed`, `checks_failed`, `merged`, `closed`. Sets: `review_requested`, `assigned`, as far as they are watched.
+
+Three options shape the poll:
+
+- `watch` (any of `own_prs`, `review_requested`, `assigned`; default all three) chooses which searches run: `own_prs` is the `author:<me>` search and its events. A search that is off is not run and its set is not reported, so members it added to the inbox earlier keep their membership (PL5). `sets` lists only the watched sets.
+- `ignore_authors` (login patterns, exact or with `*`, compared case-insensitively) drops what a matching author wrote. A found PR or issue whose author matches is not an item and raises no event; it is not in `sets`, so it leaves the inbox if it was there. A `commented` or `reviewed` event whose author matches is not raised. Tracked refs are never filtered by author.
+- `own_pr_events` (a subset of the event types) restricts the events reported for pull requests the user authored to those types; the item still updates. Unset reports all.
 
 **actions.**
 
@@ -135,8 +143,11 @@ A failed validate check returns `invalid` with `field` at the target property it
 
 The design gives the actions, poll keys, refs and validation. This unit adds:
 
-- Config schema: `{member_id: string, channels: [channel id]}`; secret `slack_token`.
-- **poll.** Cursor: `{"<channel id>": "<latest ts>", "mentions": "<ts>"}`. Mentions come from the search API for `<@member_id>`; channel messages from each channel's history since its ts. Set: none. Items keyed `<channel>:<ts>`, kind `message`, title = first line (at most 120 characters). Events: `posted` (a new message in a watched channel) and `mentioned` (a message that mentions `member_id`); `by` is the author's member id; a message that is both is `mentioned`.
+- Config schema: `{member_id?: string, channels: [channel id], backfill_hours?: number, oauth_client_id?: string, oauth_scopes?: [string]}`. `member_id` is optional: unset, it is the member id Slack's authentication test returns for the token, or the id of the user who signed in. `backfill_hours` is 0 to 168 (default 0); a value outside the range or not a number is `invalid`. `oauth_client_id` and `oauth_scopes` configure the browser sign-in (plugin README 2.2.1).
+- Secrets: `slack_token`, the only secret the plugin receives, set by the sign-in or by hand; `slack_refresh_token` and `slack_client_secret`, package secrets the plugin never receives (the manifest's `x-oauth` names them). The plugin declares `timeouts`: `poll` 120 s, `actions.send` 300 s.
+- **poll.** Cursor: `{"<channel id>": "<latest ts>", "mentions": "<ts>"}` plus the keys below. Channel messages come from each watched channel's history since its ts. Mentions come from the search API for `<@member_id>` when the token can search; when Slack answers `missing_scope` to that search, mentions come from a scan of the watched channels and the user's direct and group conversations (`users.conversations` with types `im,mpim`, at most 100), with one cursor key per conversation, named by its conversation id. The `mentions` key is kept for a token that can search. Set: none. Items keyed `<channel>:<ts>`, kind `message`, title = first line (at most 120 characters). A poll after the first carries no `event` on its items. A backfill poll (below) carries events: `posted` (a message in a watched channel) and `mentioned` (a message that mentions `member_id`); `by` is the author's member id; a message that is both is `mentioned`.
+- **backfill.** On a first poll (null cursor) with `backfill_hours` above 0, the plugin positions each watched channel's cursor and the mentions or scan cursor at now minus that many hours, instead of at the latest message, and returns the messages since then. Every other poll, and a value of 0, follow PL2.
+- **direct-conversation scan.** Without `search:read` the scan never reads every conversation on every poll. A baseline poll (null cursor, no backfill) lists the `im,mpim` conversations once and reads none; the cursor key `_dm_floor` records Slack's time then. Later polls read only the conversations whose own cursor moved in the last 3 days, and make a full pass over every conversation at most hourly (the cursor key `_dm_listed` records the last complete listing). Reads run 4 at a time, honour `Retry-After` within the poll's budget, and stop starting new reads at 80 % of the poll timeout: the result has `more: true` and an unread conversation keeps its cursor. A direct-message mention can therefore reach the inbox up to an hour late. The keys `_dm_floor` and `_dm_listed` are opaque to the core.
 - **refs.** Kind `message`, id `<channel>:<ts>`; `get` returns state `open` always.
 - **actions.** `message.post {channel}` and `message.reply {channel, thread_ts}`; content is message text in the system's markup. `validate` fails with `invalid` (field `/target/channel`) if the user is not a member. `send` returns the permalink.
 - `agent_policy`: none; the chat MCP tools are covered by the core rule on MCP tools.
