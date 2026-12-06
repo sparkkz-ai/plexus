@@ -12,7 +12,7 @@ Route `#/settings/<tab>`. A tab list on the left (a select on phones). Every cha
 | Storage | `storage` | §1.4 |
 | Backup | `backup` | §1.5 |
 | Doctor | `doctor` | §2 |
-| Board | `board` | Work columns: a YAML editor of the `board.columns` value validated against `schemas/board-config.schema.json`, saved with `config.set {key: board.columns, value}`. The tab shows the columns as the board would draw them beside the editor. |
+| Board | `board` | Work columns: a YAML editor of the `board.columns` value validated against `schemas/board-config.schema.json`, saved with `config.set {key: board.columns, value}`. The tab shows the columns as the board would draw them beside the editor. This is the legacy setting (`board.md` §1.3); the rows of the board (`board.rows`) have no editor here and are set in `plexus.yaml` or with `config.set`. |
 | Config proposals | `proposals` | `proposals.md` §1 |
 | Appearance | `appearance` | Theme: System, Light, Dark (per browser) |
 
@@ -72,6 +72,42 @@ Data: `plugin.list` → `plugins: [{id, interface, package, version, protocol, s
 | Remove | `package.remove {id}` | Confirm lists the package's plugins and secrets |
 
 Plugin `state` is `stopped`, `starting`, `ready`, `failed` or `disabled`. A plugin log is under `.plexus/`, which `file.open` refuses; the row shows the path to copy.
+
+Each plugin row that has a config schema, declared secrets or a sign-in gets a **Settings** button that opens a section under the row (§1.2.1).
+
+#### 1.2.1 Plugin settings
+
+The section is a form drawn from the plugin's `config.schema.json` (`config_schema` in `plugin.list`):
+
+| Schema | Control |
+|---|---|
+| `string`, `number`, `integer` | Text or number input |
+| `boolean` | A select with "(default: <x>)", `true` and `false` |
+| `enum` | A select with "(default: <x>)" and the values |
+| array of scalars | Rows with Add and Remove |
+| object | A fieldset |
+| `additionalProperties` map | Key and value rows with Add and Remove |
+
+`description` is the field's help text, `required` a red asterisk, and `default` the placeholder. Empty text or the "(default)" choice means unset and removes the key. Anything the form cannot draw (`oneOf`, arrays of objects, free-form objects, objects holding keys the schema does not name, depth over 4) is a YAML text area for that property.
+
+- Values come from `config.show {key: plugins.<id>}`. Save sends one `config.set {key: plugins.<id>.<property>, value}` per changed top-level property (`null` removes it). An `invalid` result shows the server's message at the field named in `details.errors`. A value that `config/local.yaml` or the environment sets is marked "a change here does not apply" (`config.show` reports the layer).
+- The plugin reads its settings at start. After a save the section shows "Saved. Restart the plugin to use the new settings." with a **Restart <id>** button (`plugin.restart`). A save does not restart the plugin itself.
+- Declared secrets are rows "<name> required set|missing" with **Set**, **Replace** and **Remove** (`secret.set`, `secret.delete`; the Credentials tab's rules, §1.3): a typed value is cleared after the call and never shown again.
+- A form that is being edited survives a refetch of the tab; the page does not overwrite it.
+- The form reloads the plugin's config after Enable, Disable and sign-out, and on the events `schedule.run`, `plugin.state` and `config.changed`, but not while the form is being edited: Disable can reset a setting the plugin owns, so the form shows the server's values, not its own.
+- A dot in a map key cannot be told from nesting in `config.show` output, so such a key reads as nested.
+
+#### 1.2.2 Sign in
+
+A plugin that has an `oauth` entry in `plugin.list` (`oauth.client_id_config` names the setting that holds its client id) has a "Sign in" part in its Settings:
+
+| Part | Behaviour |
+|---|---|
+| Status line | "Not signed in.", "Waiting for you to finish in the browser…", or "Signed in as <user id>. The token refreshes automatically." Read from `plugin.oauthStatus {id}`, every 1.5 s while waiting. A last error adds " Last problem: <error>." With the client id unset the first reads "Not signed in. Set <the client id setting> in Settings first." |
+| Sign in / Sign in again | `plugin.oauthStart {id}`; the page opens the returned address in a new tab and shows it as a link in case the browser blocked the tab. A refusal (for example no client id) shows its message. When the status becomes signed in, a toast "Signed in to <id>. The plugin restarts." shows. |
+| Sign out | After a confirm, `plugin.oauthSignOut {id}` |
+
+The form reloads after Sign in and Sign out (§1.2.1).
 
 Add package flow:
 
@@ -225,3 +261,11 @@ UX-settings-09. Given the sign-in screen, then a pasted link with another origin
 UX-settings-10. Given a 401 while a section edit is unsaved, then the signed-out modal shows and the text is kept.
 UX-settings-11. Given a first load with a missing integration secret, then `#/setup` opens, Done is enabled when no check is `✕`, and the setup does not open again after Done or Skip.
 UX-settings-12. Given the Board tab, then `board.columns` that fail `schemas/board-config.schema.json` cannot be saved, and valid ones are saved with `config.set`.
+UX-settings-plugin-01. Given a plugin with a config schema, then its Settings section is a form drawn from the schema, saved property by property with `config.set`.
+UX-settings-plugin-02. Given a refusal from the server or a bad entry, then it shows next to its field; arrays and nested objects work as lists and fieldsets.
+UX-settings-plugin-03. Given a declared secret, then it shows set or missing; Set, Replace and Remove call `secret.set` and `secret.delete`, and the value is never shown.
+UX-settings-plugin-04. Given a schema the form cannot draw, then that property is a YAML text area; the plugin's state and controls stay, and a form in progress survives a refresh.
+UX-settings-plugin-05. Given a plugin with `oauth`, then Sign in starts the flow, shows the address as a link, follows the status and offers Sign out.
+UX-settings-plugin-06. Given no client id, then the status says to set it and the server's refusal shows.
+UX-settings-plugin-07. Given a real server and the real Slack integration manifest, then Sign in round-trips through a fake Slack and the plugin starts with the token.
+UX-settings-plugin-08. Given Disable on a plugin, then the form shows the server's reset values without a page refresh.

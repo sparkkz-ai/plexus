@@ -4,41 +4,66 @@ Route `#/board`. Data: `board.show` with the active filters. Every card on the b
 
 ## 1. Board
 
+The board is drawn as **rows**, top to bottom. A row holds **sections** side by side; a section is one lane of cards. Each row has a bar with a collapse toggle, the row title and its card count. The Inbox is the "To triage" strip across the top of the first row, and the Outbox is a row of its own before the last row (§1.2). The status of a job decides where it sits through the section rules (§1.3), not through fixed columns.
+
 ### 1.1 Wireframe (desktop)
 
 ```
-┌ Filter: [ node        ] Label [project:build ▾] Type [any ▾] [⚑ Needs you] [⧗ Pending] ┐
-├──────────────┬───────────────┬───────────────┬───────────────┬──────────────┬─────────────┬──────────────┤
-│ Inbox 3      │ Reviews 2     │ To do 4    +  │ Active 3      │ Waiting 2    │ Parked 1    │ Done 5       │
-│──────────────│───────────────│───────────────│───────────────│──────────────│─────────────│──────────────│
-│ ┌──────────┐ │ ┌───────────┐ │ ┌───────────┐ │ ┌───────────┐ │ ┌──────────┐ │ ┌─────────┐ │ ┌──────────┐ │
-│ │ tile     │ │ │ tile      │ │ │ tile      │ │ │ tile      │ │ │ tile     │ │ │ tile    │ │ │ tile     │ │
-│ └──────────┘ │ └───────────┘ │ └───────────┘ │ └───────────┘ │ └──────────┘ │ └─────────┘ │ └──────────┘ │
-│ …            │ …             │ …             │ …             │ …            │             │              │
-└──────────────┴───────────────┴───────────────┴───────────────┴──────────────┴─────────────┴──────────────┘
+┌ Filter: [ node ] Label [any ▾] Type [any ▾] [⚑ Needs you] [⧗ Pending] ──────────────────────────────────┐
+├ ▾ Incoming  5 cards                                github: ok 10:42   slack: ok 10:41 ───────────────────┤
+│ ┌ To triage 2 ──────────────────────────────────────────────────────────────────────────────────────────┐ │
+│ │ ┌ tile ─────────────────┐ ┌ tile ─────────────────┐                                                   │ │
+│ │ │ … [Create job] [Dismiss]│ │ … [Start review] [Dismiss]│                                              │ │
+│ │ └───────────────────────┘ └───────────────────────┘                                                   │ │
+│ └───────────────────────────────────────────────────────────────────────────────────────────────────────┘ │
+│ ┌ FYI 1 ───────┐ ┌ Alerts 1 ────┐ ┌ Reviews 1 ─────┐                                                     │
+│ │ tile         │ │ tile         │ │ tile           │                                                     │
+│ └──────────────┘ └──────────────┘ └────────────────┘                                                     │
+├ ▾ In progress  4 cards ───────────────────────────────────────────────────────────────────────────────────┤
+│ ┌ Tickets 2 ──────────────────────┐ ┌ Tasks 2 ────────────────────────┐                                 │
+│ │ tile  tile                      │ │ tile  tile                      │                                 │
+│ └─────────────────────────────────┘ └─────────────────────────────────┘                                 │
+├ ▾ To do  5 cards ─────────────────────────────────────────────────────────────────────────────────────────┤
+│ ┌ To do 3  + ─────────────────────┐ ┌ Pending 2 ──────────────────────┐                                 │
+│ └─────────────────────────────────┘ └─────────────────────────────────┘                                 │
+├ ▾ Outbox  1 card ───────────────────────────────────────────────────────────  Open the Outbox ──────────┤
+├ ▸ Done / Parked  6 cards ─────────────────────────────────────────────────────────────────────────────────┤
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Columns are 280 px wide, scroll vertically on their own, and the board scrolls horizontally when they do not fit. Phones: one column at a time (`README.md` §11).
+Sections are grey lanes that share the row's width, with the tiles in a grid inside. A section is at least 320 px wide and its tile grid has columns of at least 300 px, so a tile's title, type chip and id are not cut short; the tile foot wraps and chips never shrink. The page scrolls vertically. Phones: the row bars are hidden, one section is shown at a time and the section switcher lists every section (`README.md` §11).
 
-### 1.2 Columns
+### 1.2 Rows and sections
 
-Left to right:
+Rows come from the settings key `board.rows` (`schemas/board-config.schema.json`; the data specification owns the key). Absent or empty, the default rows are:
 
-| # | Column | Holds | Order |
-|---|---|---|---|
-| 1 | Inbox | Inbox items with status `new` (`inbox.list`), and reminders not linked to a job that are due within 24 h (`reminder.list`). The page builds their cards (§2). | Due reminders first by `at`, then items by `received` descending |
-| 2 | Work columns | `board.show` columns of kind `work`, in `board.columns` order | `rank` ascending |
-| 3 | To do | Column `todo` of `board.show` | `rank` |
-| 4 | Active | Column `active` | `rank` |
-| 5 | Waiting | Column `waiting` | `rank` |
-| 6 | Parked | Column `parked` | `rank` |
-| 7 | Done | Column `done`: done jobs not yet archived (the server archives them after `jobs.archive_after_days`, default 14) | `rank` |
+| Row | Sections (`match`) | Collapsed at first |
+|---|---|---|
+| Incoming (`incoming`) | FYI (`status: todo`, `type: fyi`), Alerts (`todo`, `alert`), Reviews (`todo`, `review`) | no |
+| In progress (`progress`) | Tickets (`active`, type `ticket`), Tasks (`active`) | no |
+| To do (`todo`) | To do (`todo`), Pending (`waiting`) | no |
+| Done / Parked (`done`) | Done (`done`), Parked (`parked`) | yes |
 
-Status columns have fixed ids equal to the status (`todo`, `active`, `waiting`, `parked`, `done`) and fixed titles. They cannot be renamed, removed or reordered. Each column header shows its title and the number of cards shown.
+The page adds the rest:
 
-### 1.3 Work columns
+| Part | Holds | Order |
+|---|---|---|
+| To triage strip | Inbox items with status `new` (`inbox.list`), and reminders not linked to a job that are due within 24 h (`reminder.list`). The page builds their cards (§2). It is the first section of the first row and is shown only while it holds a card: there is no empty "Nothing here". | Due reminders first by `at`, then items by `received` descending |
+| Job sections | The sections of `board.show` `rows`, in row and section order | `rank` ascending |
+| Other | A section `unplaced` added by the server to the last row for jobs no section matches, so no job is hidden | `rank` |
+| Outbox row | One section "Outbox": compact cards for outward actions awaiting the user (state `submitted`, awaiting `user`) and failed ones (`outbox.list`), newest first, each opening `#/action/<id>`. The row bar has the link "Open the Outbox" (`#/outbox`); an empty section reads "Nothing waiting". The Outbox takes no drops. | Before the row `done`, else last |
 
-A work column is `{id, title, match}` in the settings key `board.columns` (`schemas/board-config.schema.json`; the data specification owns the key). `match` is an object whose criteria must all match:
+The To do section carries the `+` that opens the New job form (§1.7); it is the first section whose rule is plain `todo` with no type or label criterion.
+
+Each row bar shows the row title and the number of cards in it, and toggles the row. The row's open or closed choice is kept per browser in `localStorage` key `px.board.rows` (row id to collapsed); with no choice the row's `collapsed` setting applies. Each section header shows its title and card count. Sections have ids; the default section ids are `fyi`, `alerts`, `reviews`, `tickets`, `tasks`, `todo`, `pending`, `done`, `parked`.
+
+The first row's bar also shows the **integration health**: one entry per integration plugin, `<plugin>: <last poll exit> <hh:mm>` (for example `github: ok 10:42`), from `plugin.list` and `schedule.list` (`poll:<plugin>`); `<plugin>: disabled` or `: failed` for a plugin in that state. A failed poll shows its error (`last_error`, else `last_reason`) after the entry and as its tooltip, in `--px-warn`. A job that has a live `job_orchestrator` session (`session.list {state: [live]}`) carries the tag "Job orchestrator" and an accent outline on its tile. The page refreshes both on `session.*`, `schedule.run` and `plugin.state` events.
+
+`board.show` still returns the legacy `columns` (status columns and the `board.columns` work columns, §1.3); the page draws `rows`. A server that returns no `rows` is drawn as Incoming (work columns), In progress (Active, Waiting), To do (To do, Parked) and Done.
+
+### 1.3 Section rules
+
+A section is `{id, title, match}`. `match` is an object whose criteria must all match:
 
 | Criterion | Matches a card when |
 |---|---|
@@ -51,46 +76,70 @@ A work column is `{id, title, match}` in the settings key `board.columns` (`sche
 
 A criterion that is absent matches every card. Placement is made by the server in `board.show`:
 
-1. For each job, the work columns are tested in config order. The job goes in the first work column whose `match` is true for it.
-2. Otherwise the job goes in its status column.
-3. Each job appears in exactly one column.
+1. For each job, the sections are tested in row order, then section order. The job goes in the first section whose `match` is true for it. A section id used twice keeps its first. This is why the default To do section holds the `todo` jobs the Incoming sections did not claim.
+2. A job no section matches goes in the section `unplaced` ("Other") of the last row.
+3. Each job appears in exactly one section.
 
 Worked example:
 
 ```yaml
 board:
-  columns:
-    - id: reviews
-      title: Reviews
-      match: {type: [review], status: [todo, active]}
-    - id: build
-      title: Build work
-      match: {status: [active], labels_all: ["project:build"]}
+  rows:
+    - id: work
+      title: Work
+      sections:
+        - id: reviews
+          title: Reviews
+          match: {type: [review], status: [todo, active]}
+        - id: build
+          title: Build work
+          match: {status: [active], labels_all: ["project:build"]}
+        - id: rest
+          title: Everything else
+          match: {status: [todo, active, waiting]}
 ```
 
-With these columns, job `node22` (`type: task`, `status: active`, `labels: [project:build]`) goes in Build work. If its status becomes `waiting`, it goes in Waiting, because the rule needs `active`. A job of type `review` in `todo` goes in Reviews.
+With these rows, job `node22` (`type: task`, `status: active`, `labels: [project:build]`) goes in Build work. If its status becomes `waiting`, it goes in Everything else, because the Build rule needs `active`. A job of type `review` in `todo` goes in Reviews.
 
-A **label column** is a work column whose `match` has exactly one label criterion with exactly one label (`labels_all: [L]` or `labels_any: [L]`). Only label columns accept drops (§1.4). The page may add or remove only that one label to make a job match.
+A **label section** is a section whose `match` has exactly one label criterion with exactly one label (`labels_all: [L]` or `labels_any: [L]`). A drop on a label section adds that one label (§1.4). A **typed section** has a `type` criterion.
+
+The older setting `board.columns` (work columns `{id, title, match}`, same `match`) still fills the legacy `columns` of `board.show` and has no effect on the rows. Settings > Board edits it (`settings.md` §1).
 
 ### 1.4 Drag and drop
 
-A drag starts after the pointer moves 6 px with the button held, or after a 300 ms long press on touch-capable desktops. While dragging, valid columns are outlined in `--px-accent`; invalid columns are dimmed and show the reason on hover.
+A drag starts after the pointer moves 6 px with the button held, or after a 300 ms long press on touch-capable desktops. While dragging, sections that take the card are outlined in `--px-accent`; the others are dimmed and show the reason on hover.
+
+A drop on a section sets the job's status to the first value of the section's `match.status` when the job's status is not in it, and applies the `job.move` rules of that status.
 
 | Drag | Drop on | Command | Rules |
 |---|---|---|---|
-| Job tile | Same column, new position | `job.move {id, before, after, expect_rev}` | `before` or `after` is the id of the neighbour at the drop point that has the job's status; neither is sent when no such neighbour exists (the job takes the last rank of its status) |
-| Job tile | Status column `todo`, `active`, `parked` | `job.move {id, before?, after?, status}` | If the job is in a label column, its label is removed in the same call (`remove_labels`) |
-| Job tile | Waiting | Prompt "Waiting on", then `job.move {id, before?, after?, status: waiting, waiting_on}` | `waiting_on` is required; Cancel aborts the move |
-| Job tile | Done | Dialog: outcome `Completed` (default) or `Cancelled`; Cancelled needs a confirm. Then `job.move {id, status: done, outcome}` | No neighbour is sent |
-| Job tile | Label column `T` | `job.move {id, before?, after?, add_labels: [T.label], remove_labels: [S.label]?, status?}` | `status` is the first value of `T.match.status` when the job's status is not in it. Refused, before any call, when another criterion of `T.match` is false for the job. |
-| Job tile | Non-label work column | Not allowed | Tooltip: "This column is filled by a rule; edit the card to match it" |
-| Job tile | Inbox | Not allowed | |
-| Inbox tile | A status or label column | Opens the Accept form (`inbox-outbox.md` §1.3) prefilled with that column's label; after `inbox.accept`, the page calls `job.move {id, status}` when the target status is not `todo` | Nothing changes until the form is submitted |
-| Done tile | Any other column | As a job tile; `job.move` clears the outcome | |
+| Job tile | Same section, new position | `job.move {id, before, after, expect_rev}` | `before` or `after` is the id of the neighbour at the drop point that has the job's status; neither is sent when no such neighbour exists (the job takes the last rank of its status) |
+| Job tile | A section whose rule takes it | `job.move {id, before?, after?, status?, type?, add_labels?, remove_labels?}` | `status` as above. If the job leaves a label section, that label is removed in the same call (`remove_labels`); dropping on a label section adds its label. `type` changes the job's type as below. |
+| Job tile | A section whose status is `waiting` | Prompt "Waiting on", then `job.move {id, before?, after?, status: waiting, waiting_on}` | `waiting_on` is required; Cancel aborts the move |
+| Job tile | A section whose status is `done` | Dialog: outcome `Completed` (default), `Cancelled` or `Dismissed`; Cancelled needs a confirm, Dismissed none. Then `job.move {id, status: done, outcome}` | No neighbour is sent |
+| Job tile | A section the card cannot match | Not allowed | Tooltip: "The card does not match this column's rule" |
+| Job tile | Other | Not allowed | Tooltip: "These jobs match no section; edit the card or the board rows" |
+| Job tile | To triage strip | Not allowed | Tooltip: "Only new items and due reminders show in the Inbox" |
+| Job tile | Outbox | Not allowed | Tooltip: "The Outbox row shows actions waiting for you" |
+| Inbox tile | A section whose status is `todo`, `active` or `parked` | Opens the Accept form (`inbox-outbox.md` §1.3) prefilled with the section's label and, for a typed section, its first type; after `inbox.accept`, the page calls `job.move {id, status}` when the target status is not `todo` | Nothing changes until the form is submitted. A section of another status is refused: "Accept the item into To do, Active or Parked first". |
+| Done tile | Any other section | As a job tile; `job.move` clears the outcome | |
 
-`before` and `after` are never both sent. After the command returns, the page applies the next `board.show`. If the server placed the card in a different column from the drop target, the page shows "node22 is in <column>".
+**Type.** A drop can change the job's type, in the same `job.move` as its status and rank (`type` is an argument of `job.move` and `job.setFields`). On a typed section the job takes the section's first type, unless its type is one of the section's types. On a section with no type rule, a job whose type some other section selects becomes `task` when the section takes `active` jobs (Tasks), or when the job would be placed back in a typed section above it (To do); Pending, Parked and Done keep the type. A change shows the tooltip "Drop to make this a <type>". A drop is refused when the job still fails the section's other criteria after the type change (labels aside).
 
-The **Move menu** (tile `⋯` button, key `m`) offers the same moves without dragging: Move to <each allowed column>, Move to top, Move up, Move down, Move to bottom. Up, down, top and bottom use `job.move` with the new neighbours.
+`before` and `after` are never both sent. After the command returns, the page applies the next `board.show`. If the server placed the card in a different section from the drop target, the page shows "node22 is in <section>".
+
+### 1.4.1 Card menu
+
+The tile's `⋯` button (accessible name "Actions for <id>", key `m`) and a right-click on a job tile (not with Shift) open one dropdown menu (`role=menu`) under the button or at the pointer. It lists, in groups separated by a rule:
+
+1. Move to <each other section that takes the card>, by the same rules as a drop. The menu offers no section that refuses the card.
+2. Move to top, Move up, Move down, Move to bottom (`job.move` with the new neighbours).
+3. Labels… (a dialog with the label editor, §1.6) and Chat about this (opens the Chat panel and adds `About job:<id> (<title>): ` to the message box).
+4. The actions that packages contribute (`contributions.md`).
+
+Arrow keys move through the items, Home and End go to the ends, Enter runs one, Escape and a click outside close the menu, Tab closes it, and focus returns to `⋯`. There is no "Open workspace": no command shows a session's workspace.
+
+Alt+Left and Alt+Right move the focused card to the previous or next section that takes it (`README.md` §12.1).
 
 ### 1.5 Filters
 
@@ -102,18 +151,18 @@ The **Move menu** (tile `⋯` button, key `m`) offers the same moves without dra
 | Needs you | Cards whose `attention` is not null | The page, on the cards returned | `needs=1` |
 | Pending | Cards whose `pending` is true | The page, on the cards returned | `pending=1` |
 
-Filters are kept in the hash (`#/board?label=project:build&needs=1`) so a filtered board can be bookmarked. `Esc` in the text box clears it.
+The header's Project select (Board only, `README.md` §3) sets the Label filter to a `project:` label. The page applies the Text filter to the inbox cards' title and text; a Label or Type filter hides them all. Filters are kept in the hash (`#/board?label=project:build&needs=1`) so a filtered board can be bookmarked. `Esc` in the text box clears it.
 
 ### 1.6 Labels and projects
 
 - A project is the label `project:<name>`. A tile shows the project name without the prefix as its first chip. The popup shows labels in two groups: Project and Labels.
-- The label editor is in the popup header: chips with `×` to remove, and an input with suggestions from the labels on the board. Enter adds. Each change calls `job.setFields {id, add_labels, remove_labels, expect_rev}`.
+- The label editor is in the popup header and in the card menu's Labels… dialog: chips with `×` to remove, and an input with suggestions from the labels on the board. Enter adds. Each change calls `job.setFields {id, add_labels, remove_labels, expect_rev}`.
 - Labels are validated by the server against the data specification's label rule; an `invalid` result shows the message under the input.
 - A job may have at most one `project:` label; adding a second replaces the first in one `job.setFields` call, after a confirm "Move node22 from project build to project ci?".
 
 ### 1.7 New job
 
-The `+` in the To do header opens:
+The `+` in the To do section header opens:
 
 ```
 ┌ New job ───────────────────────────────────────┐
@@ -135,11 +184,11 @@ The `+` in the To do header opens:
 
 | State | Shown |
 |---|---|
-| Loading | Each column shows 3 skeleton tiles |
+| Loading | Each section shows 3 skeleton tiles |
 | Empty board (no jobs, no inbox) | Centre text: "No jobs yet. Create one with + in To do, or accept an item from the inbox." |
-| Empty column | "Nothing here" in `--px-muted` |
+| Empty section | "Nothing here" in `--px-muted` dashed box; the Outbox says "Nothing waiting"; the To triage strip is not shown |
 | Error | `README.md` §5 |
-| Offline | Tiles greyed; drag disabled; Move menu disabled |
+| Offline | Tiles greyed; drag disabled; card menu disabled |
 
 ## 2. Card model
 
@@ -152,22 +201,24 @@ The server builds one card model per job in `board.show`. The schema is `schemas
 | `title` | string | Job title; item title; action summary; reminder text |
 | `tile` | string | One-line tile text: the first line of the job card's `## Card` section |
 | `status` | string or null | Job status, inbox status or action state |
-| `outcome` | string or null | `completed` or `cancelled` for a done job; else null |
+| `outcome` | string or null | `completed`, `cancelled` or `dismissed` for a done job; else null |
 | `waiting_on` | string or null | What a waiting job waits on; else null |
 | `labels` | string[] | Labels; the project is the `project:<name>` label |
 | `refs` | ref[] | `{system, kind, id, role}`; title, state and url come from `ref.get` |
 | `pending` | boolean | A request about this card has no answer yet |
 | `attention` | string or null | Why the card needs the user |
+| `status_line` | string, optional | The first `Status:` line of the job's Summary, at most 200 characters; present only when the Summary has one |
+| `next_line` | string, optional | The first `Next:` line of the Summary, at most 200 characters; present only when the Summary has one |
 | `rank` | string or null | Job rank, never shown |
 | `rev` | string or null | Job revision, sent as `expect_rev` when reordering (README section 10); null for other cards |
 | `ext` | object | `ext.<plugin-id>.*` fields; unknown to the core |
 | `updated` | timestamp | When the card's source last changed |
 
-The page builds inbox cards from `inbox.list` (`kind: inbox:<source>`, for an integration poll `inbox:<system>`, `title`, `tile` = the item's summary, `status`, `refs`) and reminder cards from `reminder.list` (`kind: reminder`, `title` = the text, `tile` = the due time). They have the same fields, so renderers treat all cards alike.
+The page builds inbox cards from `inbox.list` (`kind: inbox:<source>`, for an integration poll `inbox:<system>`, `title`, `tile` = the item's summary, `status`, `refs`, and the item's `url`, `key` and kind for the buttons and the title link) and reminder cards from `reminder.list` (`kind: reminder`, `title` = the text, `tile` = the due time). They have the same fields, so renderers treat all cards alike.
 
 Fields the table does not settle for each source:
 
-- Job card: `attention` is `Approve: <summary>` of the earliest action of the job in state `submitted` awaiting the user, else null.
+- Job card: `attention` is `Approve: <summary>` of the earliest action of the job in state `submitted` awaiting the user, else null. `status_line` and `next_line` come from the Summary section (`data` specification, job card); they are absent when the Summary has no such line.
 - Action card: `tile` is `<integration> <action>`; `refs` and `labels` are `[]`; `attention` is `Approve: <summary>` when the action is submitted and awaiting the user, else null; `updated` is the action's `updated`; `rank` is null.
 - Reminder card: `status` is null; `tile` and `updated` are the reminder's `at`; `refs` is `[]`; `attention` is null.
 - Inbox card: `kind` is `inbox:<source>`; `tile` is the item's `summary`, or empty; `updated` is the item's `updated`.
@@ -179,37 +230,46 @@ Fields the table does not settle for each source:
 ```
 ┌──────────────────────────────────────┐
 │ ⚑ Approve: Open the PR for Node 22   │  row 1: attention, pending (only when present)
-│ Upgrade the build to Node 22         │  row 2: title
-│ Waiting on the CI runner image       │  row 3: tile text
-│ build  task  example-org/app#412     │  row 4: project, type, primary ref
-│ node22                          ⋯    │  row 5: id, menu
+│ Upgrade the build to Node 22         │  row 2: title (a link when the card has a url)
+│ Status: runner image rebuilt         │  row 3: Status line (only when present)
+│ Next: re-run the CI matrix           │  row 4: Next line (only when present)
+│ node22 [waiting] build task #412 3h  │  row 5: id, status pill, chips, age, outcome mark
+│ Waiting on the CI runner image       │  row 6: tile text
+│ [Create job] [Dismiss]               │  buttons (triage tiles only)
 └──────────────────────────────────────┘
 ```
 
 | Row | Field | Display limit |
 |---|---|---|
 | 1 | `attention`; `⧗ Pending` when `pending` | 1 line, ellipsis |
-| 2 | `title` | 2 lines, ellipsis |
-| 3 | `tile`; for a waiting job with an empty `tile`, "Waiting on " + `waiting_on`; omitted when both are empty | 2 lines, ellipsis |
-| 4 | The project name, the job type from `kind` (omitted for `task`), the id of the first ref with role `primary`, then one chip per other ref | 1 line; at most 4 items, then `+n` |
-| 5 | Job id (or short id), the time since `updated` ("3h"), the `⋯` Move menu. A done job also shows `✓` for `completed` or `✕` for `cancelled` | 1 line |
+| 2 | `title`, bold | 2 lines, ellipsis |
+| 3, 4 | `status_line` as "Status: …" and `next_line` as "Next: …", when present | 1 line each, ellipsis; the whole text is the tooltip |
+| 5 | Job id (or short id); the status as a small outlined pill with a dot in the status colour (job cards only); chips: the project name, the job type from `kind` (omitted for `task`), the id of the first ref with role `primary`, then one chip per other ref; the time since `updated` ("3h"). A done job also shows `✓` for `completed`, `✕` for `cancelled` or `⊘` for `dismissed` (its accessible label is the outcome) | 1 line, wrapping; at most 4 chips, then `+n`; chips never shrink |
+| 6 | `tile`; for a waiting job with an empty `tile`, "Waiting on " + `waiting_on`; omitted when both are empty | 3 lines, ellipsis |
 
+- The `⋯` menu button sits on the job tile (§1.4.1); it is not part of the rows above.
 - A card with `pending` has a dashed border and its title in `--px-muted`; it can still be opened and dragged.
 - A card with `attention` has a 3 px left border in `--px-warn`.
-- Inbox tiles: row 2 is the item title, row 4 is the source and the ref; the tile has the inline buttons Accept and Dismiss (`inbox-outbox.md` §1).
-- Reminder tiles: row 2 is the reminder text, row 3 is the due time; button Done (`reminder.done`).
+- A job with status `active` has a left accent in `--px-accent`. The status pill has a dot in the status colour: `active` in `--px-ok`, `waiting` in `--px-warn`, `done` in `--px-info`, `parked` with a dashed outline. A job with a live job orchestrator has an accent outline and the tag "Job orchestrator" (§1.2).
+- **Title links.** The title of any job card is a link to the `url` of its primary ref (else of the first ref that has one), from `ref.get`: for example a `ticket` card links to its Jira issue and a `review` card to its GitHub pull request. The title of a raw inbox tile links to the item's `url`, and so does the inbox popup's title. The link opens in a new tab (`target=_blank`, `rel="noopener noreferrer"`); a click on it does not open the popup and does not start a drag. The board asks `ref.get` once for the refs of the linked tiles; with no URL the title is plain text. Only `http` and `https` addresses are followed. `inbox.accept` seeds the job's first ref with the item's `url` (`ref.get` keeps it when the integration has none), so a job made from an item keeps its link.
+- **Triage tiles.** Buttons sit under the tile text:
+  - Inbox tile: **Create job** (opens the Accept form, `inbox-outbox.md` §1.3; its Type is a select of `jobType.list`) and **Dismiss** (asks a short, optional reason in a dialog, then `inbox.dismiss {id, reason?}`; a toast "Dismissed: <title>" offers Undo, which calls `inbox.restore`). A GitHub pull request item has **Start review** in place of Create job (`inbox-outbox.md` §1.3).
+  - Reminder tile: **Done** (`reminder.done`).
+  - A job tile in a section of the row `incoming`: **Dismiss** and **Start work**. Dismiss calls `job.move {id, status: done, outcome: dismissed}`, after the confirm "Dismiss <id>?" unless the job's type is `fyi`; its toast offers Undo, which calls `job.move {id, status: todo}`. Start work is §3.2.2.
+- Inbox tiles: row 2 is the item title, row 5 is the short id and the refs, and row 6 is the item's summary.
+- Reminder tiles: row 2 is the reminder text, row 6 is the due time.
 - A package `cardRenderer` for the card's `kind` replaces this layout (`contributions.md`).
 
 Click, tap or Enter on a tile opens the popup. The tile is never a drag handle for text selection: text in tiles is not selectable.
 
 ### 3.2 Popup
 
-Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list {job}`, `reminder.list {job}`. For a job:
+Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list {job}`, `reminder.list {job}`. Clicking the backdrop closes it, as `Esc` and the close button do. For a job:
 
 ```
 ┌ Upgrade the build to Node 22                                       [×] ┐
-│ node22 · task · [waiting ▾] · Project: build · Labels: ci ×  [+]       │
-│ [Move ▾] [Park] [Done] [Open file ↗] [Ask orchestrator…]               │
+│ node22 · [task ▾] · (○)(▶)(⧗)(⏸)(✓) · Project: build · Labels: ci ×  [+]│
+│ [Dismiss] [Start work] [Ask orchestrator…]                             │
 │ [Re-review] ← contributed actions                                      │
 ├────────────────────────────────────────────────────────────────────────┤
 │ ⚑ Approve: Open the PR for the Node 22 upgrade   [Review]              │
@@ -221,6 +281,11 @@ Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list 
 ├ Waiting on: CI runner image from example-team                          │
 ├ Links ─────────────────────────────────────────────────────────────────┤
 │ PR  example-org/app#412  "Node 22 upgrade"  open   primary   ↗         │
+├ Files ─────────────────────────────────────────────────────────────────┤
+│ Job file        jobs/node22/job.md                 [View ↗] [Edit ↗]   │
+│ Run 3 report    jobs/node22/runs/3/report.md       [View ↗] [Edit ↗]   │
+│ Run 4 brief     jobs/node22/runs/4/brief.md        [View ↗] [Edit ↗]   │
+│ Note: ci-images.md  jobs/node22/notes/ci-images.md [View ↗] [Edit ↗]   │
 ├ Outbox ────────────────────────────────────────────────────────────────┤
 │ 3W1Z6Y0D  github pr.create  submitted (ask)  10:44   [Review]          │
 ├ Runs ──────────────────────────────────────────────────────────────────┤
@@ -239,12 +304,13 @@ Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list 
 
 | Part | Data | Actions (command) |
 |---|---|---|
-| Header | `Job`: `title`, `id`, `type`, `status`, `labels`, `waiting_on`, `outcome` | Status select → `job.move` (done asks for the outcome; waiting asks for `waiting_on`); label editor → `job.setFields` |
-| Action row | Core actions, then contributed actions (`contributions.md`) | Park = `job.move {status: parked}`; Done = outcome dialog then `job.move`; Open file → §3.3; Ask orchestrator… → §3.2.1 |
+| Header | `Job`: `title` (a link when the job has a ref url, §3.1), `id`, `type`, `status`, `labels`, `waiting_on`, `outcome` | Type select (the job types of `jobType.list`) → `job.setFields {id, type, expect_rev}`; status row → `job.move` (§3.2.0); label editor → `job.setFields` |
+| Action row | A **Review** button for a `review` job; **Dismiss** and **Start work** for a triaged job (§3.2.2); Ask orchestrator…; then contributed actions (`contributions.md`) | Review → §3.2.0; Dismiss and Start → §3.2.2; Ask orchestrator… → §3.2.1 |
 | Attention and pending | The card's `attention` text; pending requests from `mail.read {box: role:orchestrator, include_acked: true}`, requests with this `job` and `resolved_at` null | The attention row is text; the Outbox section below has the Review link. A pending row shows the request text and age |
-| Summary, Where I am, Next steps, and the job type's other editable sections | `sections` of `job.show` as Markdown | Edit opens a text area in place; Save (`Ctrl+Enter`) → `job.setSection {id, section, text, mode: replace, expect_rev}`. The `Card` section is a one-line field. |
-| Waiting on | `waiting_on` | Edited with the status select |
+| Summary, Where I am, Next steps, and the job type's other editable sections | `sections` of `job.show` as Markdown | Edit opens a text area in place; Save (`Ctrl+Enter`) → `job.setSection {id, section, text, mode: replace, expect_rev}`. The `Card` section is a one-line field. A section shows its text and nothing else (no stray "null" after it). |
+| Waiting on | `waiting_on` | Edited with the status row |
 | Links | `refs`, enriched by `ref.get` (`title`, `state`, `url`); `role` | Open the `url` in a new tab |
+| Files | The job's files (§3.3): `job.md`, each finished run's report and each run's brief, the notes, then the registered files of the card's `Files` section | View and Edit on each row |
 | Outbox | `outbox.list {job}`: actions in `draft`, `submitted`, `sending` or `failed` | Review → `#/action/<id>` |
 | Runs | `Job.runs`: id, status, created, started, ended, tier; `run.show {job, run}` on demand for `brief`, `report` (`result`) and `work` | Brief and Report open as read-only Markdown in the popup; Files lists `work` paths and `attachments` names, each `work` path with Open ↗ (§3.3) |
 | Notes | `notes` (names) | Read → `job.show {id, note}`, shown read-only in the popup; Open ↗ → §3.3 |
@@ -253,21 +319,51 @@ Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list 
 | Decisions | `sections.Decisions` | + Add → `job.decide {id, text}` (the server adds the date) |
 | Log | `sections.Log` (last 10; older entries are in `history.md`) | Read-only. "History ↗" opens `jobs/<id>/history.md` (§3.3) |
 
-Sections are shown in the card's order. Empty sections are hidden, except Where I am and Next steps, which show "Not written yet". The Sessions and Log sections of `job.md` are generated by the server and cannot be edited. Text of each section is limited to 20,000 characters in the popup; longer text is cut with "Show the rest in the file".
+Sections are shown in the card's order. Empty sections are hidden, except Where I am and Next steps, which show "Not written yet". The Sessions and Log sections of `job.md` are generated by the server and cannot be edited. The `Files` section text of `job.md` is not shown as a section: the Files part above replaces it. Text of each section is limited to 20,000 characters in the popup; longer text is cut with "Show the rest in the file".
 
 Inbox, action and reminder popups use the same frame: the inbox popup is the inbox detail (`inbox-outbox.md` §1.2), the action popup is the approval view (`inbox-outbox.md` §3), and the reminder popup shows text, due time, linked job and Done.
 
 A charter, when the job has one (`Job.charter` not null), is shown as the section "Charter" with Edit → `job.setCharter {id, text, expect_rev}`.
 
+#### 3.2.0 Status row and Review
+
+The status is one row of five small icon buttons: To do (○), Active (▶), Waiting (⧗), Parked (⏸) and Done (✓). Each has the status as its accessible name and tooltip; the current one is pressed (`aria-pressed`). A click calls `job.move {id, status}`: Waiting asks "Waiting on" (required; Cancel makes no call), Done asks the outcome as a drop does (§1.4). There are no separate Park, Done or Move buttons.
+
+A `review` job has a **Review** button (an external-window icon) that opens its newest finished run report with View (§3.3) in a new tab; with no report it reads "Review: no report yet" and does nothing.
+
 #### 3.2.1 Ask orchestrator
 
 A text box: "What should the orchestrator do with this card?" Send calls `mail.send {to: role:orchestrator, kind: request, subject: "job:node22", body, job}`. The card shows the pending marker until an `answer` with `reply_to` equal to the request id arrives. If no session holds the orchestrator lease (`session.list {lease: orchestrator}` is empty), the dialog shows "The orchestrator is not running. The request will wait in its mailbox." and Send stays enabled.
 
+#### 3.2.2 Triaged jobs: Dismiss and Start
+
+A job that sits in the Incoming row (or, with no board loaded, a `todo` job of type `fyi`, `alert` or `review`) shows **Dismiss** and a Start button in the popup's action row, as on its tile (§3.1). The Start button is named by the job's type:
+
+| Type | Button | Start does |
+|---|---|---|
+| `alert` | Start investigation | `mail.send {to: role:orchestrator, kind: request, subject: "job:<id>", job: <id>, body: "Start the investigation for alert job <id> per my playbook; move it to Active when running"}`; the job does not move, and shows Pending until the request is answered; toast "Asked the orchestrator to start the investigation: <id>" |
+| `review` | Start review | The same, with body "Start the PR review for job <id> per my playbook"; toast "Asked the orchestrator to start the review: <id>" |
+| `fyi` | Start work | One `job.move {id, status: active, type: task}`: the job becomes a `task` |
+| other | Start work | `job.move {id, status: active}` |
+
+For `alert` and `review` the orchestrator, not the page, starts the work, because the playbook for it is the user's (`instructions` specification, triage).
+
 ### 3.3 File links
 
-The page does not edit files. A file link calls `file.open {path, folder?}`: the server opens the file with the operating system's default program (the user's editor). `file.open` opens tracked files of the data folder (`folder` omitted) or the config folder (`folder: config`). It refuses paths under `.plexus/` and `.git/`, and files that are not regular files; the page shows the `invalid` message.
+The popup's **Files** part lists every file of the job, one row each: a label, the path, **View** and **Edit**.
 
-Each link shows the zone of the file (data specification, zones), so the user knows who else writes it:
+| Row | Path |
+|---|---|
+| Job file | `jobs/<id>/job.md` |
+| Run <n> report ("Review report" for a `review` job; "Review report, run <n>" with several) | `jobs/<id>/runs/<n>/report.md`, for each finished run (`done`, `partial`, `failed`) |
+| Run <n> brief | `jobs/<id>/runs/<n>/brief.md`, for each run |
+| Note: <name> | `jobs/<id>/notes/<name>` |
+| Registered files | The files of the card's `Files` section, with the label given there |
+
+- **View** opens `/view?path=<path>` in a new tab: the server renders a `.md` or `.txt` file of the data folder as a standalone page (API `http.md`). It is offered only for those two extensions. The page is read-only and carries the same credential as the dashboard.
+- **Edit** calls `file.open {path, folder?}`: the server opens the file with the operating system's default program (the user's editor). `file.open` opens tracked files of the data folder (`folder` omitted) or the config folder (`folder: config`). It refuses paths under `.plexus/` and `.git/`, and files that are not regular files; the page shows the `invalid` message. A file that does not exist shows "Not written yet".
+
+The page does not edit files itself. Each row's Edit shows the zone of the file (data specification, zones), so the user knows who else writes it. View and Edit are the same size of button, the zone chip has a tooltip, and a legend under the list reads "View opens the file here, in a new tab. Edit opens it in your editor." followed by what the `server` zone means:
 
 | Zone | Files the page links | Chip | Who writes |
 |---|---|---|---|
@@ -281,13 +377,13 @@ Each link shows the zone of the file (data specification, zones), so the user kn
 
 ## 4. Acceptance scenarios
 
-UX-board-01. Given jobs in every status and a due reminder, then the columns are Inbox, the work columns, To do, Active, Waiting, Parked, Done, in that order, and each header shows its card count.
-UX-board-02. Given the work columns of §1.3 and job `node22` (`task`, `active`, `project:build`), then it shows only in Build work; after its status becomes `waiting`, it shows only in Waiting.
+UX-board-01. Given jobs in every status and a due reminder, then the rows are Incoming (To triage, FYI, Alerts, Reviews), In progress (Tickets, Tasks), To do (To do, Pending), Outbox and Done / Parked, in that order, and each section header shows its card count.
+UX-board-02. Given the rows of §1.3 and job `node22` (`task`, `active`, `project:build`), then it shows only in Build work; after its status becomes `waiting`, it shows only in the first section that matches, and a job in no section shows in Other.
 UX-board-03. Given a tile dropped between two tiles of the same status, then `job.move` carries one of `before` or `after`, never both, and the board shows the next `board.show` order.
-UX-board-04. Given a tile dropped on Waiting, then "Waiting on" is asked and Cancel makes no call; on Done, the outcome dialog shows and Cancelled asks for a confirm.
-UX-board-05. Given a tile dropped on a label column `T`, then `job.move` adds `T`'s label; dropped on a non-label work column or on Inbox, then nothing is called and the tooltip gives the reason.
-UX-board-06. Given an inbox tile dropped on Active, then the Accept form opens and nothing changes until it is submitted; after `inbox.accept`, the page calls `job.move {status: active}`.
-UX-board-07. Given the Move menu, then each move it offers calls the same `job.move` a drop would.
+UX-board-04. Given a tile dropped on a section of status `waiting`, then "Waiting on" is asked and Cancel makes no call; on a section of status `done`, the outcome dialog shows and Cancelled asks for a confirm.
+UX-board-05. Given a tile dropped on a label section `T`, then `job.move` adds `T`'s label; dropped on a typed section of another type, then one `job.move` carries the new type and the tooltip says "Drop to make this a <type>"; dropped on the Outbox, then nothing is called and the tooltip gives the reason.
+UX-board-06. Given an inbox tile dropped on Tasks, then the Accept form opens and nothing changes until it is submitted; after `inbox.accept`, the page calls `job.move {status: active}`.
+UX-board-07. Given the card menu's moves, then each move it offers calls the same `job.move` a drop would.
 UX-board-08. Given filters `label=project:build&needs=1` in the hash, then reloading the page shows the same filtered board.
 UX-board-09. Given a job with `project:build`, when the user adds `project:ci`, then a confirm shows and one `job.setFields` replaces the label.
 UX-board-10. Given the New job form, then the id follows the title until edited, a taken id shows the `conflict` message under the field, and Create opens the new card's popup.
@@ -296,3 +392,20 @@ UX-board-12. Given a popup section edit saved with `Ctrl+Enter`, then `job.setSe
 UX-board-13. Given Ask orchestrator with no live orchestrator lease, then the dialog says the orchestrator is not running and Send still sends the request.
 UX-board-14. Given file links in the popup, then each shows its zone chip (`config`, `server` or `workspace`), attachments have no link, and a link under `.plexus/` is refused with the `invalid` message.
 UX-board-15. Given a package renderer for the card's kind, then the tile frame, attention border, drag behaviour and `⋯` menu stay the core's.
+UX-board-groups-01. Given the rows, then each is collapsible with its card count, Done / Parked starts collapsed, and the user's choice survives a reload (`px.board.rows`).
+UX-board-groups-02. Given a job with a live job orchestrator, then its tile is tagged "Job orchestrator"; the first row's bar shows each integration's last poll, and a failed poll's error.
+UX-board-outbox-01. Given actions awaiting the user and failed ones, then the Outbox row between To do and Done / Parked shows them, each linking to its action.
+UX-board-menu-01. Given a right-click on a job tile and the `⋯` button, then both open the same menu; arrows, Enter and Escape work and focus returns to `⋯`.
+UX-board-menu-02. Given the menu, then Labels… edits the labels and Chat about this puts `About job:<id> (<title>): ` in the chat box.
+UX-board-popup-01. Given a popup section, then it shows its text and nothing else.
+UX-board-popup-02. Given the popup's status row, then one button per status changes it, Waiting and Done still ask, and a click on the backdrop closes the popup.
+UX-board-popup-03. Given the popup's type select, then it lists the job types and changes the type with `job.setFields`.
+UX-board-triage-01. Given a To triage tile, then it has Create job and Dismiss; Create job opens the Accept form with the job types.
+UX-board-triage-02. Given Dismiss on an inbox tile, then a short optional reason is asked and sent with `inbox.dismiss`, and the toast's Undo calls `inbox.restore`.
+UX-board-triage-03. Given a triaged job in the row Incoming, then it has Dismiss and a Start button: an `fyi` is dismissed without a confirm, a `review` asks first, and Start review sends the orchestrator a request and moves nothing.
+UX-board-triage-04. Given an `alert` job, then Start investigation sends the alert request; given an `fyi` job, Start work moves it to Active as a `task` in one `job.move`.
+UX-board-triage-05. Given a GitHub pull request item, then its tile and popup have Start review, which creates a `review` job titled `Review <repo>#<n> <title>` and sends the start request; other items keep Create job, and the popup has the same primary button, Create job… and a described Link to job….
+UX-board-links-01. Given a job of any type with a ref url, or a raw inbox item with a `url`, then its title links to it on the tile and in the popup, in a new tab, without opening the popup.
+UX-board-links-02. Given a `ticket` or `review` card, then its title links to the issue or pull request and the tile's type chip is not cut short.
+UX-board-files-01. Given a job with runs and notes, then the popup lists its files with View (new tab, `.md` and `.txt` only) and Edit (`file.open`), and a `review` job has a Review button for its newest report.
+UX-board-status-01. Given a Summary with `Status:` and `Next:` lines, then the tile shows each under the title, one line, cut to the tile, with the whole text as its tooltip.

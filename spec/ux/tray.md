@@ -15,15 +15,17 @@ The tray is the one client that holds the user credential outside a browser, so 
 
 | State | Condition | Icon | Menu status line |
 |---|---|---|---|
-| Starting | Tray launched the server; `/health` not yet answering (up to 30 s) | Outline, animated (static when reduced motion is set) | "Starting Plexus…" |
-| Running | `/health` ok, stream connected, no needs-you items | Plain | "Plexus is running · v1.0.0" |
-| Needs you | Running, `needs_you` not empty | Plain with a dot; on macOS the count beside the icon | "Plexus is running · 3 need you" |
-| Stopped | No server: no `server.json`, no live pid, or `/health` refused, after the user stopped it from the tray or before first start | Grey outline | "Plexus is stopped" |
-| Crashed | `/health` stopped answering while the tray was connected, and the tray did not send `server.stop` or `server.restart` | Grey with `!` | "Plexus stopped unexpectedly" |
-| Not signed in | No user token in the secret store, or the server answers 401 | Grey with `?` | "Plexus cannot find your sign-in. Run plexus init." |
-| Upgrade needed | `plexus start` refused: data folder newer than the installed version | Grey with `!` | "Plexus needs an upgrade. See the log." |
+| Starting | Tray launched the server; `/health` not yet answering (up to 30 s) | Amber server dot | "Starting Plexus…" |
+| Running | `/health` ok, stream connected, no needs-you items | Green server dot, dim needs-you dot | "Plexus is running · v1.0.0" |
+| Needs you | Running, `needs_you` not empty | Green server dot, orange needs-you dot | "Plexus is running · 3 need you" |
+| Stopped | No server: no `server.json`, no live pid, or `/health` refused, after the user stopped it from the tray or before first start | Grey server dot | "Plexus is stopped" |
+| Crashed | `/health` stopped answering while the tray was connected, and the tray did not send `server.stop` or `server.restart` | Red server dot | "Plexus stopped unexpectedly" |
+| Not signed in | No user token in the secret store, or the server answers 401 | Red server dot | "Plexus cannot find your sign-in. Run plexus init." |
+| Upgrade needed | `plexus start` refused: data folder newer than the installed version | Red server dot | "Plexus needs an upgrade. See the log." |
 
 The tray does not restart a stopped or crashed server by itself. The user chooses Start.
+
+**Icon.** The icon is the letters "PX" with a status dot on each side. The left dot is the server (green running, amber starting, grey stopped, red failed: Crashed, Not signed in and Upgrade needed); the right dot is Needs you (dim when nothing waits, orange when something does). The icon is a bitmap drawn by the tray in code, in two themes: light letters for a dark menu bar and dark letters for a light one. macOS always uses the light-on-dark icon, because its menu bar follows the wallpaper, not the app theme; Windows follows the system theme and swaps the icon when it changes. The tooltip and accessible label are the status line.
 
 ## 3. Menu
 
@@ -31,13 +33,13 @@ The tray does not restart a stopped or crashed server by itself. The user choose
 ┌──────────────────────────────────────────┐
 │ Plexus is running · 3 need you           │  status line (disabled item)
 ├──────────────────────────────────────────┤
-│ Needs you                              ▸ │ ┌──────────────────────────────────────────┐
-│                                          │ │ ⚑ Approve: Open the PR for the Node 22…  │
-│                                          │ │ ⚑ Config proposal: Add a release-notes…  │
-│                                          │ │ ⚑ Question from worker on node22         │
-│                                          │ │ ✕ Send failed: push feature/node22       │
-│                                          │ │ ⚠ No backup yet                          │
-│                                          │ └──────────────────────────────────────────┘
+│ Needs you                              ▸ │ ┌──────────────────────────────────────────────────────┐
+│                                          │ │ ⚑ Approve github pr.create: Open the PR for Node 22… │
+│                                          │ │ ⚑ Review proposal release-notes: Add a release-notes…│
+│                                          │ │ ⚑ Question from worker on node22                     │
+│                                          │ │ ✕ github push failed: feature/node22                 │
+│                                          │ │ ⚠ No backup has been made.                           │
+│                                          │ └──────────────────────────────────────────────────────┘
 ├──────────────────────────────────────────┤
 │ Open dashboard                      ⌘D   │
 │ Open in app window                       │
@@ -68,7 +70,7 @@ The tray does not restart a stopped or crashed server by itself. The user choose
 | Restart Plexus | Running, Needs you | The server restarts | `server.restart` |
 | Open log | always | Opens the latest file in `.plexus/logs/` with the OS default application | — |
 | Show notifications | always | Per-machine tray preference | — |
-| Quit tray app | always | Quits the tray; the server keeps running | — |
+| Quit tray app | always | Quits the tray with exit code 0 (§9, constraint 11); the server keeps running, and the launchd agent leaves the tray quit | — |
 
 When the server is Stopped or Crashed, Restart Plexus is disabled and Start Plexus is the way to start it.
 
@@ -186,6 +188,9 @@ Constraints:
 6. Start at login uses the core's mechanisms (API `cli.md` section 6.2: launchd agent, Startup-folder shortcut), so `plexus uninstall` removes one set of items.
 7. Electron is pinned to an exact version on a supported major (Electron supports the latest three).
 8. Releases are a signed and notarised macOS `.dmg` and `.zip` and a signed Windows installer, published to GitHub Releases by the release workflow. The tray checks for updates with `electron-updater` against GitHub Releases. The tray is not published to npm as an app; `plexus init` offers the download link. Unsigned builds are acceptable for testing; on macOS an unsigned build may not show notifications.
+9. **Electron state.** The tray sets Electron's `userData` folder to the operating system's cache folder (`~/Library/Caches/plexus/tray` on macOS, `%LOCALAPPDATA%\plexus\tray` on Windows, `$XDG_CACHE_HOME/plexus/tray` elsewhere), before it takes the single-instance lock. Electron's caches, locks and local state never land in the config folder, which is a git repository.
+10. **Exit log.** The tray appends one line for each reason it quits to `exit.log` in that folder: its start, each signal, the menu Quit, Electron's `before-quit`, the quit's exit code and the process exit. Every line starts with the time and the process id.
+11. **Exit codes and keeping it running.** The tray exits 0 only for the menu Quit and a system shutdown. Any other quit request (macOS has been seen to terminate the app about every two hours) cannot be refused, so the tray closes its windows, notifications and icon, logs "before-quit not from the menu", and exits with code 75. On macOS the launchd agent `plexus.tray` (`packages/tray/launchd/`: a plist template, and `install.mjs`, which writes `~/Library/LaunchAgents/plexus.tray.plist` and loads it with `launchctl bootstrap gui/<uid>`) runs the app's own executable with `KeepAlive` on a non-zero exit only and `ThrottleInterval` 30 s, so the tray starts again within 30 seconds of a quit it did not choose, and stays quit after the menu Quit. A second launch of the app hands over to the running tray, which opens the dashboard.
 
 How the tray talks to the server: loopback HTTP only, to `127.0.0.1:<port>` from `.plexus/server.json`, with `GET /health`, `GET /api/events` and the commands in §1. It starts the server with `plexus start` as a detached child and stops or restarts it with `server.stop` and `server.restart`. It reads nothing in the data folder except `.plexus/server.json` and `.plexus/logs/`.
 
@@ -205,3 +210,8 @@ UX-tray-09. Given Open in app window, then the window shows the dashboard board 
 UX-tray-10. Given a renderer test in each window, then it cannot read the user token or call Node APIs.
 UX-tray-11. By hand, on macOS and Windows: a notification's Review button opens the approval window; on Windows, a left click opens the dashboard and a right click opens the menu.
 UX-tray-12. By hand: the menu and both windows are usable with the keyboard and the OS screen reader in the Tab order of §8.
+UX-tray-13. Given the tray started, then Electron's `userData` is the cache folder of §9 constraint 9 on each platform and nothing is written to the config folder.
+UX-tray-14. Given a quit by the menu, a signal, Electron's `before-quit` or a system shutdown, then `exit.log` has a line for each, each starting with the time and process id.
+UX-tray-15. Given a quit request that did not come from the menu or a system shutdown, then the tray exits with code 75; given the menu Quit or a system shutdown, then it exits 0.
+UX-tray-16. Given the launchd template, then it runs the app's own executable, restarts on a non-zero exit only, and throttles the restart to 30 seconds.
+UX-tray-17. Given each server state, the needs-you flag and the theme, then the icon is a distinct image: the left dot follows the server (green, amber, grey, red), the right dot is dim or orange, sizes and PNG are right at 1x, 2x and 3x, and macOS always uses the light-on-dark icon.
