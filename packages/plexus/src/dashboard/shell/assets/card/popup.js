@@ -6,6 +6,7 @@
 import { ApiError } from "../api.js";
 import { askOutcome, askWaiting } from "../board/ask.js";
 import { labelEditor } from "../board/labels.js";
+import { buttonText, jobButtons, runTriage } from "../board/triage.js";
 import { renderMarkdown } from "../chat/markdown.js";
 import { saveEdit } from "../conflict.js";
 import { actionButtons, cardModel } from "../contributions.js";
@@ -14,7 +15,7 @@ import { h, shortId } from "../dom.js";
 import { errorText } from "../errors.js";
 import { clockText, timeText } from "../time.js";
 import { showToast } from "../toasts.js";
-import { fileLink } from "./files.js";
+import { fileLink, ZONE_HELP } from "./files.js";
 import { linkRef, rememberUrls, titleContent } from "./links.js";
 import {
   latestReportPath,
@@ -320,7 +321,7 @@ export function jobPopup(el, slug, ctx, failed) {
               ? h(
                   "a",
                   {
-                    class: "px-file-view",
+                    class: "px-file-view px-file-btn",
                     href: viewUrl(f.path),
                     target: "_blank",
                     rel: "noopener noreferrer",
@@ -334,6 +335,13 @@ export function jobPopup(el, slug, ctx, failed) {
           ),
         ),
       ),
+      h(
+        "p",
+        { class: "px-muted px-zone-legend", "data-testid": "zone-legend" },
+        "View opens the file here, in a new tab. Edit opens it in your editor. ",
+        h("span", { class: "px-chip px-zone" }, "server"),
+        ` ${ZONE_HELP.server}`,
+      ),
     ]);
   }
 
@@ -343,6 +351,24 @@ export function jobPopup(el, slug, ctx, failed) {
       "div",
       { class: "px-card-actions" },
       job.type === "review" ? reviewPill(job) : null,
+      ...jobButtons(job).map((button) => {
+        const card = {
+          id: `job:${job.id}`,
+          title: job.title,
+          kind: `job:${job.type}`,
+        };
+        return h(
+          "button",
+          {
+            type: "button",
+            class: button === "start" ? "px-primary" : "",
+            "data-action": button,
+            "data-px-write": "",
+            onclick: () => void runTriage(ctx, button, card, () => refetch()),
+          },
+          buttonText(button, card),
+        );
+      }),
       h(
         "button",
         { type: "button", onclick: () => void ask(job) },

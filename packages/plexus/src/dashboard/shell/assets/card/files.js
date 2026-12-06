@@ -8,11 +8,20 @@ import { errorText } from "../errors.js";
 import { showToast } from "../toasts.js";
 import { zoneOf } from "./model.js";
 
+/** What each zone means, as the chip's tooltip and the Files legend. */
+export const ZONE_HELP = /** @type {Record<string, string>} */ ({
+  server:
+    "Managed by Plexus. Change it with commands or the card; editing it in an editor may be overwritten or conflict.",
+  workspace: "Yours to edit freely; Plexus does not rewrite it.",
+  config: "Part of your Plexus configuration; edit it like any settings file.",
+});
+
 /**
  * A link to a file of the data folder, or of the config folder.
  * @param {string} path Relative to the folder, e.g. `jobs/node22/job.md`.
- * @param {{ folder?: "data" | "config", label?: string, missing?: string }} [options]
- *   `missing` is shown instead of the error when the file is not there.
+ * @param {{ folder?: "data" | "config", label?: string, missing?: string, noZone?: boolean }} [options]
+ *   `missing` is shown instead of the error when the file is not there;
+ *   `noZone` leaves out the zone chip.
  * @returns {HTMLElement}
  */
 export function fileLink(path, options = {}) {
@@ -44,11 +53,24 @@ export function fileLink(path, options = {}) {
     { class: "px-file", "data-file": path },
     h(
       "button",
-      { type: "button", title: path, onclick: () => void open() },
+      {
+        type: "button",
+        class: "px-file-btn",
+        title: path,
+        onclick: () => void open(),
+      },
       options.label ?? "Open ↗",
     ),
-    zone
-      ? h("span", { class: "px-chip px-zone", "data-zone": zone }, zone)
+    zone && !options.noZone
+      ? h(
+          "span",
+          {
+            class: "px-chip px-zone",
+            "data-zone": zone,
+            title: ZONE_HELP[zone],
+          },
+          zone,
+        )
       : null,
   );
 }

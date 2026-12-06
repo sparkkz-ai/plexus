@@ -1,9 +1,10 @@
 // The inbox (ux/inbox-outbox.md section 1): the list at `#/inbox` with its
 // New, Accepted and Dismissed tabs, and the item detail opened as a card
-// (`#/card/inbox:<ulid>`) with Accept, Link to job, Dismiss, Ask
+// (`#/card/inbox:<ulid>`) with Create job, Link to job, Dismiss, Ask
 // orchestrator and Restore.
 
 import { ApiError } from "./api.js";
+import { isPullRequest, startReview } from "./board/start.js";
 import { linkNode } from "./card/links.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
@@ -264,7 +265,11 @@ function itemActions(ctx, changed) {
         changed();
       }
     },
-    /** Accept…: a New job form prefilled from the item. @param {InboxItem} item */
+    /** Start review: a review job from a GitHub PR item, and the request to start it. @param {InboxItem} item */
+    async startReview(item) {
+      if (await startReview(ctx, item)) changed();
+    },
+    /** Create job…: a New job form prefilled from the item. @param {InboxItem} item */
     accept(item) {
       acceptForm(ctx, item, { done: changed });
     },
@@ -378,9 +383,14 @@ function itemActions(ctx, changed) {
 /**
  * @param {string} label
  * @param {() => void} onclick
+ * @param {Record<string, string>} [extra] More attributes, such as `title`.
  */
-const writeButton = (label, onclick) =>
-  h("button", { type: "button", "data-px-write": "", onclick }, label);
+const writeButton = (label, onclick, extra = {}) =>
+  h(
+    "button",
+    { type: "button", "data-px-write": "", onclick, ...extra },
+    label,
+  );
 
 /** @type {View} */
 export const inboxView = {
@@ -471,7 +481,7 @@ export const inboxView = {
             "span",
             { class: "px-row-actions" },
             item.status === "new" && [
-              writeButton("Accept…", () => actions.accept(item)),
+              writeButton("Create job…", () => actions.accept(item)),
               writeButton("Dismiss", () => void actions.dismiss(item)),
               h(
                 "a",
@@ -577,8 +587,19 @@ export const inboxDetailView = {
             "div",
             { class: "px-row-actions" },
             item.status === "new" && [
-              writeButton("Accept…", () => actions.accept(item)),
-              writeButton("Link to job…", () => actions.linkToJob(item)),
+              isPullRequest(item) &&
+                writeButton(
+                  "Start review",
+                  () => void actions.startReview(item),
+                  { class: "px-primary" },
+                ),
+              writeButton("Create job…", () => actions.accept(item), {
+                ...(isPullRequest(item) ? {} : { class: "px-primary" }),
+                title: "Make a new job from this item",
+              }),
+              writeButton("Link to job…", () => actions.linkToJob(item), {
+                title: "Add this item to an existing job",
+              }),
               writeButton("Dismiss", () => void actions.dismiss(item)),
               writeButton("Ask orchestrator…", () => actions.ask(item)),
             ],
@@ -588,6 +609,12 @@ export const inboxDetailView = {
               item.job &&
               h("a", { href: `#/card/job:${item.job}` }, "Open job"),
           ),
+          item.status === "new" &&
+            h(
+              "p",
+              { class: "px-muted px-helper", "data-testid": "inbox-help" },
+              "Create job… makes a new job from this item. Link to job… adds it to an existing job.",
+            ),
           h(
             "section",
             {
