@@ -80,7 +80,7 @@ The runtime permission files deny agents writes to the whole config folder and t
     ├── server.lock                        pid, host, started
     ├── start-login.mjs                    Windows login item launcher (API cli.md section 6.2)
     ├── logs/                              JSON-lines logs; logs/plugins/<plugin-id>.log
-    ├── permissions/                       runtime permission files (plugin spec)
+    ├── permissions/                       runtime permission files: <runtime>/<role>/, and <runtime>/poll/<hash>/ for a poll run with allow_mcp (plugin spec)
     ├── cache/                             server caches
     ├── backups/                           pre-migration database snapshots
     └── packages/<package-id>/             installed extension packages

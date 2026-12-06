@@ -1,6 +1,7 @@
 // The permission files (plugin runtime.md 4.2): calls the runtime plugin's
 // `permissions` for one role, writes the launch files under
-// `.plexus/permissions/<runtime plugin id>/<role>/`, and tracks the hashes of
+// `.plexus/permissions/<runtime plugin id>/<role>/` (a poll run with `allow_mcp`
+// uses `<role>/<hash of the list>/`), and tracks the hashes of
 // folder files in `plugin_state` key `core.permissions`.
 
 import crypto from "node:crypto";

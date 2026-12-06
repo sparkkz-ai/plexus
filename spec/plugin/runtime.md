@@ -86,7 +86,7 @@ Roles `poll` and `reviewer` only read and call Plexus. For them the runtime allo
 
 The runtime returns both forms:
 
-- `launch`: files (by bare name) and argv flags that reference them as `{file:<name>}`. The server writes the files to `.plexus/permissions/<runtime plugin id>/<role>/<name>`, substitutes the absolute paths, and passes the argv as `permission_argv`. Used with hosts whose `runtime_launch` is `argv`, and for poll runs.
+- `launch`: files (by bare name) and argv flags that reference them as `{file:<name>}`. The server writes the files to `.plexus/permissions/<runtime plugin id>/<role>/<name>` (for a `poll` run whose `allow_mcp` is not empty, `<role>/<12 hex>/<name>`, where the 12 hex are the first 12 of the SHA-256 of the JSON `allow_mcp` list, so schedules with different lists do not share a file), substitutes the absolute paths, and passes the argv as `permission_argv`. Used with hosts whose `runtime_launch` is `argv`, and for poll runs.
 - `folder`: files relative to the session's folder, passed to the host as `folder_files`. Used with `runtime_launch: agent`. The server records the SHA-256 of each written content in `plugin_state` (key `core.permissions`) and passes the earlier hashes as `replace_if`.
 
 The core always passes `mcp_command` to `permissions`.
