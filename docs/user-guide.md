@@ -124,6 +124,31 @@ Open it and click Run. The link holds no password.
 
 **Reading history when you enable it.** The first poll normally starts at "now" and brings in no history. To read the last few hours once, set `backfill_hours` (0 to 168, default 0) before you enable the plugin; the first poll then returns the messages (and mentions) since that long ago. It is deliberate every time: the setting goes back to 0 after that first poll, and disabling the plugin clears its poll position and sets it to 0, so a later enable starts at "now" again. Items are never duplicated. To poll right away instead of waiting for the schedule, run `plexus schedule run poll:integration-slack`.
 
+## GitHub
+
+`integration-github` brings pull requests and issues into the inbox, tells you what changed on them, and sends the actions you approve. Store a token with `plexus secret set github_token`, then list the plugin under `plugins:` in `plexus.yaml`. Options (`me` is required):
+
+| Option           | Meaning                                                                                                                                                                                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `me`             | Your GitHub login.                                                                                                                                                                                                                                                                           |
+| `repos`          | Limit searches to these `owner/name` repositories. Unset: every repository the token can see.                                                                                                                                                                                                |
+| `watch`          | Searches to run, any of `own_prs` (your pull requests, with events), `review_requested` (open PRs waiting for your review), `assigned` (open items assigned to you). Default: all three.                                                                                                     |
+| `ignore_authors` | Logins to ignore, exact or with `*`, case-insensitive: `dependabot[bot]`, `renovate*`, `*[bot]`. Applies to the author of a found pull request or issue, and to who commented or reviewed (so bot comments raise no `commented` or `reviewed` event). Refs you track on a job always report. |
+| `own_pr_events`  | Events reported on your own pull requests, any of `commented`, `reviewed`, `checks_failed`, `merged`, `closed`, `opened`, `review_requested`. Unset: all. The item still updates.                                                                                                            |
+
+Your own comments and reviews never raise an event. To hear only about your own pull requests (a comment, failed checks, merged or closed) and ignore bots:
+
+```yaml
+plugins:
+  integration-github:
+    me: your-login
+    watch: [own_prs]
+    ignore_authors: ["*[bot]"]
+    own_pr_events: [commented, reviewed, checks_failed, merged, closed]
+```
+
+A search that is switched off reports nothing, and the inbox keeps what it brought in earlier until you dismiss it. An item from a search that stays on leaves the inbox by itself when it stops matching, for example when its author is now ignored.
+
 ## Useful flags
 
 - `--json` prints the full result as one line of JSON.

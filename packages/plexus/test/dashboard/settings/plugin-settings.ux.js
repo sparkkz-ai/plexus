@@ -214,7 +214,10 @@ test("ux:UX-settings-plugin-02 a server refusal and a bad entry show next to the
   await form.getByLabel("me", { exact: true }).waitFor();
   assert.match((await form.getByTestId("field-me").textContent()) ?? "", /\*/);
   await form.getByLabel("me", { exact: true }).fill("bad");
-  await form.getByRole("button", { name: "Add" }).click();
+  await form
+    .getByTestId("field-repos")
+    .getByRole("button", { name: "Add" })
+    .click();
   await form.getByLabel("repos item", { exact: true }).fill("no slash");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await form
