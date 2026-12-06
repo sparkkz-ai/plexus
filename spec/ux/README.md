@@ -5,15 +5,15 @@ This specification defines the dashboard web page and the tray app. It adds deta
 | File | Covers |
 |---|---|
 | `README.md` (this file) | Conventions, information architecture, header and needs-you, command links, global states, live updates, keyboard, accessibility, mobile, themes, spec decisions, commands used |
-| `board.md` | Board, columns, ordering, drag and drop, filters, labels; the card at tile, popup and file-link level |
+| `board.md` | Board rows and sections, the To triage strip, ordering, drag and drop, filters, labels; the card at tile, popup and file-link level |
 | `inbox-outbox.md` | Inbox; outbox; the approval view |
 | `sessions-chat.md` | Sessions and runs view; orchestrator chat panel |
-| `settings.md` | Settings tabs; doctor; sign-in and pairing; first-run setup |
+| `settings.md` | Settings tabs; plugin settings and sign-in; doctor; sign-in and pairing; first-run setup |
 | `proposals.md` | Config proposals: list, diff view, approve and reject, auto mode |
 | `contributions.md` | Dashboard contribution points `cardRenderer` and `action` |
-| `tray.md` | Tray app on macOS and Windows |
+| `tray.md` | Tray app on macOS and Windows: icon, menu, windows, keeping it running |
 | `schemas/card-model.schema.json` | The card model every renderer receives (same as the API's `CardModel`) |
-| `schemas/board-config.schema.json` | The `board` settings key (work columns) |
+| `schemas/board-config.schema.json` | The `board` settings key (rows with sections, and the legacy work columns) |
 
 ## 1. Conventions
 
@@ -32,9 +32,10 @@ This specification defines the dashboard web page and the tray app. It adds deta
 The dashboard is one plain web page served by the server at `/`, for any browser and for an embedded browser pane in an agent host; the tray's app window loads the same page (U18). It uses hash routes, so the server serves one file for every screen.
 
 ```
-┌ Header (always) ─────────────────────────────────────────────────────────┐
-│ Plexus  [Board] [Inbox 3] [Outbox 2] [Sessions]   ⚑ Needs you 4  ☰ Chat ⚙ │
-└──────────────────────────────────────────────────────────────────────────┘
+┌ Header (always) ─────────────────────────────────────────────────────────────────────────────┐
+│ Plexus  Last updated 10:42:07  [Board] [Inbox 3] [Outbox 2] [Sessions]                       │
+│                    ⚑ 4  Project [All ▾]  Theme [System ▾]  [Refresh]  [Chat]  ⚙  ● Live      │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
   #/board            Board (default)
     #/card/<card-id>   Card popup, over the current screen
   #/inbox            Inbox list
@@ -55,7 +56,7 @@ The dashboard is one plain web page served by the server at `/`, for any browser
 |---|---|---|
 | Board | Header tab; default route | `board.md` §1 |
 | Card popup | Click or Enter on a tile; needs-you item; link `#/card/<id>` | `board.md` §3.2 |
-| Inbox | Header tab; Inbox column header on the board | `inbox-outbox.md` §1 |
+| Inbox | Header tab; the To triage strip on the board | `inbox-outbox.md` §1 |
 | Outbox | Header tab | `inbox-outbox.md` §2 |
 | Approval view | Outbox row; needs-you item; tray "Open in dashboard"; card popup action row | `inbox-outbox.md` §3 |
 | Sessions | Header tab; popup Sessions section; needs-you item `failed_delivery` | `sessions-chat.md` §1 |
@@ -92,17 +93,26 @@ The route `#/cmd/<command>` shows a confirm view:
 ## 3. Header
 
 ```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ ▣ Plexus   Board  Inbox(3)  Outbox(2)  Sessions     ⚑ 4   💬   ⚙   ● Live    │
-│ ⚠ No backup yet. [Back up now] [Dismiss for today]                           │
-└──────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Plexus  Last updated 10:42:07  Board  Inbox(3)  Outbox(2)  Sessions                          │
+│                    ⚑ 4  Project [All ▾]  Theme [System ▾]  [Refresh]  [Chat]  ⚙  ● Live      │
+│ ⚠ No backup yet. [Back up now] [Dismiss for today]                                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 | Element | Data (command) | Rule |
 |---|---|---|
+| Title | "Plexus", linking to `#/board` | |
+| Last updated | The time of the last refetch of the open screen, `hh:mm:ss` | |
+| Tabs | Board, Inbox, Outbox, Sessions | The current tab is outlined (`aria-current="page"`) |
 | Inbox count | `inbox.list` with `status: new`, count | Hidden at 0 |
 | Outbox count | `outbox.list` (default states `draft`, `submitted`, `sending`, `failed`), count | Hidden at 0 |
 | Needs-you flag `⚑ n` | `board.show`, `needs_you` | `n` is the number of items. Colour `--px-danger` when any item has severity `error`, `--px-warn` otherwise. Hidden at 0. |
+| Project select | The `project:` labels on the board | Board only; sets the Board's Label filter (`board.md` §1.5). Hidden when no project exists. |
+| Theme select | System, Light, Dark (stored per browser, §13) | |
+| Refresh | Reloads the open screen, the counts, the board and the chat, then runs the integration polls (§3.2) | |
+| Chat | Toggles the chat panel (`sessions-chat.md` §2) | |
+| Settings | Link to `#/settings/policy` | |
 | Connection dot | Live feed state (§9) | `● Live`, `◌ Reconnecting`, `○ Offline` |
 | Banner | `needs_you` items of kind `backup` or `storage` | At most one banner; `storage` before `backup` |
 
@@ -121,9 +131,28 @@ The route `#/cmd/<command>` shows a confirm view:
 | `backup` | No backup, or the last one older than `backup.warn_after_days` | warn | none | Settings > Backup | A backup succeeds |
 | `storage` | The data folder above `storage.warn_size_gb` | warn | none | Settings > Storage | Size under the threshold |
 
+The `text` of each item is a full sentence:
+
+| `kind` | `text` |
+|---|---|
+| `approval` | `Approve <integration> <action>: <summary>` |
+| `failed_send` | `<integration> <action> failed: <summary>` |
+| `proposal` | `Review proposal <name>: <reason>` |
+| `question` | The question's subject, else its body, on one line |
+| `failed_delivery` | `<n> unread message is overdue in <box>.` or `<n> unread messages are overdue in <box>.`; when the box was re-noticed, ` (re-sent <k> time(s), last <YYYY-MM-DD HH:MM>Z)` is added before the final full stop |
+| `plugin` | `Plugin <id> is <state>.` with `state` `failed` or `disabled` |
+| `backup` | `The last backup was on <YYYY-MM-DD>.` or `No backup has been made.` |
+| `storage` | `The data folder holds <n.n> GB.` |
+
+The card's `attention` (`board.md` §2) is the shorter `Approve: <summary>`.
+
 `backup` and `storage` items also show as the banner. A banner may be dismissed for the current day with "Dismiss for today". The dismissal is per browser (`localStorage`) and never hides the drawer item. No other item can be hidden: failed sends, failed deliveries and failed plugins are never silent.
 
-Reminders that are due do not appear in needs-you. They show in the board's Inbox column (`board.md` §1.2).
+Reminders that are due do not appear in needs-you. They show in the board's To triage strip (`board.md` §1.2).
+
+### 3.2 Refresh
+
+Refresh reloads the open screen and runs the integration polls. It first refetches what is on screen, then reads `plugin.list` and `schedule.list` and calls `schedule.run {id: poll:<plugin>}` for every enabled integration whose poll is not already running. While those polls run the button reads "Polling…" and is disabled and busy; it ends when none of the started polls is running, or after 130 s at most (the page asks `schedule.list` once a second). The page then refetches again, and shows an error toast `<poll id>: <reason>` for each poll that did not end `ok` (`last_error`, else `last_reason`, else the exit). A second click while it polls does nothing.
 
 ## 4. Global layout
 
@@ -148,7 +177,7 @@ Every screen has these states. Tests must be able to reach each one with fake da
 - Deterministic changes (move, reorder, park, done, labels, section edits, dismiss, approve, reject, retry, policy) call their command at once. The page must show the change optimistically only for moves and reorders; it must revert the change and show the error toast if the command fails.
 - Changes that need judgement are sent to the orchestrator with `mail.send {to: role:orchestrator, kind: request, subject, body, job?}`. The subject card shows a pending marker from that moment (`board.md` §3.1). The card's `pending` becomes false when an `answer` whose `reply_to` is the request's id arrives; the answer is in the `user` box and shows in the chat panel.
 - Every control that calls a command must be disabled while the call is in flight and must not send a second call on a second click.
-- Destructive or loosening changes need a confirm dialog: done with outcome `cancelled`, reject, discard, session release, removing a package, removing a secret, any send-policy change that moves an outlet or action away from `ask`, turning on chat approval, setting `proposals.custom` to `auto`, and signing out all browsers.
+- Destructive or loosening changes need a confirm dialog: done with outcome `cancelled` (an outcome `dismissed` needs none in the Done dialog; the Dismiss button on a triaged job confirms unless its type is `fyi`), reject, discard, session release, removing a package, removing a secret, any send-policy change that moves an outlet or action away from `ask`, turning on chat approval, setting `proposals.custom` to `auto`, and signing out all browsers.
 - A user-effect command the page runs is run with the cookie; the user's click is the approval.
 
 ## 7. Toasts
@@ -184,12 +213,13 @@ On every `change` frame the page refetches `board.show` (header, needs-you, boar
 |---|---|
 | `job.*`, `doc.external_edit` | The open card popup (`job.show`) when `job` is its id |
 | `run.*` | The open popup's runs; the Sessions view's runs |
-| `session.*`, `lease.changed`, `message.created`, `message.acked`, `delivery.failed` | The Sessions view; the chat panel (`message.*`) |
-| `inbox.*` | The Inbox list and column |
-| `action.state` | The Outbox list; the approval view when the id matches |
+| `session.*`, `lease.changed`, `message.created`, `message.acked`, `delivery.failed` | The Sessions view; the chat panel (`message.*`); the Board's job orchestrator tags (`session.*`) |
+| `inbox.*` | The Inbox list and the To triage strip |
+| `action.state` | The Outbox list and the Board's Outbox row; the approval view when the id matches |
 | `proposal.state` | The proposals list; the proposal view when the id matches |
 | `policy.changed`, `plugin.state`, `package.changed`, `config.changed`, `backup.created` | The open Settings tab |
-| `reminder.state` | Reminders in the popup and the Inbox column |
+| `schedule.run`, `plugin.state` | The Board's integration health; the open plugin settings form (`settings.md` §1.2), unless it is being edited |
+| `reminder.state` | Reminders in the popup and the To triage strip |
 
 Rules:
 
@@ -226,7 +256,7 @@ Edits that replace content send `expect_rev` with the `rev` the page loaded: `jo
 At widths under 640 px:
 
 - The header shows the logo, the needs-you flag, a menu button, and the connection dot. Tabs move into the menu.
-- The board shows one column at a time with a horizontal column switcher (`Inbox · To do · Active · Waiting · …`) and swipe between columns. Drag and drop is disabled; the tile's "Move" menu is the only way to move or reorder.
+- The board shows one section at a time with a horizontal switcher listing every section (`To triage · FYI · Alerts · Reviews · Tickets · …`) and swipe between them. The row bars and the integration health are hidden and every row is open. Drag and drop is disabled; the tile's card menu is the only way to move or reorder.
 - The card popup, the approval view, the proposal view and the chat panel are full screen.
 - Touch targets are at least 44 × 44 px.
 - The page must not scroll horizontally at 320 px width, except inside code blocks and diffs, which scroll within themselves.
@@ -243,11 +273,11 @@ Shortcuts are active when focus is not in a text field. `?` lists them.
 | `/` | Focus the board filter |
 | `c` | Toggle the chat panel |
 | `n` | Open the needs-you drawer |
-| Arrow keys | Move focus between tiles (within a column: up and down; between columns: left and right) |
+| Arrow keys | Move focus between tiles (within a section: up and down; between sections: left and right, in the order the sections are drawn) |
 | `Enter` | Open the focused tile's popup or the focused row |
-| `m` | Open the focused tile's Move menu |
+| `m` | Open the focused tile's card menu |
 | `Alt+↑` / `Alt+↓` | Move the focused card up or down one place (`job.move`) |
-| `Alt+←` / `Alt+→` | Move the focused card to the previous or next column, by the same rules as a drop (`board.md` §1.4) |
+| `Alt+←` / `Alt+→` | Move the focused card to the previous or next section that takes it, by the same rules as a drop (`board.md` §1.4) |
 | `e` | Open the focused card's file (`file.open`) |
 | `Esc` | Close the top dialog, popup, drawer or panel |
 | `Ctrl+Enter` / `Cmd+Enter` | Send in the chat panel; save the section being edited in the popup |
@@ -257,8 +287,8 @@ The approval view and the proposal view have no single-key approve. Approve need
 ### 12.2 Accessibility
 
 - The page must meet WCAG 2.2 level AA. An automated check (axe-core in the headless-browser UI tests) must report no violations on each screen in both themes.
-- Each column is a `list` with an accessible name `"<Column title>, <n> cards"`. Each tile is a `listitem` containing one button whose accessible name is the tile's title followed by its status and its attention text.
-- Drag and drop must have the keyboard and Move-menu equivalents above; a move made by keyboard is announced: "Moved node22 to Waiting, position 2 of 5".
+- Each section is a `list` with an accessible name `"<Section title>, <n> cards"`. Each tile is a `listitem` containing one button whose accessible name is the tile's title followed by its status and its attention text. Each row bar is a button with `aria-expanded`.
+- Drag and drop must have the keyboard and card-menu equivalents above; a move made by keyboard is announced: "Moved node22 to Pending, position 2 of 5".
 - Dialogs trap focus, return focus to the control that opened them, and have a labelled close button.
 - Colour is never the only carrier of meaning: every status, severity and attention has a text label or icon with a text alternative.
 - Animations respect `prefers-reduced-motion: reduce` by being removed.
@@ -271,20 +301,30 @@ Colours are CSS custom properties on `:root`, named `--px-<name>` (the plugin sp
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--px-bg` | `#ffffff` | `#0f1416` | Page background |
-| `--px-surface` | `#f5f7f8` | `#172024` | Columns, panels |
-| `--px-card` | `#ffffff` | `#1d282c` | Tiles, dialogs |
-| `--px-ink` | `#15181b` | `#e4eaeb` | Text |
-| `--px-muted` | `#5b6468` | `#9ba7aa` | Secondary text |
-| `--px-line` | `#d8dee0` | `#2c3a3e` | Borders |
-| `--px-accent` | `#0b5d63` | `#5fb9bf` | Links, focus, primary buttons |
-| `--px-ok` | `#1d6b35` | `#6cc48a` | Sent, done completed |
-| `--px-warn` | `#8a5a00` | `#e0b252` | Needs you, waiting |
-| `--px-danger` | `#a3261b` | `#f08a7f` | Errors, failed sends, reject |
-| `--px-info` | `#2a4f8f` | `#8fb0e8` | Info chips |
-| `--px-focus` | `#0b5d63` | `#5fb9bf` | 2 px focus ring, offset 2 px |
+| `--px-bg` | `#f7f7f5` | `#2e3440` | Page background |
+| `--px-surface` | `#efefeb` | `#363d4b` | Row bars, columns |
+| `--px-panel` | `#ebebe6` | `#363d4b` | Sections (lanes), panels |
+| `--px-card` | `#ffffff` | `#3f4758` | Tiles, dialogs |
+| `--px-ink` | `#1d1d1b` | `#eceff4` | Text |
+| `--px-muted` | `#66665f` | `#b1bac9` | Secondary text |
+| `--px-line` | `#d9d9d3` | `#4c566a` | Borders |
+| `--px-control` | `#85857e` | `#8e99ad` | Border of buttons, selects and inputs |
+| `--px-accent` | `#1f5fbf` | `#88c0d0` | Links, focus, primary buttons |
+| `--px-ok` | `#1c7a3a` | `#a3be8c` | Sent, done completed, active |
+| `--px-warn` | `#8a5300` | `#ebcb8b` | Needs you, waiting |
+| `--px-danger` | `#b3261e` | `#f49ea5` | Errors, failed sends, reject |
+| `--px-info` | `#1f5fbf` | `#88c0d0` | Info chips, done |
+| `--px-focus` | `#1f5fbf` | `#88c0d0` | 2 px focus ring, offset 2 px |
 
-A contrast test must check that every text token on `--px-bg`, `--px-surface` and `--px-card` has a contrast ratio of at least 4.5:1 in both themes, including after the override sheets are applied. `doctor` reports a failing override, and the page uses the core value for the failing token.
+The light values are a warm neutral palette; the dark values are from the Nord palette.
+
+Look:
+
+- Buttons, selects and inputs share one look: a 4 px radius and a `--px-control` border. In list tabs and in the Settings menu, the current item is an outlined pill.
+- Tiles have a 10 px radius, a soft shadow and a short hover lift (140 ms). Menus fade in over 120 ms. Status pills carry a dot in the status colour (`board.md` §3.1). Section titles are small capitals with a count badge, and an empty section shows a dashed "Nothing here" box.
+- Motion is off under `prefers-reduced-motion` (§12.2).
+
+A contrast test must check that every text token on `--px-bg`, `--px-surface`, `--px-panel` and `--px-card` has a contrast ratio of at least 4.5:1 in both themes, including after the override sheets are applied. `doctor` reports a failing override, and the page uses the core value for the failing token.
 
 ## 14. Commands used
 
@@ -292,12 +332,12 @@ Every registry command the UI calls, by screen. A command not listed here is not
 
 | Screen | Commands |
 |---|---|
-| Header, board | `board.show`, `inbox.list`, `outbox.list`, `reminder.list`, `jobType.list`, `job.create`, `job.move`, `ref.parse` |
-| Card popup | `job.show`, `job.setFields`, `job.setSection`, `job.setCharter`, `job.decide`, `ref.get`, `run.show`, `outbox.list`, `reminder.list`, `reminder.add`, `reminder.done`, `mail.send`, `mail.read`, `file.open` |
+| Header, board | `board.show`, `config.show`, `inbox.list`, `inbox.accept`, `inbox.dismiss`, `inbox.restore`, `outbox.list`, `reminder.list`, `reminder.done`, `jobType.list`, `job.create`, `job.move`, `job.setFields`, `ref.parse`, `ref.get`, `mail.send`, `plugin.list`, `schedule.list`, `schedule.run`, `session.list` |
+| Card popup | `job.show`, `job.move`, `job.setFields`, `job.setSection`, `job.setCharter`, `job.decide`, `ref.get`, `run.show`, `outbox.list`, `reminder.list`, `reminder.add`, `reminder.done`, `mail.send`, `mail.read`, `file.open`, `jobType.list` |
 | Inbox | `inbox.list`, `inbox.show`, `inbox.accept`, `inbox.dismiss`, `inbox.restore`, `job.list`, `job.move`, `mail.send`, `schedule.list` |
 | Outbox, approval view | `outbox.list`, `outbox.show`, `outbox.catalog`, `outbox.edit`, `outbox.submit`, `outbox.discard`, `outbox.approve`, `outbox.reject`, `outbox.retry`, `policy.show`, `event.list`, `session.list` |
-| Sessions, chat | `session.list`, `run.list`, `run.show`, `session.release`, `host.status`, `mail.read`, `mail.send`, `mail.ack` |
-| Settings | `policy.show`, `policy.set`, `outbox.catalog`, `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.restart`, `package.list`, `package.inspect`, `package.add`, `package.remove`, `secret.list`, `secret.set`, `secret.delete`, `storage.report`, `storage.compactHistory`, `backup.create`, `doctor.run`, `config.show`, `config.set`, `custom.list`, `auth.signOut`, `auth.rotate`, `server.restart`, `host.status`, `file.open` |
+| Sessions, chat | `session.list`, `session.startOrchestrator`, `run.list`, `run.show`, `session.release`, `host.status`, `mail.read`, `mail.send`, `mail.ack` |
+| Settings | `policy.show`, `policy.set`, `outbox.catalog`, `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.restart`, `plugin.oauthStart`, `plugin.oauthStatus`, `plugin.oauthSignOut`, `schedule.list`, `package.list`, `package.inspect`, `package.add`, `package.remove`, `secret.list`, `secret.set`, `secret.delete`, `storage.report`, `storage.compactHistory`, `backup.create`, `doctor.run`, `config.show`, `config.set`, `custom.list`, `auth.signOut`, `auth.rotate`, `server.restart`, `host.status`, `file.open` |
 | Proposals | `config.listProposals`, `config.applyProposal`, `config.rejectProposal`, `config.show`, `config.set`, `event.list`, `file.open`, `session.list` |
 | Contributions | The commands that `action` contributions bind (`read` and `local` only) |
 | Command links | `registry.list`, then the linked command |
@@ -308,7 +348,8 @@ Names that this specification defines itself:
 | Name | Meaning | Where used |
 |---|---|---|
 | Routes `#/board`, `#/card/<id>`, `#/inbox`, `#/outbox`, `#/action/<id>`, `#/sessions`, `#/settings/<tab>`, `#/proposal/<id>`, `#/cmd/<command>`, `#/setup` | Hash routes of the page | §2 |
-| `localStorage` keys `px.chat.draft`, `px.chat.open`, `px.theme`, `px.banner.<kind>`, `px.setup.seen` | Per-browser conveniences; the page works without them | Chat, Appearance, banners, setup |
+| `localStorage` keys `px.chat.draft`, `px.chat.open`, `px.theme`, `px.banner.<kind>`, `px.setup.seen`, `px.board.rows` | Per-browser conveniences; the page works without them | Chat, Appearance, banners, setup, board rows |
+| Route `/view?path=<path>` and the `POST /view/edit` form of that page (API `http.md`) | A standalone read-only page for a `.md` or `.txt` file of the data folder, opened by View | `board.md` §3.3 |
 
 ## 15. Spec decisions
 
@@ -321,19 +362,21 @@ Choices made where the design is silent. Each can change without affecting the a
 | U3 | The page computes SHA-256 of the action's `canonical` text and enables Approve only when it equals `content_sha256`, and the target and content it rendered equal the parsed `canonical` (`inbox-outbox.md` §3.3). | Makes "the hash of the content shown" true of the bytes on screen, not only of the bytes fetched. |
 | U4 | Editing an action (`draft`, `submitted` or `rejected`) returns it to `draft`, clears its approval and any review, and recomputes its hash. The user submits it again. A `failed` action is retried or discarded, never edited. | One rule: an approval always covers exactly the content it was given for. |
 | U5 | A dashboard request is resolved by an `answer` whose `reply_to` is the request id; the server then clears `pending`. | The design says requests are mailbox messages; a reply is the smallest record of resolution. |
-| U6 | A card is in the first work column whose rule matches it, in config order; otherwise in its status column. A drop into a work column is allowed only when its rule can be made true by adding one label. | One card, one column; drag and drop never needs judgement. |
+| U6 | A card is in the first section, in row and section order, whose rule matches it; a card no section matches is in the section Other. A drop on a section is allowed when the card can meet its rule by a change of status, one label, or its type (`board.md` §1.4). | One card, one section; drag and drop never needs judgement, and no job is hidden. |
 | U7 | The page sends the neighbours' ids (`before`, `after`) in `job.move`; the server computes the rank. | The server stays the only writer of ranks. |
 | U8 | The page edits card sections with `job.setSection` and opens files in the OS editor with `file.open`. There is no in-page file editor. | The design has the file open in an editor and agents edit by section. |
 | U9 | The tray app does not restart the server automatically. | The design gives the tray start, stop and restart only. |
 | U10 | Setting a secret from the dashboard is allowed (`secret.set`); its value is never returned by any command. | The dashboard has the user credential; the CLI cannot. |
 | U11 | The tray app covers macOS and Windows only in v1. No notification carries an Approve or Apply button; approval always goes through the approval or proposal window. | The design's tray approves "after showing its target and content". |
-| U12 | Status columns are fixed; work columns appear between Inbox and To do. | Keeps status placement independent of user config. |
+| U12 | The board is rows of sections; the default rows are Incoming, In progress, To do and Done / Parked, and `board.rows` replaces them. The To triage strip and the Outbox row are added by the page and are not configurable. | Triage work, running work and finished work are in view at once, and the settings stay in step with the jobs' statuses and types. |
 | U13 | A `discarded` action is shown in the Outbox's Closed group. A `failed` action can be discarded by the user only. | Otherwise a failure that Retry cannot fix stays in needs-you forever. |
 | U14 | User commands run from the CLI are links to a confirm view in the dashboard (§2.1). | The CLI holds no user credential. |
 | U15 | Contributed renderers only draw. Contributed actions bind only `read` and `local` commands. The core always draws the approval view and the proposal view. | Package code runs in the page with the user's cookie; the approval surface must stay core. |
 | U16 | Agents change configuration only through proposals. The page shows every proposal as a diff and applies it only on the user's click, except custom-tier proposals when `proposals.custom` is `auto` (`proposals.md`). | The config folder is the one place that sets send policy and permissions. |
 | U17 | The tray app is Electron, in the core's language and code style (`tray.md` §9). Native per platform is the fallback. Tauri 2 is not used: its notification plugin has action buttons on mobile platforms only. | One code base for macOS and Windows that reuses the core's secret-store access, API client and hash check, and the dashboard's approval and proposal views. |
 | U18 | The dashboard is a plain web page served by the server, for any browser and for embedded browser panes. The tray's optional app window (`tray.md` §3) loads the same page; there is no separate desktop dashboard. | One page to build, test and secure. |
+| U19 | The header's Refresh also runs every enabled integration's poll (§3.2). | The user who clicks Refresh wants new items now, not at the next scheduled poll. |
+| U20 | For an `alert` or a `review` job, Start sends the orchestrator a request instead of moving the job (`board.md` §3.2.2). | The playbook for starting that work is the user's, and the orchestrator reads it. |
 
 ## 16. Acceptance scenarios
 
@@ -349,8 +392,9 @@ UX-README-07. Given each error code in §8, then the page shows the toast text o
 UX-README-08. Given a `change` frame with an `action.state` event for the open approval view, then the page refetches `board.show` and `outbox.show`, and does not refetch `board.show` more than once per second.
 UX-README-09. Given the stream drops, then the dot shows `◌ Reconnecting` after the first failed attempt and the offline state after 30 s; on reconnect the page sends `Last-Event-ID` and handles `reset` by refetching the open screen.
 UX-README-10. Given a section edit whose `job.setSection` returns `conflict`, then the conflict dialog shows both texts and the actor, and "Replace it with mine" resends with `expect_rev` equal to `details.current_rev`; nothing is retried without a click.
-UX-README-11. Given a 320 px wide window, then no screen scrolls horizontally outside code blocks and diffs, drag and drop is off, and the Move menu moves cards.
-UX-README-12. Given keyboard only, then `Alt+→` moves the focused card to the next column and announces "Moved <id> to <column>, position <n> of <m>"; the approval and proposal views have no single-key approve.
+UX-README-11. Given a 320 px wide window, then no screen scrolls horizontally outside code blocks and diffs, drag and drop is off, and the card menu moves cards.
+UX-README-12. Given keyboard only, then `Alt+→` moves the focused card to the next section that takes it and announces "Moved <id> to <section>, position <n> of <m>"; the approval and proposal views have no single-key approve.
 UX-README-13. Given each screen in the light and dark themes, then axe-core reports no WCAG 2.2 AA violation.
 UX-README-14. Given `prefers-reduced-motion: reduce`, then no animation runs.
 UX-README-15. Given a `hello` frame whose `api` differs from the page's, then the banner "Plexus was updated. [Reload]" shows.
+UX-README-16. Given enabled integrations with idle polls, then Refresh shows "Polling…", runs each poll once with `schedule.run`, ends when they have ended, and toasts the error of a poll that failed.

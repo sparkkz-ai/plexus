@@ -503,7 +503,7 @@ test("ux:UX-board-popup-01 a popup section shows its text and nothing else", {
   );
 });
 
-test("plan:UI6-link a ticket title is a link that opens the issue in a new tab and not the popup; type pills do not truncate", {
+test("ux:UX-board-links-02 a ticket title is a link that opens the issue in a new tab and not the popup; type pills do not truncate", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ref = { system: "jira", kind: "issue", id: "FW-1", role: "primary" };
@@ -571,7 +571,7 @@ test("plan:UI6-link a ticket title is a link that opens the issue in a new tab a
   assert.ok(!page.url().includes("#/card/"), "the popup did not open");
 });
 
-test("plan:UI6-files the popup lists the job's files with View (new tab, .md and .txt only) and Edit (file.open), and a review job has a Review button for its newest report", {
+test("ux:UX-board-files-01 the popup lists the job's files with View (new tab, .md and .txt only) and Edit (file.open), and a review job has a Review button for its newest report", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   /** @type {any[]} */
@@ -714,7 +714,7 @@ test("plan:UI6-files the popup lists the job's files with View (new tab, .md and
   );
 });
 
-test("plan:UI6-status a tile shows Status and Next under the title, one line each, cut to the tile with the whole text as the tooltip", {
+test("ux:UX-board-status-01 a tile shows Status and Next under the title, one line each, cut to the tile with the whole text as the tooltip", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const long = "Waiting for the runner image to be built and published ".repeat(

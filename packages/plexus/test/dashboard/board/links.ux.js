@@ -10,7 +10,7 @@ const ITEM_ID = "01JQ9D0000000000000000000B";
 const SLACK = { system: "slack", kind: "message", id: "C1/1700.1" };
 const URL_OF_MESSAGE = "https://example.test/archives/C1/p17001";
 
-test("plan:UI7-link an FYI job and a raw inbox item link their titles to the external object on the tile and in the popup, in a new tab, without opening the popup", {
+test("ux:UX-board-links-01 an FYI job and a raw inbox item link their titles to the external object on the tile and in the popup, in a new tab, without opening the popup", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const now = new Date().toISOString();

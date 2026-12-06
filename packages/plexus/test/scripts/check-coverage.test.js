@@ -68,10 +68,10 @@ test("plan:PD3 check-coverage extracts all kit scenario ids (66)", () => {
   assert.ok(scenarios.kit.includes("L-5"));
 });
 
-test("plan:PD3 check-coverage extracts all ux scenario ids (95)", () => {
+test("plan:PD3 check-coverage extracts all ux scenario ids (131)", () => {
   const specDir = path.resolve("spec");
   const scenarios = extractScenarios(specDir);
-  assert.equal(scenarios.ux.length, 95);
+  assert.equal(scenarios.ux.length, 131);
   for (const id of scenarios.ux) {
     assert.match(id, /^UX-[A-Za-z0-9-]+$/);
   }
@@ -128,7 +128,7 @@ test("plan:PD3 check-coverage identifies covered vs missing scenarios", () => {
     // Other scenarios must be in missing
     assert.equal(coverage.missing.has("api:C2"), true);
     assert.equal(coverage.missing.has("api:C11"), true);
-    assert.equal(coverage.total, 208 + 100 + 66 + 95);
+    assert.equal(coverage.total, 208 + 100 + 66 + 131);
   } finally {
     cleanTempDir(tmp);
   }
@@ -239,25 +239,25 @@ test("plan:PD3 check-coverage lexical scanner rejects comments, fixtures, plain 
 });
 
 test("plan:PD3 check-coverage reports scenario coverage correctly", () => {
-  // (a) Against an empty temp testRoots directory, checkCoverage reports covered.size === 0 and missing.size === 469
+  // (a) Against an empty temp testRoots directory, checkCoverage reports covered.size === 0 and missing.size === 505
   const emptyTmp = createTempDir();
   try {
     const emptyCoverage = checkCoverage({
       specDir: path.resolve("spec"),
       testRoots: [emptyTmp],
     });
-    assert.equal(emptyCoverage.total, 469);
+    assert.equal(emptyCoverage.total, 505);
     assert.equal(emptyCoverage.covered.size, 0);
-    assert.equal(emptyCoverage.missing.size, 469);
+    assert.equal(emptyCoverage.missing.size, 505);
   } finally {
     cleanTempDir(emptyTmp);
   }
 
-  // (b) Against the live repository default testRoots, coverage.total === 469 and coverage.covered.size + coverage.missing.size === 469 (and coverage.covered.has('api:V7') === true)
+  // (b) Against the live repository default testRoots, coverage.total === 505 and coverage.covered.size + coverage.missing.size === 505 (and coverage.covered.has('api:V7') === true)
   const coverage = checkCoverage({
     specDir: path.resolve("spec"),
   });
-  assert.equal(coverage.total, 469);
-  assert.equal(coverage.covered.size + coverage.missing.size, 469);
+  assert.equal(coverage.total, 505);
+  assert.equal(coverage.covered.size + coverage.missing.size, 505);
   assert.equal(coverage.covered.has("api:V7"), true);
 });

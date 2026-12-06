@@ -2,7 +2,7 @@
 
 ## 1. Inbox
 
-Route `#/inbox`. Data: `inbox.list {status}`. Inbox items also appear as tiles in the board's Inbox column (`board.md` §1.2); both surfaces call the same commands.
+Route `#/inbox`. Data: `inbox.list {status}`. Inbox items also appear as tiles in the board's To triage strip (`board.md` §1.2); both surfaces call the same commands.
 
 ### 1.1 List
 
@@ -10,7 +10,7 @@ Route `#/inbox`. Data: `inbox.list {status}`. Inbox items also appear as tiles i
 ┌ Inbox   [New 3] [Accepted] [Dismissed]                  Filter [          ] ┐
 ├─────────────────────────────────────────────────────────────────────────────┤
 │ github  Review requested: Add retry to uploader   example-org/app#418  12 m │
-│         2 events                                     [Accept] [Dismiss] [⋯] │
+│         2 events                                [Create job…] [Dismiss] [⋯] │
 │ github  Assigned: Flaky test in parser            example-org/lib#77    3 h │
 │         → linked to job parser-flake                                        │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -32,9 +32,11 @@ Tabs: New (`status: new`, newest `updated` first), Accepted, Dismissed. Empty Ne
 Opened by clicking a row or an inbox tile (`#/card/inbox:<ulid>`). Data: `inbox.show {id}`.
 
 ```
-┌ Review requested: Add retry to uploader                                 [×] ┐
+┌ Review requested: Add retry to uploader ↗                               [×] ┐
 │ github · example-org/app#418 ↗ · new · 12 min ago                           │
-│ [Accept…] [Link to job…] [Dismiss] [Ask orchestrator…]                      │
+│ [Start review] [Create job…] [Link to job…] [Dismiss] [Ask orchestrator…]   │
+│ Create job… makes a new job from this item. Link to job… adds it to an      │
+│ existing job.                                                               │
 ├ External content from github (shown as data) ───────────────────────────────┤
 │ │ …item summary and body, Markdown rendered with raw HTML disabled…         │
 ├ Events ─────────────────────────────────────────────────────────────────────┤
@@ -42,18 +44,21 @@ Opened by clicking a row or an inbox tile (`#/card/inbox:<ulid>`). Data: `inbox.
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Item text (`summary`, `body`) is drawn inside a bordered box headed "External content from <source>". This is the on-screen counterpart of the `<external>` envelope agents see.
+Item text (`summary`, `body`) is drawn inside a bordered box headed "External content from <source>". This is the on-screen counterpart of the `<external>` envelope agents see. The popup's title links to the item's `url` when it has one, in a new tab (`board.md` §3.1). Start review is shown only for a GitHub pull request item; the helper line is shown while the item is `new`.
 
 ### 1.3 Actions
 
 | Action | Shown when | Command | Notes |
 |---|---|---|---|
-| Accept… | `new` | `inbox.accept {id, create: {id, title, type, labels}}` | Form as New job (`board.md` §1.7), prefilled: title from the item, type `task`, the item's `refs` carried to the job by the server. When the Accept form was opened by a drop, the page then calls `job.move {id, status}` for the drop column's status. |
-| Link to job… | `new` | `inbox.accept {id, job: <job id>}` | Job picker over open jobs (`job.list`), searchable. The server adds the item's refs to the job. |
-| Dismiss | `new` | `inbox.dismiss {id}` | No confirm; a toast offers Undo for 6 s, which calls `inbox.restore` |
+| Create job… | `new` | `inbox.accept {id, create: {id, title, type, labels}}` | The "Accept as a new job" form, as New job (`board.md` §1.7), prefilled: title from the item, type `task` (a select of `jobType.list`), the item's `refs` carried to the job by the server; the server seeds the job's first ref with the item's `url` (and, for an item with a `url` and no refs, makes the ref `{system: source, kind, id: key}`), so the job's title links to it. When the form was opened by a drop, the page then calls `job.move {id, status}` for the drop section's status. Tooltip: "Make a new job from this item". |
+| Start review | `new`, a GitHub pull request item (`source` `github`, `kind` `pr`) | `inbox.accept {id, create: {id, title: "Review <repo>#<n> <title>", type: review}}`, then `mail.send` as `board.md` §3.2.2 | The primary button in place of Create job…. `<repo>#<n>` is the item `key` without its owner. |
+| Link to job… | `new` | `inbox.accept {id, job: <job id>}` | Job picker over open jobs (`job.list`), searchable. The server adds the item's refs to the job. Tooltip: "Add this item to an existing job". |
+| Dismiss | `new` | `inbox.dismiss {id, reason?}` | No confirm; a toast offers Undo for 6 s, which calls `inbox.restore`. On the board tile a short optional reason is asked first (`board.md` §3.1). |
 | Ask orchestrator… | `new` | `mail.send {to: role:orchestrator, kind: request, subject: "inbox:<id>", body}` | For "create a job with these instructions" and similar judgements. The item shows the pending marker until an `answer` arrives. |
 | Restore | `dismissed` | `inbox.restore {id}` | Back to `new` |
 | Open job | `accepted` | — | Opens the job's popup |
+
+The list's row has Create job…, Dismiss and a `⋯` link to the detail.
 
 ## 2. Outbox
 

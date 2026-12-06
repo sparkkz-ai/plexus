@@ -42,7 +42,7 @@ Route `#/sessions`, with optional filters `?job=<id>`, `?state=live`. Data: `ses
 
 The default filter is `state=live`; "All" shows ended and lost sessions as `session.list` returns them.
 
-The server wakes a recipient of an unacknowledged message at 1, 5 and 15 minutes, then every 30 minutes (`core:delivery`). The page has no retry control. A message that stays unacknowledged beyond `delivery.overdue_after` is the needs-you item `failed_delivery`, which opens this view.
+The server wakes a recipient of an unacknowledged message at 1, 5 and 15 minutes, then re-notices it at the interval the mailbox behaviour sets (`behaviour/mailbox.md`, Wake-ups; `core:delivery`). The page has no retry control. A message that stays unacknowledged beyond `delivery.overdue_after` is the needs-you item `failed_delivery`, which opens this view; its text says how often the box was re-sent (`README.md` §3.1).
 
 ### 1.3 Actions
 
@@ -53,6 +53,8 @@ The server wakes a recipient of an unacknowledged message at 1, 5 and 15 minutes
 | Open card | Job cell | `#/card/job:<id>` | none |
 
 Coordinator sessions (orchestrator, job orchestrator) have no Release button in v1: ending a coordinator is a host action, and takeover is a lease change made by the new session (`session.takeover`).
+
+The `orchestrator` role row has the button **Start orchestrator** while no live session holds the role (the same button and states as in the chat panel, §2.5).
 
 ### 1.4 States
 
@@ -112,6 +114,30 @@ The panel does not approve anything itself. When the orchestrator asks "Send it?
 | Loading | Three skeleton bubbles |
 | Offline | Send disabled; draft kept |
 
+### 2.5 Start and replace the orchestrator
+
+Two buttons sit under the panel header. Both call `session.startOrchestrator`, which starts a session through the selected host and runtime.
+
+**Start orchestrator.** Shown while no live session holds the `orchestrator` lease, next to "Orchestrator not running. Messages wait in its mailbox." (and in the Sessions view's `orchestrator` role row, §1.3). It calls `session.startOrchestrator {}`. While the call runs the label is "Starting…" and the button is disabled. A failure shows its reason in a red `role=alert` line under the button, in plain words:
+
+| Result | Line |
+|---|---|
+| `unavailable` | "Could not start the orchestrator: <reason>." (for example "Orca is not running.") |
+| `conflict` | "An orchestrator is already running." |
+| `unsupported` | "The selected host cannot start sessions. Open one yourself and run plexus session register --role orchestrator." |
+| `invalid`, `usage` | "Could not start the orchestrator: <message>" |
+| anything else | "Could not start the orchestrator. See the server log." |
+
+A success needs no message: the button goes away when the `session.` and `lease.` events show a live holder.
+
+**New orchestrator session.** Shown while a session holds the lease. It opens a confirm dialog "The current orchestrator will be asked to write its hand-over, then a new session will take its place. The old session keeps running until you close it." with Replace orchestrator and Cancel. Replace calls `session.startOrchestrator {replace: true}` and shows progress under the button:
+
+1. "Asking the current orchestrator to hand over, then starting the new session… This can take up to 90 seconds." while the call runs;
+2. "New session started. Waiting for it to take over…" when it returns;
+3. "New orchestrator took over. You can close the old session." when the new session holds the lease.
+
+A result with `stale_state` true adds the warning "The old session did not write a hand-over; the new one may be missing recent state." A `conflict` reads "A replacement is already starting."; other errors read as for Start orchestrator, and the button stays usable. The page never stops the old session.
+
 ## 3. Acceptance scenarios
 
 UX-sessions-chat-01. Given no live sessions, then the view reads "No agent sessions are running. Start the orchestrator in your agent host."
@@ -124,3 +150,8 @@ UX-sessions-chat-07. Given a `question` message, when the user replies, then `ma
 UX-sessions-chat-08. Given agent text with raw HTML, then it is shown as text, not rendered.
 UX-sessions-chat-09. Given no orchestrator lease holder, then the header says messages wait in its mailbox and Send stays enabled.
 UX-sessions-chat-10. Given a draft and a reload, then the draft is still in the text box.
+UX-sessions-chat-11. Given no lease holder, then the chat panel offers Start orchestrator; a failed start shows its reason in a line under the button, and a successful one hides the button.
+UX-sessions-chat-12. Given a session that holds the lease, then Start orchestrator is not offered.
+UX-sessions-chat-13. Given no lease holder, then the Sessions view's `orchestrator` role row offers Start orchestrator.
+UX-sessions-chat-14. Given a session that holds the lease, then the panel offers New orchestrator session: it confirms in plain words, shows the progress texts of §2.5, the stale-state warning when the result has it, and that the new session took over.
+UX-sessions-chat-15. Given a failed replace, then its reason shows and the button stays usable.
