@@ -32,11 +32,27 @@ All commands run unchanged in PowerShell, `cmd.exe`, bash and zsh.
 | End-to-end tests | `npm run test:e2e` |
 | Plan checks | `node spec/plan/tools/check-plan.mjs` |
 
+## Two ways of working
+
+- **Planned items** (`item/<id>-<slug>` branches, described in "The item workflow" below) are how the first release was built from `spec/plan/items.md`. That plan is complete.
+- **Everyday changes** (the normal way now) use `iter/<id>-<slug>` or `fix/<slug>` branches, one concern per pull request, in a git worktree: see [docs/development.md](docs/development.md). The spec, tests and docs change in the same pull request as the code, and the `spec-frozen` and `tests-frozen` checks guard only `item/*` branches.
+
+### Repositories and checkouts at a glance
+
+| Path | What | Rule |
+|---|---|---|
+| `~/hacks/plexus` (any path) | The development clone of the repository | Stay on `main`. Never `git checkout` here; make a worktree. |
+| `~/hacks/px-<name>` | A worktree per branch, from `origin/main` | All edits and checks happen here; remove it after the merge. |
+| `~/plexus/app` | A detached worktree of the **same** repository; the live server runs this code | Never edit. After a merge: `git fetch`, `git checkout --detach origin/main`, `npm ci` if the lockfile changed, restart the server. There is no build step (only the tray app is built). |
+| `~/plexus/data`, the OS config folder, `~/plexus/orchestrator`, `workers`, `job-orchestrators` | Live data, settings and agent session folders | Not for experiments. |
+
+Agents that change Plexus are placed in a worktree of the development clone (`new_worktree`), never in the app checkout. A test server needs its own port, its own folders and an in-memory secret store, because the OS keychain entry is shared with the live server.
+
 ## The specification comes first
 
 The specification under [`spec/`](spec/README.md) defines every name, format, command and behaviour. The code implements it; where they differ, the code is wrong.
 
-- Do not change `spec/` in an item pull request. The `spec-frozen` check refuses an `item/` branch that changes a file under `spec/`.
+- Do not change `spec/` in an `item/*` pull request. The `spec-frozen` check refuses an `item/` branch that changes a file under `spec/`.
 - If the spec is wrong, incomplete or contradicts itself, open a spec change request instead (see [GOVERNANCE.md](GOVERNANCE.md)).
 - Use only names the spec defines: commands, arguments, error codes, event types, config keys, paths and enum values. If a name you need is missing, ask; do not invent one.
 

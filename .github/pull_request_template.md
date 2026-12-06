@@ -1,4 +1,10 @@
 <!--
+Everyday changes (iter/* or fix/* branches): replace the sections below with
+"What and why", "Spec, docs and tests changed" (list each test change and why)
+and "Checks run" (exact commands and results). One concern per pull request;
+every commit signed off (git commit -s), with Assisted-by: <model id> for AI
+help. The sections below are for planned item/* branches only.
+
 Title: <id> <title>, for example "DS-3a Document grammar".
 Branch: item/<id>-<slug>. Every commit is signed off (git commit -s).
 -->
