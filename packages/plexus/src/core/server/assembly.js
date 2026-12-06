@@ -81,6 +81,64 @@ export async function installedPackages(dataDir, plexus, log) {
 }
 
 /**
+ * The ids of the first-party plugins plexus.yaml enables: `plugins:` plus the
+ * selected host and runtime, which count as enabled without it.
+ * @param {Record<string, any> | undefined} plexus
+ * @returns {string[]}
+ */
+export function enabledFirstPartyIds(plexus) {
+  if (!plexus) return [];
+  return [
+    ...new Set([
+      ...(Array.isArray(plexus.plugins) ? plexus.plugins : []),
+      ...(plexus.host ? [`host-${plexus.host}`] : []),
+      ...(plexus.runtime ? [`runtime-${plexus.runtime}`] : []),
+    ]),
+  ];
+}
+
+/**
+ * The enabled first-party packages with their bundled manifests; one that
+ * cannot be read is left out, and a disabled one is not read.
+ * @param {Record<string, any> | undefined} plexus
+ * @param {string} [firstPartyDir] Defaults to the bundled plugins folder.
+ * @returns {Promise<InstalledPackage[]>}
+ */
+export async function firstPartyPackages(
+  plexus,
+  firstPartyDir = FIRST_PARTY_DIR,
+) {
+  /** @type {InstalledPackage[]} */
+  const out = [];
+  for (const id of enabledFirstPartyIds(plexus)) {
+    const dir = path.join(firstPartyDir, id);
+    try {
+      const manifest = YAML.parse(
+        await fs.readFile(path.join(dir, MANIFEST_FILE), "utf8"),
+        { version: "1.2" },
+      );
+      out.push({ id, dir, manifest: manifest ?? {} });
+    } catch {
+      // Not a bundled plugin, or unreadable: `loadLayers` skips it the same way.
+    }
+  }
+  return out;
+}
+
+/**
+ * The packages whose `agent_policy` and `schedules` count: the enabled
+ * first-party packages, then the installed ones. A package of both lists
+ * counts once, as the installed copy.
+ * @param {InstalledPackage[]} firstParty
+ * @param {InstalledPackage[]} installed
+ * @returns {InstalledPackage[]}
+ */
+export function activePackages(firstParty, installed) {
+  const ids = new Set(installed.map((p) => p.id));
+  return [...firstParty.filter((p) => !ids.has(p.id)), ...installed];
+}
+
+/**
  * Loads the core, first-party package, installed package and user layers; a
  * layer that fails to load is logged and left out. With `plexus`, the
  * first-party packages of its `plugins:` are loaded and the layers ordered by
@@ -117,16 +175,7 @@ export async function loadLayers({
   await load("core", () => loadLayer(CORE_CONTENT));
   /** @type {import("../layers/index.js").Layer[]} */
   const firstParty = [];
-  // The selected host and runtime count as enabled without `plugins:`.
-  const ids = plexus
-    ? [
-        ...new Set([
-          ...(Array.isArray(plexus.plugins) ? plexus.plugins : []),
-          ...(plexus.host ? [`host-${plexus.host}`] : []),
-          ...(plexus.runtime ? [`runtime-${plexus.runtime}`] : []),
-        ]),
-      ]
-    : [];
+  const ids = enabledFirstPartyIds(plexus);
   if (plexus) {
     for (const id of ids) {
       const dir = path.join(firstPartyDir, id);

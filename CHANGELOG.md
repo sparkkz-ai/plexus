@@ -27,6 +27,7 @@ Changes since 0.1.0, from the iteration phase of real use.
 
 ### Fixed
 
+- The `agent_policy` rules of an enabled first-party plugin (for example the `gh` write denies of `integration-github`) now reach the agent permission files and `doctor`'s `permissions` check; before, only installed packages' rules did.
 - Slack poll timeouts and rate limits; stale plugin forms after enable or disable; the card popup printing "null"; the tray quitting silently.
 
 ## [0.1.0]
