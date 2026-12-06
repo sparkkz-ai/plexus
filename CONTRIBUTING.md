@@ -42,7 +42,7 @@ All commands run unchanged in PowerShell, `cmd.exe`, bash and zsh.
 | Path | What | Rule |
 |---|---|---|
 | `~/hacks/plexus` (any path) | The development clone of the repository | Stay on `main`. Never `git checkout` here; make a worktree. |
-| `~/hacks/px-<name>` | A worktree per branch, from `origin/main` | All edits and checks happen here; remove it after the merge. |
+| `~/hacks/px-<name>`, or the folder the host chose for a `new_worktree` placement | A worktree per branch, from `origin/main` | All edits and checks happen here; remove it after the merge. Location is the host's choice (Orca: its own workspace folder). |
 | `~/plexus/app` | A detached worktree of the **same** repository; the live server runs this code | Never edit. After a merge: `git fetch`, `git checkout --detach origin/main`, `npm ci` if the lockfile changed, restart the server. There is no build step (only the tray app is built). |
 | `~/plexus/data`, the OS config folder, `~/plexus/orchestrator`, `workers`, `job-orchestrators` | Live data, settings and agent session folders | Not for experiments. |
 
