@@ -1,6 +1,68 @@
 # Plexus operations guide
 
-Backup, restore, update and uninstall. The data folder (default `~/plexus-data`) and the config folder are git repositories; your work is in them.
+Layout, start at login, the tray, backup, restore, update, uninstall and troubleshooting. The data folder (default `~/plexus-data`) and the config folder are git repositories; your work is in them.
+
+## Layout
+
+An install has four kinds of place. None of them needs an environment variable once `plexus init` has run (the config folder's `location.json` points at the data folder).
+
+| Place | Holds |
+|---|---|
+| The program | Either the global npm package, or a source checkout (see below). `plexus --version` shows its version. |
+| The data folder | Jobs, cards, runs, outbox, journal, `STATE.md`, `.plexus/` (database, logs, tokens, attachments). Default `~/plexus-data`. |
+| The config folder | `plexus.yaml`, `config/`, `custom/`, `location.json`. macOS `~/Library/Application Support/plexus`, Windows `%APPDATA%\plexus`, Linux `~/.config/plexus`. |
+| Session folders | Beside the data folder, created by Plexus: `orchestrator` (the orchestrator), `workers` (workers that change no code), `job-orchestrators`. Workers that change code use git worktrees instead. |
+
+One tidy arrangement keeps everything under a single parent folder, with the program as a checkout of this repository that the login item runs:
+
+```text
+~/plexus/
+  app/                 a checkout of this repository (detached at a release or main), with node_modules
+  data/                the data folder        (plexus init --data ~/plexus/data)
+  orchestrator/        created by Plexus beside data/
+  workers/
+  job-orchestrators/
+```
+
+A small `plexus` script on your PATH (for example `/usr/local/bin/plexus`) then runs that checkout, so the login item, the tray and your terminal all use the same code:
+
+```sh
+#!/bin/sh
+exec node "$HOME/plexus/app/packages/plexus/bin/plexus.js" "$@"
+```
+
+The login item runs the `plexus.js` of whichever install ran `plexus init`; after moving or replacing the program, check it (below).
+
+## Start at login (macOS)
+
+`plexus init` installs a launchd agent `plexus.server` (`~/Library/LaunchAgents/plexus.server.plist`) that runs `node <program>/packages/plexus/bin/plexus.js start --foreground` with `PLEXUS_DATA` set, at login, and restarts it after any exit that is not a clean stop (at most every 30 seconds). Useful commands:
+
+```sh
+launchctl print gui/$(id -u)/plexus.server        # state and last exit
+launchctl kickstart -k gui/$(id -u)/plexus.server # restart it now
+```
+
+The plist names the Node binary by absolute path. If Node is upgraded and that path disappears (a versioned Homebrew path, for example), the agent cannot start: edit `ProgramArguments` in the plist, then `launchctl bootout gui/$(id -u)/plexus.server` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/plexus.server.plist`. `plexus stop` stops the server and, while the agent is loaded, launchd leaves it stopped after a clean exit; `plexus start` or `plexus restart` brings it back. Windows uses a Startup-folder shortcut and Linux a systemd user unit `plexus.service`.
+
+## The tray app
+
+The tray is an optional Electron menu bar app that shows Plexus's status and what needs you, and opens the dashboard. Its menu: the status line, Needs you, Open dashboard, Open in app window, Copy sign-in link, Start / Stop / Restart Plexus, Open log and Quit tray app. It reads the user token from the OS secret store to make dashboard links.
+
+- **Exit codes.** The tray exits `0` only for the menu's Quit or a system shutdown. Any other request to quit (macOS has been seen to terminate menu bar apps with no crash report) ends it with exit code `75`.
+- **`exit.log`.** Every start and every way it ended is appended to `exit.log` in the tray's folder (macOS `~/Library/Caches/plexus/tray`, Windows `%LOCALAPPDATA%\plexus\tray`, Linux `~/.cache/plexus/tray`). Read it first when the icon disappears.
+- **launchd agent `plexus.tray`.** Restarts the tray after any non-zero exit (at most every 30 seconds) and leaves it quit after the menu Quit. Install and remove steps are in [`packages/tray/README.md`](../packages/tray/README.md).
+- **Icon.** The letters PX with a dot on each side. The left dot is the server (green running, amber starting, grey stopped, red failed); the right dot is Needs you (dim when nothing waits, orange when something does). On macOS the letters are always light, for the dark menu bar.
+
+## Troubleshooting
+
+Run `plexus doctor` first; each finding names a fix command. Then:
+
+- **Which server is answering?** The server runs from the program that started it, so after changing branches or checkouts it keeps running the old code until `plexus restart`; `plexus --version` and the version-mismatch warning tell you. Never point two servers at one data folder (`.plexus/server.lock` refuses it; `plexus start --break-lock` is only for a crashed server).
+- **Workers have no token or cannot report.** The host plugin's fragment must reach the worker's instructions. `plexus role worker` should contain a "Host:" section (for Orca: run `plexus session register --role worker` first). If it does not, the plugin is not loaded: `plexus plugin list`, then `plexus restart`.
+- **Stray prototype or old folders.** A placement under an older Plexus's data folder (a folder holding `.plexus/` and `jobs/`) or under an orchestrator's folder is refused. If an agent's editor settings list an old data folder as an extra working directory, agents will wander into it and may read its `STATE.md`; remove it from those settings when the old install is retired.
+- **A poll failed or never ran.** `plexus schedule list` shows each entry's last run, exit and `last_error`; `plexus schedule run poll:<plugin-id>` runs one now (the dashboard's Refresh runs them all). Enabling a plugin polls at once.
+- **Server will not start after an update.** `plexus doctor` prints the migration roll-back steps; see Update below. With the login item, `launchctl print gui/$(id -u)/plexus.server` shows the last exit status.
+- **Reading the log.** `.plexus/logs/server-<date>.log` in the data folder, and `.plexus/logs/plugins/` for each plugin's own log (the Plugins tab names the file).
 
 ## Back up
 
@@ -33,6 +95,8 @@ plexus restart
 ```
 
 `plexus restart` prints a dashboard link, or use the tray's Restart. Until then the old server keeps running and each command warns that the versions differ; `plexus doctor` reports `version_mismatch`. At start the server migrates old folders by itself after saving a database snapshot and a commit in each folder.
+
+From a source checkout (the layout above): `git -C ~/plexus/app fetch`, `git -C ~/plexus/app checkout --detach <tag or origin/main>`, `npm ci --prefix ~/plexus/app` when `package-lock.json` changed, then `plexus restart`. Rebuild and replace the tray app only when `packages/tray` changed (`docs/development.md`).
 
 ### Roll back
 

@@ -1,6 +1,6 @@
 # Plexus user guide
 
-Plexus keeps your work as jobs, runs coding agents against them, and sends nothing outward until you approve it. This guide covers everyday use.
+Plexus keeps your work as jobs, runs coding agents against them, and sends nothing outward until you approve it. This guide covers everyday use: the install, the dashboard, jobs, the orchestrator and its helpers, the inbox, the integrations, and what to do when something is wrong.
 
 ## Install and set up
 
@@ -11,7 +11,7 @@ npm install -g @sparkkz-ai/plexus
 plexus init
 ```
 
-`plexus init` asks which agent host and runtime to use, creates the data folder (`~/plexus-data`) and the config folder, starts the server and opens the dashboard. Add `--yes` to take the defaults. It is safe to run again.
+`plexus init` asks which agent host and runtime to use, creates the data folder and the config folder, starts the server and opens the dashboard. Add `--yes` to take the defaults. It is safe to run again (it repairs what is missing).
 
 Later:
 
@@ -21,10 +21,59 @@ plexus open     # open the dashboard in your browser
 plexus doctor   # check that everything is healthy
 ```
 
-## Jobs and the board
+### Where things are
 
-A job is a card on the board with a title, a status and notes. Statuses are `todo`, `active`, `waiting`, `parked` and `done`.
+| What | Default | Notes |
+|---|---|---|
+| Data folder | `~/plexus-data` | A git repository: jobs, cards, briefs, run reports, outbox actions, the journal. `plexus init --data <dir>` or `PLEXUS_DATA` chooses another. |
+| Config folder | `~/Library/Application Support/plexus` (macOS), `%APPDATA%\plexus` (Windows), `~/.config/plexus` (Linux) | A git repository: `plexus.yaml`, `config/settings.yaml`, `config/profile.md`, `custom/` (your skills, fragments, job types), `location.json` (points at the data folder). `PLEXUS_CONFIG_DIR` chooses another. |
+| Session folders | Beside the data folder: `orchestrator`, `workers`, `job-orchestrators` | Plain folders (not git repositories) where Plexus starts agent sessions that were given no place of their own. Plexus creates them. |
+| Login item | macOS: launchd agent `plexus.server`; Windows: a Startup shortcut; Linux: a systemd user unit `plexus.service` | Runs `plexus start --foreground` at login. |
+| Tray app | Optional; see the [operations guide](operations-guide.md) | A menu bar icon that shows status and needs-you items. |
 
+If you keep everything under one parent folder, for example `~/plexus/data`, the session folders land next to it (`~/plexus/orchestrator`, `~/plexus/workers`, `~/plexus/job-orchestrators`). The operations guide shows a full layout including a source checkout.
+
+## The dashboard
+
+`plexus open` opens it. The header has four screens, and Settings behind the gear:
+
+- **Board**: your jobs, with the header controls described below.
+- **Inbox**: raw items brought in by integrations, waiting for you or the orchestrator.
+- **Outbox**: actions agents drafted, waiting for your approval.
+- **Sessions**: every agent session and who holds the orchestrator role.
+- **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Proposals and Appearance tabs.
+
+Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), a theme select, and on the Board a **Project** select (a label filter). The strip under the title shows each integration's last poll (for example `github: ok 10:04`, or the reason a poll failed).
+
+### The board
+
+The board is drawn as **rows**, and each row holds **sections**:
+
+| Row | Sections | A job is here when |
+|---|---|---|
+| Incoming | FYI, Alerts, Reviews | status `todo` and type `fyi`, `alert` or `review` |
+| In progress | Tickets, Tasks | status `active`, type `ticket` (Tickets) or any other (Tasks) |
+| To do | To do, Pending | `todo` (To do) or `waiting` (Pending) |
+| Outbox | one lane | actions waiting for you, and failed ones |
+| Done / Parked | Done, Parked | collapsed by default |
+
+A job goes in the first section that matches it, so it is never shown twice. A job no section matches shows under **Other** in the last row, so nothing is hidden. Each row can be collapsed; the choice is remembered in your browser. To change the layout, set `board.rows` in `config/settings.yaml` (the Settings > Board tab still edits the older `board.columns` list, which rows do not use).
+
+Raw inbox items and due reminders show as a **To triage** strip across the top of the Incoming row, only while there are some.
+
+**Cards.** A card shows the title, a status pill, labels, the age, and the first lines of its Summary. A `Status:` line and a `Next:` line at the start of the Summary show on the card in bold, so you can read where a job is at a glance. A title is a link to the Jira issue, pull request or Slack message the job came from when Plexus knows its address (it opens in a new tab). The `⋯` button (or a right click) opens the card menu: move to another section, move up or down, Labels, Chat about this. Dragging a card to a section changes its status (Pending asks "Waiting on", Done asks the outcome). A section that only takes one type (Reviews takes `review` jobs) refuses other drops and says so.
+
+**The card popup** (click a card): the full card, a row of status buttons (To do, Active, Waiting, Parked, Done), the Files list, the runs and their reports, and a **Review** button on `review` jobs that opens the newest run report. **Files** lists the job's `job.md`, run reports, briefs, notes and any file an agent registered with `plexus job add-file`. **View** opens a rendered page (`/view`) in a new tab for `.md` and `.txt` files inside the data folder; **Edit** opens the file in your editor. A chip beside Edit names the zone the file is in (`server` means Plexus writes it, so your edits may be overwritten).
+
+### Dismissing and starting work on triaged cards
+
+Jobs in the Incoming row have two buttons. **Dismiss** closes the job with the outcome `dismissed` (it asks first, except for `fyi`; an Undo message follows). The start button depends on the type: `alert` shows **Start investigation**, `review` shows **Start review** (each sends the orchestrator a request to follow your playbook and shows the card as Pending until it answers), and the rest show **Start work** (moves the job to Active; an `fyi` also becomes a `task`).
+
+## Jobs
+
+A job is a card on the board with a title, a type, a status and notes. Statuses are `todo`, `active`, `waiting`, `parked` and `done`. A job that is done has an outcome: `completed`, `cancelled` or `dismissed`.
+
+Job types come with Plexus or from your config folder (`plexus job-type list` shows them with their sections): `task` (the general one), `ticket` (tracker work), `fyi` (something to know about; you dismiss it), `alert` (an alert you are on duty for; adds an Investigation section) and `review` (a pull request to review; adds a Report section).
 ```sh
 plexus job create --id node22 --title "Move services to Node 22"
 plexus job move node22 active
@@ -47,7 +96,23 @@ plexus reminder list
 
 ## Working with agents
 
-Agents act through the same commands. You start them from the dashboard, or yourself:
+Three kinds of agent session do the work, all started through your host plugin (Orca or Claude Code) and your runtime plugin (Claude Code):
+
+- The **orchestrator**: one long-lived session that reads your chat messages, your inbox and the other mailboxes, triages incoming items, creates jobs and starts the others. It runs in the `orchestrator` folder beside the data folder.
+- A **job orchestrator**: one per larger job, started by the orchestrator. It breaks the job into runs and keeps the job's charter. Its folder is `job-orchestrators`.
+- **Workers**: short-lived sessions that do one run from a written brief and finish with a report. A run that changes no code (a review, an investigation) starts in the `workers` folder; code work starts in a git worktree of the repository.
+
+### Starting and replacing the orchestrator
+
+While no session holds the orchestrator role, the Chat panel and the Sessions screen show **Start orchestrator**. It starts one session through your host and runtime, in the `orchestrator` folder (created if missing), on the runtime's `orchestrator` model tier, and the session joins the role by itself. In a terminal: `plexus session start-orchestrator` (it prints a dashboard link, because starting the orchestrator needs you, not an agent). Calling it again while one is starting or live returns that session.
+
+When the orchestrator's context is full, use **New orchestrator session** in the Chat panel (or `plexus session start-orchestrator --replace`). The current orchestrator is asked to write its hand-over (`STATE.md`), a new session starts and takes the role over, and the old one is marked `superseded` but keeps running until you close it in your host. By hand: start any session in the orchestrator folder and run the `/takeover` skill.
+
+Models come from the runtime plugin's settings: Settings > Plugins > `runtime-claude-code` > `models` maps the tiers `cheap`, `default`, `deep` and `orchestrator` to model names (`orchestrator` falls back to `default`).
+
+### Starting work by hand
+
+Agents act through the same commands. You can start them yourself:
 
 ```sh
 plexus run create node22 --brief-file brief.md
@@ -55,9 +120,20 @@ plexus session start --role worker --job node22 --run 1
 plexus session list
 ```
 
-Plexus starts Claude Code sessions through Claude Code's background service, so Claude Code must be installed, logged in once with `/login`, and its background service running.
+Leave out `--placement` for work that changes no code. For code, give `new_worktree` (Plexus asks the host for a fresh worktree) or an existing `worktree` of the repository. Plexus refuses a placement inside another Plexus's data folder or inside an orchestrator's folder.
 
-An agent finishes a run by writing a report (`plexus run report`). You read it on the card.
+With the Orca host, Orca must be running and its `orca` command on your PATH (`plugins.host-orca.orca_bin` and `worktree_root` are in Settings > Plugins). With the Claude Code host, Claude Code must be installed, logged in once with `/login`, and its background service running.
+
+An agent finishes a run by writing a report (`plexus run report`); you read it on the card. Release a worker only after its run has a report: releasing it earlier marks the run abandoned (a late report is still accepted once from you or the coordinator).
+
+### Mail
+
+Every session, every role and you have a mailbox. Chat is mail from you to `role:orchestrator`; it waits there while no session holds the role. A host wakes a live recipient when mail arrives. Mail that stays unacknowledged is **re-noticed**: after the first wake-ups (at once, then 1, 5 and 15 minutes) a live recipient gets one short reminder every 15 minutes, up to 8 times, naming how many messages wait and in which box. Tune it with `delivery.renotice_after` (`0` turns it off) and `delivery.renotice_max` in `config/settings.yaml`. A message past its last reminder shows as overdue under Needs you and in `plexus doctor`.
+
+```sh
+plexus mail read --box role:orchestrator
+plexus mail ack --box role:orchestrator --upto 12
+```
 
 ## Approving outward actions
 
@@ -80,18 +156,44 @@ plexus outbox show <id>
 
 The dashboard shows the exact content. Approving it sends it; rejecting it discards it. The send policy for each outlet (`ask`, `review` or `auto`) is shown by `plexus policy show` and changed in the dashboard.
 
-## Mail and inbox
+## Inbox, cards and triage
 
-Agents leave you notes by mail and bring in outside items through the inbox.
+Integrations (GitHub, Jira, Slack) poll on a schedule (every 15 minutes by default) and put what they find in the **inbox** as **raw items**: a machine title, the source's own markup (Slack `:emoji:` and `<@U123>` codes, bare links) and a link. A raw item is not yet your work. On the board it sits in the **To triage** strip. A **card** is a job: a readable title, a Summary, a type and a status. Triage turns a raw item into a card, or removes it.
+
+Triage is done by the orchestrator while it runs (the core accepts nothing by itself, so raw items wait in To triage until a session is running; you can also triage by hand). For each item it decides whether you need to see it: if so, it accepts it with a plain-sentence title, a short Summary (what it is, why it matters, what happens next) and a job type; if not, it dismisses it with a reason. You can do the same on the tile or in the Inbox:
+
+- **Create job** (the New job form; the type is a select of your job types), **Link to job** (attach the item to a job you already have) and **Dismiss** (with an optional reason). A raw GitHub pull request tile also has **Start review**, which creates a `review` job and asks the orchestrator to start the review.
+- An item dismissed by mistake can be restored from the Inbox.
 
 ```sh
-plexus mail read --box role:orchestrator
 plexus inbox list
-plexus inbox accept <id>
-plexus inbox dismiss <id>
+plexus inbox accept <id> --create '{"id":"retry-fix","title":"Review the retry change in example-org/app#418","type":"review"}'
+plexus inbox dismiss <id> --reason "A bot comment, nothing to do"
 ```
 
+### Tell the orchestrator how you triage (the playbook)
+
+The orchestrator follows your rules before its own judgement. Write them as a **fragment** in the `custom/fragments/` folder of your config folder: a Markdown file whose front matter names the roles that read it. It is added to the orchestrator's instructions after the built-in triage text. A generic example, `custom/fragments/my-triage.md`:
+
+```markdown
+---
+roles: [orchestrator]
+---
+## My triage rules
+
+- A GitHub review request for a repository under example-org: create a `review` job.
+- A comment on one of my own pull requests: create an `fyi` job; dismiss it if a bot wrote it.
+- An alert from the paging tool while I am on duty: `alert`; otherwise `fyi`.
+- A Jira issue assigned to me: `ticket`.
+- A Slack message that only mentions me in a social channel: dismiss with the reason "social".
+- Everything else: leave it in To triage for me.
+```
+
+Commit the file in the config folder and run `plexus restart` (instruction text is read when the server starts). Check it with `plexus role orchestrator`, which prints the text the orchestrator receives. Agents can also propose a fragment; you approve the proposal in Settings > Proposals. Which job types exist: `plexus job-type list`.
+
 ## Settings
+
+The dashboard's Settings screen (the gear) has tabs for Policy (send policy per outlet), Plugins, Credentials, Storage, Backup, Doctor, Board, Proposals and Appearance. The same values are readable from a terminal:
 
 ```sh
 plexus config show <key>
@@ -99,6 +201,8 @@ plexus secret list
 plexus host status
 plexus plugin list
 ```
+
+**Plugins.** Each installed plugin has a row with its state (ready, or failed with the reason, or disabled) and Enable, Disable and Restart buttons. **Settings** on a row opens a form built from the plugin's own settings schema: text, numbers, switches, choices, lists and key/value maps, with the schema's help text, defaults and required marks; anything the form cannot draw is a small YAML box. Save writes the values (`plugins.<id>.*` in your settings file) and shows a problem next to the field it belongs to; Restart applies them. A plugin's **secrets** (tokens) are rows marked set or missing with Set, Replace and Remove; the value is never shown again. A plugin that supports browser sign-in (Slack) also has **Sign in** and **Sign out**.
 
 Commands that change settings, secrets or plugins (`plexus config set`, `plexus secret set`, `plexus package add`) need you, not an agent. Run in the terminal, they print a link:
 
@@ -110,7 +214,7 @@ Open it and click Run. The link holds no password.
 
 ## Slack
 
-`integration-slack` brings messages from channels you name, and messages that mention you, into the inbox. Turn it on by listing it under `plugins:` in `plexus.yaml`. There are two ways to give it access; use one.
+`integration-slack` brings messages from channels you name, and messages that mention you, into the inbox. Turn it on in Settings > Plugins (Enable), or by listing it under `plugins:` in `plexus.yaml`; enabling it polls at once. There are two ways to give it access; use one.
 
 **Sign in from the dashboard.** This needs a Slack app (yours, or one your workspace admin approved) that allows PKCE and a loopback redirect, `http://127.0.0.1:<port>/` with a port Plexus picks at random for each sign-in. Then:
 
@@ -123,6 +227,8 @@ Open it and click Run. The link holds no password.
 **Or paste a token.** Store a Slack user token with `plexus secret set slack_token`; it is used as it is and Plexus never refreshes it. A token that was set by hand wins over a sign-in: setting it ends a sign-in made earlier. With `search:read` the plugin finds mentions by search across the workspace.
 
 **Reading history when you enable it.** The first poll normally starts at "now" and brings in no history. To read the last few hours once, set `backfill_hours` (0 to 168, default 0) before you enable the plugin; the first poll then returns the messages (and mentions) since that long ago. It is deliberate every time: the setting goes back to 0 after that first poll, and disabling the plugin clears its poll position and sets it to 0, so a later enable starts at "now" again. Items are never duplicated. To poll right away instead of waiting for the schedule, run `plexus schedule run poll:integration-slack`.
+
+**What the poll reads.** Slack's own search is used when the token has `search:read`. Without it, the plugin reads the channels you listed, plus your direct and group conversations: the first poll only lists them and reads nothing, then conversations that moved in the last three days are read on every poll and the full list is re-read about hourly, so a mention in a conversation that was quiet can arrive up to an hour late. Reads are paced for Slack's rate limits; a poll that runs out of time continues on the next one. A failed poll shows its reason in the board's integration strip. The plugin only reads: it posts nothing to Slack.
 
 ## GitHub
 
@@ -149,6 +255,10 @@ plugins:
 
 A search that is switched off reports nothing, and the inbox keeps what it brought in earlier until you dismiss it. An item from a search that stays on leaves the inbox by itself when it stops matching, for example when its author is now ignored.
 
+## Jira
+
+`integration-jira` is a skeleton for a Jira-like tracker: it resolves issue refs (so a ticket's title links to its issue) and has the action shapes, but it is off by default and its poll and sending are not complete. Its settings are `base_url`, `me`, `projects` and `assigned_query`, and its token is the secret `tracker_token`. Treat it as a starting point for your own tracker plugin (see the [plugin author guide](plugin-author-guide.md)).
+
 ## Useful flags
 
 - `--json` prints the full result as one line of JSON.
@@ -158,4 +268,19 @@ A search that is switched off reports nothing, and the inbox keeps what it broug
 
 ## When something is wrong
 
-Run `plexus doctor`. Each finding names a fix. If the server is not running it says so; run `plexus start`.
+Start with `plexus doctor`. Each finding names a fix; if the server is not running it says so (`plexus start`). Then the things that went wrong most often:
+
+| Symptom | Cause and fix |
+|---|---|
+| Nothing happens after a restart, or the dashboard is unreachable | The server is not running. `plexus start`; with the login item, `launchctl kickstart -k gui/$(id -u)/plexus.server` (macOS) restarts it. The log is `.plexus/logs/server-<date>.log` in the data folder (the tray's Open log opens it). |
+| `plexus` says the versions differ | An update is installed but the old server still runs. `plexus restart`. |
+| Items sit in To triage | No orchestrator is running. Open Chat > **Start orchestrator**, then ask it to triage. |
+| An integration shows no new items | Press **Refresh** (it polls every enabled integration) or run `plexus schedule run poll:<plugin-id>`. A failed poll shows its reason in the strip under the title and in `plexus schedule list` (`last_error`). Re-enabling a plugin polls at once. |
+| A plugin is `failed` with `missing_secret` | The token is not set: Settings > Plugins > the plugin > Set (or Sign in), then Restart. |
+| A worker cannot write its report ("forbidden") or has no session token | The worker did not register. On the Orca host a worker must run `plexus session register --role worker` first; `plexus role worker` should include a "Host: Orca" section saying so. If it does not, check `plexus host status` and restart the server, then start the worker again. |
+| `session start` is refused for the placement | A placement in another Plexus's data folder or in an orchestrator's folder is refused on purpose. Omit `--placement` or give a worktree. |
+| Two sessions look like the orchestrator | The old one shows `superseded` after a takeover; it keeps running until you close it in your host. |
+| Mail seems ignored | `plexus doctor` lists overdue mail. The orchestrator may be busy; it is re-noticed every 15 minutes while live. Ask it in Chat, or check Sessions for a lost session. |
+| Claude Code sessions will not start | Open `claude` once and `/login`; check `plexus host status`. |
+
+A stray session or folder from an old setup is harmless; Plexus never deletes your folders.

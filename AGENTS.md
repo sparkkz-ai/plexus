@@ -6,22 +6,25 @@ Read this file first. It applies to every agent working in this repository: buil
 
 Plexus is a local work assistant for people who run coding agents. A server on `127.0.0.1` owns a data folder and a config folder (both git repositories), runs plugins for agent hosts, agent runtimes and integrations, and lets agents draft outward actions that the user approves before anything is sent. It ships as the npm package `@<scope>/plexus` (command `plexus`), an SDK and contract test kit for plugin authors, and an optional Electron tray app.
 
-The specification under `spec/` defines every name, format, command and behaviour. The code implements it. Where the code and `spec/` differ, the code is wrong.
+The specification under `spec/` defines every name, format, command and behaviour. The code implements it, and the two must agree: a difference is a defect in one of them, fixed in a pull request that changes both where needed. **The spec is in sync with the code as of 2026-12-06** (end of the iteration phase, WRAP-1).
+
+The build is past its 124 planned items and in the **iteration phase**: real use, small fixes (see "Iteration conventions"). The plan under `spec/plan/` is history plus the item-run rules; new work is not an item.
 
 ## Repository map
 
 | Path | Holds |
 |---|---|
-| `spec/` | The specification set. Read only. Start at `spec/README.md` |
-| `spec/plan/` | The build plan: `README.md`, `items.md` (work items), `execution.md` (how the build runs), `build-brief.md` |
-| `packages/plexus/` | Main package: `bin/plexus.js`, `src/core/<module>/`, `src/front/{cli,mcp,http}/`, `src/dashboard/`, `content/`, `migrations/`, `plugins/<plugin-id>/`, `test/` |
+| `spec/` | The specification set. Start at `spec/README.md`. `spec/api/registry.json` is the command registry |
+| `spec/plan/` | The original build plan: `README.md`, `items.md`, `execution.md`, `build-brief.md` |
+| `packages/plexus/` | Main package: `bin/plexus.js`, `src/core/<module>/`, `src/front/{cli,mcp,http}/`, `src/dashboard/`, `content/` (instruction text, copy of `spec/instructions/core`), `migrations/`, `plugins/<plugin-id>/` (`host-orca`, `host-claude-code`, `runtime-claude-code`, `integration-github`, `integration-jira`, `integration-slack`), `test/` |
 | `packages/plugin-sdk/` | `plexus-plugin-sdk`: `serve(impl)` and the protocol module |
 | `packages/plugin-testkit/` | Contract test kit and the fake plugins |
-| `packages/tray/` | Electron tray app; not published to npm |
-| `e2e/` | End-to-end tests: real server, fake plugins, temporary folders |
+| `packages/tray/` | Electron tray app (`launchd/` holds the macOS agent installer); not published to npm |
 | `spikes/` | Spike scripts and findings; not shipped |
-| `scripts/` | Repository checks (spec coverage, registry copy, CI checks) |
-| `docs/` | User, operations and plugin author guides |
+| `scripts/` | Repository checks (spec coverage, registry copy, docs commands, CI checks), icon renderer |
+| `docs/` | `user-guide.md`, `operations-guide.md`, `development.md`, `plugin-author-guide.md`, `release.md`, `design.html` |
+
+A running install keeps its own checkout and folders; see `docs/development.md` and `docs/operations-guide.md`. Never touch a running server, its data or config folders, or the tray from a task unless the task says so.
 
 ## Commands
 
@@ -34,25 +37,37 @@ All commands run unchanged in PowerShell, `cmd.exe`, bash and zsh.
 | Type check | `npm run typecheck` |
 | All unit and acceptance tests | `npm test` |
 | One test by name | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.js"` |
-| Spec checks | `npm run check:spec` |
+| Dashboard (browser) tests | `npm run test:ux` |
+| Spec, docs and coverage checks | `npm run check:spec`, `npm run check:docs`, `npm run check:coverage` |
+| Registry copy after a `registry.json` change | `npm run sync:registry` |
 | Plugin contract kit | `npx plexus-plugin-testkit <plugin folder>` |
-| End-to-end tests | `npm run test:e2e` |
 | Plan checks | `node spec/plan/tools/check-plan.mjs` |
+
+`npm run test:e2e` is a placeholder that exits 0; the end-to-end coverage is in the `test/` folders and the `*.ux.js` browser tests.
 
 ## Rules
 
-1. **Never edit `spec/`.** A spec defect is reported to your coordinator with file, section, problem and proposed text. A CI check refuses an item branch that changes `spec/`.
-2. **Use only names the spec defines.** When a command, argument, error code, event type, config key, path or enum value is missing, or two spec files disagree, stop and ask. Do not invent a name.
-3. **Tests first.** Commit the tests for your item before any code. Name each test `<source>:<id>` (`behaviour:JOB-01`, `api:C5`, `kit:P3`, `ux:UX-board-04`). Do not delete, skip or weaken a test from that commit; if a test seems wrong, report it.
-4. **Write only under your brief's Outputs** and their tests. The shared files listed in `spec/plan/execution.md` section 2 take append-only changes.
+1. **Spec and code move together.** A change to behaviour, a command, a schema, a config key or instruction text changes `spec/` in the same pull request (or a spec pull request merged first), and `npm run check:spec` passes. `packages/plexus/content/` must stay byte-identical to `spec/instructions/core` (parity test), and the vendored copies of `spec/api/registry.json` and the schemas must match (`npm run sync:registry`). The CI check `spec-frozen` refuses only an `item/*` branch that changes `spec/`; `iter/*` and `fix/*` branches may.
+2. **Use only names the spec defines.** A new command, argument, error code, event type, config key, path or enum value is added to the spec (registry, schema, prose) in the same change, not invented in code alone. When two spec files disagree, stop and ask.
+3. **Tests first, or in the same pull request.** Item branches commit tests before code. Name each test `<source>:<id>` (`behaviour:JOB-01`, `api:C5`, `kit:P3`, `ux:UX-board-04`, `plan:<id>`). Never delete, skip or weaken a test; if a test asserts old behaviour you changed, change it in the same pull request and say why. `tests-frozen` guards `item/*` branches.
+4. **Write only under your brief's Outputs** and their tests. Shared files take append-only changes unless the brief says otherwise.
 5. **No new runtime dependency.** Runtime dependencies are `yaml`, `markdown-it`, `ajv`, `ajv-formats`, pinned exactly. A dev dependency needs a reason in the report. Do not change `package-lock.json` unless your brief allows it.
 6. **Deterministic tests.** Use the injected clock and id generator and the helpers in `packages/plexus/test/helpers/`. No real time, randomness, network or home folder.
-7. **Commits:** `git commit -s` (DCO sign-off) under the configured git identity, subject starting with the item id, trailer `Assisted-by: <model id>`. Branch `item/<id>-<slug>`.
+7. **Commits:** `git commit -s` (DCO sign-off) under the configured git identity, subject starting with the work id (item id, or the iteration id such as `UI-7`), trailer `Assisted-by: <model id>`. Branches: `item/<id>-<slug>` for plan items, `iter/<id>-<slug>` for iteration work.
 8. **Windows-safe code.** Paths through `node:path`. Child processes with `execFile` or `spawn` and an argument array, never a shell string; spawn `process.execPath` for Node scripts. Close files and databases before rename or delete; retry `EPERM`, `EBUSY`, `EACCES`. Bind to `127.0.0.1`. Write LF. Platform-only tests use `onlyOn`/`skipOn` from `test/helpers/platform.js`.
 9. **Windows-safe scripts.** No `&&`, `||`, `VAR=value cmd`, `rm`, `cp`, `sed`, `grep`, `$(...)` or shell globs in npm scripts, briefs or acceptance. A multi-step check is a Node script run with `node`.
 10. **Match the surrounding code.** JavaScript ES modules with JSDoc types; no build step. Comment only where the reason is not evident.
 11. **No outward actions.** Do not push, open pull requests, or post anywhere unless your brief says so.
 12. **One item per session.** At about 60 percent context, commit what passes, write a `partial` report and stop.
+13. **No private or employer-specific content** (names, hosts, ids, internal URLs, real tokens) anywhere in the repository, including examples, tests, docs and commit messages. Use `example.com`, `example-org` and made-up names.
+
+## Iteration conventions
+
+- **Branches and worktrees.** `iter/<id>-<slug>` (or `fix/<slug>`), each in its own git worktree beside the main checkout (`git worktree add ../px-<name> -b iter/<id>-<slug> origin/main`). Never run `git checkout` or `git switch` in the main checkout: a running install may be started from it. Remove the worktree after the merge.
+- **Pull requests.** Small, one concern. Tests change in the same pull request; list what changed and why. A new or changed command or argument needs `spec/api/registry.json` updated and `npm run sync:registry` run (the generated `spec/api/commands/*.md` and the vendored copies follow). Wait for all CI checks green (about 15 to 20 minutes; Windows unit is the slow leg), then squash-merge with `gh pr merge <n> --squash --delete-branch`.
+- **Known CI flakes**, rerun with `gh run rerun <run> --failed` from an account that may rerun jobs: the macOS unit job hanging to its 15 minute limit, Windows `SV-3-2` (wincred) and `SV-8-7`, `helper:folders-03` once, `UX-board-menu-02`.
+- **Live checks** use a scratch server on its own port and folders (for example port 7431, data under a scratch folder, an in-memory secret store), started from a **stripped environment** like the tray's or the login item's (no inherited `ORCA_*`, `PLEXUS_*` or `PATH` extras): a scratch server that inherits a terminal's environment hides real bugs. Stop only the processes you started, by numeric PID. Never use the owner's server, data, config or tray.
+- **Reports and handover.** Work notes live outside this repository (the build coordinator's folder). Spec and docs describe the system as built; they are updated when behaviour changes, not afterwards.
 
 ## Reporting
 
@@ -60,16 +75,15 @@ Write the report at the path your brief gives, in the format of `spec/plan/execu
 
 Questions go to the session that started you with `orca orchestration ask`; end your turn and wait for the answer.
 
-## Where to find the plan
+## Where things live
 
-- `spec/plan/items.md`: every item with inputs, outputs, dependencies, acceptance, size and tier.
-- `spec/plan/execution.md`: roles, lanes, integration points, merge protocol, model policy, run management, Windows notes.
-- `spec/plan/build-brief.md`: the brief template.
-- `spec/README.md`: spec reading order and name owners.
+- `spec/README.md`: spec reading order and name owners. `spec/plan/`: items, execution rules and the brief template (item runs only).
+- `docs/user-guide.md` (everyday use), `docs/operations-guide.md` (install layout, launchd, tray, backup, troubleshooting), `docs/development.md` (working on Plexus through Plexus), `docs/plugin-author-guide.md`, `docs/release.md`, `CHANGELOG.md`.
+- A changed user-visible behaviour updates `docs/` and `CHANGELOG.md` (Unreleased) in the same pull request. `npm run check:docs` verifies every `plexus ...` command written in `docs/*.md` against the registry.
 
 ## Models
 
-Coordinators map an item's tier to a model when starting a session. The agent runtime and model ids depend on the machine running the build; use the table for the platform you are on.
+Coordinators map a tier to a model when starting a session. The agent runtime and model ids depend on the machine; use the table for the platform you are on. In the iteration phase the usual worker is a sub-agent (Sonnet class) started by the coordinator with a written brief, and reviews and design work use the `deep` tier.
 
 | Tier | Use for | Avoid for |
 |---|---|---|
@@ -114,7 +128,7 @@ The `Assisted-by:` trailer names the model the worker actually ran on; confirm i
 
 Record measured cost and context limits per tier here after the first sprint, and revise the tier assignments in `items.md` if a tier fails more often than the escalation rule allows.
 
-## Escalation
+## Escalation (coordinator-run items)
 
 The full rules are `spec/plan/execution.md` sections 1.2 and 5.4. In short:
 
@@ -123,4 +137,4 @@ The full rules are `spec/plan/execution.md` sections 1.2 and 5.4. In short:
 3. After 2 failed attempts at `deep`, the coordinator splits the item or sends it to the project owner.
 4. An item part uses at most 5 sessions across all tiers; then it goes to the project owner.
 5. An item that touches credentials, approval, hashes or permission files runs at `deep` whatever its row says.
-6. Spec defects and missing names go to the coordinator as spec change requests; class B requests (new names, changed behaviour, security rules) are decided by the project owner.
+6. A spec defect found during an item run goes to the coordinator as a spec change request (file, section, problem, proposed text); outside item runs, fix it in a spec pull request. Class B changes (new names, changed behaviour, security rules) are decided by the project owner.

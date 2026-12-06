@@ -23,7 +23,7 @@ config_schema: config.schema.json
 secrets: [{name: statuspage_token, description: "Read-only API token"}]
 ```
 
-**3. Write the config schema** (plugin/layers.md 4). `config.schema.json`:
+**3. Write the config schema** (plugin/layers.md 4). The dashboard draws a settings form for your plugin from this file (strings, numbers, booleans, enums, lists of scalars, nested objects and key/value maps; `description` becomes the help text, `default` the placeholder, `required` is marked; anything else becomes a YAML box), and shows your declared `secrets` as Set, Replace and Remove rows, so write clear descriptions. `config.schema.json`:
 
 ```json
 {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object",
@@ -84,7 +84,7 @@ Fix every failure. Tests reported as skipped need scenario input.
 plexus package add ./integration-statuspage
 ```
 
-The dashboard shows the install preview: the plugin, its interface and the secret it will receive. Confirm it, then set `statuspage_token` on the dashboard's Secrets page (`plexus secret set statuspage_token` prints that link). Set `plugins.integration-statuspage.page_id` in `config/settings.yaml` in the config folder.
+The dashboard shows the install preview: the plugin, its interface and the secret it will receive. Confirm it, then set `statuspage_token` on the dashboard's Secrets page (`plexus secret set statuspage_token` prints that link). Set `page_id` in Settings > Plugins > `integration-statuspage` > Settings, or as `plugins.integration-statuspage.page_id` in `config/settings.yaml` in the config folder.
 
 **8. Check.** `plexus doctor` shows the plugin `ready`, the layer each config value came from, and no missing secret. Paste an incident URL as a ref on a job; the card chip shows its title and state.
 
@@ -111,3 +111,5 @@ x-oauth:
 ```
 
 URLs must be `https` (or `http` on a loopback host) and every secret named must be declared by the package. The token endpoint is called with a form body and may answer `{access_token, refresh_token, expires_in, user_id}`; a failed refresh keeps the old token, so the plugin meets the service's refusal and returns `unauthorized`. Settings > Plugins then shows Sign in and Sign out for the plugin.
+
+**Instruction text for hosts and runtimes** (host and runtime plugins). A plugin can teach the agents that run on it by declaring `fragments:` in its manifest (`- { file: fragments/worker.md, roles: [worker] }`). Plexus adds them to the role text of the selected host and runtime, and of every enabled plugin; for example the Orca host's worker fragment tells a worker to run `plexus session register --role worker` first, because Orca does not pass the session token to the worker. A fragment that is not declared in the manifest is never loaded.
