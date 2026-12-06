@@ -140,7 +140,19 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "overdue_after": { "$ref": "common.schema.json#/$defs/duration" }
+        "overdue_after": { "$ref": "common.schema.json#/$defs/duration" },
+        "renotice_after": {
+          "description": "Nudge a live recipient again this often while mail is unacknowledged; 0 or null turns it off. At least 1m.",
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^([1-9][0-9]*(m|h|d)|[6-9][0-9]s|[1-9][0-9]{2,}s)$"
+            },
+            { "const": 0 },
+            { "type": "null" }
+          ]
+        },
+        "renotice_max": { "type": "integer", "minimum": 1 }
       }
     },
     "git": {

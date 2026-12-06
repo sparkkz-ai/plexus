@@ -8,7 +8,7 @@ import net from "node:net";
 import path from "node:path";
 import { sha256Hex } from "../jcs/index.js";
 import { resolveLayers } from "../layers/index.js";
-import { overdueBoxes, overdueMs } from "../mail/overdue.js";
+import { overdueBoxes, overdueMs, renoticeNote } from "../mail/overdue.js";
 import {
   corePolicy,
   MCP_COMMAND,
@@ -304,7 +304,7 @@ export function checkDelivery(c, db) {
     finding(
       "delivery",
       "warn",
-      `${total} overdue message${total === 1 ? "" : "s"}: ${boxes.map((b) => `${b.box} ${b.count}`).join(", ")}`,
+      `${total} overdue message${total === 1 ? "" : "s"}: ${boxes.map((b) => `${b.box} ${b.count}${renoticeNote(b)}`).join(", ")}`,
       "Open the dashboard header",
     ),
   ];

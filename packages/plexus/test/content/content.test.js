@@ -40,6 +40,7 @@ const CONTENT_ONLY = [
   "skills/takeover/SKILL.md",
   "skills/triage/SKILL.md",
   "fragments/triage.md",
+  "fragments/idle.md",
   "fragments/sessions.md",
   "fragments/files.md",
   "fragments/status.md",
@@ -259,6 +260,7 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     { file: "fragments/rules.md", roles: ROLES },
     { file: "fragments/commands.md", roles: ROLES },
     { file: "fragments/triage.md", roles: ["orchestrator"] },
+    { file: "fragments/idle.md", roles: ["orchestrator"] },
     {
       file: "fragments/sessions.md",
       roles: ["orchestrator", "job_orchestrator"],

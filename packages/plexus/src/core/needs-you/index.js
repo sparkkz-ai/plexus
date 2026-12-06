@@ -3,7 +3,7 @@
 // applies to the items.
 
 import { settingsOf } from "../jobs/read.js";
-import { overdueBoxes, overdueMs } from "../mail/overdue.js";
+import { overdueBoxes, overdueMs, renoticeNote } from "../mail/overdue.js";
 
 /**
  * @typedef {object} NeedsYou
@@ -103,7 +103,7 @@ export function deriveNeedsYou(deps, actions, backup, storage) {
     items.push({
       kind: "failed_delivery",
       id: o.box,
-      text: `${o.count} unread ${o.count === 1 ? "message is" : "messages are"} overdue in ${o.box}.`,
+      text: `${o.count} unread ${o.count === 1 ? "message is" : "messages are"} overdue in ${o.box}${renoticeNote(o)}.`,
       command: null,
     });
   }

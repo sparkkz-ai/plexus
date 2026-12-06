@@ -182,6 +182,7 @@ test(
   OPTS,
   async (t) => {
     const h = await openSessionsHarness(t);
+    h.settings.delivery.renotice_after = null;
     hostAnswers(h, {
       send: { ok: false, code: "unavailable", reason: "host down" },
     });
@@ -368,5 +369,181 @@ test(
     const rows = deliveries(h);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].outcome, "failed");
+  },
+);
+
+/** Runs `core:delivery` once a minute for `minutes` minutes. @param {any} h @param {number} minutes */
+async function runFor(h, minutes) {
+  for (let m = 0; m < minutes; m++) {
+    h.w.clock.advance(MINUTE);
+    await runDelivery(h);
+  }
+}
+
+/** The texts sent that are re-notices. @param {any} h @returns {string[]} */
+const renotices = (h) =>
+  sends(h)
+    .map((p) => p.text)
+    .filter((x) => x.includes("unacknowledged"));
+
+test(
+  "plan:DL-1-1 after the initial wakes a live recipient is re-noticed every 15 minutes, up to 8 times per message",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const s = liveSession(h);
+    const t0 = h.w.clock.nowMs();
+    await chat(h, s.box);
+    await runFor(h, 400);
+    const rows = deliveries(h);
+    assert.deepEqual(
+      rows.map((r) => (r.at - t0) / MINUTE),
+      [0, 1, 5, 15, 30, 45, 60, 75, 90, 105, 120, 135],
+    );
+    assert.equal(renotices(h).length, 8);
+    assert.equal(sends(h).length, 12);
+  },
+);
+
+test(
+  "plan:DL-1-2 a re-notice is one coalesced nudge with the count and kinds, and no message body",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const s = liveSession(h);
+    await h.ok("mail.send", {
+      to: s.box,
+      kind: "notice",
+      body: "BODY-ONE",
+    });
+    await chat(h, s.box, { body: "BODY-TWO" });
+    await h.ok("mail.send", { to: s.box, kind: "notice", body: "BODY-3" });
+    await runFor(h, 15);
+    clearCalls(h);
+    await runFor(h, 15);
+    assert.deepEqual(renotices(h), [
+      `You have 3 unacknowledged messages in ${s.box} (2 notice, 1 chat). Read your mail now and acknowledge each one you handle.`,
+    ]);
+    assert.equal(sends(h).length, 1);
+    assert.equal(sends(h)[0].text.includes("BODY"), false);
+  },
+);
+
+test(
+  "plan:DL-1-3 re-notices stop once the box is acknowledged",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const s = liveSession(h);
+    const msg = await chat(h, s.box);
+    await runFor(h, 35);
+    assert.equal(renotices(h).length, 1);
+    await h.ok("mail.ack", { upto: msg.seq }, s.token);
+    clearCalls(h);
+    await runFor(h, 120);
+    assert.deepEqual(sends(h), []);
+  },
+);
+
+test(
+  "plan:DL-1-4 a recipient that is not live is not re-noticed",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const s = liveSession(h);
+    await chat(h, s.box);
+    await runFor(h, 20);
+    h.sessions.state.db
+      .prepare("UPDATE sessions SET state = 'lost' WHERE id = ?")
+      .run(s.id);
+    clearCalls(h);
+    await runFor(h, 120);
+    assert.deepEqual(sends(h), []);
+  },
+);
+
+test(
+  "plan:DL-1-4b a host with wake: none is not re-noticed",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    hostAnswers(h, { wake: "none" });
+    const s = liveSession(h);
+    await chat(h, s.box);
+    await runFor(h, 120);
+    assert.deepEqual(sends(h), []);
+  },
+);
+
+test(
+  "plan:DL-1-5 a role box is re-noticed through its lease holder",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const orch = await h.orchestrator();
+    await chat(h, "role:orchestrator");
+    await runFor(h, 15);
+    clearCalls(h);
+    await runFor(h, 15);
+    assert.equal(renotices(h).length, 1);
+    assert.equal(sends(h)[0].ref.id, orch.session.host_ref.id);
+    assert.match(sends(h)[0].text, /in role:orchestrator \(1 chat\)/);
+  },
+);
+
+test(
+  "plan:DL-1-6 re-notices continue after a server restart from the deliveries rows",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const s = liveSession(h);
+    await chat(h, s.box);
+    await runFor(h, 35);
+    assert.equal(renotices(h).length, 1);
+    // A new delivery object holds no state: the rows decide.
+    clearCalls(h);
+    await runFor(h, 9);
+    assert.deepEqual(sends(h), []);
+    await runFor(h, 2);
+    assert.equal(renotices(h).length, 1);
+  },
+);
+
+test(
+  "plan:DL-1-7 renotice_after 0 or null turns re-notices off; renotice_max caps them",
+  OPTS,
+  async (t) => {
+    for (const off of [0, null]) {
+      const h = await openSessionsHarness(t);
+      h.settings.delivery.renotice_after = off;
+      const s = liveSession(h);
+      await chat(h, s.box);
+      await runFor(h, 20);
+      clearCalls(h);
+      await runFor(h, 15);
+      assert.deepEqual(renotices(h), []);
+    }
+    const h = await openSessionsHarness(t);
+    h.settings.delivery.renotice_max = 2;
+    const s = liveSession(h);
+    await chat(h, s.box);
+    await runFor(h, 300);
+    assert.equal(renotices(h).length, 2);
+  },
+);
+
+test(
+  "plan:DL-1-8 an overdue box reports how often it was re-sent",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const s = liveSession(h);
+    await chat(h, s.box);
+    await runFor(h, 50);
+    const items = await failedDeliveryItems(h);
+    assert.match(
+      items[0].text,
+      /overdue in session:\w+ \(re-sent 2 times, last /,
+    );
   },
 );
