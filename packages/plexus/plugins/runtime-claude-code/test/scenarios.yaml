@@ -810,7 +810,7 @@ runtime-claude-code:
               except:
                 - plexus
             effect: deny
-          note: folder form denies only servers named in ~/.claude.json
+          note: folder form denies only servers named in ~/.claude.json and enabled plugins; claude.ai connector servers and servers Claude Code adds itself are not covered
     - role: poll
       data_dir: /kit/data
       config_dir: /kit/config
@@ -1047,7 +1047,7 @@ runtime-claude-code:
               except:
                 - plexus
             effect: deny
-          note: folder form denies only servers named in ~/.claude.json
+          note: folder form denies only servers named in ~/.claude.json and enabled plugins; claude.ai connector servers and servers Claude Code adds itself are not covered
     - role: reviewer
       data_dir: /kit/data
       config_dir: /kit/config
@@ -1284,7 +1284,7 @@ runtime-claude-code:
               except:
                 - plexus
             effect: deny
-          note: folder form denies only servers named in ~/.claude.json
+          note: folder form denies only servers named in ~/.claude.json and enabled plugins; claude.ai connector servers and servers Claude Code adds itself are not covered
         - rule:
             action:
               mcp: "*"
@@ -1542,7 +1542,7 @@ runtime-claude-code:
               except:
                 - plexus
             effect: deny
-          note: folder form denies only servers named in ~/.claude.json
+          note: folder form denies only servers named in ~/.claude.json and enabled plugins; claude.ai connector servers and servers Claude Code adds itself are not covered
     - role: worker
       data_dir: /kit/data
       config_dir: /kit/config
