@@ -27,6 +27,19 @@ const EVENT_RANK = Object.freeze([
   "opened",
 ]);
 const KINDS = Object.freeze(["pr", "issue"]);
+const WATCH = Object.freeze(["own_prs", "review_requested", "assigned"]);
+// Events about the user's own pull requests: what `own_pr_events` filters.
+const OWN_PR_EVENTS = Object.freeze([
+  "commented",
+  "reviewed",
+  "checks_failed",
+  "merged",
+  "closed",
+  "opened",
+  "review_requested",
+]);
+// Event types whose `by` is somebody commenting or reviewing, so `ignore_authors` applies.
+const VOICE_EVENTS = Object.freeze(["commented", "reviewed"]);
 const NAME = "[A-Za-z0-9_.-]+";
 const REF_TEXT = new RegExp(
   `https?://(?:www\\.)?github\\.com/(${NAME})/(${NAME})/(pull|issues)/(\\d+)(?![A-Za-z0-9_])` +
@@ -183,6 +196,28 @@ function readCursor(cursor) {
 /** @param {string} q */
 const searchPath = (q) =>
   `/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=${SEARCH_PAGE}`;
+
+/**
+ * The login patterns of `ignore_authors` as one test: exact match, case
+ * insensitive, `*` matches any run of characters.
+ * @param {unknown} patterns @returns {(login: string) => boolean}
+ */
+function authorMatcher(patterns) {
+  const list = (Array.isArray(patterns) ? patterns : []).filter(
+    (p) => typeof p === "string" && p.length > 0,
+  );
+  const regexes = list.map(
+    (p) =>
+      new RegExp(
+        `^${p
+          .split("*")
+          .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+          .join(".*")}$`,
+        "i",
+      ),
+  );
+  return (login) => login.length > 0 && regexes.some((r) => r.test(login));
+}
 
 /** @param {any} who */
 const loginOf = (who) => String(who?.login ?? "");
@@ -498,10 +533,13 @@ export function createPlugin({ now }) {
   /**
    * The event describing the latest change to one item at or after
    * `cutoff`, leaving out the user's own actions (PL4).
+   * `ignored` drops comments and reviews by ignored authors; `ownEvents`, when
+   * set, limits the types reported for the user's own pull requests.
    * @param {Ctx} ctx @param {Seen} s @param {number} cutoff @param {string} who
+   * @param {(login: string) => boolean} ignored @param {string[] | null} ownEvents
    * @returns {Promise<{event?: PollEvent} | {miss: Outcome}>}
    */
-  async function eventFor(ctx, s, cutoff, who) {
+  async function eventFor(ctx, s, cutoff, who, ignored, ownEvents) {
     /** @param {string} login */
     const mine = (login) => login.toLowerCase() === who.toLowerCase();
     /** @type {{at: number, event: PollEvent}[]} */
@@ -513,6 +551,9 @@ export function createPlugin({ now }) {
     const add = (type, at, text, by) => {
       if (Number.isNaN(at) || at < cutoff) return;
       if (by !== undefined && mine(by)) return;
+      if (by !== undefined && VOICE_EVENTS.includes(type) && ignored(by))
+        return;
+      if (ownEvents && mine(s.author) && !ownEvents.includes(type)) return;
       /** @type {PollEvent} */
       const event = { type, text: text.slice(0, MAX_EVENT_TEXT) };
       if (by) event.by = by.slice(0, MAX_BY);
@@ -702,6 +743,13 @@ export function createPlugin({ now }) {
         .filter((r) => typeof r === "string" && REPO.test(r))
         .map((r) => ` repo:${r}`)
         .join("");
+      const watch = Array.isArray(config.watch)
+        ? WATCH.filter((w) => config.watch.includes(w))
+        : WATCH;
+      const ignored = authorMatcher(config.ignore_authors);
+      const ownEvents = Array.isArray(config.own_pr_events)
+        ? OWN_PR_EVENTS.filter((e) => config.own_pr_events.includes(e))
+        : null;
       const { since, after, start } = readCursor(cursor);
       const cutoff = since === null ? null : since - OVERLAP_MS;
 
@@ -719,16 +767,21 @@ export function createPlugin({ now }) {
         }
       }
 
+      // A search that is off is not run and its set is not reported, so
+      // members it put in the inbox earlier keep their membership (PL5).
       /** @type {[string, string | null, string][]} */
-      const queries = [
-        [
+      const queries = [];
+      if (watch.includes("review_requested")) {
+        queries.push([
           "review_requested",
           "review_requested",
           `is:pr is:open review-requested:${who}`,
-        ],
-        ["assigned", "assigned", `is:open assignee:${who}`],
-      ];
-      if (cutoff !== null) {
+        ]);
+      }
+      if (watch.includes("assigned")) {
+        queries.push(["assigned", "assigned", `is:open assignee:${who}`]);
+      }
+      if (cutoff !== null && watch.includes("own_prs")) {
         const from = isoSecond(cutoff);
         queries.push([
           "your pull requests",
@@ -762,6 +815,8 @@ export function createPlugin({ now }) {
         for (const raw of r.raws) {
           const s = toSeen(raw);
           if (!s) continue;
+          // Tracked refs always report, whoever wrote them.
+          if (ignored(s.author) && !tracked.has(s.item.key)) continue;
           keys.add(s.item.key);
           if (!all.has(s.item.key)) all.set(s.item.key, s);
         }
@@ -823,7 +878,7 @@ export function createPlugin({ now }) {
         const found = await mapBounded(
           due,
           LOOKUP_CONCURRENCY,
-          (s) => eventFor(ctx, s, cutoff, who),
+          (s) => eventFor(ctx, s, cutoff, who, ignored, ownEvents),
           (r) => "miss" in r,
         );
         for (const [i, r] of found.entries()) {

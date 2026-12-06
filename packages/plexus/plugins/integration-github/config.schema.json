@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["me", "repos"],
+  "required": ["me"],
   "additionalProperties": false,
   "properties": {
     "me": { "type": "string", "description": "The user's GitHub login" },
@@ -11,7 +11,40 @@
         "type": "string",
         "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
       },
-      "minItems": 1
+      "minItems": 1,
+      "description": "Limit searches to these repositories (owner/name). Leave unset to search every repository the token can see."
+    },
+    "watch": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["own_prs", "review_requested", "assigned"]
+      },
+      "uniqueItems": true,
+      "default": ["own_prs", "review_requested", "assigned"],
+      "description": "Which searches run: own_prs (your pull requests, with events), review_requested (open PRs waiting for your review), assigned (open items assigned to you). A search that is off reports nothing; items it added earlier stay in the inbox until you dismiss them."
+    },
+    "ignore_authors": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Logins to ignore, exact or with * (case-insensitive), e.g. dependabot[bot] or *[bot]. Applies to the author of a found PR or issue and to the authors of comments and reviews; tracked refs always report."
+    },
+    "own_pr_events": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "commented",
+          "reviewed",
+          "checks_failed",
+          "merged",
+          "closed",
+          "opened",
+          "review_requested"
+        ]
+      },
+      "uniqueItems": true,
+      "description": "Events reported for your own pull requests. Unset reports all of them."
     },
     "api_url": {
       "type": "string",
