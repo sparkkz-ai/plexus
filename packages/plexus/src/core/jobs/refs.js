@@ -112,7 +112,14 @@ function refGet(deps) {
     /** @type {Map<string, typeof items>} */
     const bySystem = new Map();
     for (const item of items) {
-      if (!args.refresh && item.row && item.row.error === null) continue;
+      if (
+        !args.refresh &&
+        item.row &&
+        item.row.error === null &&
+        item.row.fetched_at !== 0
+      ) {
+        continue;
+      }
       bySystem.set(item.ref.system, [
         ...(bySystem.get(item.ref.system) ?? []),
         item,
@@ -145,7 +152,7 @@ function refGet(deps) {
           item.row = {
             title: info.title ?? null,
             state: info.state ?? null,
-            url: info.url ?? null,
+            url: info.url ?? item.row?.url ?? null,
             parent: info.parent ? JSON.stringify(info.parent) : null,
             attention:
               typeof attention === "string"
@@ -199,7 +206,10 @@ function refGet(deps) {
             role: parent.role ?? "related",
           },
           attention: row?.attention ?? null,
-          fetched: row ? isoWithOffset(row.fetched_at, tz) : null,
+          fetched:
+            row && row.fetched_at !== 0
+              ? isoWithOffset(row.fetched_at, tz)
+              : null,
           error,
         };
       }),

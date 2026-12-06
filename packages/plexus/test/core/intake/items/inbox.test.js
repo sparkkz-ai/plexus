@@ -504,3 +504,31 @@ test("plan:RG-7-8 the inbox commands are no longer stubs", OPTS, () => {
     assert.equal(NOT_IMPLEMENTED.includes(name), false, name);
   }
 });
+
+test(
+  "plan:UI7-url inbox.accept --create caches the item's url for the job's primary ref, and gives an item with a url and no refs a ref of its own",
+  OPTS,
+  async (t) => {
+    const { add, ok, all, fj } = await open(t);
+    const url = "https://github.com/example-org/app/issues/412";
+    const first = await add({ url, refs: [{ ...REF, role: "related" }] });
+    await ok("inbox.accept", { id: first.item.id, create: { id: "has-ref" } });
+    assert.deepEqual(
+      all("SELECT key, url, fetched_at FROM ref_cache").map((r) => ({ ...r })),
+      [{ key: "github:issue:example-org/app#412", url, fetched_at: 0 }],
+    );
+
+    const slack = await add({ key: "C02:1.2", url: "https://x.test/p1" });
+    await ok("inbox.accept", { id: slack.item.id, create: { id: "no-ref" } });
+    const ref = fj.self.calls.at(-1).refs;
+    assert.equal(ref.length, 1);
+    assert.equal(ref[0].role, "primary");
+    assert.equal(ref[0].id, "C02:1.2");
+    assert.deepEqual(
+      all("SELECT url FROM ref_cache WHERE ref_id = ?", "C02:1.2").map((r) => ({
+        ...r,
+      })),
+      [{ url: "https://x.test/p1" }],
+    );
+  },
+);

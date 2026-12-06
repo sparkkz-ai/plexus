@@ -4,6 +4,7 @@
 // orchestrator and Restore.
 
 import { ApiError } from "./api.js";
+import { linkNode } from "./card/links.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { tabBar } from "./tabs.js";
@@ -557,7 +558,8 @@ export const inboxDetailView = {
       container: body,
       load: () => ctx.api.read("inbox.show", { id }),
       render(/** @type {InboxItem} */ item) {
-        heading.textContent = item.title;
+        const href = safeUrl(item.url);
+        heading.replaceChildren(href ? linkNode(item.title, href) : item.title);
         const boxTitle = `px-external-${item.id}`;
         return [
           h(

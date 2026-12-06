@@ -1,15 +1,13 @@
-// The title of a ticket or review card links to its external object: the
-// Jira issue or the GitHub pull request. The URL is the ref's `url` from
-// `ref.get` (the ref cache or the integration); with none, the title stays
-// plain text. A click on the link opens the page only, not the popup.
+// The title of a card that stands for an external object links to it: a raw
+// inbox item to its `url`, a job to the `url` of its primary ref (or, with
+// none, of the first ref that has one) from `ref.get` (the ref cache or the
+// integration). With no URL the title stays plain text. A click on the link
+// opens the page in a new tab only: not the popup, and not a drag.
 
 import { h } from "../dom.js";
 
-/** The ref a job type's title links to. */
-const LINKED = {
-  "job:ticket": { system: "jira", kind: "issue" },
-  "job:review": { system: "github", kind: "pr" },
-};
+/** Refs of one card whose URLs are looked up. */
+const MAX_REFS = 4;
 const BATCH = 100;
 
 /** @type {Map<string, string | null>} */
@@ -18,22 +16,33 @@ const urls = new Map();
 /**
  * @param {{ system: string, kind: string, id: string }} ref
  */
-const keyOf = (ref) => `${ref.system}|${ref.kind}|${ref.id}`;
+const keyOf = (ref) => `${ref.system}:${ref.kind}:${ref.id}`;
 
 /**
- * The ref the card's title links to: the primary ref when it has the
- * system and kind the type links to, else the first ref that does.
+ * The refs a job card's title may link to: the primary ref first.
+ * @param {any} card A card model or a job.
+ * @returns {any[]}
+ */
+export function linkRefs(card) {
+  if (String(card.id ?? "").match(/^(inbox|reminder|action):/)) return [];
+  const refs = /** @type {any[]} */ (card.refs ?? []).filter(
+    (r) => r?.system && r.kind && r.id,
+  );
+  return [
+    ...refs.filter((r) => r.role === "primary"),
+    ...refs.filter((r) => r.role !== "primary"),
+  ].slice(0, MAX_REFS);
+}
+
+/**
+ * The ref the card's title links to: the first of its refs with a known
+ * URL, else the primary (or first) ref.
  * @param {any} card A card model or a job.
  * @returns {any | null}
  */
 export function linkRef(card) {
-  const type = card.kind ?? `job:${card.type}`;
-  const want = /** @type {Record<string, any>} */ (LINKED)[String(type)];
-  if (!want) return null;
-  const refs = /** @type {any[]} */ (card.refs ?? []).filter(
-    (r) => r.system === want.system && r.kind === want.kind,
-  );
-  return refs.find((r) => r.role === "primary") ?? refs[0] ?? null;
+  const refs = linkRefs(card);
+  return refs.find((r) => urls.get(keyOf(r))) ?? refs[0] ?? null;
 }
 
 /**
@@ -69,7 +78,17 @@ export function rememberUrls(items) {
  */
 export function titleContent(title, ref) {
   const url = ref ? urls.get(keyOf(ref)) : null;
-  if (!url) return document.createTextNode(title);
+  return url ? linkNode(title, url) : document.createTextNode(title);
+}
+
+/**
+ * A link to `url` that opens a new tab and stays out of the tile's click
+ * and drag.
+ * @param {string} title
+ * @param {string} url
+ * @returns {HTMLElement}
+ */
+export function linkNode(title, url) {
   return h(
     "a",
     {
@@ -85,16 +104,23 @@ export function titleContent(title, ref) {
 }
 
 /**
- * A title element that gets its link when the URL arrives. Tiles use it
- * so the board draws at once and the links follow.
+ * A title element that gets its link when the URL is known. Tiles use it so
+ * the board draws at once and the links follow.
  * @param {HTMLElement} el The title element, with its text.
  * @param {any} card
  */
 export function markLinked(el, card) {
-  const ref = linkRef(card);
-  if (!ref) return;
-  el.setAttribute("data-link", keyOf(ref));
-  el.replaceChildren(titleContent(String(card.title ?? ""), ref));
+  const title = String(card.title ?? "");
+  if (String(card.id ?? "").startsWith("inbox:")) {
+    const url = safeUrl(card.url);
+    if (url) el.replaceChildren(linkNode(title, url));
+    return;
+  }
+  const refs = linkRefs(card);
+  if (refs.length === 0) return;
+  el.setAttribute("data-link", JSON.stringify(refs.map(keyOf)));
+  const url = urls.get(keyOf(linkRef(card)));
+  el.replaceChildren(url ? linkNode(title, url) : title);
 }
 
 /**
@@ -106,13 +132,16 @@ export function markLinked(el, card) {
  */
 export async function hydrateLinks(root, get) {
   const els = [...root.querySelectorAll("[data-link]")];
+  /** @param {Element} el @returns {string[]} */
+  const keysOf = (el) => JSON.parse(String(el.getAttribute("data-link")));
   /** @type {Map<string, any>} */
   const missing = new Map();
   for (const el of els) {
-    const key = String(el.getAttribute("data-link"));
-    if (urls.has(key) || missing.has(key)) continue;
-    const [system, kind, ...id] = key.split("|");
-    missing.set(key, { system, kind, id: id.join("|"), role: "tracked" });
+    for (const key of keysOf(el)) {
+      if (urls.has(key) || missing.has(key)) continue;
+      const [system, kind, ...id] = key.split(":");
+      missing.set(key, { system, kind, id: id.join(":"), role: "tracked" });
+    }
   }
   const refs = [...missing.values()];
   for (let i = 0; i < refs.length; i += BATCH) {
@@ -125,12 +154,9 @@ export async function hydrateLinks(root, get) {
   for (const key of missing.keys()) if (!urls.has(key)) urls.set(key, null);
   for (const el of els) {
     if (!el.isConnected || el.querySelector("a")) continue;
-    const url = urls.get(String(el.getAttribute("data-link")));
-    if (!url) continue;
-    const text = el.textContent ?? "";
-    const [system, kind, ...id] = String(el.getAttribute("data-link")).split(
-      "|",
-    );
-    el.replaceChildren(titleContent(text, { system, kind, id: id.join("|") }));
+    const url = keysOf(el)
+      .map((k) => urls.get(k))
+      .find(Boolean);
+    if (url) el.replaceChildren(linkNode(el.textContent ?? "", url));
   }
 }
