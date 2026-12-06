@@ -11,6 +11,8 @@ Plexus is designed for a developer working on a single machine with coding-agent
 - **Hierarchical agent roles:** An orchestrator agent coordinates overall work; individual jobs can run their own job orchestrator and spawn short-lived worker agents to perform specific tasks from written briefs.
 - **Modular plugin architecture:** Child-process plugins provide three extension interfaces: **Host** (where agent sessions run, such as Orca or Claude Code), **Agent runtime** (the agent harness), and **Integration** (external services such as GitHub).
 - **Front ends:** A unified command registry powers the `plexus` CLI, an MCP (Model Context Protocol) server over stdio for coding agents, a web dashboard, and an optional Electron tray app.
+- **A dashboard you work in:** a board of jobs drawn as rows and sections (incoming, in progress, to do, done), a *To triage* strip for raw items from integrations, cards with Status and Next lines, linked titles and related files, an outbox of actions waiting for your approval, a chat panel to the orchestrator, and settings (including schema-driven plugin settings and browser sign-in).
+- **Integrations:** GitHub (pull requests and issues), Slack (read-only, signed in with OAuth) and a Jira skeleton bring items into an inbox; an orchestrator agent triages them into job cards by your own playbook.
 
 ## The safety model
 
@@ -35,7 +37,7 @@ Install Plexus globally from npm:
 npm install -g @sparkkz-ai/plexus
 ```
 
-This installs the `plexus` command on your `PATH`.
+This installs the `plexus` command on your `PATH`. To run from a source checkout instead, see the [operations guide](docs/operations-guide.md#layout).
 
 ### Development workspace
 
@@ -49,6 +51,8 @@ npm test
 npm run check:spec
 ```
 
+Working on Plexus itself (worktrees, the live install, restarts, releases) is covered in [docs/development.md](docs/development.md).
+
 ## Quick start
 
 Follow these steps to initialize and run Plexus:
@@ -57,7 +61,7 @@ Follow these steps to initialize and run Plexus:
    ```sh
    plexus init
    ```
-   Interactive setup prompts for your preferred agent host and runtime plugins, initializes git repositories for both the data folder (default `~/plexus-data`) and config folder, generates credentials, and installs login startup. (Pass `--yes` for non-interactive setup with defaults).
+   Interactive setup prompts for your preferred agent host and runtime plugins, initializes git repositories for both the data folder (default `~/plexus-data`; `--data <dir>` chooses another) and the config folder, generates credentials, and installs login startup (a launchd agent on macOS). Agent session folders (`orchestrator`, `workers`, `job-orchestrators`) are created beside the data folder when first needed. (Pass `--yes` for non-interactive setup with defaults).
 
 2. **Start the local server:**
    ```sh
@@ -76,9 +80,11 @@ Follow these steps to initialize and run Plexus:
    plexus job create --id flaky-tests --title "Investigate test flakiness" --type task
    plexus board
    ```
-   Creates a job card from the task template and displays the board columns, cards, and items needing attention (`board.show`).
+   Creates a job card from the task template and displays the board rows and sections, cards, and items needing attention (`board.show`). The same board is in the dashboard.
 
-5. **Verify system health:**
+5. **Start the orchestrator:** in the dashboard's Chat panel, press **Start orchestrator**. It triages the inbox, creates jobs and starts job orchestrators and workers; see the [user guide](docs/user-guide.md#working-with-agents).
+
+6. **Verify system health:**
    ```sh
    plexus doctor
    ```
@@ -86,6 +92,10 @@ Follow these steps to initialize and run Plexus:
 
 ## Documentation & specifications
 
+- **[User guide](docs/user-guide.md):** everyday use: the dashboard, jobs, agents, the inbox and triage, Slack and GitHub, troubleshooting.
+- **[Operations guide](docs/operations-guide.md):** install layout, start at login, the tray app, backup, restore, update, uninstall.
+- **[Development guide](docs/development.md):** working on Plexus through Plexus: worktrees, the live install, testing, releasing.
+- **[Plugin author guide](docs/plugin-author-guide.md):** from an empty folder to an installed plugin.
 - **[System Design](docs/design.html):** System design document covering architecture, data model, trust boundaries, plugins, and v1 scope (viewable in any web browser).
 - **[Specification Set](spec/README.md):** Formal specification index, reading order, JSON Schemas, API registry, and check scripts.
 - **[Build Plan](spec/plan/README.md):** 124 work items, milestones, lane charters, multi-agent execution guide, and brief templates.

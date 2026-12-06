@@ -4,6 +4,31 @@ All notable changes are recorded here, in the [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+Changes since 0.1.0, from the iteration phase of real use.
+
+### Added
+
+- Dashboard: the board is drawn as rows and sections (`board.rows`), with a *To triage* strip for raw inbox items and due reminders, triage buttons (Create job, Dismiss, Start work / Start investigation / Start review), card menu, popup status buttons, an Outbox row, titles that link to the Jira issue, pull request or Slack message, `Status:` and `Next:` lines on cards, a Files list with View (`/view`) and Edit, a header Refresh that also runs every enabled integration's poll, and an integration health strip.
+- Job types `ticket`, `fyi`, `alert` and `review`; job outcome `dismissed`; commands `job.addFile` and `job.removeFile` (`plexus job add-file`, `plexus job remove-file`).
+- Orchestrator: `plexus session start-orchestrator` and the Start orchestrator button (an `orchestrator` model tier), `--replace` and the New orchestrator session button for a hand-over to a fresh session, the `/takeover` skill, and a `triage` skill that turns raw inbox items into readable job cards by the user's playbook (a fragment under `custom/fragments/`).
+- Settings: schema-driven plugin settings forms with secret rows, plugin state and sign-in in the dashboard; `plugins.<id>.*` can be set with `plexus config set`.
+- `integration-slack`: sign-in with OAuth (loopback PKCE, refresh), `backfill_hours`, and a poll that works without `search:read` (watched channels, direct and group conversations).
+- `integration-github`: options `watch`, `ignore_authors` and `own_pr_events`; a failed poll names its cause.
+- Plugins: first-party fragments are loaded, so a worker on Orca learns to register itself; `plexus plugin oauth-start`, `oauth-status` and `oauth-sign-out`; `schedule.list` shows `last_error`; enabling a plugin and a finished sign-in poll at once.
+- Mail: unacknowledged messages are re-noticed to a live recipient (`delivery.renotice_after`, `delivery.renotice_max`).
+- Tray: a PX icon with two status dots, an `exit.log`, exit code 75 for an unrequested quit, and a launchd agent `plexus.tray` (`packages/tray/launchd`) that restarts it.
+- Guides: an expanded user and operations guide, and `docs/development.md`.
+
+### Changed
+
+- Sessions started with no placement run in folders beside the data folder: `orchestrator`, `workers`, `job-orchestrators`; a placement inside another Plexus's data folder or an orchestrator's folder is refused.
+- A takeover marks the previous orchestrator `superseded`; a late `run.report` is accepted once for a run abandoned without one; the Orca host opens a coordinator terminal for a parentless orchestrator.
+- `plexus start --foreground` is what the login item runs; the server's PATH comes from the login shell and plugins run under Electron-as-node when started by the tray.
+
+### Fixed
+
+- Slack poll timeouts and rate limits; stale plugin forms after enable or disable; the card popup printing "null"; the tray quitting silently.
+
 ## [0.1.0]
 
 First release. Plexus is a local work assistant for people who run coding agents.
