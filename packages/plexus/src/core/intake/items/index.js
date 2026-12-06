@@ -353,6 +353,15 @@ export function createInboxCommands(options) {
       }
       /** @type {Ref[]} */
       const refs = JSON.parse(row.refs);
+      // An item with a link but no ref still gives its job a ref to link to.
+      if (refs.length === 0 && row.url) {
+        refs.push({
+          system: apiSource(row),
+          kind: row.kind === "" ? "item" : row.kind,
+          id: String(row.key).slice(String(row.key).indexOf("|") + 1),
+          role: "related",
+        });
+      }
       /** @type {string} */
       const jobId = args.job ?? args.create.id;
       const jobWrite = args.create
@@ -385,6 +394,26 @@ export function createInboxCommands(options) {
             );
           }
           const made = await jobWrite.rows(tx, wctx);
+          // The item's link serves the first ref's title link; a fetch of the
+          // integration (fetched_at 0 marks the seed) keeps the URL it finds.
+          if (row.url && refs.length > 0) {
+            const [r] = refs;
+            tx.db
+              .prepare(
+                `INSERT INTO ref_cache (key, system, kind, ref_id, title, url, fetched_at)
+                 VALUES (?, ?, ?, ?, ?, ?, 0)
+                 ON CONFLICT (key) DO UPDATE SET url = excluded.url
+                 WHERE ref_cache.url IS NULL`,
+              )
+              .run(
+                `${r.system}:${r.kind}:${r.id}`,
+                r.system,
+                r.kind,
+                r.id,
+                row.title,
+                row.url,
+              );
+          }
           const event = setStatus(tx, current, "accepted", actor, {
             job: jobId,
           });
