@@ -27,6 +27,7 @@ Changes since 0.1.0, from the iteration phase of real use.
 
 ### Fixed
 
+- Agent-run sources: a poll run now gets its schedule's `mcp_read` tools (`allow_mcp`) in its launch permissions; before, the core never sent them to the runtime. Launch files for a poll run with `mcp_read` are written under a subfolder of `.plexus/permissions/<runtime>/poll/` named by a hash of the list.
 - Slack poll timeouts and rate limits; stale plugin forms after enable or disable; the card popup printing "null"; the tray quitting silently.
 
 ## [0.1.0]

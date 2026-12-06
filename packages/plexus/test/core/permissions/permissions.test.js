@@ -523,3 +523,60 @@ test(
     );
   },
 );
+
+test(
+  "plan:POLL-MCP-2 allow_mcp reaches the runtime for role poll only, and each list has its own launch file",
+  OPTS,
+  async (t) => {
+    const s = await setup(t, { plugins: [fakeDef("runtime")] });
+    await s.supervisor.start("runtime-fake");
+    const h = await harness(t, s.supervisor);
+    const a = [{ server: "wiki", tools: ["search"] }];
+    const b = [{ server: "wiki", tools: ["search", "read_page"] }];
+    const runtime = "runtime-fake";
+    const permissionsParams = () =>
+      h.calls.filter((c) => c.method === "permissions").map((c) => c.params);
+
+    const pa = await h.perms.permissionsFor({
+      runtime,
+      role: "poll",
+      allow_mcp: a,
+    });
+    const pb = await h.perms.permissionsFor({
+      runtime,
+      role: "poll",
+      allow_mcp: b,
+    });
+    const none = await h.perms.permissionsFor({ runtime, role: "poll" });
+    const worker = await h.perms.permissionsFor({
+      runtime,
+      role: "worker",
+      allow_mcp: a,
+    });
+
+    const [ca, cb, cn, cw] = permissionsParams();
+    assert.deepEqual(ca.allow_mcp, a);
+    assert.deepEqual(cb.allow_mcp, b);
+    assert.equal("allow_mcp" in cn, false);
+    assert.equal("allow_mcp" in cw, false, "only role poll receives allow_mcp");
+
+    assert.notEqual(pa.permission_argv[1], pb.permission_argv[1]);
+    assert.notEqual(pa.permission_argv[1], none.permission_argv[1]);
+    assert.equal(
+      none.permission_argv[1],
+      h.launchDir(runtime, "poll", "policy.json"),
+    );
+    assert.equal(
+      worker.permission_argv[1],
+      h.launchDir(runtime, "worker", "policy.json"),
+    );
+    for (const p of [pa, pb]) await fs.access(p.permission_argv[1]);
+
+    const again = await h.perms.permissionsFor({
+      runtime,
+      role: "poll",
+      allow_mcp: a,
+    });
+    assert.deepEqual(again.permission_argv, pa.permission_argv);
+  },
+);

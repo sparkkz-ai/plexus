@@ -144,11 +144,16 @@ export function createPermissions(deps) {
   /**
    * The permission argv and folder files of one role (the seam
    * `session.start` takes). Writes each launch file only when its content
-   * changed.
-   * @param {{ runtime: string, role: string }} a `runtime` is the runtime plugin id
+   * changed. A poll run's `allow_mcp` (its schedule's `mcp_read`) is passed
+   * to the runtime for role `poll` only; its files then go in a subfolder named
+   * by the hash of the list, so schedules with different lists do not share
+   * a launch file.
+   * @param {{ runtime: string, role: string, allow_mcp?: { server: string, tools: string[] }[] }} a
+   *   `runtime` is the runtime plugin id
    * @returns {Promise<Permissions>}
    */
-  async function permissionsFor({ runtime, role }) {
+  async function permissionsFor({ runtime, role, allow_mcp }) {
+    const mcp = role === "poll" && allow_mcp?.length ? allow_mcp : null;
     const packages = (await deps.packages?.()) ?? [];
     const policy = corePolicy(role, packages);
     const where = `${runtime} permissions`;
@@ -160,10 +165,16 @@ export function createPermissions(deps) {
       data_dir: deps.dataDir,
       config_dir: deps.configDir,
       cache_dir: deps.cacheDir,
+      ...(mcp ? { allow_mcp: mcp } : {}),
     });
     checkResult(res, where);
 
-    const dir = permissionsDir(deps.dataDir, runtime, role);
+    const dir = mcp
+      ? path.join(
+          permissionsDir(deps.dataDir, runtime, role),
+          sha256(JSON.stringify(mcp)).slice(0, 12),
+        )
+      : permissionsDir(deps.dataDir, runtime, role);
     for (const f of /** @type {{ name: string, content: string }[]} */ (
       res.launch.files
     )) {
