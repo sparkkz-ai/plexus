@@ -9,7 +9,7 @@ Items marked **TODO(owner)** depend on decisions that have not been made yet.
 | Piece | Example path | What it is |
 |---|---|---|
 | Dev checkout | `~/hacks/plexus` | The clone of the repository. Stays on `main`; you never `git checkout` or `git switch` in it. It is the parent of every worktree. |
-| Worktrees | `~/hacks/px-<name>` | One per branch (`iter/<id>-<slug>`), created from `origin/main`, removed after the merge. All edits and checks happen here. |
+| Worktrees | `~/hacks/px-<name>` when you make one by hand; for a worker placed with `new_worktree`, wherever the host puts it (with Orca: Orca's own workspace folder, for example `~/orca/workspaces/<project>/<name>`) | One per branch (`iter/<id>-<slug>`), created from `origin/main`, removed after the merge. All edits and checks happen here. The location does not matter; the rule is that the clone stays on `main` and every change is made in a separate worktree. |
 | App checkout | `~/plexus/app` | A detached worktree of the same repository (`git worktree add --detach ~/plexus/app origin/main`) with its own `node_modules`. The live server, the `plexus` command and the login item run **this** code, so a change reaches the live system only when this checkout moves and the server restarts. |
 | Live data and config | `~/plexus/data`, the OS config folder | The real jobs and settings. Not for experiments. |
 | Session folders | `~/plexus/orchestrator`, `workers`, `job-orchestrators` | Where Plexus starts agent sessions (see the [operations guide](operations-guide.md)). |
@@ -21,7 +21,7 @@ Why two checkouts of one repository: the dev checkout and its worktrees change a
 ## The loop
 
 1. **Ask.** Describe the change to the orchestrator in Chat, or write a job (a `ticket` or `task` for the Plexus repository). The orchestrator or you start a worker with a brief. A worker that changes code is placed in a git worktree (`new_worktree` placement); it must never be placed in the app checkout, the live data folder or the orchestrator's folder.
-2. **Branch.** In the worker's worktree: `git worktree add ../px-<name> -b iter/<id>-<slug> origin/main` (or let the host create it). One concern per branch.
+2. **Branch.** In the worker's worktree: `git worktree add ../px-<name> -b iter/<id>-<slug> origin/main` by hand, or a `new_worktree` placement, where the host creates the worktree and branch and chooses the folder (Orca decides where its worktrees go; the host plugin's `worktree_root` setting only limits which paths Plexus accepts, it does not move them). One concern per branch.
 3. **Change, with tests.** Code, tests, the spec text and the docs that describe the behaviour, in the same branch (`AGENTS.md`, rules 1 to 3). After a change to `spec/api/registry.json` run `npm run sync:registry`.
 4. **Check.** `npm run lint`, `npm run typecheck`, `npm test`, `npm run check:spec`, `npm run check:docs`; `npm run test:ux` for dashboard work.
 5. **Pull request.** Commits are signed off (`git commit -s`) and carry `Assisted-by: <model id>`. Open the pull request, wait for every CI check, rerun a known flake if one fails (`AGENTS.md`), then squash-merge with `gh pr merge <n> --squash --delete-branch`.
@@ -34,7 +34,7 @@ Why two checkouts of one repository: the dev checkout and its worktrees change a
    plexus restart
    ```
 
-   Then run `plexus doctor` (it reports `version_mismatch` while the old server still runs) and look at the dashboard. Remove the worktree: `git -C ~/hacks/plexus worktree remove ../px-<name>`.
+   Then run `plexus doctor` (it reports `version_mismatch` while the old server still runs) and look at the dashboard. Remove the worktree: `git -C ~/hacks/plexus worktree remove <path>` (use `git worktree list` to find where it is).
 
 ## Restarting things
 
