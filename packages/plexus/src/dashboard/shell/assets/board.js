@@ -23,7 +23,7 @@ import {
   shownColumns,
 } from "./board/model.js";
 import { openNewJob } from "./board/new-job.js";
-import { triageRow } from "./board/triage.js";
+import { noteIncoming, triageRow } from "./board/triage.js";
 import { hydrateLinks } from "./card/links.js";
 import { onRenderers } from "./card/renderers.js";
 import { tileContent } from "./card/tile.js";
@@ -849,6 +849,7 @@ export const boardView = {
       render: (r) => {
         /** @type {Column[]} */
         const cols = shownColumns(r.layout ?? [], filters);
+        noteIncoming(r.layout ?? []);
         if (!cols.some((c) => c.id === current)) {
           current =
             (cols.find((c) => c.cards.length > 0) ?? cols[0])?.id ?? null;

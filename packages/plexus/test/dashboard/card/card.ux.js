@@ -663,6 +663,55 @@ test("plan:UI6-files the popup lists the job's files with View (new tab, .md and
     "/view?path=jobs%2Frev1%2Fruns%2F2%2Freport.md",
   );
   assert.equal(await pill.getAttribute("target"), "_blank");
+
+  // View and Edit look alike, and the zone chip explains itself (UI-7).
+  const edit = row("jobs/rev1/runs/1/work/plan.md").getByRole("button", {
+    name: "Edit",
+  });
+  assert.deepEqual(
+    await Promise.all(
+      [view, edit].map((el) =>
+        el.evaluate((e) => {
+          const s = getComputedStyle(e);
+          return [
+            e.classList.contains("px-file-btn"),
+            s.borderTopWidth,
+            s.borderTopLeftRadius,
+            s.fontSize,
+            s.backgroundColor,
+            Math.round(e.getBoundingClientRect().height),
+          ];
+        }),
+      ),
+    ),
+    await Promise.all(
+      [edit, edit].map((el) =>
+        el.evaluate((e) => {
+          const s = getComputedStyle(e);
+          return [
+            true,
+            s.borderTopWidth,
+            s.borderTopLeftRadius,
+            s.fontSize,
+            s.backgroundColor,
+            Math.round(e.getBoundingClientRect().height),
+          ];
+        }),
+      ),
+    ),
+  );
+  assert.match(
+    String(
+      await row("jobs/rev1/data.json")
+        .locator(".px-zone")
+        .getAttribute("title"),
+    ),
+    /^Managed by Plexus\./,
+  );
+  assert.match(
+    String(await page.getByTestId("zone-legend").textContent()),
+    /Managed by Plexus\. Change it with commands or the card/,
+  );
 });
 
 test("plan:UI6-status a tile shows Status and Next under the title, one line each, cut to the tile with the whole text as the tooltip", {

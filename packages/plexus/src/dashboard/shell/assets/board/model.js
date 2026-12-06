@@ -145,6 +145,8 @@ export function inboxCards(items, reminders, nowMs) {
       status: i.status,
       refs: i.refs ?? [],
       url: i.url ?? null,
+      key: i.key,
+      itemKind: i.kind ?? null,
     }));
   return [...due, ...fresh];
 }
