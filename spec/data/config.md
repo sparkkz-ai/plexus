@@ -85,7 +85,7 @@ An outlet with no `send_policy` entry has `{mode: ask, actions: {}, chat_approva
 - With `until`, the server clock is at or before that instant.
 - With `require`, every listed condition holds:
   - `plexus_worktree`: the action has a job, its target has `worktree` and `branch`, and a `worktrees` row (data `state.md`) has `path` equal to `worktree` resolved as the table stores it (the real path, else the absolute path), that `branch`, `created_by_job` equal to the action's job, and no `removed_at`. A worktree made by hand has no row and fails.
-  - `pushed_by_job`: the action has a job, its target has `repo` and a branch (`branch` for a `push`; else `head`, or `branch` when there is no `head`), and an earlier action of the same outlet, action `push`, state `sent` and the same job has a target with that `repo` and that branch as `branch`.
+  - `pushed_by_job`: the action has a job, its target has `repo` and a branch (`branch` for a `push`; else `head`, or `branch` when there is no `head`; a `pr.merge` target has `head` set by the integration), and an earlier action of the same outlet, action `push`, state `sent` and the same job has a target with that `repo` and that branch as `branch`.
 
   A condition that cannot be evaluated for the action, for want of a job or a target field, fails, so the rule does not match and the mode applies. The conditions are read inside the submit transaction. They name the target fields `worktree`, `branch`, `head` and `repo` and the action name `push` directly; this version does not let an integration declare them.
 
