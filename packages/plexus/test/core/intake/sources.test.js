@@ -63,8 +63,9 @@ async function until(check, what) {
  * runs at once).
  * @param {import("node:test").TestContext} t
  * @param {string} script Run with the token file as `process.argv[1]`.
+ * @param {{ server: string, tools: string[] }[]} [mcpRead] The schedule's `mcp_read`.
  */
-async function openSource(t, script) {
+async function openSource(t, script, mcpRead) {
   /** @type {ReturnType<typeof createIntake> | null} */
   let intake = null;
   const h = await openSessionsHarness(t, {
@@ -100,6 +101,7 @@ async function openSource(t, script) {
             role: "poll",
             skill: "pack-feed",
             prompt: "Check the feed.",
+            ...(mcpRead ? { mcp_read: mcpRead } : {}),
           }
         : null,
     log: () => {},
@@ -289,6 +291,20 @@ test(
       ["session.started", "poll"],
       ["session.state", "live"],
       ["session.state", "ended"],
+    ]);
+  },
+);
+
+test(
+  "plan:POLL-MCP-1 a poll run passes its schedule's mcp_read to permissionsFor as allow_mcp",
+  OPTS,
+  async (t) => {
+    const mcpRead = [{ server: "wiki", tools: ["search", "read_page"] }];
+    const s = await openSource(t, "process.exit(0)", mcpRead);
+    await until(() => s.session()?.state === "ended", "the session to end");
+    await s.runner.drain();
+    assert.deepEqual(s.h.permissionCalls, [
+      { runtime: "runtime-fake", role: "poll", allow_mcp: mcpRead },
     ]);
   },
 );
