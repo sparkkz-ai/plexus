@@ -197,6 +197,46 @@ test(
 );
 
 test(
+  "behaviour:CP-06b a settings proposal that turns on allow_default_branch_push is tier protected and stays proposed under auto; turning it off or an unrelated change is custom",
+  OPTS,
+  async (t) => {
+    const h = await openProposalsHarness(t);
+    h.plexus.proposals.custom = "auto";
+    const s = worker(h);
+    await s.put(
+      "on",
+      "config/settings.yaml",
+      "plugins:\n  integration-github:\n    allow_default_branch_push: true\n",
+    );
+    const on = await h.ok(
+      "config.propose",
+      { name: "on", reason: "Push to main" },
+      s.token,
+    );
+    assert.equal(on.tier, "protected");
+    assert.equal(on.state, "proposed");
+    await s.put(
+      "off",
+      "config/settings.yaml",
+      "plugins:\n  integration-github:\n    allow_default_branch_push: false\n",
+    );
+    const off = await h.ok(
+      "config.propose",
+      { name: "off", reason: "Tighten" },
+      s.token,
+    );
+    assert.equal(off.tier, "custom");
+    await s.put("tz", "config/settings.yaml", "timezone: UTC\n");
+    const tz = await h.ok(
+      "config.propose",
+      { name: "tz", reason: "Zone" },
+      s.token,
+    );
+    assert.equal(tz.tier, "custom");
+  },
+);
+
+test(
   "api:CP4 plexus.yaml with proposals.custom auto: tier protected, state proposed",
   OPTS,
   async (t) => {
