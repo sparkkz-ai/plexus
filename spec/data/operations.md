@@ -147,6 +147,9 @@ The config folder is small and is not measured.
 | `config` | error | `plexus.yaml` exists, parses and validates. | `Edit <config>/plexus.yaml: <key>` |
 | `config` | error | `send_policy` names only enabled integrations and their declared actions. | `Edit <config>/plexus.yaml: send_policy.<outlet>` |
 | `review_config` | error | Every `review` mode has a reviewer, and every named reviewer is a key of `reviewers`. | `Edit <config>/plexus.yaml: send_policy.<outlet>.reviewer` |
+| `agent_mcp` | error | Every `agent_mcp` read grant has a write list or an `allow` (config.md, section 2); otherwise it is not applied. | `Edit <config>/plexus.yaml: agent_mcp.<role>.<server>.deny or agent_mcp.<role>.<server>.allow` |
+| `agent_mcp` | warn | With the server running: every granted server is known to the runtime plugin (for Claude Code, in `~/.claude.json` or an enabled plugin). | `Edit <config>/plexus.yaml: agent_mcp.<role>.<server>` |
+| `agent_mcp` | info | Each `access: write` grant ("`<role>` may call every tool of `<server>` without approval") and each read grant without `allow` ("tools `<server>` adds after its write list is written are allowed"). | — |
 | `config` | error | Effective settings validate, and each `plugins.<id>` value validates against its plugin schema. Output lists each value's layer. | `Edit <layer file>: <key>` |
 | `config` | info | `git_commits` is false. | — |
 | `config` | warn | Keys under `plugins.` for a plugin that is not installed. | `Edit <layer file>: <key>` |

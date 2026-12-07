@@ -1,6 +1,6 @@
 // The doctor checks of OP-3b (behaviour `doctor.md`, data `operations.md`
 // section 4): lock, port, version_mismatch, review_config, permissions,
-// overlays, delivery, schedules, backup, and proposals under `schema`. Each
+// agent_mcp, overlays, delivery, schedules, backup, and proposals under `schema`. Each
 // reads only; the live ones read the running server's database.
 
 import fs from "node:fs/promises";
@@ -12,6 +12,7 @@ import { overdueBoxes, overdueMs, renoticeNote } from "../mail/overdue.js";
 import {
   corePolicy,
   MCP_COMMAND,
+  mcpGrants,
   PLEXUS_COMMAND,
   permissionsDir,
   ROLES,
@@ -193,6 +194,107 @@ export function checkReviewConfig(c) {
 }
 
 /**
+ * The active packages (installed and enabled first-party) as the policy
+ * takes them.
+ * @param {CheckContext} c
+ */
+async function policyPackages(c) {
+  const active = activePackages(await firstPartyPackages(c.plexus), c.packages);
+  return active.map((p) => ({
+    id: p.id,
+    agent_policy: p.manifest.agent_policy ?? [],
+  }));
+}
+
+/** The runtime's `unmapped` note for a server it cannot load (runtime.md 6). */
+const NOT_FOUND =
+  /^MCP server (\S+) is not in ~\/\.claude\.json or an enabled plugin/;
+
+/**
+ * `agent_mcp`: each grant of plexus.yaml `agent_mcp` (config.md section 2).
+ * A read grant with no write list and no `allow` is not applied (error);
+ * each write grant and each read grant without `allow` is stated (info).
+ * With the server running, a granted server the runtime plugin cannot find
+ * is a warning.
+ * @param {CheckContext} c
+ * @param {{ call: (id: string, method: string, params: Record<string, unknown>) => Promise<Record<string, any>>, cacheDir?: string } | null} live
+ * @returns {Promise<Finding[]>}
+ */
+export async function checkAgentMcp(c, live) {
+  const agentMcp = c.plexus.agent_mcp;
+  if (!agentMcp || typeof agentMcp !== "object") return [];
+  const file = path.join(c.configDir, "plexus.yaml");
+  const packages = await policyPackages(c);
+  /** @type {Finding[]} */
+  const out = [];
+  for (const role of ROLES) {
+    const grants = mcpGrants(role, agentMcp, packages);
+    for (const { server, grant, applied } of grants) {
+      const key = `agent_mcp.${role}.${server}`;
+      if (!applied) {
+        out.push(
+          finding(
+            "agent_mcp",
+            "error",
+            `${key}: no write list and no allow, so the read grant is not applied and ${server} stays denied`,
+            `Edit ${file}: ${key}.deny or ${key}.allow`,
+          ),
+        );
+      } else if (grant.access === "write") {
+        out.push(
+          finding(
+            "agent_mcp",
+            "info",
+            `${key}: ${role} may call every tool of ${server} without approval`,
+          ),
+        );
+      } else if (grant.allow === undefined) {
+        out.push(
+          finding(
+            "agent_mcp",
+            "info",
+            `${key}: tools ${server} adds after its write list is written are allowed`,
+          ),
+        );
+      }
+    }
+    if (!live?.call || typeof c.plexus.runtime !== "string") continue;
+    const granted = new Set(
+      grants.filter((g) => g.applied).map((g) => g.server),
+    );
+    if (granted.size === 0) continue;
+    let res;
+    try {
+      res = await live.call(`runtime-${c.plexus.runtime}`, "permissions", {
+        role,
+        policy: corePolicy(role, packages, [], agentMcp),
+        plexus_command: [...PLEXUS_COMMAND],
+        mcp_command: [...MCP_COMMAND],
+        data_dir: c.dataDir,
+        config_dir: c.configDir,
+        cache_dir: live.cacheDir ?? "",
+      });
+    } catch {
+      continue;
+    }
+    if (res?.ok !== true) continue;
+    for (const u of /** @type {{ note: string }[]} */ (res.unmapped ?? [])) {
+      const server = NOT_FOUND.exec(u.note)?.[1];
+      if (server === undefined || !granted.has(server)) continue;
+      out.push(
+        finding(
+          "agent_mcp",
+          "warn",
+          `agent_mcp.${role}.${server}: ${server} is not in ~/.claude.json or an enabled plugin`,
+          `Edit ${file}: agent_mcp.${role}.${server} (name the server as Claude Code lists it: <name>, or plugin:<plugin>:<server>)`,
+        ),
+      );
+    }
+  }
+  return out;
+}
+
+/**
  * `permissions`: each launch file the runtime plugin would write now is on
  * disk with that content. Asks the plugin (its `permissions` has no side
  * effects); a plugin that does not answer is left to `plugin_state`.
@@ -203,11 +305,7 @@ export function checkReviewConfig(c) {
 export async function checkPermissions(c, live) {
   if (typeof c.plexus.runtime !== "string") return [];
   const runtime = `runtime-${c.plexus.runtime}`;
-  const active = activePackages(await firstPartyPackages(c.plexus), c.packages);
-  const packages = active.map((p) => ({
-    id: p.id,
-    agent_policy: p.manifest.agent_policy ?? [],
-  }));
+  const packages = await policyPackages(c);
   /** @type {Finding[]} */
   const out = [];
   for (const role of ROLES) {
@@ -215,7 +313,7 @@ export async function checkPermissions(c, live) {
     try {
       res = await live.call(runtime, "permissions", {
         role,
-        policy: corePolicy(role, packages),
+        policy: corePolicy(role, packages, [], c.plexus.agent_mcp),
         plexus_command: [...PLEXUS_COMMAND],
         mcp_command: [...MCP_COMMAND],
         data_dir: c.dataDir,

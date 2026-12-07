@@ -48,6 +48,7 @@ export const PLEXUS_YAML_DEFAULTS = deepFreeze({
   send_policy: {},
   reviewers: {},
   proposals: { custom: "ask" },
+  agent_mcp: {},
   git_commits: true,
   retention: {
     attachments_days: 90,
@@ -288,8 +289,52 @@ export function applyPlexusDefaults(raw) {
     };
   }
   out.proposals = { ...PLEXUS_YAML_DEFAULTS.proposals, ...out.proposals };
+  out.agent_mcp ??= {};
   out.git_commits ??= PLEXUS_YAML_DEFAULTS.git_commits;
   out.retention = { ...PLEXUS_YAML_DEFAULTS.retention, ...out.retention };
+  return out;
+}
+
+/** Roles that run with a person to answer a prompt (config.md, section 2). */
+const ATTENDED_ROLES = ["orchestrator", "job_orchestrator"];
+
+/**
+ * The `agent_mcp` rules the schema cannot state (config.md, section 2), one
+ * `{key, message}` per problem, in file order.
+ * @param {Record<string, any> | undefined} agentMcp
+ * @returns {{ key: string, message: string }[]}
+ */
+export function agentMcpProblems(agentMcp) {
+  /** @type {{ key: string, message: string }[]} */
+  const out = [];
+  for (const [role, servers] of Object.entries(agentMcp ?? {})) {
+    for (const [server, grant] of Object.entries(servers ?? {})) {
+      const at = `agent_mcp.${role}.${server}`;
+      if (grant.ask !== undefined && !ATTENDED_ROLES.includes(role)) {
+        out.push({
+          key: `${at}.ask`,
+          message: `needs a person; ${role} runs unattended`,
+        });
+      }
+      if (role === "reviewer" && grant.access === "write") {
+        out.push({
+          key: `${at}.access`,
+          message: "must be read; reviewers only read",
+        });
+      }
+      if (grant.allow !== undefined && grant.access !== "read") {
+        out.push({
+          key: `${at}.allow`,
+          message: "applies only to access read",
+        });
+      }
+      for (const tool of grant.allow ?? []) {
+        if ((grant.deny ?? []).includes(tool)) {
+          out.push({ key: at, message: `${tool} is both allowed and denied` });
+        }
+      }
+    }
+  }
   return out;
 }
 
@@ -329,6 +374,8 @@ function checkPlexusRules(plexus, file) {
       fail(key, `names unknown reviewer ${policy.reviewer}`);
     }
   }
+  const [mcp] = agentMcpProblems(plexus.agent_mcp);
+  if (mcp) fail(mcp.key, mcp.message);
 }
 
 /**

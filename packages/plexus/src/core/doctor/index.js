@@ -31,6 +31,7 @@ import {
   readInstall,
 } from "./checks.js";
 import {
+  checkAgentMcp,
   checkBackup,
   checkDelivery,
   checkLock,
@@ -102,6 +103,7 @@ export const CHECK_IDS = Object.freeze([
   "plugin_state",
   "secrets",
   "permissions",
+  "agent_mcp",
   "overlays",
   "delivery",
   "schedules",
@@ -162,6 +164,11 @@ const CHECKS = {
     live?.call
       ? checkPermissions(c, { call: live.call, cacheDir: live.cacheDir })
       : [],
+  agent_mcp: ({ c, live }) =>
+    checkAgentMcp(
+      c,
+      live?.call ? { call: live.call, cacheDir: live.cacheDir } : null,
+    ),
   overlays: ({ c }) => checkOverlays(c),
   delivery: ({ c, live }) => (live?.db ? checkDelivery(c, live.db) : []),
   schedules: ({ live }) => (live?.db ? checkSchedules(live.db) : []),

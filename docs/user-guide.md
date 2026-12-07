@@ -126,6 +126,21 @@ With the Orca host, Orca must be running and its `orca` command on your PATH (`p
 
 An agent finishes a run by writing a report (`plexus run report`); you read it on the card. Release a worker only after its run has a report: releasing it earlier marks the run abandoned (a late report is still accepted once from you or the coordinator).
 
+### MCP servers for agents
+
+Workers and reviewers can use no MCP server except Plexus's own, and the orchestrators are asked before each call. To let a role use a server without a prompt, add it under `agent_mcp` in `plexus.yaml`, by hand or by approving an agent's config proposal:
+
+```yaml
+agent_mcp:
+  worker:
+    github: {access: read}                 # writes stay denied by integration-github
+    plugin:slack:slack: {access: read}     # a plugin server: plugin:<plugin>:<server>
+    glean: {access: read, allow: [chat, company_search]}
+    stash: {access: write}
+```
+
+Name each server as Claude Code lists it (`claude mcp list`). `access: read` allows the server except its write tools, which the integration packages list (`integration-github`, `-jira`, `-slack`) and your `deny` adds to. A server no package covers needs a `deny` list of its write tools or an `allow` list of its read tools; otherwise it stays denied and `plexus doctor` says so. `access: write` allows every tool, so the agent can change that system without an outbox approval. `ask: [<tool>]` makes a tool prompt, for the orchestrators only. Reviewers take `access: read` only, and poll runs use their schedule's own list. An applied proposal takes effect at once; a hand edit at the next `plexus restart`.
+
 ### Mail
 
 Every session, every role and you have a mailbox. Chat is mail from you to `role:orchestrator`; it waits there while no session holds the role. A host wakes a live recipient when mail arrives. Mail that stays unacknowledged is **re-noticed**: after the first wake-ups (at once, then 1, 5 and 15 minutes) a live recipient gets one short reminder every 15 minutes, up to 8 times, naming how many messages wait and in which box. Tune it with `delivery.renotice_after` (`0` turns it off) and `delivery.renotice_max` in `config/settings.yaml`. A message past its last reminder shows as overdue under Needs you and in `plexus doctor`.
@@ -257,7 +272,7 @@ A search that is switched off reports nothing, and the inbox keeps what it broug
 
 ## Jira
 
-`integration-jira` is for a Jira-like tracker: it resolves issue refs (so a ticket's title links to its issue), polls for issues assigned to you and for changes to issues tracked by open jobs (assigned, status changed, commented by someone else), and has the action shapes. It is off by default and sending is not complete. A token of the form `<email>:<api token>` is Jira Cloud; any other token is a Data Center personal access token. Its settings are `base_url`, `me`, `projects` and `assigned_query`, and its token is the secret `tracker_token`. Treat it as a starting point for your own tracker plugin (see the [plugin author guide](plugin-author-guide.md)).
+`integration-jira` is for a Jira-like tracker: it resolves issue refs (so a ticket's title links to its issue), polls for issues assigned to you and for changes to issues tracked by open jobs (assigned, status changed, commented by someone else), and has the action shapes. It is off by default and sending is not complete. With `auth: basic` (the default, Jira Cloud) it sends `me`, which must be your email address, and the secret `tracker_token`, your API token, as Basic authentication; a `tracker_token` already in the form `<email>:<api token>` is used unchanged. With `auth: bearer` (Jira Data Center) it sends `tracker_token`, a personal access token, as a Bearer token. Its settings are `base_url`, `me`, `auth`, `projects` and `assigned_query`. Treat it as a starting point for your own tracker plugin (see the [plugin author guide](plugin-author-guide.md)).
 
 ## Useful flags
 

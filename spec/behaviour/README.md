@@ -104,4 +104,4 @@ Names this part adds. Every other name is the API's or the data specification's.
 | R1–R8 | steps | Start-up recovery steps | server.md |
 | `exited` | session `end_reason` | A poll session's process exited | intake.md |
 | drafter box | rule | Where action news goes | actions.md |
-| doctor check ids | finding ids | `node`, `server`, `lock`, `port`, `version_mismatch`, `format_version`, `store`, `schema`, `config`, `review_config`, `plugin_protocol`, `plugin_state`, `secrets`, `permissions`, `overlays`, `delivery`, `schedules`, `backup`, `size`, `git_uncommitted` | doctor.md |
+| doctor check ids | finding ids | `node`, `server`, `lock`, `port`, `version_mismatch`, `format_version`, `store`, `schema`, `config`, `review_config`, `plugin_protocol`, `plugin_state`, `secrets`, `permissions`, `agent_mcp`, `overlays`, `delivery`, `schedules`, `backup`, `size`, `git_uncommitted` | doctor.md |

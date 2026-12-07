@@ -27,10 +27,10 @@ function cleanTempDir(dir) {
   }
 }
 
-test("plan:PD3 check-coverage extracts all behaviour scenario ids (208)", () => {
+test("plan:PD3 check-coverage extracts all behaviour scenario ids (209)", () => {
   const specDir = path.resolve("spec");
   const scenarios = extractScenarios(specDir);
-  assert.equal(scenarios.behaviour.length, 208);
+  assert.equal(scenarios.behaviour.length, 209);
   for (const id of scenarios.behaviour) {
     assert.match(id, /^[A-Z]+-\d\d$/);
   }
@@ -128,7 +128,7 @@ test("plan:PD3 check-coverage identifies covered vs missing scenarios", () => {
     // Other scenarios must be in missing
     assert.equal(coverage.missing.has("api:C2"), true);
     assert.equal(coverage.missing.has("api:C11"), true);
-    assert.equal(coverage.total, 208 + 100 + 66 + 131);
+    assert.equal(coverage.total, 209 + 100 + 66 + 131);
   } finally {
     cleanTempDir(tmp);
   }
@@ -239,25 +239,25 @@ test("plan:PD3 check-coverage lexical scanner rejects comments, fixtures, plain 
 });
 
 test("plan:PD3 check-coverage reports scenario coverage correctly", () => {
-  // (a) Against an empty temp testRoots directory, checkCoverage reports covered.size === 0 and missing.size === 505
+  // (a) Against an empty temp testRoots directory, checkCoverage reports covered.size === 0 and missing.size === 506
   const emptyTmp = createTempDir();
   try {
     const emptyCoverage = checkCoverage({
       specDir: path.resolve("spec"),
       testRoots: [emptyTmp],
     });
-    assert.equal(emptyCoverage.total, 505);
+    assert.equal(emptyCoverage.total, 506);
     assert.equal(emptyCoverage.covered.size, 0);
-    assert.equal(emptyCoverage.missing.size, 505);
+    assert.equal(emptyCoverage.missing.size, 506);
   } finally {
     cleanTempDir(emptyTmp);
   }
 
-  // (b) Against the live repository default testRoots, coverage.total === 505 and coverage.covered.size + coverage.missing.size === 505 (and coverage.covered.has('api:V7') === true)
+  // (b) Against the live repository default testRoots, coverage.total === 506 and coverage.covered.size + coverage.missing.size === 506 (and coverage.covered.has('api:V7') === true)
   const coverage = checkCoverage({
     specDir: path.resolve("spec"),
   });
-  assert.equal(coverage.total, 505);
-  assert.equal(coverage.covered.size + coverage.missing.size, 505);
+  assert.equal(coverage.total, 506);
+  assert.equal(coverage.covered.size + coverage.missing.size, 506);
   assert.equal(coverage.covered.has("api:V7"), true);
 });
