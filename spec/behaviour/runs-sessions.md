@@ -153,9 +153,20 @@ Applied at release, by the core. Every check must pass; otherwise the host is to
 | W1 | The placement has a `worktrees` row (Plexus created it) without `removed_at`. |
 | W2 | The worktree's real path equals the path recorded in the `worktrees` row. |
 | W3 | `git status --porcelain` in the worktree is empty. |
-| W4 | The branch is merged: `git merge-base --is-ancestor <branch> <base>`, or the job has a `pr` ref whose cached state is `merged`. |
+| W4 | The branch is merged: `git merge-base --is-ancestor <branch> <base>`; or the job has a `pr` ref whose cached state is `merged`; or the newest sent pr.create action of the worktree's job, sent after the worktree was created and whose target `head` is the branch, has an `external_id` in its result naming a pull request that the integration reports as merged (its `refs` `get` returns `state_label` `merged`). The last test covers squash and rebase merges, where the branch is never an ancestor of the base. |
 
-The host plugin removes a worktree without `--force` and never deletes a branch (plugin `host.md`). The core deletes the local branch afterwards only if it created it.
+The host plugin removes a worktree without `--force` and never deletes a branch (plugin `host.md`). The core deletes the local branch afterwards only if it created it, with `git branch -d`, which keeps a branch that git does not consider merged (a squash-merged branch stays).
+
+### Worktree sweep
+
+A session is usually released before its pull request merges, so W4 fails at release. The scheduler entry `core:worktree-sweep` (every 15 minutes) removes such a worktree later. For each `worktrees` row without `removed_at`:
+
+1. Skip it unless at least one session records the worktree (as the `worktree` of its `host_ref`, else its `cwd`) and every such session is `ended`. A worktree used by a `starting`, `live` or `lost` session, or by no session, is never touched.
+2. Run W2 to W4 as above. Any failure leaves the row for the next run.
+3. Call the host's `release` for the newest such session with `children: keep` and `worktree: remove` (plugin `host.md` 2.3: releasing an ended session still removes the worktree). A refusal is written to the server log and leaves the row.
+4. On success set `removed_at` and delete the branch as `session.release` does.
+
+The sweep never forces and never deletes a branch git considers unmerged. It writes no event. It does not run on a merged-pull-request event; a merge is seen at the next scheduled run.
 
 ## Events
 
@@ -194,3 +205,7 @@ RS-20. Given a clean, merged, Plexus-created worktree, when its session is relea
 RS-21. Given a done run, when `run.report` is called with a different body, then it is refused `conflict`.
 RS-22. Given a `spawn: user` start, when the user's session calls `session.register {session}`, then that session becomes `live`.
 RS-23. Given a hand-started orchestrator that ran `plexus session register --role orchestrator` with `PLEXUS_TOKEN` unset, when a later CLI call and an MCP tool call come from the same host session, then both act as that session (`auth.whoami` names it), the cache entry is owner-only, and a CLI call from another host session falls back to the file token.
+RS-24. Given an ended session whose Plexus-created worktree is clean and whose branch is not an ancestor of its base, when the newest sent pr.create action for that branch names a pull request the integration reports as merged, then `core:worktree-sweep` calls the host `release` with `worktree: remove` and sets `removed_at`.
+RS-25. Given the same worktree with a pull request that is open, or with no sent pr.create action, then the sweep removes nothing.
+RS-26. Given a worktree that a `live` session records, then the sweep removes nothing even when its branch is merged.
+RS-27. Given a merged worktree that is dirty (W3), then the sweep removes nothing.

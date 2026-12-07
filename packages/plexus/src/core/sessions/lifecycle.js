@@ -190,6 +190,76 @@ async function prMerged(deps, job) {
 }
 
 /**
+ * True when the `pr.create` action Plexus sent for the worktree's branch
+ * names a pull request that is now merged (W4, squash and rebase merges). The
+ * action must be from the worktree's job and sent after the worktree was
+ * created; the newest such action decides. The integration is asked for the
+ * state; a merged pull request is `closed` with `state_label` `merged`.
+ * @param {Deps} deps
+ * @param {Record<string, any>} wt A `worktrees` row.
+ */
+async function prCreatedMerged(deps, wt) {
+  const rows = /** @type {any[]} */ (
+    db(deps)
+      .prepare(
+        `SELECT integration, target, result FROM actions
+         WHERE action = 'pr.create' AND state = 'sent' AND job = ?
+           AND sent_at >= ? AND result IS NOT NULL
+         ORDER BY sent_at DESC, id DESC`,
+      )
+      .all(wt.created_by_job, wt.created_at)
+  );
+  for (const r of rows) {
+    const id = JSON.parse(r.result)?.external_id;
+    if (JSON.parse(r.target)?.head !== wt.branch) continue;
+    if (typeof id !== "string" || !/^[^#\s]+#[1-9][0-9]*$/.test(id))
+      return false;
+    let res;
+    try {
+      res = await deps.plugins.call(
+        `integration-${r.integration}`,
+        "refs.get",
+        {
+          refs: [{ system: r.integration, kind: "pr", id }],
+        },
+      );
+    } catch {
+      return false;
+    }
+    const item = res?.ok === true ? res.items?.[0] : null;
+    return item?.ok === true && item.state_label === "merged";
+  }
+  return false;
+}
+
+/**
+ * Checks W2 to W4 for a `worktrees` row (W1 holds because the row exists).
+ * @param {Deps} deps
+ * @param {Record<string, any>} wt
+ * @param {string} target The worktree folder a session recorded.
+ * @returns {Promise<string[]>} The failed checks.
+ */
+async function worktreeFailures(deps, wt, target) {
+  const failed = [];
+  const real = realPath(target);
+  if (real === null || real !== realPath(wt.path)) failed.push("W2");
+  const status = await git(wt.path, ["status", "--porcelain"]);
+  if (status === null || status.trim() !== "") failed.push("W3");
+  const merged =
+    (wt.base &&
+      (await git(wt.repo, [
+        "merge-base",
+        "--is-ancestor",
+        wt.branch,
+        wt.base,
+      ])) !== null) ||
+    (await prMerged(deps, wt.created_by_job)) ||
+    (await prCreatedMerged(deps, wt));
+  if (!merged) failed.push("W4");
+  return failed;
+}
+
+/**
  * `remove` only when checks W1 to W4 pass; else `keep` with the failures.
  * @param {Deps} deps
  * @param {Record<string, any>} row
@@ -205,21 +275,7 @@ async function worktreeChoice(deps, row) {
       )
     : undefined;
   if (!wt) return { worktree: "keep", failed: ["W1"], path: null };
-  const failed = [];
-  const real = realPath(target);
-  if (real === null || real !== realPath(wt.path)) failed.push("W2");
-  const status = await git(wt.path, ["status", "--porcelain"]);
-  if (status === null || status.trim() !== "") failed.push("W3");
-  const merged =
-    (wt.base &&
-      (await git(wt.repo, [
-        "merge-base",
-        "--is-ancestor",
-        wt.branch,
-        wt.base,
-      ])) !== null) ||
-    (await prMerged(deps, wt.created_by_job));
-  if (!merged) failed.push("W4");
+  const failed = await worktreeFailures(deps, wt, target);
   return failed.length === 0
     ? { worktree: "remove", failed, path: /** @type {string} */ (wt.path) }
     : { worktree: "keep", failed, path: null };
@@ -632,5 +688,85 @@ export function createSessionReconciler(deps) {
     /** The server's `recovery.reconcile` hook (R8). */
     hook: (/** @type {{ writePath: WritePath }} */ ctx) =>
       reconcile(ctx.writePath, "server"),
+  };
+}
+
+const SWEEP_ENTRY = "core:worktree-sweep";
+
+/**
+ * The worktree sweep (behaviour "Worktree sweep"): removes the worktree of a
+ * session that has ended, once W1 to W4 pass. A worktree that any session
+ * not ended (`starting`, `live`, `lost`) uses, or that no session records, is
+ * left alone. The host is told to release the ended session again with
+ * `worktree: remove`; a host that refuses leaves the row and is tried again at
+ * the next run.
+ * @param {Deps} deps
+ */
+export function createWorktreeSweep(deps) {
+  /** @param {WritePath} writePath */
+  async function sweep(writePath) {
+    const d = db(deps);
+    const worktrees = /** @type {any[]} */ (
+      d.prepare("SELECT * FROM worktrees WHERE removed_at IS NULL").all()
+    );
+    if (worktrees.length === 0) return;
+    const sessions = /** @type {any[]} */ (
+      d
+        .prepare("SELECT * FROM sessions ORDER BY created_at DESC, rowid DESC")
+        .all()
+    ).map((row) => {
+      const ref = refOf(row);
+      const target = ref?.worktree ?? row.cwd;
+      // The row stores the real path, else the absolute path (as release does).
+      const keys = target ? [worktreePath(target), path.resolve(target)] : [];
+      return { row, ref, target, keys };
+    });
+    for (const wt of worktrees) {
+      const mine = sessions.filter((s) => s.keys.includes(wt.path));
+      if (mine.length === 0 || mine.some((s) => s.row.state !== "ended")) {
+        continue;
+      }
+      const last = mine.find((s) => s.ref?.id !== undefined);
+      if (!last) continue;
+      try {
+        const failed = await worktreeFailures(deps, wt, last.target);
+        if (failed.length > 0) continue;
+        const res = await deps.plugins.call(last.row.host, "release", {
+          ref: last.ref,
+          children: "keep",
+          worktree: "remove",
+        });
+        if (res?.ok !== true) {
+          deps.log?.(
+            `${SWEEP_ENTRY}: worktree ${wt.path} kept; ${last.row.host} release answered ${res?.code ?? "failed"}`,
+            null,
+          );
+          continue;
+        }
+        await writePath.run({
+          command: SWEEP_ENTRY,
+          schedule: SWEEP_ENTRY,
+          actor: `schedule:${SWEEP_ENTRY}`,
+          rows: (/** @type {WriteTransaction} */ tx) => {
+            tx.db
+              .prepare("UPDATE worktrees SET removed_at = ? WHERE path = ?")
+              .run(deps.clock.nowMs(), wt.path);
+            return { events: [] };
+          },
+        });
+        await deleteBranch(deps, wt.path);
+      } catch (err) {
+        deps.log?.(
+          `${SWEEP_ENTRY}: worktree ${wt.path}: ${err instanceof Error ? err.message : String(err)}`,
+          err,
+        );
+      }
+    }
+  }
+
+  return {
+    sweep,
+    /** The `core:worktree-sweep` scheduler job. */
+    job: (/** @type {{ writePath: WritePath }} */ run) => sweep(run.writePath),
   };
 }

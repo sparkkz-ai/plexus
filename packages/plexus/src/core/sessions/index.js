@@ -9,7 +9,7 @@ import {
 import { createLifecycleCommands, LIFECYCLE_COMMANDS } from "./lifecycle.js";
 
 export { expireStarting } from "./commands.js";
-export { createSessionReconciler } from "./lifecycle.js";
+export { createSessionReconciler, createWorktreeSweep } from "./lifecycle.js";
 export { leaseOf, OVERDUE_AFTER_MS, sessionView, toSession } from "./view.js";
 
 /** The commands `createSessionCommands` answers. */
