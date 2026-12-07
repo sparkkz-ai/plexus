@@ -18,7 +18,7 @@ Route `#/settings/<tab>`. A tab list on the left (a select on phones). Every cha
 
 ### 1.1 Send policy
 
-Data: `policy.show` returns `outlets: [{outlet, mode, actions, reviewer, chat_approval}]` and `reviewers: {<name>: {skill, tier}}`. Each outlet's action list comes from `outbox.catalog {integration}`.
+Data: `policy.show` returns `outlets: [{outlet, mode, actions, reviewer, chat_approval, auto_when}]` and `reviewers: {<name>: {skill, tier}}`. Each outlet's action list comes from `outbox.catalog {integration}`.
 
 ```
 ┌ Send policy ────────────────────────────────────────────────────────────────┐
@@ -28,6 +28,10 @@ Data: `policy.show` returns `outlets: [{outlet, mode, actions, reviewer, chat_ap
 │   pr.create     [inherit (ask) ▾]                                             │
 │   comment       [auto ▾]           Sent without approval                      │
 │   push          [review ▾]         Approved by code-reviewer                  │
+│   Send without approval when                                                  │
+│   Name      Action  Target               Jobs  Until       Require            │
+│   own-push  push    repo: example-org/*  any   2027-01-01  none  [Edit] [Remove] │
+│   [+ Add rule]                                                                │
 │ Outlet slack                          Mode [ask ▾]   Reviewer [none ▾]        │
 │   Chat approval [ on ]  ⚠ an agent's report of your words approves sends      │
 ├ Reviewers ──────────────────────────────────────────────────────────────────┤
@@ -46,6 +50,8 @@ Rules:
 - `review` needs a reviewer: choosing `review` on an outlet or action with no reviewer set shows "Choose a reviewer" and Save stays disabled.
 - Any change that moves an outlet or action from `ask` to `review` or `auto`, or turns chat approval on, opens a confirm that quotes the trust text and names the outlet and action. Changes towards `ask` need no confirm.
 - Save calls `policy.set {outlet, mode, actions, reviewer, chat_approval}`. The server writes `plexus.yaml` and commits the config repository. A change applies to actions submitted afterwards, and to submitted actions through the stricter-mode rule (`inbox-outbox.md` §3.2).
+- A warning banner shows at the top of the tab, in the warning colour, while any outlet's saved `mode` is `auto`: "Actions on <outlets> are sent without approval: the outlet's mode is auto." It has no dismiss. The tab is the only place it shows, because the shell has no global warning area other than the needs-you banner, which is driven by the server's items.
+- Auto-send rules: each outlet lists its `auto_when` rules under "Send without approval when", one row per rule in list order, with the columns name, action, target (`field: globs` joined by `;`, or "any"), jobs (or "any"), until (or "none", followed by "expired" when the instant is before the browser clock), and require (or "none"). Add, Edit and Remove act on one rule and save at once, separately from the outlet's Save, with `policy.set {outlet, auto_when: [<the outlet's whole new list>]}`; Remove of the last rule sends `[]`. Add and Edit open a dialog holding the rule as a JSON text area (new rules start as `{name: "", action: <first action>, target: {}}`); Save checks that the text is a JSON object with a non-empty `name` that no other rule of the outlet uses and an `action` in the outlet's action list, and shows the reason in the dialog otherwise. Other fields (`target`, `jobs`, `until`, `require`) are sent as typed, so a new `require` value works without a dashboard change; the server's refusal shows as a toast. Rules are not part of the outlet's loosening confirm: they are shown as saved, and only the user credential can save them.
 - Reviewers: Add and Edit open a form `{name, skill, tier}`; skill suggestions come from the skills in `custom.list`, tier from `cheap`, `default`, `deep`. Saved with `policy.set {reviewers: {<name>: {skill, tier}}}`. Delete sends `{reviewers: {<name>: null}}`. Deleting a reviewer used by an outlet returns `conflict`, and the message names the outlets (`details.outlets`).
 
 ### 1.2 Plugins and packages
@@ -261,6 +267,9 @@ UX-settings-09. Given the sign-in screen, then a pasted link with another origin
 UX-settings-10. Given a 401 while a section edit is unsaved, then the signed-out modal shows and the text is kept.
 UX-settings-11. Given a first load with a missing integration secret, then `#/setup` opens, Done is enabled when no check is `✕`, and the setup does not open again after Done or Skip.
 UX-settings-12. Given the Board tab, then `board.columns` that fail `schemas/board-config.schema.json` cannot be saved, and valid ones are saved with `config.set`.
+UX-settings-auto-when-01. Given an outlet with `auto_when` rules, then each rule's name, action, target globs, jobs, until and require show, and a rule whose `until` is past shows "expired".
+UX-settings-auto-when-02. Given an outlet whose `mode` is `auto`, then the warning banner shows; given none, then it does not.
+UX-settings-auto-when-03. Given Add, Edit and Remove on a rule, then `policy.set` is called with `auto_when` holding the outlet's whole new list, and a rule with a name already used on the outlet is refused in the dialog without a call.
 UX-settings-plugin-01. Given a plugin with a config schema, then its Settings section is a form drawn from the schema, saved property by property with `config.set`.
 UX-settings-plugin-02. Given a refusal from the server or a bad entry, then it shows next to its field; arrays and nested objects work as lists and fieldsets.
 UX-settings-plugin-03. Given a declared secret, then it shows set or missing; Set, Replace and Remove call `secret.set` and `secret.delete`, and the value is never shown.

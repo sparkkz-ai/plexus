@@ -183,7 +183,7 @@ send_policy:
         target: { repo: ["example-org/*"], branch: ["iter/*"] }
 ```
 
-`*` stops at `/`; `**` does not. Only your credential can change `plexus.yaml`. The data specification (`spec/data/config.md`, section 2) has the full rules.
+`*` stops at `/`; `**` does not. Settings > Send policy in the dashboard lists each outlet's rules and adds, edits and removes them (each rule is edited as JSON), and shows a warning while an outlet's mode is `auto`. Only your credential can change `plexus.yaml`. The data specification (`spec/data/config.md`, section 2) has the full rules.
 
 ## Inbox, cards and triage
 

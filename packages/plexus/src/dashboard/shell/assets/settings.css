@@ -320,3 +320,22 @@
 .px-plugin-oauth button[hidden] {
   display: none;
 }
+.px-auto-banner {
+  border: 1px solid var(--px-warn);
+  border-left-width: 4px;
+  border-radius: 4px;
+  padding: 8px 12px;
+  margin: 0 0 12px;
+  color: var(--px-warn);
+}
+.px-rules {
+  margin-top: 12px;
+}
+.px-rules h3 {
+  margin: 0 0 4px;
+  font-size: 1em;
+}
+.px-dialog textarea {
+  width: 100%;
+  font-family: monospace;
+}

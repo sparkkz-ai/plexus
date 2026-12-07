@@ -11,8 +11,11 @@ import {
   loosening,
   MODES,
   needsReviewer,
+  parseRule,
   policyArgs,
+  ruleExpired,
   TRUST,
+  withRule,
 } from "./settings-data.js";
 import { showToast } from "./toasts.js";
 
@@ -54,13 +57,207 @@ function toastError(err) {
 }
 
 /**
+ * The Add or Edit auto-send rule form: the rule as JSON. Saving sends the
+ * outlet's whole new list in `policy.set {outlet, auto_when}`.
+ * @param {ViewContext} ctx
+ * @param {OutletPolicy} outlet
+ * @param {string[]} actions
+ * @param {number | null} index The rule being edited, or null for a new one.
+ * @param {() => void} saved
+ */
+function ruleForm(ctx, outlet, actions, index, saved) {
+  const rules = outlet.auto_when ?? [];
+  const current = index === null ? null : rules[index];
+  const text = /** @type {HTMLTextAreaElement} */ (
+    h(
+      "textarea",
+      { rows: 12, "aria-label": "Rule", spellcheck: false },
+      JSON.stringify(
+        current ?? { name: "", action: actions[0] ?? "", target: {} },
+        null,
+        2,
+      ),
+    )
+  );
+  const error = h("p", { class: "px-warn-text", role: "alert" });
+  const dialog = openDialog({
+    title: current ? `Edit rule ${current.name}` : "Add auto-send rule",
+    content: [
+      h(
+        "p",
+        { class: "px-muted" },
+        "Fields: name, action, target (field to globs), jobs, until (ISO time), require.",
+      ),
+      text,
+      error,
+      h(
+        "div",
+        { class: "px-dialog-actions" },
+        h(
+          "button",
+          {
+            type: "button",
+            "data-px-write": true,
+            onclick: async () => {
+              const others = rules
+                .filter((_, i) => i !== index)
+                .map((r) => r.name);
+              const parsed = parseRule(text.value, actions, others);
+              if ("error" in parsed) {
+                error.textContent = parsed.error;
+                return;
+              }
+              try {
+                await ctx.api.write("policy.set", {
+                  outlet: outlet.outlet,
+                  auto_when: withRule(rules, index, parsed.rule),
+                });
+                dialog.close();
+                saved();
+              } catch (err) {
+                toastError(err);
+              }
+            },
+          },
+          "Save",
+        ),
+        h(
+          "button",
+          { type: "button", onclick: () => dialog.close() },
+          "Cancel",
+        ),
+      ),
+    ],
+  });
+}
+
+/**
+ * An outlet's auto-send rules: a table with Add, Edit and Remove. Each
+ * change saves at once, apart from the outlet's own Save.
+ * @param {OutletPolicy} outlet
+ * @param {string[]} actions
+ * @param {ViewContext} ctx
+ * @param {() => void} refetch
+ */
+function rulesSection(outlet, actions, ctx, refetch) {
+  const rules = outlet.auto_when ?? [];
+  const now = new Date();
+  /** @param {number} index */
+  async function remove(index) {
+    try {
+      await ctx.api.write("policy.set", {
+        outlet: outlet.outlet,
+        auto_when: withRule(rules, index, null),
+      });
+      refetch();
+    } catch (err) {
+      toastError(err);
+    }
+  }
+  /** @param {string[] | undefined} list */
+  const join = (list) => (list && list.length > 0 ? list.join(", ") : "any");
+  return h(
+    "div",
+    {
+      class: "px-rules",
+      role: "group",
+      "aria-label": `Rules ${outlet.outlet}`,
+    },
+    h("h3", {}, "Send without approval when"),
+    rules.length > 0
+      ? h(
+          "table",
+          {},
+          h(
+            "thead",
+            {},
+            h(
+              "tr",
+              {},
+              ["Name", "Action", "Target", "Jobs", "Until", "Require", ""].map(
+                (t) => h("th", {}, t),
+              ),
+            ),
+          ),
+          h(
+            "tbody",
+            {},
+            rules.map((rule, i) =>
+              h(
+                "tr",
+                {},
+                h("td", {}, rule.name),
+                h("td", {}, rule.action),
+                h(
+                  "td",
+                  {},
+                  Object.entries(rule.target ?? {})
+                    .map(([field, globs]) => `${field}: ${join(globs)}`)
+                    .join("; ") || "any",
+                ),
+                h("td", {}, join(rule.jobs)),
+                h(
+                  "td",
+                  {},
+                  rule.until ?? "none",
+                  ruleExpired(rule, now)
+                    ? h("span", { class: "px-warn-text" }, " expired")
+                    : null,
+                ),
+                h(
+                  "td",
+                  {},
+                  rule.require?.length ? rule.require.join(", ") : "none",
+                ),
+                h(
+                  "td",
+                  {},
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      "aria-label": `Edit rule ${rule.name}`,
+                      onclick: () => ruleForm(ctx, outlet, actions, i, refetch),
+                    },
+                    "Edit",
+                  ),
+                  " ",
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      "data-px-write": true,
+                      "aria-label": `Remove rule ${rule.name}`,
+                      onclick: () => void remove(i),
+                    },
+                    "Remove",
+                  ),
+                ),
+              ),
+            ),
+          ),
+        )
+      : h("p", { class: "px-muted" }, "No rules."),
+    h(
+      "button",
+      {
+        type: "button",
+        onclick: () => ruleForm(ctx, outlet, actions, null, refetch),
+      },
+      "+ Add rule",
+    ),
+  );
+}
+
+/**
  * One outlet's section, with its own Save.
  * @param {OutletPolicy} shown The saved policy.
  * @param {string[]} catalog The outlet's action names.
  * @param {string[]} reviewers Reviewer names.
  * @param {ViewContext} ctx
+ * @param {() => void} refetch Reloads the page after a rule change.
  */
-function outletSection(shown, catalog, reviewers, ctx) {
+function outletSection(shown, catalog, reviewers, ctx, refetch) {
   let before = structuredClone(shown);
   /** @type {OutletPolicy} */
   let draft = structuredClone(shown);
@@ -73,6 +270,7 @@ function outletSection(shown, catalog, reviewers, ctx) {
   );
   const mode = select("Mode", modeOptions, draft.mode, update);
   const modeTrust = h("p", { class: "px-trust" });
+  const rulesBox = rulesSection(shown, actionNames, ctx, refetch);
   const reviewer = select(
     "Reviewer",
     [
@@ -248,6 +446,7 @@ function outletSection(shown, catalog, reviewers, ctx) {
       : null,
     hint,
     save,
+    rulesBox,
   );
   update();
   return section;
@@ -442,12 +641,30 @@ export const policyTab = {
       },
       render: (data) => {
         const names = Object.keys(data.reviewers);
+        const autoOutlets = data.outlets
+          .filter((/** @type {OutletPolicy} */ o) => o.mode === "auto")
+          .map((/** @type {OutletPolicy} */ o) => o.outlet);
         return [
+          ...(autoOutlets.length > 0
+            ? [
+                h(
+                  "div",
+                  { class: "px-auto-banner", role: "alert" },
+                  `⚠ Actions on ${autoOutlets.join(", ")} are sent without approval: the outlet's mode is auto.`,
+                ),
+              ]
+            : []),
           ...(data.outlets.length === 0
             ? [h("p", { class: "px-empty" }, "No outlets are installed.")]
             : data.outlets.map(
                 (/** @type {OutletPolicy} */ o, /** @type {number} */ i) =>
-                  outletSection(o, data.catalogs[i], names, ctx),
+                  outletSection(
+                    o,
+                    data.catalogs[i],
+                    names,
+                    ctx,
+                    () => void screen.refetch(),
+                  ),
               )),
           reviewersSection(data.reviewers, ctx, () => void screen.refetch()),
         ];
