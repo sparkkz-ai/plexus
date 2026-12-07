@@ -10,6 +10,7 @@ export {
 export {
   AGENT_WORKSPACE_PATHS,
   corePolicy,
+  mcpGrants,
   ROLES,
   SERVER_OWNED_PATHS,
 } from "./policy.js";

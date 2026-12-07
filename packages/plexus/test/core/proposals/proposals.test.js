@@ -906,3 +906,34 @@ test(
     assert.equal(JSON.stringify(list).includes("pxa_SECRET"), false);
   },
 );
+
+test(
+  "plan:MCP-4-16 a plexus.yaml whose agent_mcp breaks a config.md rule is invalid; a valid one is proposed",
+  OPTS,
+  async (t) => {
+    const h = await openProposalsHarness(t);
+    const s = worker(h);
+    await s.put(
+      "ask",
+      "plexus.yaml",
+      `${PLEXUS_YAML}agent_mcp:\n  worker:\n    github: {access: read, ask: [create_issue]}\n`,
+    );
+    const res = await propose(h, s, "ask");
+    refused(res, "invalid");
+    const [e] = res.error.details.errors;
+    assert.equal(e.path, "plexus.yaml");
+    assert.equal(e.rule, "schema plexus-yaml");
+    assert.equal(
+      e.message,
+      "agent_mcp.worker.github.ask needs a person; worker runs unattended",
+    );
+    await s.put(
+      "read",
+      "plexus.yaml",
+      `${PLEXUS_YAML}agent_mcp:\n  worker:\n    github: {access: read}\n`,
+    );
+    const ok = await propose(h, s, "read");
+    assert.equal(ok.ok, true, JSON.stringify(ok));
+    assert.equal(ok.result.tier, "protected");
+  },
+);

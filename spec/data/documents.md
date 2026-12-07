@@ -284,7 +284,7 @@ An agent changes the config folder only by proposing a change. The user approves
 **Proposing.** The session calls `config.propose` with the folder name and a one-line reason (1–300 characters). The server validates the whole proposal and refuses it with `invalid`, naming the file and rule, unless:
 
 1. every file is at an allowed path and is text of at most 256 KiB;
-2. each YAML file validates against its schema, and the effective settings it would produce validate (config.md, section 1);
+2. each YAML file validates against its schema, and the effective settings it would produce validate (config.md, section 1); a `plexus.yaml` also passes the `agent_mcp` rules (config.md, section 2);
 3. each overlay, fragment, skill and job type passes the layer resolver's checks, and no protected section is added, changed or removed (plugin `layers.md`, rules L1–L6);
 4. no file is identical to the current config file at that path.
 
@@ -294,10 +294,10 @@ On success the server inserts a `proposals` row with state `proposed`, the tier,
 
 | Tier | A proposal is in it when it contains | Approval |
 |---|---|---|
-| `protected` | `plexus.yaml` (send policy and approval modes, reviewers, plugins, packages, proposal approval, retention), or `custom/ui/tokens.css` | Always the user, with the user credential (`config.applyProposal`). No setting changes this. |
+| `protected` | `plexus.yaml` (send policy and approval modes, reviewers, plugins, packages, proposal approval, MCP access for agent roles (`agent_mcp`), retention), or `custom/ui/tokens.css` | Always the user, with the user credential (`config.applyProposal`). No setting changes this. |
 | `custom` | only `config/settings.yaml`, `config/profile.md`, and skills, fragments, overlays and job types | `proposals.custom`: `ask` (default) as for protected; `auto` applies at once. |
 
-Agent permission rules come only from enabled packages and the core, so they change only with `plugins` or `packages`, which are in `plexus.yaml`. Secret values are never in a file, so a proposal cannot carry one.
+Agent permission rules come only from enabled packages, the core and `agent_mcp`, so they change only with `plugins`, `packages` or `agent_mcp`, which are in `plexus.yaml`. Secret values are never in a file, so a proposal cannot carry one.
 
 **Applying.** `config.applyProposal` (user credential), or the server itself in `auto`, checks that each proposed file still has its recorded hash and each target config file still has its recorded base hash; a difference fails with `conflict` and the agent proposes again. Then the server copies the files into the config folder, adds one `custom/CHANGES.md` entry per file under `custom/`, commits the config repository (operations.md, section 2), and sets the row to `applied` with its `decision` and the commit id. In `auto` the row goes straight to `applied` with `decision.by: policy`; the user reviews the commit afterwards.
 

@@ -33,6 +33,8 @@ const FILE_REF = /\{file:([^}]*)\}/g;
  * @property {{ call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>> }} plugins
  * @property {() => PolicyPackage[] | Promise<PolicyPackage[]>} [packages]
  *   the active packages, whose `agent_policy` rules join the core policy
+ * @property {() => import("./policy.js").AgentMcp | undefined} [agentMcp]
+ *   plexus.yaml `agent_mcp`, read at each call
  * @property {() => string} [randomHex] temporary file names for atomic writes
  */
 
@@ -156,7 +158,7 @@ export function createPermissions(deps) {
   async function permissionsFor({ runtime, role, mcp_read }) {
     const reads = role === "poll" && mcp_read?.length ? mcp_read : [];
     const packages = (await deps.packages?.()) ?? [];
-    const policy = corePolicy(role, packages, reads);
+    const policy = corePolicy(role, packages, reads, deps.agentMcp?.());
     const mcp = reads.length
       ? corePolicy(role, [], reads).filter((r) => "mcp" in r.action)
       : null;
