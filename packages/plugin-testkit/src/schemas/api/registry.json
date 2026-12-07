@@ -1782,8 +1782,14 @@
     },
     "require": {
      "type": "array",
-     "maxItems": 0,
-     "description": "Reserved for conditions; empty or absent."
+     "uniqueItems": true,
+     "items": {
+      "enum": [
+       "plexus_worktree",
+       "pushed_by_job"
+      ]
+     },
+     "description": "Ownership conditions that must all hold: plexus_worktree (a worktrees row of this job for target.worktree and target.branch), pushed_by_job (a sent push of this job to target.repo and the branch)."
     }
    },
    "required": [
