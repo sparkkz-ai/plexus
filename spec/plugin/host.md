@@ -48,7 +48,7 @@ Params `{ref, children, worktree}`. Ends the session.
 
 - `children: keep` (the core's default): if the host would also stop sessions this session started, the plugin must return `refused` and stop nothing.
 - `worktree: remove`: after the session ends, the plugin removes `ref.worktree` with its host's own tool, never with a force option and never deleting the branch. The core sends `remove` only after its own check that Plexus created the worktree, that its real path equals the recorded path, and that it is clean and merged.
-- Releasing a session that has already exited returns `{ok:true}`. Releasing an unknown session returns `not_found`.
+- Releasing a session that has already exited returns `{ok:true}`, and with `worktree: remove` still removes `ref.worktree` (the core's worktree sweep relies on this). Releasing an unknown session returns `not_found`.
 
 ### 2.4 list
 
