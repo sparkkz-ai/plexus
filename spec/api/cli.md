@@ -17,7 +17,7 @@ plexus [global flags] <command words> [positional args] [--flag value]...
 | Strings | Taken as they are. |
 | Integers, numbers | Parsed; a bad number is `usage`. |
 | Booleans | `--flag` sets true, `--no-flag` sets false. |
-| Arrays | Repeat the flag: `--status active --status waiting`. An array of objects takes one JSON object per flag. |
+| Arrays | Repeat the flag: `--status active --status waiting`. An array of objects takes one JSON object per flag. A value that is JSON text of an array (`--auto-when '[{...},{...}]'`) gives all its elements at once, and may be mixed with repeated flags. A string item that itself looks like a JSON array must therefore be given inside a one-element array. |
 | Objects and free JSON values | JSON text: `--target '{"repo":"example-org/app","number":412}'`. An arg whose schema also allows a string (such as the `config set` value) is parsed as JSON and taken as a string if that fails. |
 | Text args | Each arg in `text_args` also accepts `--<arg>-file <path>`; `-` reads stdin. Giving both forms is `usage`. |
 | `--` | Ends flags; later words are positional. |

@@ -409,6 +409,7 @@ test("plan:HO-1a-10 spawn in a new worktree creates it with Orca and starts ther
   const p = await plugin({ platform: "linux" });
   const ctx = fakeCtx([
     { match: "git -C /w/app rev-parse --verify", exit: 1 },
+    { match: "git -C /w/app rev-list", exit: 128 },
     {
       match: "orca worktree create",
       stdout: {
@@ -449,6 +450,15 @@ test("plan:HO-1a-10 spawn in a new worktree creates it with Orca and starts ther
     "refs/heads/plexus/node22-4",
   ]);
   assert.deepEqual(ctx.calls[1].argv, [
+    "git",
+    "-C",
+    "/w/app",
+    "rev-list",
+    "--left-right",
+    "--count",
+    "refs/heads/main...refs/remotes/origin/main",
+  ]);
+  assert.deepEqual(ctx.calls[2].argv, [
     "orca",
     "worktree",
     "create",
@@ -465,7 +475,75 @@ test("plan:HO-1a-10 spawn in a new worktree creates it with Orca and starts ther
     "skip",
     "--json",
   ]);
-  assert.equal(ctx.calls[2].argv[6], "path:/w/orca/app/node22-4");
+  assert.equal(ctx.calls[3].argv[6], "path:/w/orca/app/node22-4");
+  assert.equal(r.ref.data.base, undefined);
+});
+
+/**
+ * Spawns NEW_WT with `rev-list` answering `counts`; returns the result and
+ * the `--base-branch` Orca was given.
+ * @param {{exit?: number, stdout?: string}} counts
+ * @param {any} [placement]
+ */
+async function spawnWithCounts(counts, placement = NEW_WT) {
+  const p = await plugin({ platform: "linux" });
+  const ctx = fakeCtx([
+    { match: "git -C /w/app rev-parse --verify", exit: 1 },
+    { match: "git -C /w/app rev-list", ...counts },
+    {
+      match: "orca worktree create",
+      stdout: {
+        ok: true,
+        result: { worktree: { path: "/w/orca/app/node22-4" } },
+      },
+    },
+    {
+      match: "orca orchestration worker-start",
+      stdout: {
+        ok: true,
+        result: {
+          ...RECEIPT.result,
+          workspace: "941e7e62::/w/orca/app/node22-4",
+        },
+      },
+    },
+  ]);
+  const r = await p.spawn(spawnParams({ name: "node22-4", placement }), ctx);
+  const create = ctx.calls.find((c) => c.argv[1] === "worktree");
+  const at = create ? create.argv.indexOf("--base-branch") : -1;
+  return { r, ctx, base: at < 0 ? undefined : create?.argv[at + 1] };
+}
+
+test("plan:HO-1a-14 a base behind its origin counterpart is replaced by origin/<base> and named in ref.data.base", async () => {
+  const { r, ctx, base } = await spawnWithCounts({ stdout: "0\t7\n" });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(base, "origin/main");
+  assert.equal(r.ref.data.base, "origin/main");
+  assert.equal(
+    ctx.calls.some((c) => c.argv.includes("fetch")),
+    false,
+  );
+});
+
+test("plan:HO-1a-15 a base that is current, ahead, diverged or has no origin counterpart is used as given", async () => {
+  for (const counts of [
+    { stdout: "0\t0\n" },
+    { stdout: "3\t0\n" },
+    { stdout: "2\t5\n" },
+    { exit: 128, stdout: "" },
+  ]) {
+    const { r, base } = await spawnWithCounts(counts);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(base, "main", JSON.stringify(counts));
+    assert.equal(r.ref.data.base, undefined);
+  }
+  const { r, base } = await spawnWithCounts(
+    {},
+    { ...NEW_WT, base: "origin/main" },
+  );
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(base, "origin/main");
+  assert.equal(r.ref.data.base, undefined);
 });
 
 test("plan:HO-1a-11 a new worktree on an existing branch is invalid and nothing is created", async () => {
@@ -497,7 +575,7 @@ test("plan:FU-10-1 a worktree Orca made outside root is accepted and returned as
   const r = await p.spawn(spawnParams({ placement: NEW_WT }), ctx);
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.ref.worktree, made);
-  assert.equal(ctx.calls[2].argv[6], `path:${made}`);
+  assert.equal(ctx.calls[3].argv[6], `path:${made}`);
   assert.equal(
     ctx.calls.some((c) => c.argv.includes("rm")),
     false,

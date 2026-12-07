@@ -504,14 +504,42 @@ export function createPlugin({ env, platform }) {
   }
 
   /**
+   * The ref to base a worktree on: `origin/<base>` when `base` names a local
+   * branch that is strictly behind its `origin/` counterpart (host.md 6),
+   * else `base` itself. Reads local refs only; it never fetches. Any git
+   * failure (no such branch, no `origin`) leaves `base` unchanged.
+   * @param {Ctx} ctx @param {string} repo @param {string} base
+   * @returns {Promise<string>}
+   */
+  async function freshBase(ctx, repo, base) {
+    try {
+      const counts = await ctx.exec([
+        GIT,
+        "-C",
+        repo,
+        "rev-list",
+        "--left-right",
+        "--count",
+        `refs/heads/${base}...refs/remotes/origin/${base}`,
+      ]);
+      if (counts.exit !== 0) return base;
+      const [ahead, behind] = counts.stdout.trim().split(/\s+/).map(Number);
+      return ahead === 0 && behind > 0 ? `origin/${base}` : base;
+    } catch {
+      return base;
+    }
+  }
+
+  /**
    * Creates a worktree with Orca for a `new_worktree` placement and returns
    * the folder Orca chose, refusing a branch that exists (host.md 6). Orca
    * owns where its worktrees go, so `root` is advisory (SCR-076).
    * @param {Ctx} ctx @param {any} placement @param {string} name
-   * @returns {Promise<{path: string} | Failure>}
+   * @returns {Promise<{path: string, base?: string} | Failure>}
    */
   async function newWorktree(ctx, placement, name) {
-    const { repo, branch, base } = placement;
+    const { repo, branch } = placement;
+
     /** @type {ExecResult} */
     let found;
     try {
@@ -535,6 +563,20 @@ export function createPlugin({ env, platform }) {
         "unavailable",
         `${GIT} rev-parse exited ${found.exit}: ${firstLine(found.stderr)}`,
       );
+    let base = placement.base;
+    /** @type {string | undefined} */
+    let substituted;
+    if (isText(base)) {
+      const fresh = await freshBase(ctx, repo, base);
+      if (fresh !== base) {
+        ctx.log?.info("new_worktree: base is behind its upstream; using it", {
+          base,
+          using: fresh,
+        });
+        substituted = fresh;
+        base = fresh;
+      }
+    }
     const made = await orca(ctx, [
       "worktree",
       "create",
@@ -557,7 +599,9 @@ export function createPlugin({ env, platform }) {
         "unavailable",
         `${bin} worktree create named no worktree path`,
       );
-    return { path: created };
+    return substituted
+      ? { path: created, base: substituted }
+      : { path: created };
   }
 
   /**
@@ -748,12 +792,15 @@ export function createPlugin({ env, platform }) {
       /** @type {string} */
       let folder;
       let leftBehind = "";
+      /** @type {string | undefined} */
+      let baseUsed;
       if (placement.kind === "new_worktree") {
         const badPlace = checkNewWorktree(placement, paths);
         if (badPlace) return badPlace;
         const made = await newWorktree(ctx, placement, params.name);
         if (!("path" in made)) return made;
         folder = made.path;
+        baseUsed = made.base;
         leftBehind = ` (worktree ${folder} and branch ${placement.branch} were left in place)`;
       } else if (placement.kind === "folder" || placement.kind === "worktree") {
         if (!isText(placement.path) || !paths.isAbsolute(placement.path))
@@ -874,6 +921,7 @@ export function createPlugin({ env, platform }) {
         if (coordinator) data.coordinator = coordinator;
       }
       if (isText(r.terminal)) data.handle = r.terminal;
+      if (baseUsed) data.base = baseUsed;
       /** @type {SessionRef} */
       const ref = { host: HOST, id: r.dispatchId, name: params.name };
       if (placement.kind === "new_worktree")
