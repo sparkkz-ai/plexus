@@ -188,19 +188,17 @@
 }
 .px-file-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 10px;
   align-items: center;
   padding: 3px 0;
 }
 .px-file-label {
-  font-weight: 500;
-}
-.px-file-path {
-  flex: 1 1 12em;
+  flex: 1 1 0;
   min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 12px;
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .px-file-btn {
   display: inline-flex;
@@ -217,6 +215,10 @@
   background: var(--px-card);
   border: 1px solid var(--px-control);
   border-radius: 4px;
+}
+.px-file-row .px-file-btn,
+.px-file-row .px-file {
+  flex: none;
 }
 .px-zone-legend {
   margin: 6px 0 0;

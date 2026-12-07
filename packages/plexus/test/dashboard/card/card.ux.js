@@ -631,6 +631,22 @@ test("ux:UX-board-files-01 the popup lists the job's files with View (new tab, .
     files.locator(`[data-file-row="${p}"]`);
   await row("jobs/rev1/job.md").waitFor();
   assert.equal(
+    await files.locator(".px-file-path").count(),
+    0,
+    "no path is displayed",
+  );
+  assert.equal(
+    await files.getByText("jobs/rev1/runs/1/work/plan.md").count(),
+    0,
+    "the path text is not on the page",
+  );
+  assert.equal(
+    await row("jobs/rev1/runs/2/report.md")
+      .locator(".px-file-label")
+      .getAttribute("title"),
+    "Review report, run 2",
+  );
+  assert.equal(
     await page.getByRole("button", { name: /Open file/ }).count(),
     0,
   );

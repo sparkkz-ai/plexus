@@ -315,8 +315,7 @@ export function jobPopup(el, slug, ctx, failed) {
           h(
             "li",
             { class: "px-file-row", "data-file-row": f.path },
-            h("span", { class: "px-file-label" }, f.label),
-            h("span", { class: "px-file-path px-muted" }, f.path),
+            h("span", { class: "px-file-label", title: f.label }, f.label),
             f.view
               ? h(
                   "a",
