@@ -67,7 +67,7 @@ A "no" is refused `forbidden`. Zone 3 files are written with file tools, not com
 | Start | `plexus role worker`; read the brief. | Session `live`; run `running`. |
 | Work | Card sections, drafts and submits for its job; deliverables in `runs/<run>/work/`; config changes by proposal from `work/proposals/`. No approvals. | Actions record `drafted_by` = the worker session. |
 | Context full | Stop at a clean point; `run.report` with `result: partial`, the next step, and `fresh_recommended: true`; `session.done`. | The coordinator starts a new run from that report. |
-| Finish | `run.report`; `session.done`; no further calls. | Run status from the report; `worker_done` to `report_to`; release by the coordinator. |
+| Finish | `run.report`; `session.done`; read and acknowledge mail if the result has a `warning`; no further calls. | Run status from the report; `worker_done` to `report_to`; release by the coordinator. |
 
 ## Reviewer
 

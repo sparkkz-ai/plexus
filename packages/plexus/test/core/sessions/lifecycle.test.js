@@ -153,6 +153,43 @@ test(
 );
 
 test(
+  "behaviour:RS-28 session.done warns of unread messages in the session's own box and stops warning once they are acknowledged",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session, token, run } = await worker(h);
+    await reportAndDone(h, run, "done");
+    for (const body of ["first", "second"]) {
+      await h.ok("mail.send", {
+        to: `session:${session.id}`,
+        kind: "chat",
+        body,
+      });
+    }
+    const s = await h.ok("session.done", {}, token);
+    assert.notEqual(s.done_at, null);
+    assert.equal(s.state, "live");
+    assert.match(s.warning, /2 unread messages in session:/);
+    const last = box(h, `session:${session.id}`).at(-1).seq;
+    await h.ok("mail.ack", { upto: last }, token);
+    const again = await h.ok("session.done", {}, token);
+    assert.equal("warning" in again, false);
+  },
+);
+
+test(
+  "behaviour:RS-29 session.done gives no warning when the session's own box is empty",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { token, run } = await worker(h);
+    await reportAndDone(h, run, "done");
+    const s = await h.ok("session.done", {}, token);
+    assert.equal("warning" in s, false);
+  },
+);
+
+test(
   "behaviour:RS-09 releasing a live worker with a running run abandons the run and ends the session",
   OPTS,
   async (t) => {

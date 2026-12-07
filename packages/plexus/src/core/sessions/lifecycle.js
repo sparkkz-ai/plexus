@@ -302,6 +302,32 @@ async function deleteBranch(deps, removed) {
 }
 
 /**
+ * The `session.done` result: the session, with a `warning` when its own box
+ * holds messages after the acknowledged position (the same position
+ * `mail.read` marks as unread).
+ * @param {Deps} deps
+ * @param {string} id
+ */
+function doneView(deps, id) {
+  const session = view(deps, id);
+  const n = Number(
+    /** @type {any} */ (
+      db(deps)
+        .prepare(
+          `SELECT COUNT(*) AS n FROM messages
+           WHERE mailbox = ? AND seq > COALESCE((SELECT acked_seq FROM acks WHERE mailbox = ?), 0)`,
+        )
+        .get(`session:${id}`, `session:${id}`)
+    ).n,
+  );
+  if (n === 0) return session;
+  return {
+    ...session,
+    warning: `Session ${id} has ${n} unread ${n === 1 ? "message" : "messages"} in session:${id}. Read and acknowledge ${n === 1 ? "it" : "them"} (mail.read, mail.ack); the session stays live until released.`,
+  };
+}
+
+/**
  * @param {Deps} deps
  * @returns {Handler}
  */
@@ -323,7 +349,7 @@ function sessionDone(deps) {
     if (row.state === "ended" || row.state === "lost") {
       throw new CommandError("conflict", `Session ${id} is ${row.state}.`);
     }
-    if (row.done_at !== null) return view(deps, id);
+    if (row.done_at !== null) return doneView(deps, id);
     let result = null;
     if (row.role === "worker") {
       const { record } = await runOf(deps, row.job, row.run);
@@ -387,7 +413,7 @@ function sessionDone(deps) {
         };
       },
     });
-    return view(deps, id);
+    return doneView(deps, id);
   };
 }
 
