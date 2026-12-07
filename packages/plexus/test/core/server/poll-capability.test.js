@@ -90,14 +90,25 @@ async function entry(port, id) {
   return (await schedules(port)).find((s) => s.id === `poll:${id}`);
 }
 
-/** Runs the entry and waits until it has recorded an exit. @param {number} port @param {string} id */
+/**
+ * Runs the entry and waits until that run has ended and recorded an exit. A
+ * poll that `plugin.enable` started may still be running, and `schedule.run`
+ * refuses while it is, so wait for the entry to be idle first. The test clock
+ * is fixed, so `last_run` cannot tell the two runs apart; `schedule.run` marks
+ * the entry running before it returns, so the next idle state is the end of this run.
+ * @param {number} port @param {string} id
+ */
 async function runAndWait(port, id) {
+  await waitFor(
+    async () => (await entry(port, id))?.running === false,
+    `${id} to be idle before a run`,
+  );
   const run = await call(port, "schedule.run", { id: `poll:${id}` });
   assert.equal(run.ok, true, JSON.stringify(run));
-  await waitFor(
-    async () => (await entry(port, id))?.last_exit != null,
-    `${id} to finish a run`,
-  );
+  await waitFor(async () => {
+    const row = await entry(port, id);
+    return row?.running === false && row.last_exit != null;
+  }, `${id} to finish a run`);
   return entry(port, id);
 }
 
