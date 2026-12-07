@@ -20,7 +20,7 @@ import { runUninstall } from "./client/uninstall/index.js";
 import { dataDir, sessionsDir } from "./folders.js";
 import { formatResult, helpAll, helpCommand } from "./output.js";
 import { CliUsageError, parseArgv } from "./parse.js";
-import { callCommand, findServer, NOT_RUNNING } from "./server.js";
+import { callCommand, findServer, lostMessage, NOT_RUNNING } from "./server.js";
 import {
   ancestorPids,
   cacheKey,
@@ -292,14 +292,14 @@ export async function runCli(argv, overrides = {}) {
         token,
       );
       if (json?.ok === true || json?.ok === false) return { status, env: json };
-    } catch {
-      return { status: 0, env: null };
+    } catch (err) {
+      return { status: 0, env: null, lost: lostMessage(err) };
     }
-    return { status: 0, env: null };
+    return { status: 0, env: null, lost: lostMessage(undefined) };
   };
-  /** @param {{ status: number, env: any }} reply */
+  /** @param {{ status: number, env: any, lost?: string }} reply */
   const failed = async (reply) => {
-    if (!reply.env) return fail("unavailable", NOT_RUNNING);
+    if (!reply.env) return fail("unavailable", reply.lost ?? NOT_RUNNING);
     const code = printFailure(reply.env);
     if (reply.status === 401 && cacheFile) {
       await deleteCacheFile(cacheFile);

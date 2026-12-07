@@ -10,6 +10,28 @@ export const NOT_RUNNING =
   "Plexus server is not running. Start it with: plexus start";
 
 /**
+ * No reply within this long ends a command call. It is longer than
+ * `sessions.start_timeout` (10 minutes), the longest a command waits on a host.
+ */
+export const COMMAND_TIMEOUT_MS = 15 * 60 * 1000;
+
+/**
+ * Message for a command whose request failed after the server was found
+ * (http.md 6.3). The command may have run.
+ * @param {any} err The error `httpJson` rejected with.
+ */
+export function lostMessage(err) {
+  if (err?.code === "ECONNREFUSED") return NOT_RUNNING;
+  if (err?.code === "ETIMEDOUT") {
+    return `The Plexus server did not reply within ${COMMAND_TIMEOUT_MS / 60000} minutes. The command may still have run: check its effect (for example plexus session list) before repeating it.`;
+  }
+  return "The connection to the Plexus server was lost before it replied. The command may have run: check its effect (for example plexus session list) before repeating it.";
+}
+
+/**
+ * Uses its own agent: the global agent's 5 second socket timeout would end a
+ * slow command such as `session.start`, and its kept-alive sockets can be
+ * reset by the server between calls.
  * @param {number} port
  * @param {string} method
  * @param {string} pathname
@@ -26,6 +48,7 @@ export function httpJson(port, method, pathname, opts = {}) {
         path: pathname,
         headers: opts.headers,
         timeout: opts.timeout,
+        agent: false,
       },
       (res) => {
         let raw = "";
@@ -43,7 +66,9 @@ export function httpJson(port, method, pathname, opts = {}) {
         res.on("error", reject);
       },
     );
-    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("timeout", () =>
+      req.destroy(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })),
+    );
     req.on("error", reject);
     req.end(opts.body);
   });
@@ -93,5 +118,6 @@ export function callCommand(port, name, input, token) {
   return httpJson(port, "POST", `/api/cmd/${name}`, {
     headers,
     body: JSON.stringify(input),
+    timeout: COMMAND_TIMEOUT_MS,
   });
 }

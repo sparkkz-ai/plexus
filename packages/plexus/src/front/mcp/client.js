@@ -97,8 +97,14 @@ export async function callServer({ base, name, read, args, token, client }) {
       headers,
       body: JSON.stringify(args),
     });
-  } catch {
-    return failed("unavailable", NOT_RUNNING);
+  } catch (err) {
+    if (/** @type {any} */ (err)?.cause?.code === "ECONNREFUSED") {
+      return failed("unavailable", NOT_RUNNING);
+    }
+    return failed(
+      "unavailable",
+      "The connection to the Plexus server was lost or timed out before it replied. The command may have run: check its effect (for example plexus session list) before repeating it.",
+    );
   }
   /** @type {any} */
   let body;
