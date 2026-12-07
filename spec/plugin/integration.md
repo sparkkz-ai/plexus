@@ -101,8 +101,8 @@ Three options shape the poll:
 | Action | Target schema (required) | Content | validate | send |
 |---|---|---|---|---|
 | `pr.create` | `{repo, head, base}` | PR body; first line `# <title>` | `head` exists on the remote, differs from `base`, no open PR for `head` | `POST /repos/{repo}/pulls`; an existing open PR for `head`→`base` returns `already_existed` |
-| `comment` | `{repo, number}` | Comment text | Issue or PR exists and is not locked | `POST /repos/{repo}/issues/{number}/comments` |
-| `review` | `{repo, number, event}` with `event` `COMMENT`, `APPROVE` or `REQUEST_CHANGES` | Review body | PR open; head unchanged since draft (`target.head_sha`, optional in the draft and set by normalisation) | `POST /repos/{repo}/pulls/{number}/reviews` |
+| `comment` | `{repo, number}` | Comment text | Issue or PR exists and is not locked; a 404 is `invalid` at `/target/number`, "was not found, or the token cannot see the repository" | `POST /repos/{repo}/issues/{number}/comments` |
+| `review` | `{repo, number, event}` with `event` `COMMENT`, `APPROVE` or `REQUEST_CHANGES` | Review body | PR exists (a 404 is `invalid` as for `comment`), is open; head unchanged since draft (`target.head_sha`, optional in the draft and set by normalisation) | `POST /repos/{repo}/pulls/{number}/reviews` |
 | `push` | `{repo, branch, worktree}`; `validate` sets `head` | Empty string | Section 5.1 | Section 5.1 |
 | `pr.merge` | `{repo, number, base, head_sha}`; optional `method` and `delete_branch`, set by `validate` | Empty string | Section 5.2 | Section 5.2 |
 
@@ -133,7 +133,7 @@ The server merges a pull request only when it is safe to, so that an approval, o
 
   | Condition | Failure |
   |---|---|
-  | The pull request exists | `invalid` at `/target/number` |
+  | The pull request exists | `invalid` at `/target/number`: "was not found, or the token cannot see the repository" (GitHub answers 404 for both) |
   | It is open, not merged and not a draft | `conflict` |
   | Its base branch is `target.base` | `invalid` at `/target/base` |
   | Its head SHA is `target.head_sha` | `conflict`: "has new commits since the draft" |
