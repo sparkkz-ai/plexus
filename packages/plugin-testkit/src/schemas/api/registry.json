@@ -1433,6 +1433,29 @@
       }
      ]
     },
+    "auto_skipped": {
+     "type": "array",
+     "description": "While submitted: the auto_when rules whose action and target matched at submit but which did not send it, each with the reason. Empty otherwise.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "rule": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "reason": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "rule",
+       "reason"
+      ]
+     }
+    },
     "canonical": {
      "type": "string",
      "description": "The RFC 8785 JSON text that content_sha256 hashes (README.md section 3)."
@@ -1448,6 +1471,7 @@
     "summary",
     "content_sha256",
     "canonical",
+    "auto_skipped",
     "state",
     "policy",
     "chat_approval",
