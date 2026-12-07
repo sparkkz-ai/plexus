@@ -182,6 +182,14 @@ function schemaError(schema, value, at) {
  */
 export function createActions({ request, failure, fromOutcome, settings }) {
   /**
+   * GitHub answers 404 both for a missing item and for a repository the
+   * token cannot see, so the message names both causes.
+   * @param {string} repo @param {number} number
+   */
+  const notFound = (repo, number) =>
+    `${repo}#${number} was not found, or the token cannot see ${repo}`;
+
+  /**
    * GET a path: the body, or the failure result; `missing` is used for 404.
    * @param {Ctx} ctx @param {string} p @param {() => any} [missing]
    */
@@ -349,8 +357,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
   /** @type {Record<string, (ctx: Ctx, t: Record<string, any>, content: any) => Promise<Record<string, any>>>} */
   const validators = {
     async comment(ctx, t) {
-      const gone = () =>
-        invalid(`${t.repo}#${t.number} does not exist`, "/target/number");
+      const gone = () => invalid(notFound(t.repo, t.number), "/target/number");
       const r = await get(ctx, `/repos/${t.repo}/issues/${t.number}`, gone);
       if ("failed" in r) return r.failed;
       if (r.body?.locked === true) {
@@ -360,11 +367,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
     },
 
     async review(ctx, t) {
-      const gone = () =>
-        invalid(
-          `${t.repo}#${t.number} is not a pull request`,
-          "/target/number",
-        );
+      const gone = () => invalid(notFound(t.repo, t.number), "/target/number");
       const r = await get(ctx, `/repos/${t.repo}/pulls/${t.number}`, gone);
       if ("failed" in r) return r.failed;
       if (r.body?.state !== "open") {
@@ -455,8 +458,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
 
     async "pr.merge"(ctx, t) {
       const label = `${t.repo}#${t.number}`;
-      const gone = () =>
-        invalid(`${label} is not a pull request`, "/target/number");
+      const gone = () => invalid(notFound(t.repo, t.number), "/target/number");
       const r = await get(ctx, pullPath(t), gone);
       if ("failed" in r) return r.failed;
       const pr = r.body;
@@ -744,8 +746,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
 
     async "pr.merge"(ctx, t) {
       const label = `${t.repo}#${t.number}`;
-      const gone = () =>
-        invalid(`${label} is not a pull request`, "/target/number");
+      const gone = () => invalid(notFound(t.repo, t.number), "/target/number");
       const r = await get(ctx, pullPath(t), gone);
       if ("failed" in r) return r.failed;
       const pr = r.body;
