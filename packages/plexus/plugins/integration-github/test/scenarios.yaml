@@ -49,6 +49,15 @@ integration-github:
           worktree: /w/app-node22,
         }
       content: ""
+    - action: pr.merge
+      target:
+        {
+          repo: example-org/app,
+          number: 433,
+          base: main,
+          head_sha: "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
+        }
+      content: ""
   actions.invalid:
     - action: comment
       target: { repo: example-org/app }
@@ -66,6 +75,17 @@ integration-github:
       target: { repo: example-org/app, branch: feature/node22, worktree: w/app }
       content: ""
       field: /target/worktree
+    - action: pr.merge
+      target:
+        {
+          repo: example-org/app,
+          number: 433,
+          base: main,
+          head_sha: "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
+          method: fast-forward,
+        }
+      content: ""
+      field: /target/method
   actions.send:
     - action: comment
       target: { repo: example-org/app, number: 412 }

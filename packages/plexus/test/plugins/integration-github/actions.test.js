@@ -148,7 +148,7 @@ describe("IG-2 describe and actions.list", () => {
     assert.equal(d.timeouts?.poll, 120000);
   });
 
-  test("plan:IG-2-2 actions.list names pr.create, comment, review and push with their required target fields", async () => {
+  test("plan:IG-2-2 actions.list names pr.create, pr.merge, comment, review and push with their required target fields", async () => {
     const { plugin, ctx, requests } = await started();
     const r = await plugin.actions.list({}, ctx);
     assert.equal(r.ok, true);
@@ -159,6 +159,7 @@ describe("IG-2 describe and actions.list", () => {
     assert.deepEqual(Object.keys(by).sort(), [
       "comment",
       "pr.create",
+      "pr.merge",
       "push",
       "review",
     ]);
@@ -839,6 +840,375 @@ describe("IG-2 send", () => {
       const r = await plugin.actions.send(draft, ctx);
       failed(r, /** @type {string} */ (code));
       if (code === "rate_limited") assert.equal(r.retry_after_s, 60);
+    }
+  });
+});
+
+describe("PR-MERGE pr.merge", () => {
+  const PULL = `GET ${API}/repos/example-org/app/pulls/412`;
+  const RUNS = `GET ${API}/repos/example-org/app/commits/${H}/check-runs?per_page=100`;
+  const STATUS = `GET ${API}/repos/example-org/app/commits/${H}/status?per_page=100`;
+  const MERGE = `PUT ${API}/repos/example-org/app/pulls/412/merge`;
+  const TARGET = {
+    repo: "example-org/app",
+    number: 412,
+    base: "main",
+    head_sha: H,
+  };
+  const DRAFT = { action: "pr.merge", target: TARGET, content: "" };
+  /** An open PR from feature/node22 into main at H, mergeable and clean. */
+  const pull = (/** @type {Record<string, any>} */ over = {}) =>
+    ok({
+      number: 412,
+      title: "Use Node 22",
+      state: "open",
+      draft: false,
+      merged: false,
+      mergeable: true,
+      mergeable_state: "clean",
+      commits: 3,
+      changed_files: 7,
+      base: { ref: "main" },
+      head: {
+        ref: "feature/node22",
+        sha: H,
+        repo: { full_name: "example-org/app" },
+      },
+      ...over,
+    });
+  const runs = (/** @type {any[]} */ list) =>
+    ok({ total_count: list.length, check_runs: list });
+  const statuses = (/** @type {any[]} */ list) =>
+    ok({ total_count: list.length, statuses: list });
+  const GREEN = {
+    [PULL]: pull(),
+    [RUNS]: runs([
+      { name: "lint", status: "completed", conclusion: "success" },
+      { name: "docs", status: "completed", conclusion: "skipped" },
+      { name: "notes", status: "completed", conclusion: "neutral" },
+    ]),
+    [STATUS]: statuses([{ context: "dco", state: "success" }]),
+  };
+
+  test("plan:PR-MERGE-1 actions.list declares pr.merge; a bad method, a non-boolean delete_branch or content is invalid before any request", async () => {
+    const { plugin, ctx, requests } = await started();
+    const r = await plugin.actions.list({}, ctx);
+    const def = r.actions.find((/** @type {any} */ a) => a.name === "pr.merge");
+    assert.deepEqual(def.target_schema.required, [
+      "repo",
+      "number",
+      "base",
+      "head_sha",
+    ]);
+    assert.deepEqual(def.target_schema.properties.method.enum, [
+      "squash",
+      "merge",
+      "rebase",
+    ]);
+    assert.equal(def.target_schema.properties.delete_branch.type, "boolean");
+    assert.equal(def.content_schema.maxLength, 0);
+    const cases = /** @type {any[][]} */ ([
+      [{ ...DRAFT, target: { ...TARGET, method: "ff" } }, "/target/method"],
+      [
+        { ...DRAFT, target: { ...TARGET, delete_branch: "yes" } },
+        "/target/delete_branch",
+      ],
+      [
+        { ...DRAFT, target: { ...TARGET, head_sha: "abc" } },
+        "/target/head_sha",
+      ],
+      [
+        {
+          ...DRAFT,
+          target: { repo: "example-org/app", number: 412, head_sha: H },
+        },
+        "/target/base",
+      ],
+      [{ ...DRAFT, content: "Merge it" }, "/content"],
+    ]);
+    for (const [draft, field] of cases) {
+      failed(await plugin.actions.validate(draft, ctx), "invalid", field);
+    }
+    assert.equal(requests.length, 0);
+  });
+
+  test("plan:PR-MERGE-2 validate passes an open, clean PR whose checks and statuses passed, and sets method and delete_branch", async () => {
+    const { plugin, ctx } = await started(GREEN);
+    assert.deepEqual(await plugin.actions.validate(DRAFT, ctx), {
+      ok: true,
+      target: { ...TARGET, method: "squash", delete_branch: false },
+    });
+    const kept = { ...TARGET, method: "rebase", delete_branch: true };
+    assert.deepEqual(
+      await plugin.actions.validate({ ...DRAFT, target: kept }, ctx),
+      { ok: true, target: kept },
+    );
+  });
+
+  test("plan:PR-MERGE-3 validate refuses a missing, merged, closed or draft PR, another base and a moved head", async () => {
+    const cases = /** @type {any[][]} */ ([
+      [{ status: 404, body: {} }, "invalid", "/target/number"],
+      [
+        pull({ merged: true, state: "closed" }),
+        "conflict",
+        undefined,
+        /is merged/,
+      ],
+      [pull({ state: "closed" }), "conflict", undefined, /is not open/],
+      [pull({ draft: true }), "conflict", undefined, /is a draft/],
+      [
+        pull({ base: { ref: "release" } }),
+        "invalid",
+        "/target/base",
+        /into release, not main/,
+      ],
+      [
+        pull({
+          head: {
+            ref: "feature/node22",
+            sha: R,
+            repo: { full_name: "example-org/app" },
+          },
+        }),
+        "conflict",
+        undefined,
+        /new commits/,
+      ],
+    ]);
+    for (const [reply, code, field, reason] of cases) {
+      const { plugin, ctx } = await started({ ...GREEN, [PULL]: reply });
+      const r = await plugin.actions.validate(DRAFT, ctx);
+      failed(r, code, field);
+      if (reason) assert.match(r.reason, reason);
+    }
+  });
+
+  test("plan:PR-MERGE-4 validate: mergeability still computing is unavailable; a state other than clean is a conflict", async () => {
+    for (const over of /** @type {any[]} */ ([
+      { mergeable: null, mergeable_state: "unknown" },
+      { mergeable: true, mergeable_state: "unknown" },
+      { mergeable: null },
+    ])) {
+      const { plugin, ctx, requests } = await started({
+        ...GREEN,
+        [PULL]: pull(over),
+      });
+      const r = await plugin.actions.validate(DRAFT, ctx);
+      failed(r, "unavailable");
+      assert.match(r.reason, /try again/);
+      assert.equal(requests.length, 1);
+    }
+    const cases = /** @type {any[][]} */ ([
+      [
+        { mergeable: false, mergeable_state: "dirty" },
+        /conflicts with its base/,
+      ],
+      [{ mergeable_state: "behind" }, /behind its base/],
+      [{ mergeable_state: "blocked" }, /branch protection/],
+      [{ mergeable_state: "has_hooks" }, /merge state has_hooks, not clean/],
+      [{ mergeable: false }, /cannot be merged/],
+    ]);
+    for (const [over, reason] of cases) {
+      const { plugin, ctx } = await started({ ...GREEN, [PULL]: pull(over) });
+      const r = await plugin.actions.validate(DRAFT, ctx);
+      failed(r, "conflict");
+      assert.match(r.reason, reason);
+    }
+  });
+
+  test("plan:PR-MERGE-5 validate refuses unless every check run and commit status passed, naming those that did not, across pages", async () => {
+    const cases = /** @type {any[][]} */ ([
+      [
+        runs([{ name: "unit", status: "in_progress", conclusion: null }]),
+        statuses([]),
+        /checks are still running: unit \(in_progress\)/,
+      ],
+      [
+        runs([
+          { name: "lint", status: "completed", conclusion: "success" },
+          { name: "unit", status: "completed", conclusion: "failure" },
+          { name: "e2e", status: "queued" },
+        ]),
+        statuses([]),
+        /checks have not passed: unit \(failure\), e2e \(queued\)/,
+      ],
+      [
+        runs([]),
+        statuses([{ context: "dco", state: "pending" }]),
+        /still running: dco \(pending\)/,
+      ],
+      [
+        runs([{ name: "lint", status: "completed", conclusion: "cancelled" }]),
+        statuses([{ context: "dco", state: "error" }]),
+        /not passed: lint \(cancelled\), dco \(error\)/,
+      ],
+    ]);
+    for (const [checkRuns, status, reason] of cases) {
+      const { plugin, ctx } = await started({
+        ...GREEN,
+        [RUNS]: checkRuns,
+        [STATUS]: status,
+      });
+      const r = await plugin.actions.validate(DRAFT, ctx);
+      failed(r, "conflict");
+      assert.match(r.reason, reason);
+    }
+    const passed = { name: "a", status: "completed", conclusion: "success" };
+    const paged = await started({
+      ...GREEN,
+      [RUNS]: ok({ total_count: 101, check_runs: Array(100).fill(passed) }),
+      [`${RUNS}&page=2`]: ok({
+        total_count: 101,
+        check_runs: [
+          { name: "late", status: "completed", conclusion: "failure" },
+        ],
+      }),
+    });
+    const p = await paged.plugin.actions.validate(DRAFT, paged.ctx);
+    failed(p, "conflict");
+    assert.match(p.reason, /late \(failure\)/);
+  });
+
+  test("plan:PR-MERGE-6 preview names the method, the PR and the branches, and says whether the branch is deleted", async () => {
+    const target = { ...TARGET, method: "squash", delete_branch: true };
+    const { plugin, ctx } = await started({ [PULL]: pull() });
+    assert.deepEqual(await plugin.actions.preview({ ...DRAFT, target }, ctx), {
+      ok: true,
+      preview: {
+        title: "Squash-merge example-org/app#412: Use Node 22",
+        target_label: "example-org/app#412: feature/node22 → main",
+        url: "https://github.com/example-org/app/pull/412",
+        lines: [
+          "Use Node 22",
+          "3 commits, 7 files changed",
+          `Head ${H}`,
+          "Deletes feature/node22 after the merge",
+        ],
+      },
+    });
+    const fork = await started({
+      [PULL]: pull({
+        head: {
+          ref: "feature/node22",
+          sha: H,
+          repo: { full_name: "someone/app" },
+        },
+      }),
+    });
+    const f = await fork.plugin.actions.preview(
+      { ...DRAFT, target: { ...target, method: "rebase" } },
+      fork.ctx,
+    );
+    assert.equal(
+      f.preview.title,
+      "Rebase-merge example-org/app#412: Use Node 22",
+    );
+    assert.deepEqual(f.preview.warnings, [
+      "feature/node22 is in another repository and is kept",
+    ]);
+  });
+
+  test("plan:PR-MERGE-7 send merges at head_sha with the method, deletes a same-repository branch when asked, and returns the merge commit", async () => {
+    const M = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+    const DEL = `DELETE ${API}/repos/example-org/app/git/refs/heads/feature/node22`;
+    const draft = {
+      id: "m1",
+      ...DRAFT,
+      target: { ...TARGET, method: "merge", delete_branch: true },
+    };
+    const { plugin, ctx, requests } = await started({
+      [PULL]: pull(),
+      [MERGE]: ok({
+        sha: M,
+        merged: true,
+        message: "Pull Request successfully merged",
+      }),
+      [DEL]: { status: 204 },
+    });
+    assert.deepEqual(await plugin.actions.send(draft, ctx), {
+      ok: true,
+      url: `https://github.com/example-org/app/commit/${M}`,
+      external_id: M,
+    });
+    assert.deepEqual(
+      requests.map((q) => `${q.method} ${q.url}`),
+      [PULL, MERGE, DEL],
+    );
+    assert.deepEqual(requests[1].body, { sha: H, merge_method: "merge" });
+
+    // A fork's branch is never deleted; without delete_branch nothing is.
+    for (const [over, target] of /** @type {any[]} */ ([
+      [
+        {
+          head: {
+            ref: "feature/node22",
+            sha: H,
+            repo: { full_name: "someone/app" },
+          },
+        },
+        draft.target,
+      ],
+      [{}, TARGET],
+    ])) {
+      const s = await started({ [PULL]: pull(over), [MERGE]: ok({ sha: M }) });
+      const r = await s.plugin.actions.send({ ...draft, target }, s.ctx);
+      assert.equal(r.ok, true);
+      assert.deepEqual(
+        s.requests.map((q) => q.method),
+        ["GET", "PUT"],
+      );
+      if (target === TARGET)
+        assert.equal(s.requests[1].body.merge_method, "squash");
+    }
+
+    // A failed delete does not undo or fail the merge.
+    const kept = await started({
+      [PULL]: pull(),
+      [MERGE]: ok({ sha: M }),
+      [DEL]: { status: 422, body: {} },
+    });
+    assert.equal((await kept.plugin.actions.send(draft, kept.ctx)).ok, true);
+  });
+
+  test("plan:PR-MERGE-8 send returns an earlier merge at the same head as already_existed and maps refusals to conflict", async () => {
+    const M = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
+    const draft = { id: "m2", ...DRAFT };
+    const done = await started({
+      [PULL]: pull({ merged: true, state: "closed", merge_commit_sha: M }),
+    });
+    assert.deepEqual(await done.plugin.actions.send(draft, done.ctx), {
+      ok: true,
+      url: `https://github.com/example-org/app/commit/${M}`,
+      external_id: M,
+      already_existed: true,
+    });
+    assert.equal(done.requests.length, 1);
+
+    const other = await started({
+      [PULL]: pull({
+        merged: true,
+        state: "closed",
+        head: {
+          ref: "feature/node22",
+          sha: R,
+          repo: { full_name: "example-org/app" },
+        },
+      }),
+    });
+    failed(await other.plugin.actions.send(draft, other.ctx), "conflict");
+    assert.equal(other.requests.length, 1);
+
+    for (const [status, code] of /** @type {any[]} */ ([
+      [405, "conflict"],
+      [409, "conflict"],
+      [422, "invalid"],
+      [403, "unauthorized"],
+    ])) {
+      const s = await started({
+        [PULL]: pull(),
+        [MERGE]: { status: Number(status), body: {} },
+      });
+      failed(await s.plugin.actions.send(draft, s.ctx), String(code));
     }
   });
 });
