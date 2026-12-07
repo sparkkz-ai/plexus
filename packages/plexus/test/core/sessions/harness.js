@@ -38,6 +38,8 @@ export const BRIEF = "# Brief\n\n## Goal\n\nUpdate the lockfile.\n";
  *   returns; null answers `unsupported`.
  * @property {boolean} worktreeRefs `spawn` of a `new_worktree` placement
  *   returns `ref.worktree` (`<root>/<name>`).
+ * @property {string | null} [prLabel] The `state_label` the fake
+ *   `integration-github` returns from `refs.get`; null answers `unavailable`.
  */
 
 /**
@@ -131,6 +133,22 @@ export function fakePlugins(host) {
           return { ok: false, code: "not_found", reason: "not a host session" };
         }
       }
+      if (id === "integration-github" && method === "refs.get") {
+        if (host.prLabel == null) {
+          return { ok: false, code: "unavailable", reason: "no pr" };
+        }
+        return {
+          ok: true,
+          items: params.refs.map((/** @type {any} */ ref) => ({
+            ref,
+            ok: true,
+            title: "PR",
+            state: host.prLabel === "open" ? "open" : "closed",
+            state_label: host.prLabel,
+            url: "https://example.com/pr",
+          })),
+        };
+      }
       if (id === "runtime-fake") {
         if (method === "describe") {
           return {
@@ -201,6 +219,7 @@ export async function openSessionsHarness(t, options = {}) {
     releaseFails: null,
     listed: null,
     worktreeRefs: false,
+    prLabel: null,
     ...options.host,
   };
   const plugins = fakePlugins(host);

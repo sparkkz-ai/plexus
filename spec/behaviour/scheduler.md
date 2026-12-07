@@ -15,7 +15,7 @@ The server's scheduler is the only scheduler. Each entry fires on an interval or
 
 The user overrides an entry with `schedules.<entry-id>` in settings.
 
-Core entries (data `config.md` section 4): `core:archive`, `core:retention`, `core:backup-check`, `core:size-report`, `core:sessions-reconcile`, `core:delivery`, `core:timers`, `core:refs-refresh`.
+Core entries (data `config.md` section 4): `core:archive`, `core:retention`, `core:backup-check`, `core:size-report`, `core:sessions-reconcile`, `core:worktree-sweep`, `core:delivery`, `core:timers`, `core:refs-refresh`.
 
 ## Per-entry machine
 
