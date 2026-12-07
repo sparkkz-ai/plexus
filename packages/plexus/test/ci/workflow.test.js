@@ -110,7 +110,11 @@ test("plan:SK-3-03 workflow unit job matrix: pull requests run Node 22.13.0 on L
   ]);
   const expectedMain = [];
   for (const os of ["ubuntu-latest", "macos-latest", "windows-latest"]) {
-    for (const node of ["22.13.0", "22.x"]) expectedMain.push(`${os}|${node}`);
+    for (const node of ["22.13.0", "22.x"]) {
+      // macOS runs only Node 22.13.0, to reduce demand on scarce runners.
+      if (os === "macos-latest" && node === "22.x") continue;
+      expectedMain.push(`${os}|${node}`);
+    }
   }
   assert.deepEqual(keys(main), expectedMain.sort());
 });

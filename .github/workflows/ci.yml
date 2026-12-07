@@ -56,14 +56,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node-version":"22.13.0"},{"os":"windows-latest","node-version":"22.13.0"}]' || '[{"os":"ubuntu-latest","node-version":"22.13.0"},{"os":"ubuntu-latest","node-version":"22.x"},{"os":"macos-latest","node-version":"22.13.0"},{"os":"macos-latest","node-version":"22.x"},{"os":"windows-latest","node-version":"22.13.0"},{"os":"windows-latest","node-version":"22.x"}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node-version":"22.13.0"},{"os":"windows-latest","node-version":"22.13.0"}]' || '[{"os":"ubuntu-latest","node-version":"22.13.0"},{"os":"ubuntu-latest","node-version":"22.x"},{"os":"macos-latest","node-version":"22.13.0"},{"os":"windows-latest","node-version":"22.13.0"},{"os":"windows-latest","node-version":"22.x"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       # Pull requests schedule only Node 22.13.0 on Linux and Windows, and skip
       # the tests when the change is only Markdown or text files (the lint,
       # check:spec, spec-frozen and dco jobs still run). Every push to main runs
-      # all six legs. A macOS leg cancelled with no steps and "The job was not
+      # five legs: macOS runs only Node 22.13.0, to reduce demand on scarce
+      # macOS runners. A macOS leg cancelled with no steps and "The job was not
       # acquired by Runner of type hosted" never started: GitHub had no macOS
       # arm64 runner free. timeout-minutes cannot limit that wait; rerun it.
       - id: gate
