@@ -58,6 +58,9 @@ integration-github:
           head_sha: "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
         }
       content: ""
+    - action: ci.rerun
+      target: { repo: example-org/app, run_id: 9001, branch: feature/node22-ci }
+      content: "unit job hung to its time limit"
   actions.invalid:
     - action: comment
       target: { repo: example-org/app }
@@ -86,6 +89,10 @@ integration-github:
         }
       content: ""
       field: /target/method
+    - action: ci.rerun
+      target: { repo: example-org/app, run_id: 9001, branch: feature/node22-ci }
+      content: ""
+      field: /content
   actions.send:
     - action: comment
       target: { repo: example-org/app, number: 412 }
