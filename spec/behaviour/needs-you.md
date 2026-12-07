@@ -10,7 +10,7 @@ The kinds are those of `board.show` `needs_you` in the API registry.
 |---|---|---|---|---|
 | `approval` | action | The action is `submitted` with `awaiting: user` (actions.md) | Approve, reject, edit or discard | `outbox.approve` |
 | `question` | message | A `question` in the `user` box is after the box's cursor | `mail.ack` on the `user` box | `mail.send` (an `answer`) |
-| `failed_delivery` | mailbox | The mailbox has an overdue message (mailbox.md) | The recipient's `mail.ack` | — |
+| `failed_delivery` | mailbox | The mailbox has an overdue message (mailbox.md); the box of an ended session never does | The recipient's `mail.ack`, or the session ending | — |
 | `failed_send` | action | The action is `failed` | `outbox.retry` or `outbox.discard` | `outbox.retry` |
 | `backup` | — | No backup, or the last is older than `backup.warn_after_days` | `backup.create` | `backup.create` |
 | `storage` | — | The last size report is above `storage.warn_size_gb` | A size report below it | `storage.compactHistory` |
