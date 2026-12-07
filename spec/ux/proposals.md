@@ -41,7 +41,7 @@ Tabs: Proposed (`state: [proposed]`, oldest first), Applied and Rejected (newest
 
 ## 2. Proposal view
 
-Route `#/proposal/<id>`. Data: `config.listProposals {id}` (the `Proposal` with its diffs). The tray's proposal window shows the same parts (`tray.md` §5).
+Route `#/proposal/<id>`. It opens as a popup over the screen it was opened from (the proposals list, the Board, a card popup), like the approval view of `inbox-outbox.md` §3: the `×`, Esc and a click outside close it and return to that screen. A link opened directly shows the popup over the Board. A decision that succeeds (Apply, Reject) closes the popup. In the tray's window mode (`?window=1`, `tray.md` §5) the view is the page itself, not a popup. Data: `config.listProposals {id}` (the `Proposal` with its diffs). The tray's proposal window shows the same parts (`tray.md` §5).
 
 ```
 ┌ Add a release-notes skill                                                   [×] ┐
@@ -93,7 +93,7 @@ Route `#/proposal/<id>`. Data: `config.listProposals {id}` (the `Proposal` with 
 - `conflict` on Apply:
   - `details.current` set (the proposal changed since the page fetched it): the view reloads and shows "The proposal changed after you opened it. Review it again."
   - `details.paths` set (a proposed file or a config file changed since the proposal was made): "These files changed since the proposal: <paths>. The agent must propose again." Reject stays available, and the note tells the agent why.
-- After Apply succeeds the view shows `applied` with the commit id. Changes to plugins or packages take effect as the matching user commands would; the page refetches `plugin.list` through the live feed.
+- After Apply succeeds the popup closes; the proposal then appears in the Applied tab with its commit id. In the tray window the window closes. Changes to plugins or packages take effect as the matching user commands would; the page refetches `plugin.list` through the live feed.
 
 ### 2.2 States
 
@@ -125,3 +125,5 @@ UX-proposals-06. Given Reject, then a note is required before `config.rejectProp
 UX-proposals-07. Given a proposal applied by policy, then it appears only in the Applied tab with AUTO and its commit, and the view offers the `git show` and `git revert` commands to copy.
 UX-proposals-08. Given offline, then Apply and Reject are disabled; no key applies or rejects.
 UX-proposals-09. Given a contributed renderer for an `action:*` kind, then the proposal view is still drawn by the core.
+UX-proposals-10. Given a proposal link on the proposals list, then the view opens as a popup over the list with the reason as the popup title, and closing it returns to `#/settings/proposals`.
+UX-proposals-11. Given a direct link `#/proposal/<id>`, then the popup shows over the Board; given Reject confirmed, then the popup closes and the hash is `#/board`.

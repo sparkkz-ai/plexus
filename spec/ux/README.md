@@ -43,7 +43,7 @@ The dashboard is one plain web page served by the server at `/`, for any browser
     #/action/<id>      Approval view, a popup over the current screen
   #/sessions         Sessions and runs
   #/settings/<tab>   Settings: policy | plugins | credentials | storage | backup | doctor | board | proposals | appearance
-    #/proposal/<id>    Config proposal view
+    #/proposal/<id>    Config proposal view, a popup over the current screen
   #/cmd/<command>    Command link: confirm view for a user command
   #/setup            First-run setup
   Chat panel         Side panel, toggled on any screen; state kept per browser
@@ -62,7 +62,7 @@ The dashboard is one plain web page served by the server at `/`, for any browser
 | Sessions | Header tab; popup Sessions section; needs-you item `failed_delivery` | `sessions-chat.md` §1 |
 | Chat panel | Header "Chat"; key `c`; needs-you item `question` | `sessions-chat.md` §2 |
 | Settings | Header gear; needs-you items that point to a tab | `settings.md` §1 |
-| Config proposal view | Needs-you item `proposal`; Settings > Proposals; tray | `proposals.md` |
+| Config proposal view | Needs-you item `proposal`; Settings > Proposals; tray; link `#/proposal/<id>` (a popup over the screen it was opened from, over the Board when the link is opened directly); the tray's window mode is a page, not a popup | `proposals.md` §2 |
 | Command link | A link the CLI prints for a user command | §2.1 |
 | First-run setup | First load in a browser while a setup check is not ok; Settings > Doctor "Setup checklist" | `settings.md` §4 |
 | Sign-in | Any request without a valid cookie | `settings.md` §3 |
@@ -156,7 +156,7 @@ Refresh reloads the open screen and runs the integration polls. It first refetch
 
 ## 4. Global layout
 
-- Desktop (width ≥ 1024 px): header, then the screen. The chat panel, when open, takes a right column 380 px wide, and the screen narrows. The card popup and the approval popup are modal dialogs 720 px wide, centred, max height 90 vh.
+- Desktop (width ≥ 1024 px): header, then the screen. The chat panel, when open, takes a right column 380 px wide, and the screen narrows. The card popup, the approval popup and the proposal popup are modal dialogs 720 px wide, centred, max height 90 vh.
 - Tablet (640–1023 px): as desktop; the chat panel overlays the screen instead of narrowing it.
 - Phone (< 640 px): see §11.
 
