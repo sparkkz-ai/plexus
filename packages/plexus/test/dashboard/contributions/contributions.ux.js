@@ -376,7 +376,8 @@ test("ux:UX-contributions-04 a renderer for action:github replaces the tile only
   const view = page.locator(`[data-approval="${ACTION_ID}"]`);
   await view.waitFor({ timeout: 10000 });
   assert.equal(await page.locator(".pkg-action-popup").count(), 0);
-  assert.equal(await page.locator(".pkg-action-tile").count(), 0);
+  // The tile stays on the board behind the popup; the popup has none.
+  assert.equal(await view.locator(".pkg-action-tile").count(), 0);
   await view.getByRole("button", { name: "Reject", exact: true }).waitFor();
 });
 

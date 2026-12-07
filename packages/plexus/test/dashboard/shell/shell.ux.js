@@ -551,7 +551,7 @@ test("ux:UX-README-08 an action.state change refetches board.show and the open a
     ),
   );
   await page.goto(`${baseUrl}/#/action/${ACTION_ID}`);
-  await expectText(page, '[data-testid="screen"]', "Post a comment");
+  await expectText(page, '[data-testid="popup"]', "Post a comment");
   await waitFor(() => board.count >= 1, "the first board.show");
   await pauseClock(page);
   await sleep(200);
