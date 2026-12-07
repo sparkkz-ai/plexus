@@ -44,11 +44,13 @@ serve({
         { name: "pr.create", target_schema: obj(["repo", "head", "base"]) },
         { name: "comment", target_schema: { ...obj(["repo", "number"]), properties: { repo: { type: "string" }, number: { type: "integer" } } } },
         { name: "review", target_schema: obj(["repo", "number", "event"]) },
-        { name: "push", target_schema: obj(["repo", "branch", "worktree"], ["head"]), content_schema: { const: "" }, timeout_ms: 300000 }
+        { name: "push", target_schema: obj(["repo", "branch", "worktree"], ["head"]), content_schema: { const: "" }, timeout_ms: 300000 },
+        { name: "pr.merge", target_schema: obj(["repo", "number", "base", "head_sha"], ["method", "delete_branch"]), content_schema: { const: "" } }
       ] };
     },
     async validate(draft, ctx) {
       if (draft.action === "push") return validatePush(draft, ctx); // sets target.head (integration.md 5.1)
+      // pr.merge: open, base and head unchanged, mergeable clean, checks passed (integration.md 5.2)
       return { ok: true };
     },
     async preview(draft, ctx) { return { preview: { title: draft.action, target_label: draft.target.repo } }; },

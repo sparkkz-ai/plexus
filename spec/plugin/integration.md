@@ -103,6 +103,7 @@ Three options shape the poll:
 | `comment` | `{repo, number}` | Comment text | Issue or PR exists and is not locked | `POST /repos/{repo}/issues/{number}/comments` |
 | `review` | `{repo, number, event}` with `event` `COMMENT`, `APPROVE` or `REQUEST_CHANGES` | Review body | PR open; head unchanged since draft (`target.head_sha`, optional in the draft and set by normalisation) | `POST /repos/{repo}/pulls/{number}/reviews` |
 | `push` | `{repo, branch, worktree}`; `validate` sets `head` | Empty string | Section 5.1 | Section 5.1 |
+| `pr.merge` | `{repo, number, base, head_sha}`; optional `method` and `delete_branch`, set by `validate` | Empty string | Section 5.2 | Section 5.2 |
 
 ### 5.1 push
 
@@ -119,6 +120,37 @@ Example draft, after `validate` has set `head`:
 integration: github
 action: push
 target: {repo: example-org/app, branch: feature/node22, worktree: /w/app-node22, head: 3f9c2a1e…}
+content: ""
+```
+
+### 5.2 pr.merge
+
+The server merges a pull request only when it is safe to, so that an approval, or an `auto_when` rule, never merges a red or moved pull request.
+
+- Target: `repo`, `number`, `base` (the branch the pull request merges into), `head_sha` (the full SHA of the head the agent saw pass), `method` (`squash`, `merge` or `rebase`; default `squash`) and `delete_branch` (boolean, default `false`). `validate` sets `method` and `delete_branch` to their defaults when the draft omits them, so the approval and any `auto_when` rule see them. `base` is in the target so that a rule can match it by glob. Content is the empty string: GitHub writes the merge commit message.
+- `validate` reads the pull request, its check runs and its combined commit status, and refuses unless all of these hold:
+
+  | Condition | Failure |
+  |---|---|
+  | The pull request exists | `invalid` at `/target/number` |
+  | It is open, not merged and not a draft | `conflict` |
+  | Its base branch is `target.base` | `invalid` at `/target/base` |
+  | Its head SHA is `target.head_sha` | `conflict`: "has new commits since the draft" |
+  | GitHub has computed mergeability: `mergeable` is not null and `mergeable_state` is not `unknown` | `unavailable`, with a reason that says to try again |
+  | Every check run for the head (all pages) is `completed` with conclusion `success`, `neutral` or `skipped`, and every commit status is `success` | `conflict`, naming at most 10 checks that have not passed or are still running |
+  | `mergeable_state` is `clean` and `mergeable` is true | `conflict`, saying why (`dirty`: conflicts with the base; `behind`: merge the base into the branch; `blocked`: branch protection) |
+
+- `preview` reads the pull request. Title "<Squash-merge | Merge | Rebase-merge> <repo>#<number>: <PR title>", label `<repo>#<number>: <head branch> → <base>`, URL the pull request, lines the PR title, the commit and changed-file counts and the head SHA, and "Deletes <branch> after the merge" when `delete_branch` is true. When the head branch is in another repository, `preview` warns that it is kept.
+- `send` reads the pull request again. If it is already merged at `head_sha`, `send` returns the merge commit with `already_existed: true`; merged at another head is `conflict`. Otherwise it calls `PUT /repos/{repo}/pulls/{number}/merge` with `{sha: head_sha, merge_method: method}`, so GitHub refuses if the head moved (409) or the pull request cannot be merged (405); both are `conflict`. Then, when `delete_branch` is true and the head branch is in `repo`, it deletes the branch with `DELETE /repos/{repo}/git/refs/heads/{branch}`; a failed delete does not fail the action. The result is `url` `https://github.com/<repo>/commit/<merge sha>` and `external_id` the merge commit SHA.
+- GitHub's branch protection still applies: a merge it refuses fails the action.
+- Agents have no other merge route: `gh pr merge` and the GitHub MCP server's merge tool are denied by the package's `agent_policy`.
+
+Example draft, after `validate`:
+
+```yaml
+integration: github
+action: pr.merge
+target: {repo: example-org/app, number: 433, base: main, head_sha: 7e6d5c4b…, method: squash, delete_branch: false}
 content: ""
 ```
 

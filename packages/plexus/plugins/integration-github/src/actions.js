@@ -1,6 +1,6 @@
 // integration-github actions (plugin/integration.md 4, 5 and 5.1): the
-// action list, validate, preview and send for pr.create, comment, review and
-// push.
+// action list, validate, preview and send for pr.create, comment, review,
+// push and pr.merge.
 import path from "node:path";
 
 const WEB = "https://github.com";
@@ -11,6 +11,24 @@ const REPO = { type: "string", pattern: `^${NAME}/${NAME}$` };
 const NUMBER = { type: "integer", minimum: 1 };
 const BRANCH = { type: "string", pattern: "^(?![-+])[^\\s:]+$" };
 const REVIEW_EVENTS = ["COMMENT", "APPROVE", "REQUEST_CHANGES"];
+const MERGE_METHODS = ["squash", "merge", "rebase"];
+const MERGE_VERB = /** @type {Record<string, string>} */ ({
+  squash: "Squash-merge",
+  merge: "Merge",
+  rebase: "Rebase-merge",
+});
+/** Check run conclusions that let a merge through. */
+const PASSED = ["success", "neutral", "skipped"];
+const MAX_PAGES = 10;
+const MAX_NAMED = 10;
+/** Why a pull request whose mergeable_state is not clean cannot merge. */
+const MERGE_STATE = /** @type {Record<string, string>} */ ({
+  dirty: "has conflicts with its base",
+  behind: "is behind its base; merge the base into the branch and push",
+  blocked: "is blocked by branch protection (a required review or check)",
+  unstable: "has checks that have not passed",
+  draft: "is a draft",
+});
 const REVIEW_VERB = /** @type {Record<string, string>} */ ({
   COMMENT: "Review comment on",
   APPROVE: "Approve",
@@ -63,6 +81,20 @@ const ACTIONS = Object.freeze([
       branch: BRANCH,
       worktree: { type: "string", minLength: 1 },
       head: { type: "string", pattern: SHA },
+    }),
+    content_schema: { type: "string", maxLength: 0 },
+  },
+  {
+    name: "pr.merge",
+    summary:
+      "Merge an open pull request whose head is unchanged and whose checks have passed",
+    target_schema: objectSchema(["repo", "number", "base", "head_sha"], {
+      repo: REPO,
+      number: NUMBER,
+      base: BRANCH,
+      head_sha: { type: "string", pattern: SHA },
+      method: { type: "string", enum: MERGE_METHODS },
+      delete_branch: { type: "boolean" },
     }),
     content_schema: { type: "string", maxLength: 0 },
   },
@@ -120,6 +152,8 @@ function schemaError(schema, value, at) {
     if (schema.pattern && !new RegExp(schema.pattern).test(value))
       return bad("has the wrong form");
   }
+  if (schema.type === "boolean" && typeof value !== "boolean")
+    return bad("must be true or false");
   if (schema.type === "integer") {
     if (!Number.isInteger(value)) return bad("must be an integer");
     if (schema.minimum !== undefined && Number(value) < schema.minimum)
@@ -240,6 +274,78 @@ export function createActions({ request, failure, fromOutcome, settings }) {
     return { sha: String(r.body?.commit?.sha ?? "") };
   }
 
+  /** @param {Record<string, any>} t */
+  const pullPath = (t) => `/repos/${t.repo}/pulls/${t.number}`;
+
+  /**
+   * Every entry of `key` across the pages of a list that reports
+   * `total_count`, or the failure.
+   * @param {Ctx} ctx @param {string} p ends in `?per_page=100` @param {string} key
+   */
+  async function allPages(ctx, p, key) {
+    /** @type {any[]} */
+    const items = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const r = await get(ctx, page === 1 ? p : `${p}&page=${page}`);
+      if ("failed" in r) return r;
+      const list = Array.isArray(r.body?.[key]) ? r.body[key] : [];
+      items.push(...list);
+      if (list.length === 0 || items.length >= Number(r.body?.total_count ?? 0))
+        return { items };
+    }
+    return {
+      failed: fail(
+        "invalid",
+        `the commit has more than ${items.length} ${key}`,
+      ),
+    };
+  }
+
+  /**
+   * Null when every check run and commit status of `sha` has passed, else the
+   * refusal naming those that have not.
+   * @param {Ctx} ctx @param {string} repo @param {string} sha @param {string} label
+   */
+  async function checksPassed(ctx, repo, sha, label) {
+    const commit = `/repos/${repo}/commits/${encodeURIComponent(sha)}`;
+    const runs = await allPages(
+      ctx,
+      `${commit}/check-runs?per_page=100`,
+      "check_runs",
+    );
+    if ("failed" in runs) return runs.failed;
+    const statuses = await allPages(
+      ctx,
+      `${commit}/status?per_page=100`,
+      "statuses",
+    );
+    if ("failed" in statuses) return statuses.failed;
+    /** @type {string[]} */
+    const pending = [];
+    /** @type {string[]} */
+    const failing = [];
+    for (const c of runs.items) {
+      const name = String(c?.name ?? "a check");
+      if (c?.status !== "completed")
+        pending.push(`${name} (${c?.status ?? "queued"})`);
+      else if (!PASSED.includes(c?.conclusion))
+        failing.push(`${name} (${c?.conclusion ?? "no conclusion"})`);
+    }
+    for (const s of statuses.items) {
+      const name = String(s?.context ?? "a status");
+      if (s?.state === "pending") pending.push(`${name} (pending)`);
+      else if (s?.state !== "success")
+        failing.push(`${name} (${s?.state ?? "no state"})`);
+    }
+    const named = [...failing, ...pending];
+    if (named.length === 0) return null;
+    const shown = named.slice(0, MAX_NAMED).join(", ");
+    const more =
+      named.length > MAX_NAMED ? ` and ${named.length - MAX_NAMED} more` : "";
+    const why = failing.length > 0 ? "have not passed" : "are still running";
+    return fail("conflict", `${label} checks ${why}: ${shown}${more}`);
+  }
+
   /** @type {Record<string, (ctx: Ctx, t: Record<string, any>, content: any) => Promise<Record<string, any>>>} */
   const validators = {
     async comment(ctx, t) {
@@ -346,6 +452,54 @@ export function createActions({ request, failure, fromOutcome, settings }) {
       }
       return { ok: true, target: { ...t, head: sha } };
     },
+
+    async "pr.merge"(ctx, t) {
+      const label = `${t.repo}#${t.number}`;
+      const gone = () =>
+        invalid(`${label} is not a pull request`, "/target/number");
+      const r = await get(ctx, pullPath(t), gone);
+      if ("failed" in r) return r.failed;
+      const pr = r.body;
+      if (pr?.merged === true) return fail("conflict", `${label} is merged`);
+      if (pr?.state !== "open") return fail("conflict", `${label} is not open`);
+      if (pr?.draft === true) return fail("conflict", `${label} is a draft`);
+      const base = String(pr?.base?.ref ?? "");
+      if (base !== t.base) {
+        return invalid(
+          `${label} merges into ${base}, not ${t.base}`,
+          "/target/base",
+        );
+      }
+      if (String(pr?.head?.sha ?? "") !== t.head_sha) {
+        return fail("conflict", `${label} has new commits since the draft`);
+      }
+      const state = pr?.mergeable_state;
+      if (pr?.mergeable == null || state == null || state === "unknown") {
+        return fail(
+          "unavailable",
+          `GitHub has not yet worked out whether ${label} can be merged; try again in a minute`,
+        );
+      }
+      const checks = await checksPassed(ctx, t.repo, t.head_sha, label);
+      if (checks) return checks;
+      if (state !== "clean") {
+        return fail(
+          "conflict",
+          `${label} ${MERGE_STATE[state] ?? `has merge state ${state}, not clean`}`,
+        );
+      }
+      if (pr?.mergeable !== true) {
+        return fail("conflict", `${label} cannot be merged`);
+      }
+      return {
+        ok: true,
+        target: {
+          ...t,
+          method: t.method ?? "squash",
+          delete_branch: t.delete_branch ?? false,
+        },
+      };
+    },
   };
 
   /** @type {Record<string, (ctx: Ctx, t: Record<string, any>, content: any) => Promise<Record<string, any>>>} */
@@ -423,16 +577,58 @@ export function createActions({ request, failure, fromOutcome, settings }) {
         lines: [...lines, `${files} files changed`],
       };
     },
+    async "pr.merge"(ctx, t) {
+      const r = await get(ctx, pullPath(t));
+      if ("failed" in r) return r;
+      const pr = r.body;
+      const head = String(pr?.head?.ref ?? "");
+      const method = t.method ?? "squash";
+      const lines = [
+        String(pr?.title ?? "").slice(0, 400),
+        `${Number(pr?.commits ?? 0)} commits, ${Number(pr?.changed_files ?? 0)} files changed`,
+        `Head ${t.head_sha}`,
+      ];
+      /** @type {string[]} */
+      const warnings = [];
+      if (t.delete_branch === true) {
+        if (sameRepo(t, pr)) lines.push(`Deletes ${head} after the merge`);
+        else warnings.push(`${head} is in another repository and is kept`);
+      }
+      return {
+        title:
+          `${MERGE_VERB[method]} ${t.repo}#${t.number}: ${String(pr?.title ?? "")}`.slice(
+            0,
+            200,
+          ),
+        target_label: `${t.repo}#${t.number}: ${head} → ${t.base}`,
+        url: `${WEB}/${t.repo}/pull/${t.number}`,
+        lines,
+        ...(warnings.length > 0 ? { warnings } : {}),
+      };
+    },
   };
+
+  /** @param {Record<string, any>} t @param {any} pr */
+  function sameRepo(t, pr) {
+    const name = String(pr?.head?.repo?.full_name ?? "");
+    return name.toLowerCase() === t.repo.toLowerCase();
+  }
 
   /**
    * POSTs a JSON body; the parsed response or the send failure.
    * @param {Ctx} ctx @param {string} p @param {unknown} body
    */
-  async function post(ctx, p, body) {
+  const post = (ctx, p, body) => write(ctx, "POST", p, body);
+
+  /**
+   * Sends a write request; the parsed response (null for 204) or the send
+   * failure.
+   * @param {Ctx} ctx @param {string} verb @param {string} p @param {unknown} [body]
+   */
+  async function write(ctx, verb, p, body = undefined) {
     let res;
     try {
-      res = await request(ctx, p, "POST", body);
+      res = await request(ctx, p, verb, body);
     } catch {
       return {
         failed: fail(
@@ -441,13 +637,14 @@ export function createActions({ request, failure, fromOutcome, settings }) {
         ),
       };
     }
-    if (res.ok) return { body: await res.json() };
+    if (res.ok) return { body: res.status === 204 ? null : await res.json() };
     const o = failure(res);
     if ("retryAfter" in o) return { failed: fromOutcome(o) };
     const reason = `GitHub answered ${res.status}`;
     if (res.status === 404 || res.status === 422)
       return { failed: fail("invalid", reason) };
-    if (res.status === 409) return { failed: fail("conflict", reason) };
+    if (res.status === 405 || res.status === 409)
+      return { failed: fail("conflict", reason) };
     if ("code" in o && o.code !== "internal" && o.code !== "not_found") {
       return { failed: fail(o.code, reason) };
     }
@@ -543,6 +740,43 @@ export function createActions({ request, failure, fromOutcome, settings }) {
         return fail("unauthorized", "GitHub refused the push credentials");
       }
       return fail("unavailable", "git push failed");
+    },
+
+    async "pr.merge"(ctx, t) {
+      const label = `${t.repo}#${t.number}`;
+      const gone = () =>
+        invalid(`${label} is not a pull request`, "/target/number");
+      const r = await get(ctx, pullPath(t), gone);
+      if ("failed" in r) return r.failed;
+      const pr = r.body;
+      let sha = "";
+      let already = false;
+      if (pr?.merged === true) {
+        if (String(pr?.head?.sha ?? "") !== t.head_sha) {
+          return fail("conflict", `${label} was merged at another head`);
+        }
+        sha = String(pr?.merge_commit_sha ?? "");
+        already = true;
+      } else {
+        const m = await write(ctx, "PUT", `${pullPath(t)}/merge`, {
+          sha: t.head_sha,
+          merge_method: t.method ?? "squash",
+        });
+        if ("failed" in m) return m.failed;
+        sha = String(m.body?.sha ?? "");
+      }
+      const head = String(pr?.head?.ref ?? "");
+      if (t.delete_branch === true && head !== "" && sameRepo(t, pr)) {
+        const ref = head.split("/").map(encodeURIComponent).join("/");
+        // The merge stands whether or not the branch could be deleted.
+        await write(ctx, "DELETE", `/repos/${t.repo}/git/refs/heads/${ref}`);
+      }
+      return {
+        ok: true,
+        url: `${WEB}/${t.repo}/commit/${sha}`,
+        external_id: sha,
+        ...(already ? { already_existed: true } : {}),
+      };
     },
   };
 
