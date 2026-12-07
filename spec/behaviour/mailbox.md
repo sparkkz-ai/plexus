@@ -69,7 +69,7 @@ An overdue message in a session or role box:
 
 When a box with overdue mail was re-noticed, the `failed_delivery` text and the `delivery` finding for it end with ` (re-sent N times, last YYYY-MM-DD HH:MMZ)`, where N is the number of distinct wake times later than 15 minutes after their message and the time is UTC.
 
-It stops being overdue when the cursor covers it. A message left in the box of a session that has ended stays overdue until the user reads and acknowledges that box from the dashboard. The user may read and acknowledge any box.
+It stops being overdue when the cursor covers it, or when the box is a `session:<id>` box whose session is `ended`. A message is never overdue in a `session:<id>` box whose session is `ended`, whatever its age. Messages in an ended session's box stay readable, and the user may read and acknowledge any box.
 
 ## Events
 
@@ -92,3 +92,4 @@ MB-12. Given a role with no holder, when a message is sent to it, then no wake h
 MB-13. Given a `request` message, when an `answer` with that `reply_to` is sent, then the request's `resolved_at` is set in the same transaction.
 MB-14. Given `mail.send` to an ended session, then it is refused `conflict`.
 MB-15. Given an `answer` without `reply_to`, then it is refused `invalid`.
+MB-16. Given a message unacknowledged for 15 minutes in a session's box, when that session ends, then `board.show` has no `failed_delivery` item for the box, the `overdue` count in `/health` `deliveries` and the doctor `delivery` check no longer count it, and `mail.read` on the box still returns the message.

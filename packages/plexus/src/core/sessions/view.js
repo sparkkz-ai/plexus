@@ -71,7 +71,13 @@ export function toSession(db, row, options = {}) {
         .get(box, box)
     );
     unacked += Number(m.n);
-    if (options.nowMs !== undefined && m.oldest !== null && m.oldest <= due) {
+    const ended = row.state === "ended" && box === `session:${row.id}`;
+    if (
+      !ended &&
+      options.nowMs !== undefined &&
+      m.oldest !== null &&
+      m.oldest <= due
+    ) {
       overdue = true;
     }
   }
