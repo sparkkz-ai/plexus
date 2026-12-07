@@ -16,7 +16,11 @@ import {
   permissionsDir,
   ROLES,
 } from "../permissions/index.js";
-import { loadLayers } from "../server/assembly.js";
+import {
+  activePackages,
+  firstPartyPackages,
+  loadLayers,
+} from "../server/assembly.js";
 import { lockPath, serverJsonPath } from "../server/lock.js";
 import { finding, withStateCopy } from "./checks.js";
 
@@ -199,7 +203,8 @@ export function checkReviewConfig(c) {
 export async function checkPermissions(c, live) {
   if (typeof c.plexus.runtime !== "string") return [];
   const runtime = `runtime-${c.plexus.runtime}`;
-  const packages = c.packages.map((p) => ({
+  const active = activePackages(await firstPartyPackages(c.plexus), c.packages);
+  const packages = active.map((p) => ({
     id: p.id,
     agent_policy: p.manifest.agent_policy ?? [],
   }));
