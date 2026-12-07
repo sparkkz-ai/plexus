@@ -10,6 +10,14 @@
  * @property {Record<string, Mode>} actions
  * @property {string | null} reviewer
  * @property {boolean} chat_approval
+ * @property {AutoRule[]} [auto_when]
+ * @typedef {object} AutoRule A `send_policy.<outlet>.auto_when` rule.
+ * @property {string} name
+ * @property {string} action
+ * @property {Record<string, string[]>} [target]
+ * @property {string[]} [jobs]
+ * @property {string} [until]
+ * @property {string[]} [require]
  * @typedef {{ outlet: string, action: string | null, to: Mode | "chat" }} Loosening
  */
 
@@ -107,6 +115,62 @@ export function policyArgs(before, draft) {
     reviewer: draft.reviewer,
     chat_approval: draft.chat_approval,
   };
+}
+
+/**
+ * True when the rule's `until` is before `now`.
+ * @param {AutoRule} rule
+ * @param {Date} now
+ */
+export function ruleExpired(rule, now) {
+  return rule.until !== undefined && Date.parse(rule.until) < now.getTime();
+}
+
+/**
+ * Parses the JSON an auto-send rule editor holds. `others` are the names of
+ * the outlet's other rules.
+ * @param {string} text
+ * @param {string[]} actions The outlet's action names.
+ * @param {string[]} others
+ * @returns {{ rule: AutoRule } | { error: string }}
+ */
+export function parseRule(text, actions, others) {
+  /** @type {any} */
+  let rule;
+  try {
+    rule = JSON.parse(text);
+  } catch {
+    return { error: "The rule is not valid JSON" };
+  }
+  if (rule === null || typeof rule !== "object" || Array.isArray(rule)) {
+    return { error: "The rule must be a JSON object" };
+  }
+  if (typeof rule.name !== "string" || rule.name === "") {
+    return { error: "The rule needs a name" };
+  }
+  if (others.includes(rule.name)) {
+    return { error: `Another rule is already named ${rule.name}` };
+  }
+  if (typeof rule.action !== "string" || !actions.includes(rule.action)) {
+    return { error: `action must be one of: ${actions.join(", ")}` };
+  }
+  return { rule };
+}
+
+/**
+ * The outlet's rule list after adding, replacing (`index` set) or removing
+ * (`rule` null) one rule.
+ * @param {AutoRule[]} rules
+ * @param {number | null} index
+ * @param {AutoRule | null} rule
+ * @returns {AutoRule[]}
+ */
+export function withRule(rules, index, rule) {
+  const next = [...rules];
+  if (rule === null) next.splice(/** @type {number} */ (index), 1);
+  else if (index === null) next.push(rule);
+  else next[index] = rule;
+  return next;
 }
 
 /**

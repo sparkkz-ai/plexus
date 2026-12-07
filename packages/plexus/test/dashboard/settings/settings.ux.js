@@ -41,6 +41,7 @@ function policyServer(fields = {}, reviewers = {}) {
       for (const key of ["mode", "reviewer", "chat_approval"]) {
         if (key in args) o[key] = args[key];
       }
+      if ("auto_when" in args) o.auto_when = args.auto_when;
       for (const [name, mode] of Object.entries(args.actions ?? {})) {
         if (mode === null) delete o.actions[name];
         else o.actions[name] = mode;
@@ -257,4 +258,113 @@ test("ux:UX-README-04 a command link asks for the secret value and runs nothing 
   await page.goto(`${baseUrl}/#/cmd/job.list`);
   await screen.getByText("This command does not need a link.").waitFor();
   assert.equal(await screen.getByRole("button", { name: "Run" }).count(), 0);
+});
+
+test("ux:UX-settings-auto-when-01 the page lists an outlet's rules with target, jobs, until, expired and require", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = policyServer({
+    auto_when: [
+      {
+        name: "old",
+        action: "comment",
+        target: { repo: ["example-org/*"] },
+        jobs: ["example-job"],
+        until: "2020-01-01T00:00:00Z",
+        require: ["plexus_worktree"],
+      },
+    ],
+  });
+  const ux = await openPairedPage(t, { server: { handlers: fake.handlers } });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/policy`);
+  const rules = page.getByRole("group", { name: `Rules ${OUTLET}` });
+  const row = rules.getByRole("row", { name: /old/ });
+  await row.waitFor();
+  const text = (await row.textContent()) ?? "";
+  for (const part of [
+    "comment",
+    "repo: example-org/*",
+    "example-job",
+    "2020-01-01T00:00:00Z",
+    "expired",
+    "plexus_worktree",
+  ]) {
+    assert.ok(text.includes(part), `${part} in ${text}`);
+  }
+});
+
+test("ux:UX-settings-auto-when-03 rules are added, edited and removed with policy.set sending the outlet's whole list", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = policyServer({
+    auto_when: [{ name: "old", action: "comment" }],
+  });
+  const ux = await openPairedPage(t, { server: { handlers: fake.handlers } });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/policy`);
+  const rules = page.getByRole("group", { name: `Rules ${OUTLET}` });
+  await rules.getByRole("row", { name: /old/ }).waitFor();
+  await rules.getByRole("button", { name: "+ Add rule" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Rule").fill('{"name":"old","action":"comment"}');
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByText("Another rule is already named old").waitFor();
+  assert.equal(fake.calls.length, 0, "an invalid rule is not sent");
+  await dialog
+    .getByLabel("Rule")
+    .fill('{"name":"new","action":"comment","jobs":["a*"]}');
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await waitFor(() => fake.calls.length === 1, "policy.set for add");
+  assert.deepEqual(Object.keys(fake.calls[0]).sort(), ["auto_when", "outlet"]);
+  assert.deepEqual(
+    fake.calls[0].auto_when.map((/** @type {any} */ r) => r.name),
+    ["old", "new"],
+  );
+  await rules.getByRole("row", { name: /new/ }).waitFor();
+
+  // Edit.
+  await rules.getByRole("button", { name: "Edit rule new" }).click();
+  await dialog
+    .getByLabel("Rule")
+    .fill('{"name":"new","action":"comment","jobs":["j*"]}');
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await waitFor(() => fake.calls.length === 2, "policy.set for edit");
+  assert.deepEqual(fake.calls[1].auto_when[1].jobs, ["j*"]);
+
+  // Remove both: the empty list is sent.
+  await rules.getByRole("button", { name: "Remove rule old" }).click();
+  await waitFor(() => fake.calls.length === 3, "policy.set for remove");
+  assert.deepEqual(
+    fake.calls[2].auto_when.map((/** @type {any} */ r) => r.name),
+    ["new"],
+  );
+  await rules.getByRole("button", { name: "Remove rule new" }).click();
+  await waitFor(() => fake.calls.length === 4, "policy.set for last remove");
+  assert.deepEqual(fake.calls[3].auto_when, []);
+});
+
+test("ux:UX-settings-auto-when-02 a warning shows while an outlet's mode is auto and not otherwise", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = policyServer({ mode: "auto" });
+  const ux = await openPairedPage(t, { server: { handlers: fake.handlers } });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/policy`);
+  await page
+    .getByText(`Actions on ${OUTLET} are sent without approval`)
+    .waitFor();
+
+  const ask = policyServer();
+  const ux2 = await openPairedPage(t, { server: { handlers: ask.handlers } });
+  if (!ux2) return;
+  await ux2.page.goto(`${ux2.baseUrl}/#/settings/policy`);
+  await ux2.page.getByRole("region", { name: `Outlet ${OUTLET}` }).waitFor();
+  assert.equal(
+    await ux2.page.getByText("are sent without approval").count(),
+    0,
+  );
 });
