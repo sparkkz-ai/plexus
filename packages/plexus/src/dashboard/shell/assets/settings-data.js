@@ -158,6 +158,41 @@ export function parseRule(text, actions, others) {
 }
 
 /**
+ * True when saving `rule` in place of `before` (null for a new rule) lets
+ * more actions go without approval, so it needs the loosening confirm. A new
+ * rule always does. An edit does when it changes the action, target or jobs
+ * (compared as written, so a narrower glob also asks), moves `until` later
+ * or drops it, or drops a `require` condition. Renaming, an earlier `until`
+ * or extra `require` conditions do not.
+ * @param {AutoRule | null} before
+ * @param {AutoRule} rule
+ */
+export function ruleLoosens(before, rule) {
+  if (before === null) return true;
+  const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) =>
+    JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  if (before.action !== rule.action) return true;
+  if (!same(before.target, rule.target)) return true;
+  if (!same(before.jobs, rule.jobs)) return true;
+  if (before.until !== undefined) {
+    if (rule.until === undefined) return true;
+    if (Date.parse(rule.until) > Date.parse(before.until)) return true;
+  }
+  const kept = new Set(rule.require ?? []);
+  return (before.require ?? []).some((condition) => !kept.has(condition));
+}
+
+/**
+ * The rule confirm's line: names the outlet, action and rule and quotes the
+ * trust text for `auto`.
+ * @param {string} outlet
+ * @param {AutoRule} rule
+ */
+export function ruleConfirmLine(outlet, rule) {
+  return `Outlet ${outlet}, action ${rule.action}: rule ${rule.name} sends without approval. It trusts: ${TRUST.auto}.`;
+}
+
+/**
  * The outlet's rule list after adding, replacing (`index` set) or removing
  * (`rule` null) one rule.
  * @param {AutoRule[]} rules

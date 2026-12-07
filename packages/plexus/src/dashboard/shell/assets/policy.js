@@ -13,7 +13,9 @@ import {
   needsReviewer,
   parseRule,
   policyArgs,
+  ruleConfirmLine,
   ruleExpired,
+  ruleLoosens,
   TRUST,
   withRule,
 } from "./settings-data.js";
@@ -54,6 +56,42 @@ function toastError(err) {
   if (err instanceof ApiError && err.status !== 401) {
     showToast(errorText(err), { error: true });
   }
+}
+
+/**
+ * The loosening confirm: the lines quote what the change trusts, and
+ * Confirm runs `proceed`.
+ * @param {string[]} lines
+ * @param {() => void} proceed
+ */
+function confirmLoosening(lines, proceed) {
+  const dialog = openDialog({
+    title: "Loosen send policy?",
+    content: [
+      ...lines.map((line) => h("p", {}, line)),
+      h(
+        "div",
+        { class: "px-dialog-actions" },
+        h(
+          "button",
+          {
+            type: "button",
+            "data-px-write": true,
+            onclick: () => {
+              dialog.close();
+              proceed();
+            },
+          },
+          "Confirm",
+        ),
+        h(
+          "button",
+          { type: "button", onclick: () => dialog.close() },
+          "Cancel",
+        ),
+      ),
+    ],
+  });
 }
 
 /**
@@ -107,15 +145,25 @@ function ruleForm(ctx, outlet, actions, index, saved) {
                 error.textContent = parsed.error;
                 return;
               }
-              try {
-                await ctx.api.write("policy.set", {
-                  outlet: outlet.outlet,
-                  auto_when: withRule(rules, index, parsed.rule),
-                });
-                dialog.close();
-                saved();
-              } catch (err) {
-                toastError(err);
+              const save = async () => {
+                try {
+                  await ctx.api.write("policy.set", {
+                    outlet: outlet.outlet,
+                    auto_when: withRule(rules, index, parsed.rule),
+                  });
+                  dialog.close();
+                  saved();
+                } catch (err) {
+                  toastError(err);
+                }
+              };
+              if (ruleLoosens(current ?? null, parsed.rule)) {
+                confirmLoosening(
+                  [ruleConfirmLine(outlet.outlet, parsed.rule)],
+                  () => void save(),
+                );
+              } else {
+                await save();
               }
             },
           },
@@ -372,33 +420,7 @@ function outletSection(shown, catalog, reviewers, ctx, refetch) {
       void send();
       return;
     }
-    const dialog = openDialog({
-      title: "Loosen send policy?",
-      content: [
-        ...confirmLines(changes).map((line) => h("p", {}, line)),
-        h(
-          "div",
-          { class: "px-dialog-actions" },
-          h(
-            "button",
-            {
-              type: "button",
-              "data-px-write": true,
-              onclick: () => {
-                dialog.close();
-                void send();
-              },
-            },
-            "Confirm",
-          ),
-          h(
-            "button",
-            { type: "button", onclick: () => dialog.close() },
-            "Cancel",
-          ),
-        ),
-      ],
-    });
+    confirmLoosening(confirmLines(changes), () => void send());
   }
 
   const section = h(
