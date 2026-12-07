@@ -49,6 +49,12 @@ const REF_TEXT = new RegExp(
 const REF_ID = new RegExp(`^(${NAME})/(${NAME})#([1-9][0-9]*)$`);
 const REPO = new RegExp(`^${NAME}/${NAME}$`);
 const MAX_ITEMS = 500;
+/** The declared token secrets an account may name (`token_secret`). */
+const TOKEN_SECRETS = Object.freeze([
+  "github_token",
+  "github_token_2",
+  "github_token_3",
+]);
 const FAILED_CHECKS = Object.freeze(["failure", "timed_out"]);
 const SUMMARY_FAILED = Object.freeze([
   ...FAILED_CHECKS,
@@ -65,13 +71,14 @@ const DECISIVE_REVIEWS = Object.freeze([
 /**
  * @typedef {{system: string, kind: string, id: string, role?: string}} Ref
  * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
- * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string}>}} Ctx
+ * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string}>, log?: {warn?: (msg: string, fields?: any) => void}}} Ctx
  * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}, detail?: {checks: string, head_sha: string, mergeable: string}}} Found
  * @typedef {{found: Found} | {code: string, detail?: string} | {retryAfter: number}} Outcome
  * @typedef {{at: number, outcome: Promise<Outcome>}} CacheEntry
  * @typedef {{type: string, text: string, by?: string}} PollEvent
  * @typedef {{key: string, kind: string, title: string, url?: string, updated: string, refs?: Ref[], event?: PollEvent}} PollItem
  * @typedef {{item: PollItem, repo: string, n: number, updatedMs: number, createdMs: number, author: string, open: boolean}} Seen
+ * @typedef {{me: string, token: string, secret: string, covers: (owner: string) => boolean}} Account
  */
 
 /** @param {string} name */
@@ -268,21 +275,47 @@ function toSeen(raw) {
  */
 export function createPlugin({ now }) {
   let api = DEFAULT_API;
-  let token = "";
-  let me = "";
+  /** Ordered; the first is the default (integration.md 5). @type {Account[]} */
+  let accounts = [];
+  let multi = false;
   let allowDefaultBranchPush = false;
+  /** @type {Account} */
+  const NONE = { me: "", token: "", secret: "", covers: () => false };
+
+  /**
+   * The account for a repository owner: the first whose `owners` match,
+   * else the first account.
+   * @param {string} owner @returns {Account}
+   */
+  const accountFor = (owner) =>
+    accounts.find((a) => a.covers(owner)) ?? accounts[0] ?? NONE;
+
+  /**
+   * The account for a request path: its `/repos/<owner>/` owner, else the
+   * first account.
+   * @param {string} path @returns {Account}
+   */
+  const accountOfPath = (path) =>
+    accountFor(/\/repos\/([^/?#]+)\//.exec(path)?.[1] ?? "");
   /** @type {Map<string, CacheEntry>} */
   const cache = new Map();
 
   /**
    * @param {Ctx} ctx @param {string} path a path under api_url, or a URL
    * @param {string} [method] @param {unknown} [body] sent as JSON
+   * @param {Account} [account] whose token is sent; by default the path's
    */
-  function request(ctx, path, method = "GET", body = undefined) {
+  function request(
+    ctx,
+    path,
+    method = "GET",
+    body = undefined,
+    account = accountOfPath(path),
+  ) {
     const url = /^https?:\/\//.test(path) ? path : api + path;
     /** @type {Record<string, string>} */
     const headers = {
-      authorization: `Bearer ${token}`,
+      authorization: `Bearer ${account.token}`,
       accept: "application/vnd.github+json",
       "x-github-api-version": "2022-11-28",
       "user-agent": "plexus-integration-github",
@@ -335,13 +368,13 @@ export function createPlugin({ now }) {
 
   /**
    * GET a path; a response that is not 2xx becomes an Outcome.
-   * @param {Ctx} ctx @param {string} path
+   * @param {Ctx} ctx @param {string} path @param {Account} [account]
    * @returns {Promise<{body: any, headers: Headers} | {miss: Outcome}>}
    */
-  async function read(ctx, path) {
+  async function read(ctx, path, account = accountOfPath(path)) {
     let res;
     try {
-      res = await request(ctx, path);
+      res = await request(ctx, path, "GET", undefined, account);
     } catch (e) {
       return { miss: unreachable(e) };
     }
@@ -354,10 +387,10 @@ export function createPlugin({ now }) {
    * false when GitHub says the results are incomplete, when fewer results
    * were read than `total_count`, or when a later page failed; a first-page
    * failure or any rate limit is a miss. `status` is the failing HTTP status.
-   * @param {Ctx} ctx @param {string} q
+   * @param {Ctx} ctx @param {string} q @param {Account} account
    * @returns {Promise<{raws: any[], complete: boolean, date: number} | {miss: Outcome, status?: number}>}
    */
-  async function search(ctx, q) {
+  async function search(ctx, q, account) {
     /** @type {any[]} */
     const raws = [];
     let complete = true;
@@ -368,7 +401,7 @@ export function createPlugin({ now }) {
       /** @type {Outcome | null} */
       let thrown = null;
       try {
-        res = await request(ctx, path);
+        res = await request(ctx, path, "GET", undefined, account);
       } catch (e) {
         res = null;
         thrown = unreachable(e);
@@ -411,10 +444,10 @@ export function createPlugin({ now }) {
     return { title: String(body?.title ?? "").slice(0, 300), url };
   }
 
-  /** @param {any} who */
-  const isMe = (who) =>
+  /** @param {string} login */
+  const isLogin = (login) => (/** @type {any} */ who) =>
     typeof who?.login === "string" &&
-    who.login.toLowerCase() === me.toLowerCase();
+    who.login.toLowerCase() === login.toLowerCase();
 
   /**
    * @param {Ctx} ctx @param {string} repo @param {number} n
@@ -484,6 +517,7 @@ export function createPlugin({ now }) {
       return missing ? issue(ctx, repo, n) : r.miss;
     }
     const pr = r.body;
+    const isMe = isLogin(accountFor(repo.split("/")[0]).me);
     const base = common(pr, `https://github.com/${repo}/pull/${n}`);
     if (pr?.merged === true || pr?.merged_at) {
       return { found: { ...base, state: "closed", state_label: "merged" } };
@@ -620,7 +654,7 @@ export function createPlugin({ now }) {
       // The timeline runs oldest first; recent events are on the last page.
       const last = linkOf(first.headers.get("link"), "last");
       if (last?.startsWith(`${api}/`)) {
-        const more = await read(ctx, last);
+        const more = await read(ctx, last, accountFor(s.repo.split("/")[0]));
         if ("miss" in more) {
           if (!notFound(more)) return more;
         } else if (Array.isArray(more.body)) {
@@ -720,7 +754,7 @@ export function createPlugin({ now }) {
     },
 
     /**
-     * Checks the token with one cheap call (integration.md 1).
+     * Checks each account's token with one cheap call (integration.md 1, 5).
      * @param {any} params @param {Ctx} ctx
      */
     async init(params, ctx) {
@@ -728,29 +762,60 @@ export function createPlugin({ now }) {
       api = (
         typeof config.api_url === "string" ? config.api_url : DEFAULT_API
       ).replace(/\/+$/, "");
-      me = typeof config.me === "string" ? config.me : "";
       allowDefaultBranchPush = config.allow_default_branch_push === true;
-      token = params?.secrets?.github_token;
       cache.clear();
-      if (typeof token !== "string" || token.length === 0) {
-        token = "";
+      multi = Array.isArray(config.accounts);
+      /** @type {any[]} */
+      const listed = multi
+        ? config.accounts
+        : [{ me: config.me, token_secret: "github_token" }];
+      accounts = listed.map((a) => {
+        const secret = TOKEN_SECRETS.includes(a?.token_secret)
+          ? a.token_secret
+          : "";
+        const token = secret ? params?.secrets?.[secret] : "";
+        return {
+          me: typeof a?.me === "string" ? a.me : "",
+          token: typeof token === "string" ? token : "",
+          secret,
+          covers: Array.isArray(a?.owners)
+            ? authorMatcher(a.owners)
+            : NONE.covers,
+        };
+      });
+      const unset = accounts.find((a) => a.token.length === 0);
+      if (unset || accounts.length === 0) {
+        const name = unset?.secret || "github_token";
+        accounts = [];
         return {
           ok: false,
           code: "unauthorized",
-          reason: "the secret github_token is not set",
+          reason: `the secret ${name} is not set`,
         };
       }
-      try {
-        const res = await request(ctx, "/user");
+      for (const [i, a] of accounts.entries()) {
+        let res;
+        try {
+          res = await request(ctx, "/user", "GET", undefined, a);
+        } catch {
+          // Unreachable at start-up: stay ready (integration.md 1).
+          continue;
+        }
         if (res.status === 401) {
           return {
             ok: false,
             code: "unauthorized",
-            reason: "GitHub rejected the token",
+            reason: `GitHub rejected the token in ${a.secret}`,
           };
         }
-      } catch {
-        // Unreachable at start-up: stay ready (integration.md 1).
+        if (!multi || !res.ok) continue;
+        const login = loginOf(await res.json());
+        if (login && login.toLowerCase() !== a.me.toLowerCase()) {
+          return invalid(
+            `the token in ${a.secret} is for ${login}, not ${a.me}`,
+            `/config/accounts/${i}/me`,
+          );
+        }
       }
       return { ok: true };
     },
@@ -759,7 +824,7 @@ export function createPlugin({ now }) {
      * integration.md 3 and 5. The set searches are not limited by time, so
      * `sets` is always complete (PL5); events come only after the first poll
      * (PL2, SD22) and only for items updated since the cursor minus 2 minutes.
-     * @param {any} params @param {Ctx} ctx
+     * @param {any} params @param {Ctx} ctx @returns {Promise<Record<string, any>>}
      */
     async poll(params, ctx) {
       if (!isObject(params?.config)) {
@@ -781,12 +846,28 @@ export function createPlugin({ now }) {
         return invalid("each job must have a list of refs", `/jobs/${badJob}`);
       }
       const config = params.config;
-      const who =
-        typeof config.me === "string" && config.me.length > 0 ? config.me : me;
-      const scope = (Array.isArray(config.repos) ? config.repos : [])
-        .filter((r) => typeof r === "string" && REPO.test(r))
-        .map((r) => ` repo:${r}`)
-        .join("");
+      /** The login searched and left out of events for `account`. @param {Account} account */
+      const whoOf = (account) =>
+        !multi && typeof config.me === "string" && config.me.length > 0
+          ? config.me
+          : account.me;
+      /** @param {string} repo */
+      const ownerAccount = (repo) => accountFor(repo.split("/")[0]);
+      const repos = Array.isArray(config.repos)
+        ? config.repos.filter((r) => typeof r === "string" && REPO.test(r))
+        : null;
+      // Each account searches the `repos` entries it covers; with `repos`
+      // set, an account covering none is not searched.
+      /** @type {{account: Account, scope: string}[]} */
+      const searched = [];
+      for (const account of accounts) {
+        const own = repos?.filter((r) => ownerAccount(r) === account) ?? [];
+        if (repos && repos.length > 0 && own.length === 0) continue;
+        searched.push({
+          account,
+          scope: own.map((r) => ` repo:${r}`).join(""),
+        });
+      }
       const watch = Array.isArray(config.watch)
         ? WATCH.filter((w) => config.watch.includes(w))
         : WATCH;
@@ -813,65 +894,117 @@ export function createPlugin({ now }) {
 
       // A search that is off is not run and its set is not reported, so
       // members it put in the inbox earlier keep their membership (PL5).
-      /** @type {[string, string | null, string][]} */
+      /** @type {[string, string | null, (who: string) => string][]} */
       const queries = [];
       if (watch.includes("review_requested")) {
         queries.push([
           "review_requested",
           "review_requested",
-          `is:pr is:open review-requested:${who}`,
+          (who) => `is:pr is:open review-requested:${who}`,
         ]);
       }
       if (watch.includes("assigned")) {
-        queries.push(["assigned", "assigned", `is:open assignee:${who}`]);
+        queries.push([
+          "assigned",
+          "assigned",
+          (who) => `is:open assignee:${who}`,
+        ]);
       }
       if (cutoff !== null && watch.includes("own_prs")) {
         const from = isoSecond(cutoff);
         queries.push([
           "your pull requests",
           null,
-          `is:pr author:${who} updated:>=${from}`,
+          (who) => `is:pr author:${who} updated:>=${from}`,
         ]);
       }
       let serverNow = Number.NaN;
       /** @type {Map<string, Seen>} */
       const all = new Map();
+      /** @type {Map<string, Set<string>>} */
+      const members = new Map();
+      /** @type {Set<string>} */
+      const incomplete = new Set();
+      // Accounts whose searches failed: their sets, tracked refs and events
+      // are left out, and the other accounts' results still count.
+      /** @type {Set<Account>} */
+      const failed = new Set();
+      /** @type {Record<string, any> | null} */
+      let firstFailure = null;
+      for (const { account, scope } of searched) {
+        const who = whoOf(account);
+        /** @type {Map<string, Seen>} */
+        const seen = new Map();
+        /** @type {[string, Set<string>, boolean][]} */
+        const found = [];
+        /** @type {Record<string, any> | null} */
+        let failure = null;
+        for (const [label, set, query] of queries) {
+          const r = await search(ctx, query(who) + scope, account);
+          if ("miss" in r) {
+            failure =
+              r.status === 422
+                ? {
+                    ok: false,
+                    code: "invalid",
+                    reason: `GitHub rejected the search for ${label} (422); check me and repos in the config`,
+                    field: "/config",
+                  }
+                : pollFailure(r.miss);
+            break;
+          }
+          // GitHub's clock positions the cursor, so local clock skew cannot
+          // open a gap between polls.
+          if (Number.isNaN(serverNow)) serverNow = r.date;
+          /** @type {Set<string>} */
+          const keys = new Set();
+          for (const raw of r.raws) {
+            const s = toSeen(raw);
+            if (!s) continue;
+            // Tracked refs always report, whoever wrote them.
+            if (ignored(s.author) && !tracked.has(s.item.key)) continue;
+            keys.add(s.item.key);
+            if (!seen.has(s.item.key)) seen.set(s.item.key, s);
+          }
+          if (set) found.push([set, keys, r.complete]);
+        }
+        if (failure) {
+          failed.add(account);
+          firstFailure ??= failure;
+          ctx.log?.warn?.("a GitHub account's searches failed", {
+            secret: account.secret,
+            reason: failure.reason,
+          });
+          continue;
+        }
+        // Items found by two accounts merge by key.
+        for (const [k, s] of seen) if (!all.has(k)) all.set(k, s);
+        for (const [set, keys, complete] of found) {
+          const m = members.get(set) ?? new Set();
+          for (const k of keys) m.add(k);
+          members.set(set, m);
+          if (!complete) incomplete.add(set);
+        }
+      }
+      if (firstFailure && failed.size === searched.length) return firstFailure;
+      // An incomplete set, or any set while an account failed, is left out,
+      // so it keeps its last membership (PL5) and nothing leaves the inbox
+      // wrongly.
       /** @type {Record<string, string[]>} */
       const sets = {};
-      for (const [label, set, q] of queries) {
-        const r = await search(ctx, q + scope);
-        if ("miss" in r) {
-          if (r.status === 422) {
-            return {
-              ok: false,
-              code: "invalid",
-              reason: `GitHub rejected the search for ${label} (422); check me and repos in the config`,
-              field: "/config",
-            };
-          }
-          return pollFailure(r.miss);
+      if (failed.size === 0) {
+        for (const [set, keys] of members) {
+          if (!incomplete.has(set)) sets[set] = [...keys];
         }
-        // GitHub's clock positions the cursor, so local clock skew cannot
-        // open a gap between polls.
-        if (Number.isNaN(serverNow)) serverNow = r.date;
-        /** @type {Set<string>} */
-        const keys = new Set();
-        for (const raw of r.raws) {
-          const s = toSeen(raw);
-          if (!s) continue;
-          // Tracked refs always report, whoever wrote them.
-          if (ignored(s.author) && !tracked.has(s.item.key)) continue;
-          keys.add(s.item.key);
-          if (!all.has(s.item.key)) all.set(s.item.key, s);
-        }
-        // An incomplete set is left out, so it keeps its last membership
-        // (PL5) and nothing leaves the inbox wrongly.
-        if (set && r.complete) sets[set] = [...keys];
       }
+      /** @param {string} repo */
+      const usable = (repo) => !failed.has(ownerAccount(repo));
       const at = start ?? (Number.isNaN(serverNow) ? now() : serverNow);
 
       if (cutoff !== null) {
-        const missing = [...tracked.keys()].filter((k) => !all.has(k));
+        const missing = [...tracked.keys()].filter(
+          (k) => !all.has(k) && usable(k.split("#")[0]),
+        );
         const reads = await mapBounded(
           missing,
           LOOKUP_CONCURRENCY,
@@ -918,11 +1051,21 @@ export function createPlugin({ now }) {
       /** @type {Map<string, PollEvent>} */
       const events = new Map();
       if (cutoff !== null) {
-        const due = changed.filter((s) => page.has(s.item.key));
+        const due = changed.filter(
+          (s) => page.has(s.item.key) && usable(s.repo),
+        );
         const found = await mapBounded(
           due,
           LOOKUP_CONCURRENCY,
-          (s) => eventFor(ctx, s, cutoff, who, ignored, ownEvents),
+          (s) =>
+            eventFor(
+              ctx,
+              s,
+              cutoff,
+              whoOf(ownerAccount(s.repo)),
+              ignored,
+              ownEvents,
+            ),
           (r) => "miss" in r,
         );
         for (const [i, r] of found.entries()) {
@@ -964,7 +1107,10 @@ export function createPlugin({ now }) {
       request,
       failure,
       fromOutcome: pollFailure,
-      settings: () => ({ token, allowDefaultBranchPush }),
+      settings: (repo) => ({
+        token: accountFor(repo.split("/")[0]).token,
+        allowDefaultBranchPush,
+      }),
     }),
 
     refs: {

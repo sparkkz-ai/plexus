@@ -177,7 +177,7 @@ function schemaError(schema, value, at) {
  *   request: (ctx: Ctx, path: string, method?: string, body?: unknown) => Promise<HttpResponse>,
  *   failure: (res: HttpResponse) => Outcome,
  *   fromOutcome: (o: Outcome) => Record<string, any>,
- *   settings: () => {token: string, allowDefaultBranchPush: boolean},
+ *   settings: (repo: string) => {token: string, allowDefaultBranchPush: boolean},
  * }} deps
  */
 export function createActions({ request, failure, fromOutcome, settings }) {
@@ -427,7 +427,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
           "/target/repo",
         );
       }
-      if (!settings().allowDefaultBranchPush) {
+      if (!settings(t.repo).allowDefaultBranchPush) {
         const r = await get(ctx, `/repos/${t.repo}`);
         if ("failed" in r) return r.failed;
         if (r.body?.default_branch === t.branch) {
@@ -708,9 +708,9 @@ export function createActions({ request, failure, fromOutcome, settings }) {
     async push(ctx, t) {
       if (t.head === undefined)
         return invalid("head is required", "/target/head");
-      const basic = Buffer.from(`x-access-token:${settings().token}`).toString(
-        "base64",
-      );
+      const basic = Buffer.from(
+        `x-access-token:${settings(t.repo).token}`,
+      ).toString("base64");
       const r = await git(
         ctx,
         t.worktree,

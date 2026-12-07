@@ -59,7 +59,9 @@ test("ui:schemaForm classifies the first-party schemas", () => {
   const repos = github.find((f) => f.key === "repos");
   assert.equal(repos?.kind, "list");
   assert.equal(repos?.item, "string");
-  assert.equal(github.find((f) => f.key === "me")?.required, true);
+  // `me` and `accounts` are alternatives (oneOf), so neither field is required.
+  assert.equal(github.find((f) => f.key === "me")?.required, false);
+  assert.equal(github.find((f) => f.key === "accounts")?.kind, "yaml");
   assert.equal(
     github.find((f) => f.key === "allow_default_branch_push")?.kind,
     "boolean",

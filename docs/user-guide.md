@@ -266,11 +266,12 @@ Open it and click Run. The link holds no password.
 
 ## GitHub
 
-`integration-github` brings pull requests and issues into the inbox, tells you what changed on them, and sends the actions you approve. Store a token with `plexus secret set github_token`, then list the plugin under `plugins:` in `plexus.yaml`. Options (`me` is required):
+`integration-github` brings pull requests and issues into the inbox, tells you what changed on them, and sends the actions you approve. Store a token with `plexus secret set github_token`, then list the plugin under `plugins:` in `plexus.yaml`. Options (`me` or `accounts` is required, not both):
 
 | Option           | Meaning                                                                                                                                                                                                                                                                                      |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `me`             | Your GitHub login.                                                                                                                                                                                                                                                                           |
+| `accounts`       | Up to three GitHub accounts, each `{me, owners, token_secret}`, used instead of `me` when repositories need different tokens (see below).                                                                                                                                                    |
 | `repos`          | Limit searches to these `owner/name` repositories. Unset: every repository the token can see.                                                                                                                                                                                                |
 | `watch`          | Searches to run, any of `own_prs` (your pull requests, with events), `review_requested` (open PRs waiting for your review), `assigned` (open items assigned to you). Default: all three.                                                                                                     |
 | `ignore_authors` | Logins to ignore, exact or with `*`, case-insensitive: `dependabot[bot]`, `renovate*`, `*[bot]`. Applies to the author of a found pull request or issue, and to who commented or reviewed (so bot comments raise no `commented` or `reviewed` event). Refs you track on a job always report. |
@@ -285,6 +286,16 @@ plugins:
     watch: [own_prs]
     ignore_authors: ["*[bot]"]
     own_pr_events: [commented, reviewed, checks_failed, merged, closed]
+```
+
+**Several accounts.** When some repositories need a different login and token (for example a work account that can only see its organisation), list `accounts` instead of `me`. Each account has `me` (its login), `owners` (repository owners it is for, exact or with `*`, case-insensitive) and `token_secret` (`github_token`, `github_token_2` or `github_token_3`). A repository uses the first account whose `owners` match its owner; a repository no account matches uses the first account. Refs, actions and pushes use that account's token, and its `me` decides what is yours. The poll runs its searches once per account; with `repos` set, each account searches only the repositories it covers. If one account's searches fail, the others still report and the error goes to the plugin log. Set each token with `plexus secret set <name>` or on the dashboard settings page; at start the plugin checks that each token belongs to its account's `me`.
+
+```yaml
+plugins:
+  integration-github:
+    accounts:
+      - { me: your-work-login, owners: [example-org], token_secret: github_token_2 }
+      - { me: your-login, owners: ["*"], token_secret: github_token }
 ```
 
 A search that is switched off reports nothing, and the inbox keeps what it brought in earlier until you dismiss it. An item from a search that stays on leaves the inbox by itself when it stops matching, for example when its author is now ignored.
