@@ -38,7 +38,7 @@ Carry a code change through to a pull request that is green and mergeable.
 5. A job in `checks: running` or `mergeable: unknown` is not a result. Read again later.
 6. A check that was cancelled or looks flaky cannot be rerun by you: rerunning is a `gh` write. Report it so the user can rerun it.
 7. Repeat until `checks` is `passing` and `mergeable` is `clean`, or until you meet a failure you cannot fix. Then report.
-8. Merging is the user's, unless an `auto_when` rule for `github pr.merge` allows it. Where one applies, draft `github pr.merge` with target `{repo, number, base, head_sha, method, delete_branch}` and submit it. The integration refuses it unless the pull request is open, not a draft, its head is unchanged, `mergeable` is `clean` and all checks passed. "Unavailable, try again" means GitHub is still computing mergeability: retry later. Otherwise name the merge under Proposed outward actions.
+8. Merging is the user's, unless an `auto_when` rule for `github pr.merge` allows it. Where one applies, draft `github pr.merge` with target `{repo, number, base, head_sha, method, delete_branch}` and submit it. The integration adds `head`, the pull request's branch, to the target (a rule with `require: [pushed_by_job]` matches a branch your job pushed). It refuses the merge unless the pull request is open, not a draft, its head is unchanged, `mergeable` is `clean` and all checks passed. "Unavailable, try again" means GitHub is still computing mergeability: retry later. Otherwise name the merge under Proposed outward actions.
 
 ## Outcomes
 
