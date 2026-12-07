@@ -37,7 +37,11 @@ function handle(msg) {
           interface: "integration",
           protocol: 1,
           version: "0.1.0",
-          capabilities: { refs: false, poll: true, actions: false },
+          capabilities: {
+            refs: false,
+            poll: !id?.includes("nopoll"),
+            actions: false,
+          },
         },
       });
       return;
