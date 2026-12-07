@@ -27,7 +27,7 @@ Core entries (data `config.md` section 4): `core:archive`, `core:retention`, `co
   +--due while running: skipped (overlap), not queued
 ```
 
-`running_since` on the entry's row is the no-overlap lock. A lock left by a previous server process, or older than the timeout, is cleared at start-up and the run is recorded `failed` with reason `interrupted`.
+`running_since` on the entry's row is the no-overlap lock. An entry stays `running` in `schedule.list` until the run's exit is recorded. A lock left by a previous server process, or older than the timeout, is cleared at start-up and the run is recorded `failed` with reason `interrupted`.
 
 ## Timing rules
 
@@ -66,3 +66,4 @@ SCH-08. Given an entry owned by a disabled plugin, when it is due, then it does 
 SCH-09. Given a `running_since` left by a killed server, when the server starts, then the lock is cleared and the run is recorded `failed` with reason `interrupted`.
 SCH-10. Given an override with both `interval` and `cron`, then the settings are invalid and doctor `config` reports the key.
 SCH-11. Given `schedule.run` on a running entry, then it is refused `conflict`.
+SCH-12. Given a run that has ended, then `schedule.list` reports the entry `running` until the run's exit is recorded on its row, so an entry listed idle carries the exit of its latest run.

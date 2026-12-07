@@ -187,17 +187,19 @@ export function createScheduler(options = {}) {
     if (run.done) return Promise.resolve();
     run.done = true;
     timers.clearTimeout(run.timer);
-    running.delete(run.entry.id);
-    run.end();
     const c = /** @type {HookContext} */ (ctx);
-    return track(
-      recordEnd(c.writePath, {
-        id: run.entry.id,
-        startedAt: run.startedAt,
-        exit,
-        ...extra,
-      }),
-    );
+    // The entry leaves `running` only once its exit is on the row, so
+    // `schedule.list` never shows an idle entry carrying the previous run's exit.
+    const recorded = recordEnd(c.writePath, {
+      id: run.entry.id,
+      startedAt: run.startedAt,
+      exit,
+      ...extra,
+    }).finally(() => {
+      if (running.get(run.entry.id) === run) running.delete(run.entry.id);
+      run.end();
+    });
+    return track(recorded);
   }
 
   /**
