@@ -8,7 +8,7 @@ import { askOutcome, askWaiting } from "../board/ask.js";
 import { labelEditor } from "../board/labels.js";
 import { buttonText, jobButtons, runTriage } from "../board/triage.js";
 import { renderMarkdown } from "../chat/markdown.js";
-import { saveEdit } from "../conflict.js";
+import { reportFields, saveEdit, saveFields } from "../conflict.js";
 import { actionButtons, cardModel } from "../contributions.js";
 import { openDialog } from "../dialog.js";
 import { h, shortId } from "../dom.js";
@@ -217,11 +217,14 @@ export function jobPopup(el, slug, ctx, failed) {
           onchange: async () => {
             const type = select.value;
             if (type === job.type) return;
-            const done = await ctx.run(
-              "job.setFields",
-              { id: job.id, type, expect_rev: job.rev },
-              { thing: `Job ${job.id}` },
-            );
+            const out = await saveFields({
+              command: "job.setFields",
+              job,
+              build: (j) => (j.type === type ? null : { id: job.id, type }),
+              reload: async () =>
+                (await ctx.api.read("job.show", { id: job.id })).result,
+            });
+            const done = reportFields(out, `Job ${job.id}`);
             if (done === undefined) select.value = job.type;
             refetch();
           },

@@ -47,6 +47,26 @@ A failure in any start-up step must stop the process with a non-zero exit and on
 | `listening` | Bind `127.0.0.1:<server.port>` (7420). Write `.plexus/server.json` `{pid, port, version, api, format_version, started}` atomically. |
 | `running` | Start the scheduler. Run R8. |
 
+### Start-up log
+
+The server writes one `info` line to the server log (data `README.md` section 2.3) as each phase of start-up ends, so a slow start shows which phase took the time. Each line is `start-up: <phase> took <n> ms`, in this order:
+
+| Phase | Covers |
+|---|---|
+| `locking` | The lock. |
+| `migrating` | `migrating`. |
+| `opening_store` | `opening_store`, plus reading the packages, skills and layers. |
+| `recovery R1 temporary files`, `recovery R3 .gitignore lines`, `recovery R2 outside writes in data`, `recovery R2 outside writes in config`, `recovery R6 render of <n> events`, `recovery R6 render commit`, `recovery R6 action snapshots`, `recovery R6 snapshot commit` | One line per recovery step, in the order the server runs them. |
+| `recovering: documents and git` | R1, R2, R3 and R6 together. |
+| `recovering: token, sends, schedules, runs` | R3 (token), R4, R5 and R7. |
+| `starting_plugins` | Every enabled plugin started. |
+| `writing agent files and installing skills` | The runtime permission files and the skills install. |
+| `listening` | The listener and `server.json`. |
+| `running: scheduler` | Starting the scheduler. |
+| `running: session reconcile` | R8. |
+
+Each plugin start also logs `start-up: plugin <id> <state> after <n> ms` when the plugin leaves `starting`. After R8 the server logs `start-up: finished in <n> ms`. A start that fails logs only the phases that finished. Each shutdown step that waits logs `shutdown: <step> took <n> ms`. Durations come from the server's clock.
+
 ### Recovery steps
 
 | Step | Action |
@@ -94,3 +114,4 @@ SRV-10. Given a scheduler entry running for longer than 10 s at shutdown, then i
 SRV-11. Given a temporary file from a crash, when the server starts, then it is deleted and the target file keeps its last complete content.
 SRV-12. Given a missing `.plexus/agent.token`, when the server starts, then a new owner-only token exists.
 SRV-13. Given a running run whose worker session is ended, when the server starts, then the run is `abandoned`.
+SRV-14. Given a start and a stop, when the server log is read, then it holds one `start-up: <phase> took <n> ms` line for each phase in the Start-up log table, in order, then `start-up: finished in <n> ms`, and one `shutdown: <step> took <n> ms` line for each shutdown step that waits.

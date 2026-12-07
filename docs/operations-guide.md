@@ -63,6 +63,7 @@ Run `plexus doctor` first; each finding names a fix command. Then:
 - **A poll failed or never ran.** `plexus schedule list` shows each entry's last run, exit and `last_error`; `plexus schedule run poll:<plugin-id>` runs one now (the dashboard's Refresh runs them all). Enabling a plugin polls at once.
 - **Server will not start after an update.** `plexus doctor` prints the migration roll-back steps; see Update below. With the login item, `launchctl print gui/$(id -u)/plexus.server` shows the last exit status.
 - **Reading the log.** `.plexus/logs/server-<date>.log` in the data folder, and `.plexus/logs/plugins/` for each plugin's own log (the Plugins tab names the file).
+- **Slow start.** The server log has one line per start-up phase, `start-up: <phase> took <n> ms`, one per plugin, `start-up: plugin <id> <state> after <n> ms`, and a last line `start-up: finished in <n> ms`. The phase with the large number is the slow one. A restart also logs `shutdown: <step> took <n> ms` for each shutdown step that waits. The tray shows Starting until the server answers `/health`, which is after the `listening` phase.
 
 ## Back up
 

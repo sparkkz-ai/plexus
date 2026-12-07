@@ -122,6 +122,7 @@ Route `#/action/<id>`. It opens as a popup over the screen it was opened from (t
 | Header | `summary`, `id`, `integration`, `action`, `state`, `job`, `drafted_by {credential, session}`, `created` | |
 | Policy | `policy` (the mode fixed at submit), `chat_approval`; `policy.show` for the reviewer and the current mode | Mode text: ask "you approve"; review "the reviewer <name> approves; you may decide first"; auto "sent without approval". When the current mode of the outlet or action is stricter than `policy` (ask > review > auto), a line "The send policy changed since this was submitted: now <mode>." The stricter mode applies at approval. |
 | Target | `target` | Every field of the target, in the integration's `target_schema` order (`outbox.catalog`), as key and value. Values are text, never links, except a `url` field, which is shown and linked. |
+| Auto-send skipped | `auto_skipped [{rule, reason}]` | For `submitted`, when not empty, in the Policy part: "Not sent automatically: rule <rule>: <reason>", one line each |
 | Preview | `preview` | `target_label` as the one-line summary, `lines[]` as text, `warnings[]` in `--px-warn`, `url` linked when present |
 | Content | `content` | See §3.3. `content` is a string or a JSON value. |
 | Hash | `content_sha256`, `canonical` | See §3.3 |

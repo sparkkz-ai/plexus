@@ -96,9 +96,28 @@ export function storedPreview(db, id) {
 }
 
 /**
+ * The `auto_when` rules the submit of a still-submitted action skipped
+ * (`{rule, reason}`), else an empty list.
+ * @param {import("node:sqlite").DatabaseSync} db
+ * @param {ActionRow} row
+ */
+export function storedAutoSkipped(db, row) {
+  if (row.state !== "submitted") return [];
+  const found = db
+    .prepare(
+      `SELECT json_extract(data, '$.auto_skipped') AS skipped FROM actions_log
+       WHERE action_id = ? AND to_state = 'submitted'
+       ORDER BY seq DESC LIMIT 1`,
+    )
+    .get(row.id);
+  return found?.skipped ? JSON.parse(String(found.skipped)) : [];
+}
+
+/**
  * @param {ActionRow} row
  * @param {object} o
  * @param {Record<string, any> | null} o.preview
+ * @param {{ rule: string | null, reason: string }[]} [o.autoSkipped]
  * @param {string} o.timezone
  * @param {boolean} o.wrap Wrap content and preview (reviewer credential).
  */
@@ -132,6 +151,7 @@ export function actionView(row, o) {
     chat_approval: Number(row.chat_approval) === 1,
     preview: o.wrap ? wrapPreview(row.id, o.preview) : o.preview,
     awaiting: row.awaiting ?? null,
+    auto_skipped: o.autoSkipped ?? [],
     approval: approvalView(timed(json(row.approval), o.timezone)),
     rejection: timed(json(row.rejection), o.timezone),
     result: json(row.result),

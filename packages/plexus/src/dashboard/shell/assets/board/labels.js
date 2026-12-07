@@ -4,10 +4,9 @@
 // second project replaces the first after a confirm.
 
 import { ApiError } from "../api.js";
+import { reportFields, saveFields } from "../conflict.js";
 import { openDialog } from "../dialog.js";
 import { h } from "../dom.js";
-import { errorText } from "../errors.js";
-import { showToast } from "../toasts.js";
 import { boardLabels, labelChange, projectOf } from "./model.js";
 
 const PROJECT = "project:";
@@ -91,32 +90,32 @@ export function labelEditor(job, ctx, changed) {
     )
     .catch(() => {});
 
-  /** @param {Record<string, unknown>} change */
-  async function save(change) {
+  /**
+   * Saves a label change built for the job's labels; after a conflict the
+   * job is reloaded and the change is built again for its current labels.
+   * @param {(labels: string[]) => Record<string, unknown> | null} build
+   */
+  async function save(build) {
     error.textContent = "";
-    try {
-      await ctx.api.write("job.setFields", {
-        id: job.id,
-        ...change,
-        expect_rev: job.rev,
-      });
-    } catch (err) {
-      if (
-        err instanceof ApiError &&
-        (err.code === "invalid" || err.code === "usage")
-      ) {
-        error.textContent = err.message;
-      } else if (err instanceof ApiError && err.status !== 401) {
-        showToast(
-          errorText({ ...err, message: err.message }, { thing: job.id }),
-          {
-            error: true,
-          },
-        );
-        changed();
-      }
+    const out = await saveFields({
+      command: "job.setFields",
+      job,
+      build: (j) => {
+        const change = build(j.labels ?? []);
+        return change === null ? null : { id: job.id, ...change };
+      },
+      reload: async () =>
+        (await ctx.api.read("job.show", { id: job.id })).result,
+    });
+    if (
+      out.status === "failed" &&
+      out.err instanceof ApiError &&
+      (out.err.code === "invalid" || out.err.code === "usage")
+    ) {
+      error.textContent = out.err.message;
       return;
     }
+    reportFields(out, job.id);
     changed();
   }
 
@@ -135,12 +134,16 @@ export function labelEditor(job, ctx, changed) {
       );
       if (!yes) return;
     }
-    /** @type {Record<string, string[]>} */
-    const args = { add_labels: change.add_labels };
-    if (change.remove_labels.length > 0) {
-      args.remove_labels = change.remove_labels;
-    }
-    await save(args);
+    await save((labels) => {
+      const fresh = labelChange(labels, value);
+      if (!fresh) return null;
+      /** @type {Record<string, string[]>} */
+      const args = { add_labels: fresh.add_labels };
+      if (fresh.remove_labels.length > 0) {
+        args.remove_labels = fresh.remove_labels;
+      }
+      return args;
+    });
   }
 
   /** @param {string} label @param {string} text */
@@ -155,7 +158,10 @@ export function labelEditor(job, ctx, changed) {
           type: "button",
           "aria-label": `Remove label ${label}`,
           "data-px-write": "",
-          onclick: () => void save({ remove_labels: [label] }),
+          onclick: () =>
+            void save((labels) =>
+              labels.includes(label) ? { remove_labels: [label] } : null,
+            ),
         },
         "×",
       ),

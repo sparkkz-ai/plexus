@@ -1369,6 +1369,72 @@
         }
       },
       "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/actions/runs/9001"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "id": 9001,
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "failure",
+          "head_branch": "feature/node22-ci",
+          "head_sha": "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
+          "html_url": "https://github.com/example-org/app/actions/runs/9001"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/actions/runs/9001"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "id": 9001,
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "failure",
+          "head_branch": "feature/node22-ci",
+          "head_sha": "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
+          "html_url": "https://github.com/example-org/app/actions/runs/9001"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/actions/runs/9001"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "id": 9001,
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "failure",
+          "head_branch": "feature/node22-ci",
+          "head_sha": "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
+          "html_url": "https://github.com/example-org/app/actions/runs/9001"
+        }
+      },
+      "delay_ms": 0
     }
   ]
 }
