@@ -26,3 +26,28 @@ agent_policy:
   - { action: { shell: [gh, release, create] }, effect: deny }
   - { action: { shell: [gh, repo, create] }, effect: deny }
   - { action: { shell: [gh, api] }, effect: ask }
+  - {
+      action: { mcp: github, tool: add_comment_to_pending_review },
+      effect: deny,
+    }
+  - { action: { mcp: github, tool: add_issue_comment }, effect: deny }
+  - {
+      action: { mcp: github, tool: add_reply_to_pull_request_comment },
+      effect: deny,
+    }
+  - { action: { mcp: github, tool: assign_copilot_to_issue }, effect: deny }
+  - { action: { mcp: github, tool: create_branch }, effect: deny }
+  - { action: { mcp: github, tool: create_or_update_file }, effect: deny }
+  - { action: { mcp: github, tool: create_pull_request }, effect: deny }
+  - { action: { mcp: github, tool: create_repository }, effect: deny }
+  - { action: { mcp: github, tool: delete_file }, effect: deny }
+  - { action: { mcp: github, tool: delete_repository }, effect: deny }
+  - { action: { mcp: github, tool: fork_repository }, effect: deny }
+  - { action: { mcp: github, tool: issue_write }, effect: deny }
+  - { action: { mcp: github, tool: merge_pull_request }, effect: deny }
+  - { action: { mcp: github, tool: pull_request_review_write }, effect: deny }
+  - { action: { mcp: github, tool: push_files }, effect: deny }
+  - { action: { mcp: github, tool: request_copilot_review }, effect: deny }
+  - { action: { mcp: github, tool: sub_issue_write }, effect: deny }
+  - { action: { mcp: github, tool: update_pull_request }, effect: deny }
+  - { action: { mcp: github, tool: update_pull_request_branch }, effect: deny }

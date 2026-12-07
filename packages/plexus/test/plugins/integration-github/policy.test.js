@@ -60,7 +60,7 @@ test(
     assert.deepEqual(pkg.agent_policy, example.agent_policy);
     assert.deepEqual(
       pkg.agent_policy
-        .filter((/** @type {any} */ r) => r.effect === "deny")
+        .filter((/** @type {any} */ r) => r.effect === "deny" && r.action.shell)
         .map((/** @type {any} */ r) => r.action.shell),
       DENIED,
     );
@@ -128,7 +128,14 @@ test(
         (/** @type {any} */ f) => f.name === "settings.json",
       ).content,
     );
-    settings.permissions.deny.push(...DENIED_BASH);
+    settings.permissions.deny.push(
+      ...DENIED_BASH,
+      ...pkg.agent_policy
+        .filter((/** @type {any} */ r) => r.action.mcp)
+        .map(
+          (/** @type {any} */ r) => `mcp__${r.action.mcp}__${r.action.tool}`,
+        ),
+    );
     settings.permissions.ask.push(...ASKED_BASH);
     const entry = {
       ...scenarioParams("permissions", base),
