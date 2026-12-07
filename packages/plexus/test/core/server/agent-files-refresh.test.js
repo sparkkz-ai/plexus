@@ -8,7 +8,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import YAML from "yaml";
-import { ROLES } from "../../../src/core/permissions/index.js";
+import { corePolicy, ROLES } from "../../../src/core/permissions/index.js";
+import { activePackages } from "../../../src/core/server/assembly.js";
 import { FIRST_PARTY_DIR } from "../../../src/core/server/plugins.js";
 import { commitFile, createMemorySecretStore } from "../../helpers/index.js";
 import {
@@ -288,3 +289,77 @@ test(
     assert.deepEqual(res.result.capabilities.whoami_env, expected);
   },
 );
+
+const GH_PLEXUS = plexusYaml("fake", "policy", [
+  "host-fake",
+  "runtime-policy",
+  "integration-github",
+]);
+
+test(
+  "iter:first-party-policy-1 an enabled first-party plugin's agent_policy reaches the worker permission files",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(h.configDir, "plexus.yaml", GH_PLEXUS, "seed");
+    await h.start({
+      secrets: createMemorySecretStore(),
+      plugins: POLICY_PLUGINS,
+    });
+    const worker = JSON.parse(await workerFile(h));
+    const shells = worker.policy
+      .filter((/** @type {any} */ r) => r.action?.shell?.[0] === "gh")
+      .map((/** @type {any} */ r) => r.action.shell.join(" "));
+    assert.equal(shells.length, 13, JSON.stringify(shells));
+    assert.ok(shells.includes("gh pr create"));
+  },
+);
+
+test(
+  "iter:first-party-policy-2 a first-party plugin that is not enabled adds no agent_policy",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(h.configDir, "plexus.yaml", POLICY_PLEXUS, "seed");
+    await h.start({
+      secrets: createMemorySecretStore(),
+      plugins: POLICY_PLUGINS,
+    });
+    assert.doesNotMatch(await workerFile(h), /"gh"/);
+  },
+);
+
+test("iter:first-party-policy-3 a package that is both first-party and installed counts once", () => {
+  const rule = { action: { shell: ["gh", "pr", "create"] }, effect: "deny" };
+  const first = {
+    id: "integration-github",
+    dir: "/bundled",
+    manifest: { agent_policy: [rule] },
+  };
+  const installed = [
+    {
+      id: "integration-github",
+      dir: "/installed",
+      manifest: { agent_policy: [rule] },
+    },
+    { id: "team-rules", dir: "/team", manifest: {} },
+  ];
+  const active = activePackages([first], installed);
+  assert.deepEqual(
+    active.map((p) => [p.id, p.dir]),
+    [
+      ["integration-github", "/installed"],
+      ["team-rules", "/team"],
+    ],
+  );
+  const policy = corePolicy(
+    "worker",
+    active.map((p) => ({ id: p.id, agent_policy: p.manifest.agent_policy })),
+  );
+  assert.equal(
+    policy.filter(
+      (r) => /** @type {any} */ (r.action).shell?.join(" ") === "gh pr create",
+    ).length,
+    1,
+  );
+});
