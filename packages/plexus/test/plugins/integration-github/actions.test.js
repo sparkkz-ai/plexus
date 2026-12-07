@@ -148,7 +148,7 @@ describe("IG-2 describe and actions.list", () => {
     assert.equal(d.timeouts?.poll, 120000);
   });
 
-  test("plan:IG-2-2 actions.list names pr.create, pr.merge, comment, review and push with their required target fields", async () => {
+  test("plan:IG-2-2 actions.list names pr.create, pr.merge, ci.rerun, comment, review and push with their required target fields", async () => {
     const { plugin, ctx, requests } = await started();
     const r = await plugin.actions.list({}, ctx);
     assert.equal(r.ok, true);
@@ -157,6 +157,7 @@ describe("IG-2 describe and actions.list", () => {
       r.actions.map((/** @type {any} */ a) => [a.name, a]),
     );
     assert.deepEqual(Object.keys(by).sort(), [
+      "ci.rerun",
       "comment",
       "pr.create",
       "pr.merge",
@@ -1226,6 +1227,162 @@ describe("PR-MERGE pr.merge", () => {
         [MERGE]: { status: Number(status), body: {} },
       });
       failed(await s.plugin.actions.send(draft, s.ctx), String(code));
+    }
+  });
+});
+
+describe("CI-RERUN ci.rerun", () => {
+  const RUN = `GET ${API}/repos/example-org/app/actions/runs/9001`;
+  const RERUN = `POST ${API}/repos/example-org/app/actions/runs/9001/rerun-failed-jobs`;
+  const TARGET = {
+    repo: "example-org/app",
+    run_id: 9001,
+    branch: "feature/node22",
+  };
+  const DRAFT = {
+    action: "ci.rerun",
+    target: TARGET,
+    content: "macOS unit job hung to its time limit",
+  };
+  /** A finished, failed run of the workflow "ci" on feature/node22. */
+  const run = (/** @type {Record<string, any>} */ over = {}) =>
+    ok({
+      id: 9001,
+      name: "ci",
+      status: "completed",
+      conclusion: "failure",
+      head_branch: "feature/node22",
+      head_sha: H,
+      html_url: "https://github.com/example-org/app/actions/runs/9001",
+      ...over,
+    });
+
+  test("plan:CI-RERUN-1 actions.list declares ci.rerun; a bad run_id, branch or content is invalid before any request", async () => {
+    const { plugin, ctx, requests } = await started();
+    const r = await plugin.actions.list({}, ctx);
+    const def = r.actions.find((/** @type {any} */ a) => a.name === "ci.rerun");
+    assert.deepEqual(def.target_schema.required, ["repo", "run_id", "branch"]);
+    assert.equal(def.target_schema.properties.run_id.type, "integer");
+    const cases = /** @type {any[][]} */ ([
+      [{ ...DRAFT, target: { ...TARGET, run_id: "9001" } }, "/target/run_id"],
+      [{ ...DRAFT, target: { ...TARGET, run_id: 0 } }, "/target/run_id"],
+      [
+        { ...DRAFT, target: { repo: TARGET.repo, run_id: 9001 } },
+        "/target/branch",
+      ],
+      [{ ...DRAFT, target: { ...TARGET, branch: "a b" } }, "/target/branch"],
+      [{ ...DRAFT, target: { ...TARGET, extra: 1 } }, "/target/extra"],
+      [{ ...DRAFT, content: "" }, "/content"],
+      [{ ...DRAFT, content: "two\nlines" }, "/content"],
+      [{ ...DRAFT, content: "x".repeat(201) }, "/content"],
+    ]);
+    for (const [draft, field] of cases) {
+      failed(await plugin.actions.validate(draft, ctx), "invalid", field);
+    }
+    assert.equal(requests.length, 0);
+  });
+
+  test("plan:CI-RERUN-2 validate passes a finished run that did not succeed, on the named branch", async () => {
+    for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+      const { plugin, ctx, requests } = await started({
+        [RUN]: run({ conclusion }),
+      });
+      assert.deepEqual(await plugin.actions.validate(DRAFT, ctx), {
+        ok: true,
+        target: TARGET,
+      });
+      assert.deepEqual(
+        requests.map((q) => `${q.method} ${q.url}`),
+        [RUN],
+      );
+    }
+  });
+
+  test("plan:CI-RERUN-3 validate refuses a missing run, another branch, an unfinished run and a successful run", async () => {
+    const cases = /** @type {any[][]} */ ([
+      [
+        { status: 404, body: {} },
+        "invalid",
+        "/target/run_id",
+        /was not found, or the token cannot see example-org\/app/,
+      ],
+      [
+        run({ head_branch: "main" }),
+        "invalid",
+        "/target/branch",
+        /is on main, not feature\/node22/,
+      ],
+      [
+        run({ status: "in_progress", conclusion: null }),
+        "conflict",
+        undefined,
+        /has not finished \(in_progress\)/,
+      ],
+      [
+        run({ status: "queued", conclusion: null }),
+        "conflict",
+        undefined,
+        /has not finished \(queued\)/,
+      ],
+      [
+        run({ conclusion: "success" }),
+        "conflict",
+        undefined,
+        /succeeded; there is nothing to rerun/,
+      ],
+    ]);
+    for (const [reply, code, field, reason] of cases) {
+      const { plugin, ctx } = await started({ [RUN]: reply });
+      const r = await plugin.actions.validate(DRAFT, ctx);
+      failed(r, code, field);
+      assert.match(r.reason, reason);
+    }
+  });
+
+  test("plan:CI-RERUN-4 preview names the run, the branch and the reason", async () => {
+    const { plugin, ctx } = await started({ [RUN]: run() });
+    assert.deepEqual(await plugin.actions.preview(DRAFT, ctx), {
+      ok: true,
+      preview: {
+        title:
+          "Rerun failed jobs of example-org/app run 9001 on feature/node22",
+        target_label: "example-org/app: feature/node22",
+        url: "https://github.com/example-org/app/actions/runs/9001",
+        lines: [
+          "macOS unit job hung to its time limit",
+          "ci: failure",
+          `Head ${H}`,
+        ],
+      },
+    });
+  });
+
+  test("plan:CI-RERUN-5 send posts rerun-failed-jobs with no body and returns the run URL, whether GitHub answers with an empty or a JSON body", async () => {
+    for (const reply of /** @type {any[]} */ ([
+      { status: 201, body: {} },
+      { status: 201 },
+    ])) {
+      const { plugin, ctx, requests } = await started({ [RERUN]: reply });
+      assert.deepEqual(await plugin.actions.send({ id: "r1", ...DRAFT }, ctx), {
+        ok: true,
+        url: "https://github.com/example-org/app/actions/runs/9001",
+        external_id: "9001",
+      });
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].body, undefined);
+      assert.equal(requests[0].headers.authorization, `Bearer ${TOKEN}`);
+    }
+  });
+
+  test("plan:CI-RERUN-6 send maps GitHub's refusals: 403 unauthorized, 404 and 422 invalid, 409 conflict", async () => {
+    for (const [status, code] of /** @type {any[][]} */ ([
+      [403, "unauthorized"],
+      [404, "invalid"],
+      [422, "invalid"],
+      [409, "conflict"],
+    ])) {
+      const { plugin, ctx } = await started({ [RERUN]: { status, body: {} } });
+      failed(await plugin.actions.send({ id: "r2", ...DRAFT }, ctx), code);
     }
   });
 });

@@ -1,6 +1,6 @@
 // integration-github actions (plugin/integration.md 4, 5 and 5.1): the
 // action list, validate, preview and send for pr.create, comment, review,
-// push and pr.merge.
+// push, pr.merge and ci.rerun.
 import path from "node:path";
 
 const WEB = "https://github.com";
@@ -97,6 +97,22 @@ const ACTIONS = Object.freeze([
       delete_branch: { type: "boolean" },
     }),
     content_schema: { type: "string", maxLength: 0 },
+  },
+  {
+    name: "ci.rerun",
+    summary:
+      "Rerun the failed jobs of a finished, unsuccessful workflow run on a branch; the content is a one-line reason",
+    target_schema: objectSchema(["repo", "run_id", "branch"], {
+      repo: REPO,
+      run_id: NUMBER,
+      branch: BRANCH,
+    }),
+    content_schema: {
+      type: "string",
+      minLength: 1,
+      maxLength: 200,
+      pattern: "^[^\\r\\n]+$",
+    },
   },
 ]);
 const DEFAULT_CONTENT = { type: "string", maxLength: 65536 };
@@ -285,6 +301,12 @@ export function createActions({ request, failure, fromOutcome, settings }) {
   /** @param {Record<string, any>} t */
   const pullPath = (t) => `/repos/${t.repo}/pulls/${t.number}`;
 
+  /** @param {Record<string, any>} t */
+  const runPath = (t) => `/repos/${t.repo}/actions/runs/${t.run_id}`;
+
+  /** @param {Record<string, any>} t */
+  const runUrl = (t) => `${WEB}/${t.repo}/actions/runs/${t.run_id}`;
+
   /**
    * Every entry of `key` across the pages of a list that reports
    * `total_count`, or the failure.
@@ -353,6 +375,18 @@ export function createActions({ request, failure, fromOutcome, settings }) {
     const why = failing.length > 0 ? "have not passed" : "are still running";
     return fail("conflict", `${label} checks ${why}: ${shown}${more}`);
   }
+
+  /**
+   * The workflow run of `t`, or the failure.
+   * @param {Ctx} ctx @param {Record<string, any>} t
+   */
+  const getRun = (ctx, t) =>
+    get(ctx, runPath(t), () =>
+      invalid(
+        `run ${t.run_id} was not found, or the token cannot see ${t.repo}`,
+        "/target/run_id",
+      ),
+    );
 
   /** @type {Record<string, (ctx: Ctx, t: Record<string, any>, content: any) => Promise<Record<string, any>>>} */
   const validators = {
@@ -502,6 +536,30 @@ export function createActions({ request, failure, fromOutcome, settings }) {
         },
       };
     },
+
+    async "ci.rerun"(ctx, t) {
+      const r = await getRun(ctx, t);
+      if ("failed" in r) return r.failed;
+      const run = r.body;
+      const label = `${t.repo} run ${t.run_id}`;
+      const head = String(run?.head_branch ?? "");
+      if (head !== t.branch) {
+        return invalid(
+          `${label} is on ${head}, not ${t.branch}`,
+          "/target/branch",
+        );
+      }
+      if (run?.status !== "completed") {
+        return fail("conflict", `${label} has not finished (${run?.status})`);
+      }
+      if (run?.conclusion === "success") {
+        return fail(
+          "conflict",
+          `${label} succeeded; there is nothing to rerun`,
+        );
+      }
+      return { ok: true, target: t };
+    },
   };
 
   /** @type {Record<string, (ctx: Ctx, t: Record<string, any>, content: any) => Promise<Record<string, any>>>} */
@@ -608,6 +666,25 @@ export function createActions({ request, failure, fromOutcome, settings }) {
         ...(warnings.length > 0 ? { warnings } : {}),
       };
     },
+    async "ci.rerun"(ctx, t, content) {
+      const r = await getRun(ctx, t);
+      if ("failed" in r) return r;
+      const run = r.body;
+      return {
+        title:
+          `Rerun failed jobs of ${t.repo} run ${t.run_id} on ${t.branch}`.slice(
+            0,
+            200,
+          ),
+        target_label: `${t.repo}: ${t.branch}`,
+        url: runUrl(t),
+        lines: [
+          String(content),
+          `${String(run?.name ?? "workflow")}: ${String(run?.conclusion ?? "")}`,
+          `Head ${String(run?.head_sha ?? "")}`,
+        ],
+      };
+    },
   };
 
   /** @param {Record<string, any>} t @param {any} pr */
@@ -639,7 +716,11 @@ export function createActions({ request, failure, fromOutcome, settings }) {
         ),
       };
     }
-    if (res.ok) return { body: res.status === 204 ? null : await res.json() };
+    if (res.ok) {
+      return {
+        body: res.status === 204 ? null : await res.json().catch(() => null),
+      };
+    }
     const o = failure(res);
     if ("retryAfter" in o) return { failed: fromOutcome(o) };
     const reason = `GitHub answered ${res.status}`;
@@ -778,6 +859,12 @@ export function createActions({ request, failure, fromOutcome, settings }) {
         external_id: sha,
         ...(already ? { already_existed: true } : {}),
       };
+    },
+
+    async "ci.rerun"(ctx, t) {
+      const r = await post(ctx, `${runPath(t)}/rerun-failed-jobs`, undefined);
+      if ("failed" in r) return r.failed;
+      return { ok: true, url: runUrl(t), external_id: String(t.run_id) };
     },
   };
 
