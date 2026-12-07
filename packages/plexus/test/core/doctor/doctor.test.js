@@ -515,6 +515,27 @@ test("plan:OP-3a-8 config: plexus.yaml, keys of plugins not installed, git_commi
   assert.match(errors[0].fix, /^Edit .*plexus\.yaml/);
 });
 
+test("behaviour:DOCTOR-PLUGIN-1 config: plugins.<id> of an enabled first-party plugin is not reported as not installed", async (t) => {
+  const f = await install(t);
+  await fs.writeFile(
+    path.join(f.configDir, "plexus.yaml"),
+    `${PLEXUS_YAML.replace("[host-fake, runtime-fake]", "[host-fake, runtime-fake, integration-github]")}`,
+  );
+  await f.write(
+    path.join(f.configDir, "config", "settings.yaml"),
+    "plugins:\n  integration-github:\n    me: example-user\n  integration-jira:\n    site: example.com\n",
+  );
+  const r = await f.run();
+  const warns = of(r, "config")
+    .filter((x) => x.severity === "warn")
+    .map((x) => x.message);
+  assert.equal(warns.length, 1);
+  assert.match(
+    warns[0],
+    /plugins\.integration-jira is set but plugin integration-jira is not installed/,
+  );
+});
+
 test("plan:OP-3a-9 git_uncommitted: only while the server is stopped", async (t) => {
   const f = await install(t);
   await fs.appendFile(path.join(f.configDir, "plexus.yaml"), "# note\n");
