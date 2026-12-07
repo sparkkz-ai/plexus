@@ -81,7 +81,7 @@ Tests use an injected clock and id generator, temporary folders and an in-memory
 
 ## Releasing
 
-The mechanics are in [release.md](release.md): three npm packages published from one workflow with trusted publishing, then a GitHub Release. In short: set the versions, move `CHANGELOG.md`'s Unreleased entries under the new version, run `node scripts/check-release-version.mjs v<version>`, merge, dry-run the Release workflow, tag `v<version>`.
+The mechanics are in [release.md](release.md): three npm packages published from one workflow with trusted publishing, then a GitHub Release. In short: set the versions, run `npm run changelog` and move `CHANGELOG.md`'s Unreleased entries under the new version, run `node scripts/check-release-version.mjs v<version>`, merge, dry-run the Release workflow, tag `v<version>`.
 
 Not decided yet:
 

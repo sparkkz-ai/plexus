@@ -26,7 +26,7 @@ Uncertain, check before relying on it:
 ## Cut a release
 
 1. Pick the version, for example `0.1.1`. Set `version` to it in the `package.json` of all three packages, and set the SDK dependency in `packages/plexus/package.json` to the same version.
-2. Move the Unreleased entries in `CHANGELOG.md` under a new `## [0.1.1]` heading.
+2. Run `npm run changelog` to fold the fragments in `changes/` into `## [Unreleased]` of `CHANGELOG.md`, then move the Unreleased entries under a new `## [0.1.1]` heading.
 3. Run `node scripts/check-release-version.mjs v0.1.1`. It must print nothing and exit 0.
 4. Open a pull request, get CI green and merge it.
 5. Dry run: in GitHub, Actions, Release, Run workflow on `main` with `dry_run` left on. All three `npm publish --dry-run` steps must pass. Nothing is published. A manual run publishes only when started on a `v*` tag with `dry_run` off; on a branch it is always a dry run, and a dry run creates no Release.

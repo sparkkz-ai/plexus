@@ -79,7 +79,7 @@ Questions go to the session that started you with `orca orchestration ask`; end 
 
 - `spec/README.md`: spec reading order and name owners. `spec/plan/`: items, execution rules and the brief template (item runs only).
 - `docs/user-guide.md` (everyday use), `docs/operations-guide.md` (install layout, launchd, tray, backup, troubleshooting), `docs/development.md` (working on Plexus through Plexus), `docs/plugin-author-guide.md`, `docs/release.md`, `CHANGELOG.md`.
-- A changed user-visible behaviour updates `docs/` and `CHANGELOG.md` (Unreleased) in the same pull request. `npm run check:docs` verifies every `plexus ...` command written in `docs/*.md` against the registry.
+- A changed user-visible behaviour updates `docs/` and adds a changelog fragment `changes/<name>.md` (format in `changes/README.md`; never edit `CHANGELOG.md` directly) in the same pull request. `npm run check:docs` verifies every `plexus ...` command written in `docs/*.md` against the registry.
 
 ## Models
 
