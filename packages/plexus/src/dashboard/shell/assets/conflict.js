@@ -2,6 +2,8 @@
 
 import * as api from "./api.js";
 import { h, shortId } from "./dom.js";
+import { errorText } from "./errors.js";
+import { showToast } from "./toasts.js";
 
 /**
  * "3 s ago" and the like, for the latest change.
@@ -155,4 +157,91 @@ export async function saveEdit(options, onError) {
       rev = String(err.details.current_rev ?? rev);
     }
   }
+}
+
+/**
+ * @typedef {object} FieldsOptions
+ * @property {string} command `job.setFields`.
+ * @property {{ id: string, rev: number | string }} job The job as loaded.
+ * @property {(job: any) => Record<string, unknown> | null} build The
+ *   arguments (without `expect_rev`) for a job state; null when the change
+ *   no longer applies to it.
+ * @property {() => Promise<any>} reload Loads the current job (`job.show`).
+ *
+ * @typedef {{ status: "saved", result: any }
+ *   | { status: "stale", message: string }
+ *   | { status: "failed", err: unknown }} FieldsOutcome
+ */
+
+/**
+ * Sends a small field edit with `expect_rev`. On a `conflict` it reloads the
+ * job and sends the edit once more, rebuilt for the current state, when the
+ * change still applies. It never retries a second conflict: the outcome is
+ * `stale` with a message to show.
+ * @param {FieldsOptions} options
+ * @returns {Promise<FieldsOutcome>}
+ */
+export async function saveFields(options) {
+  /** @param {Record<string, unknown>} args @param {unknown} rev */
+  const send = (args, rev) =>
+    api.write(options.command, { ...args, expect_rev: rev });
+  const first = options.build(options.job);
+  if (first === null) return { status: "saved", result: undefined };
+  try {
+    const { result } = await send(first, options.job.rev);
+    return { status: "saved", result };
+  } catch (err) {
+    if (!(err instanceof api.ApiError) || err.code !== "conflict") {
+      return { status: "failed", err };
+    }
+  }
+  let fresh;
+  try {
+    fresh = await options.reload();
+  } catch (err) {
+    return { status: "failed", err };
+  }
+  const again = options.build(fresh);
+  if (again === null) {
+    return {
+      status: "stale",
+      message: `Not saved: ${options.job.id} changed meanwhile and this change no longer applies.`,
+    };
+  }
+  try {
+    const { result } = await send(again, fresh.rev);
+    return { status: "saved", result };
+  } catch (err) {
+    if (err instanceof api.ApiError && err.code === "conflict") {
+      return {
+        status: "stale",
+        message: `Not saved: ${options.job.id} changed again while saving. Try again.`,
+      };
+    }
+    return { status: "failed", err };
+  }
+}
+
+/**
+ * Shows the toast for a field edit that did not save. A network failure and
+ * a 401 are reported elsewhere.
+ * @param {FieldsOutcome} out
+ * @param {string} thing What a `not_found` refers to ("Job node22").
+ * @returns {boolean} True when the edit saved.
+ */
+export function reportFields(out, thing) {
+  if (out.status === "saved") return true;
+  if (out.status === "stale") {
+    showToast(out.message, { error: true });
+  } else if (out.err instanceof api.ApiError) {
+    if (out.err.status !== 401) {
+      showToast(
+        errorText({ ...out.err, message: out.err.message }, { thing }),
+        { error: true },
+      );
+    }
+  } else if (!(out.err instanceof api.NetworkError)) {
+    showToast(String(out.err), { error: true });
+  }
+  return false;
 }
