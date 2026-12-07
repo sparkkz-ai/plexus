@@ -13,7 +13,7 @@ import { itemEvent, upsertItem } from "./items/upsert.js";
  * @typedef {{ id: string, status: string, refs: Record<string, string>[] }} OpenJob
  *
  * @typedef {object} PollDeps
- * @property {{ call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>> }} plugins
+ * @property {{ call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>>, capabilities?(id: string): Record<string, unknown> }} plugins
  * @property {(pluginId: string) => Record<string, unknown> | undefined} [configFor]
  *   The plugin's settings, `plugins.<plugin id>`.
  * @property {(system: string) => OpenJob[] | Promise<OpenJob[]>} [openJobs]
@@ -273,6 +273,10 @@ export function pollJob(deps, pluginId) {
   }
 
   return async (run) => {
+    // The entry exists for every integration, because a plugin enabled or
+    // recovered after the scheduler started is described too late to add it.
+    // A plugin that declares no poll is not called: the run ends `ok`.
+    if (deps.plugins.capabilities?.(pluginId).poll === false) return;
     for (let n = 0; n <= MORE_LIMIT; n++) {
       if (run.signal?.aborted) return;
       if (!(await once(run))) return;

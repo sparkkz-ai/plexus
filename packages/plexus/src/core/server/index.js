@@ -553,11 +553,7 @@ export async function startServer(options) {
       }),
       declared: () => [
         ...(supervisor?.ids() ?? [])
-          .filter(
-            (id) =>
-              supervisor?.info(id).interface === "integration" &&
-              supervisor.capabilities(id).poll === true,
-          )
+          .filter((id) => supervisor?.info(id).interface === "integration")
           .map((id) => pollEntry(id)),
         ...packages.flatMap((p) =>
           (p.manifest.schedules ?? []).map((/** @type {any} */ s) =>
