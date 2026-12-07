@@ -36,7 +36,8 @@ const SECRET_STORE = Object.freeze([
 const NOTE = Object.freeze({
   prefix: "prefix only",
   file: "file tools only",
-  mcpFolder: "folder form denies only servers named in ~/.claude.json",
+  mcpFolder:
+    "folder form denies only servers named in ~/.claude.json and enabled plugins; claude.ai connector servers and servers Claude Code adds itself are not covered",
   mcpAllow: "an allow for every MCP server is not written",
   reviewer: "asked, not denied",
 });
@@ -205,6 +206,63 @@ function readClaudeJson(home) {
 }
 
 /**
+ * Deny rules for the MCP servers of the plugins enabled in Claude Code's
+ * `settings.json`. A plugin server's tools are `mcp__plugin_<plugin>_<server>__<tool>`,
+ * so the rule is `mcp__plugin_<plugin>_<server>`. Servers come from the plugin's
+ * `.mcp.json` (wrapped in `mcpServers` or bare) and from `mcpServers` in its
+ * `.claude-plugin/plugin.json`. Unreadable files give no rules.
+ * @param {string} configDir Claude Code's config folder (`~/.claude`)
+ * @returns {string[]}
+ */
+function pluginServerRules(configDir) {
+  /** @param {string} file @returns {Record<string, any> | null} */
+  const readJson = (file) => {
+    try {
+      const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+      return isObject(doc) ? doc : null;
+    } catch {
+      return null;
+    }
+  };
+  const enabled = readJson(path.join(configDir, SETTINGS_FILE))?.enabledPlugins;
+  const installed = readJson(
+    path.join(configDir, "plugins", "installed_plugins.json"),
+  )?.plugins;
+  if (!isObject(enabled) || !isObject(installed)) return [];
+  const safe = (/** @type {string} */ n) => n.replace(/[^A-Za-z0-9_-]/g, "_");
+  const rules = new Set();
+  for (const key of Object.keys(enabled).sort()) {
+    if (enabled[key] !== true) continue;
+    const entries = Array.isArray(installed[key]) ? installed[key] : [];
+    for (const entry of entries) {
+      const dir =
+        isObject(entry) && isString(entry.installPath)
+          ? entry.installPath
+          : null;
+      if (!dir) continue;
+      const manifest = readJson(
+        path.join(dir, ".claude-plugin", "plugin.json"),
+      );
+      const plugin = isString(manifest?.name)
+        ? manifest.name
+        : key.split("@")[0];
+      const mcp = readJson(path.join(dir, ".mcp.json"));
+      const maps = [
+        isObject(mcp?.mcpServers) ? mcp.mcpServers : mcp,
+        manifest?.mcpServers,
+      ].filter(isObject);
+      for (const map of maps) {
+        for (const server of Object.keys(map)) {
+          if (isObject(map[server]))
+            rules.add(`mcp__plugin_${safe(plugin)}_${safe(server)}`);
+        }
+      }
+    }
+  }
+  return [...rules].filter((r) => !PLEXUS_MCP.includes(r)).sort();
+}
+
+/**
  * Each `mcpServers` map in `~/.claude.json`: the user's, then each project's
  * in key order.
  * @param {Record<string, any> | null} doc
@@ -248,8 +306,9 @@ function serverDefinition(doc, name) {
  * The launch and folder forms for one role (runtime.md 4.2 and 6).
  * @param {any} p checked permissions params
  * @param {() => Record<string, any> | null} claudeJson the user's `~/.claude.json`
+ * @param {() => string[]} [pluginServers] deny rules for enabled plugins' servers
  */
-function buildPermissions(p, claudeJson) {
+function buildPermissions(p, claudeJson, pluginServers = () => []) {
   const readOnly = p.role === "poll" || p.role === "reviewer";
   /** @type {Record<string, string>} */
   const roots = {
@@ -320,6 +379,7 @@ function buildPermissions(p, claudeJson) {
         ...knownServers(doc)
           .filter((n) => !except.includes(n))
           .map((n) => `mcp__${n}`),
+        ...pluginServers().filter((r) => !except.includes(r)),
       );
       unmapped.push({ rule, note: NOTE.mcpFolder });
       if (p.role === "reviewer") unmapped.push({ rule, note: NOTE.reviewer });
@@ -485,10 +545,17 @@ const removeDir = (dir) =>
 
 /**
  * The plugin implementation for `serve` (plexus-plugin-sdk).
- * @param {{homedir?: () => string}} [deps] `homedir` locates `~/.claude.json`
+ * @param {{homedir?: () => string, env?: Record<string, string | undefined>}} [deps]
+ *   `homedir` locates `~/.claude.json` and `~/.claude`; `env` supplies
+ *   `CLAUDE_CONFIG_DIR`, which replaces `~/.claude`
  */
 export function createPlugin(deps = {}) {
   const homedir = deps.homedir ?? os.homedir;
+  const env = deps.env ?? process.env;
+  const claudeDir = () =>
+    env.CLAUDE_CONFIG_DIR
+      ? path.resolve(env.CLAUDE_CONFIG_DIR)
+      : path.join(homedir(), ".claude");
   /** @type {any} */
   let cfg = {};
   let pluginDir = process.env.PLEXUS_PLUGIN_DIR ?? "";
@@ -570,7 +637,11 @@ export function createPlugin(deps = {}) {
     async permissions(params) {
       const problem = checkPermissionsParams(params);
       if (problem) return problem;
-      return buildPermissions(params, () => readClaudeJson(homedir()));
+      return buildPermissions(
+        params,
+        () => readClaudeJson(homedir()),
+        () => pluginServerRules(claudeDir()),
+      );
     },
 
     /**

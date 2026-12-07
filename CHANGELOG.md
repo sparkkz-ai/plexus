@@ -28,6 +28,8 @@ Changes since 0.1.0, from the iteration phase of real use.
 ### Fixed
 
 - The `agent_policy` rules of an enabled first-party plugin (for example the `gh` write denies of `integration-github`) now reach the agent permission files and `doctor`'s `permissions` check; before, only installed packages' rules did.
+- Agent-run sources: a poll run now gets its schedule's `mcp_read` tools (`allow_mcp`) in its launch permissions; before, the core never sent them to the runtime. Launch files for a poll run with `mcp_read` are written under a subfolder of `.plexus/permissions/<runtime>/poll/` named by a hash of the list.
+- `runtime-claude-code`: the folder-form MCP deny now also covers the servers of enabled Claude Code plugins (`mcp__plugin_<plugin>_<server>`, read from `enabledPlugins`, `installed_plugins.json` and each plugin's `.mcp.json`), so Orca workers no longer get plugin servers such as Slack. `CLAUDE_CONFIG_DIR` replaces `~/.claude`. The Plexus plugin's own server stays allowed.
 - Slack poll timeouts and rate limits; stale plugin forms after enable or disable; the card popup printing "null"; the tray quitting silently.
 
 ## [0.1.0]
