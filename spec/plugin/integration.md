@@ -7,7 +7,7 @@ The integration's name (README 1) is `ref.system`, the action's `integration` an
 ## 1. Configuration and secrets
 
 - Settings live under `plugins.<plugin id>` and are validated by the package's config schema before `init` (layers.md 4).
-- Polling runs as the scheduler entry `poll:<plugin id>`. Its default interval is the capability `poll_interval` (default `15m`); the user overrides it with the setting `schedules.poll:<plugin id>` (data spec, `config.md` sections 3 and 4). The scheduler never runs it more often than `poll_min_interval_s`.
+- Polling runs as the scheduler entry `poll:<plugin id>`, which exists for every integration, including one enabled or recovered after the server started. A run for a plugin whose `describe` declares `capabilities.poll: false` ends `ok` without calling the plugin. Its default interval is the capability `poll_interval` (default `15m`); the user overrides it with the setting `schedules.poll:<plugin id>` (data spec, `config.md` sections 3 and 4). The scheduler never runs it more often than `poll_min_interval_s`.
 - Secrets are named in the manifest and arrive in `init.secrets`. A plugin must not read secrets from its environment or files.
 - `init` should check credentials with one cheap call and return `unauthorized` if they are rejected; it must not fail for `unavailable`, so a network outage at start-up does not disable the plugin.
 

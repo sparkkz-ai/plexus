@@ -28,6 +28,7 @@ Changes since 0.1.0, from the iteration phase of real use.
 
 ### Fixed
 
+- Scheduler: a poll run for an integration whose `describe` declares `capabilities.poll: false` (such as `integration-jira`) ends `ok` without calling the plugin, so it no longer fails every 15 minutes with `unsupported`.
 - Agent-run sources: a poll run now gets its schedule's `mcp_read` tools in its launch permissions; before, the core never sent them to the runtime. Launch files for a poll run with `mcp_read` are written under a subfolder of `.plexus/permissions/<runtime>/poll/` named by a hash of the list.
 - The `agent_policy` rules of an enabled first-party plugin (for example the `gh` write denies of `integration-github`) now reach the agent permission files and `doctor`'s `permissions` check; before, only installed packages' rules did.
 - Agent-run sources: a poll run now gets its schedule's `mcp_read` tools (`allow_mcp`) in its launch permissions; before, the core never sent them to the runtime. Launch files for a poll run with `mcp_read` are written under a subfolder of `.plexus/permissions/<runtime>/poll/` named by a hash of the list.

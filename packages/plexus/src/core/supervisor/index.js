@@ -100,6 +100,7 @@ export const PROTOCOL = 1;
  *   detail?: string,
  *   instance: PluginInstance | null,
  *   declaredTimeouts?: Record<string, unknown>,
+ *   capabilities?: Record<string, unknown>,
  *   log: ReturnType<typeof createPluginLog>,
  *   starting: Promise<void> | null,
  *   stopping: boolean,
@@ -416,6 +417,9 @@ export function createSupervisor(options) {
       await giveUp("disabled", "identity_mismatch");
       return;
     }
+    if (isRecord(described.capabilities)) {
+      rec.capabilities = described.capabilities;
+    }
     if (isRecord(described.timeouts)) {
       rec.declaredTimeouts = described.timeouts;
     }
@@ -519,6 +523,15 @@ export function createSupervisor(options) {
     /** @param {string} id */
     has(id) {
       return records.has(id);
+    },
+    /**
+     * The `capabilities` the plugin returned from its last `describe`; empty
+     * until it has been described.
+     * @param {string} id
+     * @returns {Record<string, unknown>}
+     */
+    capabilities(id) {
+      return record(id).capabilities ?? {};
     },
     /** Plugin ids in configuration order. */
     ids() {
