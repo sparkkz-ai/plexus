@@ -13,6 +13,7 @@ Changes since 0.1.0, from the iteration phase of real use.
 - Orchestrator: `plexus session start-orchestrator` and the Start orchestrator button (an `orchestrator` model tier), `--replace` and the New orchestrator session button for a hand-over to a fresh session, the `/takeover` skill, and a `triage` skill that turns raw inbox items into readable job cards by the user's playbook (a fragment under `custom/fragments/`).
 - Settings: schema-driven plugin settings forms with secret rows, plugin state and sign-in in the dashboard; `plugins.<id>.*` can be set with `plexus config set`.
 - `integration-slack`: sign-in with OAuth (loopback PKCE, refresh), `backfill_hours`, and a poll that works without `search:read` (watched channels, direct and group conversations).
+- `integration-jira`: a poll for issues assigned to you and issues tracked by open jobs, with `assigned`, `status_changed` and `commented` events from other people, and Basic authentication for a `<email>:<api token>` token (Jira Cloud).
 - `integration-github`: options `watch`, `ignore_authors` and `own_pr_events`; a failed poll names its cause.
 - Plugins: first-party fragments are loaded, so a worker on Orca learns to register itself; `plexus plugin oauth-start`, `oauth-status` and `oauth-sign-out`; `schedule.list` shows `last_error`; enabling a plugin and a finished sign-in poll at once.
 - Mail: unacknowledged messages are re-noticed to a live recipient (`delivery.renotice_after`, `delivery.renotice_max`).
