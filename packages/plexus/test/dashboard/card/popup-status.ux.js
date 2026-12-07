@@ -118,3 +118,102 @@ test("ux:UX-board-popup-03 the popup's type select lists the job types and chang
   );
   await waitFor(async () => (await select.inputValue()) === "task", "select");
 });
+
+/**
+ * Makes the next `job.setFields` from the page meet a stale `expect_rev`: the
+ * route runs `change` against the server, then lets the request through.
+ * @param {import("../harness/index.js").PairedPage} ux
+ * @param {() => Promise<void>} change
+ */
+async function staleOnce(ux, change) {
+  let first = true;
+  await ux.page.route("**/api/cmd/job.setFields", async (route) => {
+    if (first) {
+      first = false;
+      await change();
+    }
+    await route.continue();
+  });
+}
+
+test("ux:UX-board-popup-04 a stale type change is reloaded and sent again when it still applies, and says so when it does not", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", { id: "a", title: "Job a", type: "alert" });
+  await waitFor(
+    async () =>
+      (await ok(ux, "job.show", { id: "a" })).sections.Log.includes("created"),
+    "a's Log renders",
+  );
+  await page.goto(`${baseUrl}/#/board`);
+  await page.goto(`${baseUrl}/#/card/job:a`);
+  const popup = page.getByTestId("popup");
+  const select = popup.getByRole("combobox", { name: "Type" });
+  await select.waitFor();
+
+  // Another writer changes the job between the popup's load and the edit.
+  await staleOnce(ux, async () => {
+    await ok(ux, "job.setFields", { id: "a", add_labels: ["other"] });
+  });
+  await select.selectOption("task");
+  await waitFor(
+    async () => (await ok(ux, "job.show", { id: "a" })).type === "task",
+    "the retry changed the type",
+  );
+  assert.deepEqual((await ok(ux, "job.show", { id: "a" })).labels, ["other"]);
+  assert.equal(await page.locator("[data-toast].px-toast-error").count(), 0);
+
+  // The other writer already made the same change: nothing to send again.
+  await page.unroute("**/api/cmd/job.setFields");
+  await staleOnce(ux, async () => {
+    await ok(ux, "job.setFields", { id: "a", type: "fyi" });
+  });
+  await select.selectOption("fyi");
+  const toast = page.locator("[data-toast].px-toast-error");
+  await toast.waitFor();
+  assert.match(
+    (await toast.textContent()) ?? "",
+    /Not saved: a changed meanwhile and this change no longer applies/,
+  );
+  assert.equal((await ok(ux, "job.show", { id: "a" })).type, "fyi");
+  await waitFor(async () => (await select.inputValue()) === "fyi", "select");
+});
+
+test("ux:UX-board-popup-05 a stale label change is rebuilt for the current labels and sent again", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", { id: "a", title: "Job a", labels: ["one"] });
+  await waitFor(
+    async () =>
+      (await ok(ux, "job.show", { id: "a" })).sections.Log.includes("created"),
+    "a's Log renders",
+  );
+  await page.goto(`${baseUrl}/#/board`);
+  await page.goto(`${baseUrl}/#/card/job:a`);
+  const popup = page.getByTestId("popup");
+  const input = popup.getByRole("combobox", { name: "Add label" });
+  await input.waitFor();
+
+  await staleOnce(ux, async () => {
+    await ok(ux, "job.setFields", { id: "a", add_labels: ["two"] });
+  });
+  await input.fill("three");
+  await input.press("Enter");
+  await waitFor(
+    async () =>
+      (await ok(ux, "job.show", { id: "a" })).labels.includes("three"),
+    "the retry added the label",
+  );
+  assert.deepEqual([...(await ok(ux, "job.show", { id: "a" })).labels].sort(), [
+    "one",
+    "three",
+    "two",
+  ]);
+  assert.equal(await page.locator("[data-toast].px-toast-error").count(), 0);
+});
