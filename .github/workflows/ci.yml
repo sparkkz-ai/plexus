@@ -63,7 +63,9 @@ jobs:
       # Pull requests schedule only Node 22.13.0 on Linux and Windows, and skip
       # the tests when the change is only Markdown or text files (the lint,
       # check:spec, spec-frozen and dco jobs still run). Every push to main runs
-      # all six legs.
+      # all six legs. A macOS leg cancelled with no steps and "The job was not
+      # acquired by Runner of type hosted" never started: GitHub had no macOS
+      # arm64 runner free. timeout-minutes cannot limit that wait; rerun it.
       - id: gate
         shell: bash
         env:
