@@ -208,6 +208,9 @@ const context = {
   chatAbout(text) {
     chat?.compose(text);
   },
+  closePopup() {
+    if (overlay) location.hash = mainHash;
+  },
   replaceHash(hash) {
     history.replaceState(null, "", hash);
     mainHash = hash;
@@ -373,7 +376,7 @@ function render() {
   const route = parseRoute(location.hash);
   if (route.unknown) showToast("Page not found");
   const view = viewFor(route.name);
-  if (view.overlay) {
+  if (typeof view.overlay === "function" ? view.overlay(route) : view.overlay) {
     if (!current) mountMain(parseRoute("#/board"), "#/board");
     openOverlay(view, route);
     return;

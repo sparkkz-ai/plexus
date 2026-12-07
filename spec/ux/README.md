@@ -40,7 +40,7 @@ The dashboard is one plain web page served by the server at `/`, for any browser
     #/card/<card-id>   Card popup, over the current screen
   #/inbox            Inbox list
   #/outbox           Outbox list
-    #/action/<id>      Approval view
+    #/action/<id>      Approval view, a popup over the current screen
   #/sessions         Sessions and runs
   #/settings/<tab>   Settings: policy | plugins | credentials | storage | backup | doctor | board | proposals | appearance
     #/proposal/<id>    Config proposal view
@@ -58,7 +58,7 @@ The dashboard is one plain web page served by the server at `/`, for any browser
 | Card popup | Click or Enter on a tile; needs-you item; link `#/card/<id>` | `board.md` §3.2 |
 | Inbox | Header tab; the To triage strip on the board | `inbox-outbox.md` §1 |
 | Outbox | Header tab | `inbox-outbox.md` §2 |
-| Approval view | Outbox row; needs-you item; tray "Open in dashboard"; card popup action row | `inbox-outbox.md` §3 |
+| Approval view | Outbox row; needs-you item; tray "Open in dashboard"; card popup action row; board Outbox card; link `#/action/<id>` (a popup over the screen it was opened from, over the Board when the link is opened directly); the tray's window mode is a page, not a popup | `inbox-outbox.md` §3 |
 | Sessions | Header tab; popup Sessions section; needs-you item `failed_delivery` | `sessions-chat.md` §1 |
 | Chat panel | Header "Chat"; key `c`; needs-you item `question` | `sessions-chat.md` §2 |
 | Settings | Header gear; needs-you items that point to a tab | `settings.md` §1 |
@@ -156,7 +156,7 @@ Refresh reloads the open screen and runs the integration polls. It first refetch
 
 ## 4. Global layout
 
-- Desktop (width ≥ 1024 px): header, then the screen. The chat panel, when open, takes a right column 380 px wide, and the screen narrows. The card popup is a modal dialog 720 px wide, centred, max height 90 vh.
+- Desktop (width ≥ 1024 px): header, then the screen. The chat panel, when open, takes a right column 380 px wide, and the screen narrows. The card popup and the approval popup are modal dialogs 720 px wide, centred, max height 90 vh.
 - Tablet (640–1023 px): as desktop; the chat panel overlays the screen instead of narrowing it.
 - Phone (< 640 px): see §11.
 
