@@ -221,6 +221,7 @@ test("plan:SC-1a-2 core entries and their defaults match config.md section 4", (
       ["core:backup-check", "6h", null, false],
       ["core:size-report", "6h", null, false],
       ["core:sessions-reconcile", "1m", null, false],
+      ["core:worktree-sweep", "15m", null, false],
       ["core:delivery", "1m", null, false],
       ["core:timers", "1m", null, false],
       ["core:refs-refresh", "30m", null, true],

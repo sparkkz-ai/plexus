@@ -277,7 +277,7 @@ Names this specification adds that other specs will use. The design's own names 
 | Actor strings (section 4) | Who caused a change | events, commits, API |
 | Event types (state.md, section 4) | Events catalogue; the only list of event types | API (SSE), behaviour, UX |
 | Intake event types `seen`, `changed`, `left_set`, `returned`, `accepted`, `dismissed`, `restored` | Inbox item history | behaviour |
-| Scheduler entry ids `core:archive`, `core:retention`, `core:backup-check`, `core:size-report`, `core:sessions-reconcile`, `core:delivery`, `core:timers`, `core:refs-refresh`, `poll:<plugin-id>`, `source:<package-id>/<name>` | Scheduler entries | behaviour, API, plugin |
+| Scheduler entry ids `core:archive`, `core:retention`, `core:backup-check`, `core:size-report`, `core:sessions-reconcile`, `core:worktree-sweep`, `core:delivery`, `core:timers`, `core:refs-refresh`, `poll:<plugin-id>`, `source:<package-id>/<name>` | Scheduler entries | behaviour, API, plugin |
 | Settings keys (config.md, section 3), `retention.*` keys | Configuration; the only key list | API, behaviour, UX |
 | `PLEXUS_DATA`, `PLEXUS_CONFIG_DIR`, `PLEXUS_CONFIG__<PATH>`, `PLEXUS_SECRET_<NAME>` | Environment variables | install, API, plugin |
 | Secret store accounts `user-token`, `secret:<name>` | Secret store layout | install, plugin |

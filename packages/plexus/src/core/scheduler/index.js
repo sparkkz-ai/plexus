@@ -106,6 +106,12 @@ export const CORE_ENTRIES = Object.freeze(
         working_hours: false,
       },
       {
+        id: "core:worktree-sweep",
+        owner: "core",
+        interval: "15m",
+        working_hours: false,
+      },
+      {
         id: "core:delivery",
         owner: "core",
         interval: "1m",
