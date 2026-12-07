@@ -528,6 +528,318 @@
         }
       },
       "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/search?jql=(assignee%20%3D%20currentUser()%20AND%20statusCategory%20!%3D%20Done)%20ORDER%20BY%20updated%20DESC&fields=summary,status,updated&maxResults=100&startAt=0"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8",
+          "date": "Sun, 29 Nov 2026 09:00:00 GMT"
+        },
+        "body": {
+          "startAt": 0,
+          "maxResults": 100,
+          "total": 4,
+          "issues": [
+            {
+              "key": "ABC-12",
+              "fields": {
+                "summary": "Use Node 22 in CI",
+                "status": {
+                  "name": "In Progress",
+                  "statusCategory": {
+                    "key": "indeterminate",
+                    "name": "In Progress"
+                  }
+                },
+                "updated": "2026-11-29T21:50:00.000+1300"
+              }
+            },
+            {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades",
+                "status": {
+                  "name": "To Do",
+                  "statusCategory": {
+                    "key": "new",
+                    "name": "To Do"
+                  }
+                },
+                "updated": "2026-11-28T10:00:00.000+1300"
+              }
+            },
+            {
+              "key": "ABC-31",
+              "fields": {
+                "summary": "Pin the Node version",
+                "status": {
+                  "name": "To Do",
+                  "statusCategory": {
+                    "key": "new",
+                    "name": "To Do"
+                  }
+                },
+                "updated": "2026-11-28T11:00:00.000+1300"
+              }
+            },
+            {
+              "key": "ABC-40",
+              "fields": {
+                "summary": "Review the runbook",
+                "status": {
+                  "name": "To Do",
+                  "statusCategory": {
+                    "key": "new",
+                    "name": "To Do"
+                  }
+                },
+                "updated": "2026-11-28T12:00:00.000+1300"
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/search?jql=(assignee%20%3D%20currentUser()%20AND%20statusCategory%20!%3D%20Done)%20ORDER%20BY%20updated%20DESC&fields=summary,status,updated,assignee,comment&expand=changelog&maxResults=100&startAt=0"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8",
+          "date": "Sun, 29 Nov 2026 09:20:00 GMT"
+        },
+        "body": {
+          "startAt": 0,
+          "maxResults": 100,
+          "total": 4,
+          "issues": [
+            {
+              "key": "ABC-12",
+              "fields": {
+                "summary": "Use Node 22 in CI",
+                "status": {
+                  "name": "In Review",
+                  "statusCategory": {
+                    "key": "indeterminate",
+                    "name": "In Review"
+                  }
+                },
+                "updated": "2026-11-29T22:08:00.000+1300",
+                "comment": {
+                  "comments": [
+                    {
+                      "author": {
+                        "accountId": "5b10a2844c20165700ede21g",
+                        "displayName": "Me",
+                        "emailAddress": "me@example.com"
+                      },
+                      "body": "Pushed the fix.",
+                      "created": "2026-11-29T22:08:00.000+1300"
+                    }
+                  ]
+                }
+              },
+              "changelog": {
+                "histories": [
+                  {
+                    "created": "2026-11-29T22:05:00.000+1300",
+                    "author": {
+                      "accountId": "5b10a2844c20165700ede22b",
+                      "displayName": "Bob Example",
+                      "emailAddress": "bob@example.com"
+                    },
+                    "items": [
+                      {
+                        "field": "status",
+                        "fieldtype": "jira",
+                        "fromString": "In Progress",
+                        "toString": "In Review"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades",
+                "status": {
+                  "name": "To Do",
+                  "statusCategory": {
+                    "key": "new",
+                    "name": "To Do"
+                  }
+                },
+                "updated": "2026-11-28T10:00:00.000+1300"
+              }
+            },
+            {
+              "key": "ABC-31",
+              "fields": {
+                "summary": "Pin the Node version",
+                "status": {
+                  "name": "To Do",
+                  "statusCategory": {
+                    "key": "new",
+                    "name": "To Do"
+                  }
+                },
+                "updated": "2026-11-29T21:59:00.000+1300"
+              },
+              "changelog": {
+                "histories": [
+                  {
+                    "created": "2026-11-29T21:59:00.000+1300",
+                    "author": {
+                      "accountId": "5b10a2844c20165700ede23c",
+                      "displayName": "Carol Example"
+                    },
+                    "items": [
+                      {
+                        "field": "assignee",
+                        "fieldtype": "jira",
+                        "to": "5b10a2844c20165700ede21g",
+                        "toString": "Me"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "key": "ABC-40",
+              "fields": {
+                "summary": "Review the runbook",
+                "status": {
+                  "name": "To Do",
+                  "statusCategory": {
+                    "key": "new",
+                    "name": "To Do"
+                  }
+                },
+                "updated": "2026-11-29T22:12:00.000+1300",
+                "comment": {
+                  "comments": [
+                    {
+                      "author": {
+                        "accountId": "5b10a2844c20165700ede21g",
+                        "displayName": "Me",
+                        "emailAddress": "me@example.com"
+                      },
+                      "body": "On it.",
+                      "created": "2026-11-29T22:12:00.000+1300"
+                    }
+                  ]
+                }
+              },
+              "changelog": {
+                "histories": [
+                  {
+                    "created": "2026-11-29T22:11:00.000+1300",
+                    "author": {
+                      "accountId": "5b10a2844c20165700ede21g",
+                      "displayName": "Me",
+                      "emailAddress": "me@example.com"
+                    },
+                    "items": [
+                      {
+                        "field": "summary",
+                        "fieldtype": "jira",
+                        "fromString": "Review runbook",
+                        "toString": "Review the runbook"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/search?jql=key%20in%20(DEF-3%2CABC-50)%20AND%20updated%20%3E%3D%20%222026-11-28%22%20ORDER%20BY%20updated%20DESC&fields=summary,status,updated,assignee,comment&expand=changelog&maxResults=100&startAt=0"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8",
+          "date": "Sun, 29 Nov 2026 09:20:01 GMT"
+        },
+        "body": {
+          "startAt": 0,
+          "maxResults": 100,
+          "total": 2,
+          "issues": [
+            {
+              "key": "DEF-3",
+              "fields": {
+                "summary": "Drop Node 18",
+                "status": {
+                  "name": "Done",
+                  "statusCategory": {
+                    "key": "done",
+                    "name": "Done"
+                  }
+                },
+                "updated": "2026-11-29T22:15:00.000+1300",
+                "comment": {
+                  "comments": [
+                    {
+                      "author": {
+                        "accountId": "5b10a2844c20165700ede24d",
+                        "displayName": "Dana Example"
+                      },
+                      "body": "Node 18 is gone from the matrix.",
+                      "created": "2026-11-29T22:15:00.000+1300"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "key": "ABC-50",
+              "fields": {
+                "summary": "Update the lockfile",
+                "status": {
+                  "name": "To Do",
+                  "statusCategory": {
+                    "key": "new",
+                    "name": "To Do"
+                  }
+                },
+                "updated": "2026-11-29T21:57:59.000+1300",
+                "comment": {
+                  "comments": [
+                    {
+                      "author": {
+                        "accountId": "5b10a2844c20165700ede24d",
+                        "displayName": "Dana Example"
+                      },
+                      "body": "Too early to count.",
+                      "created": "2026-11-29T21:57:59.000+1300"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
     }
   ]
 }

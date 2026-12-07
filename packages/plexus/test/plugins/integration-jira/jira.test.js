@@ -430,7 +430,7 @@ test("plan:IJ-1-6 init checks the token once and never fails when offline", asyn
   }
 });
 
-test("plan:IJ-1-7 the skeleton declares no poll and has no preview or send", async (t) => {
+test("plan:IJ-1-7 the plugin declares poll and has no preview or send", async (t) => {
   const { plugin } = await start(t);
   assert.deepEqual(plugin.describe, {
     id: "integration-jira",
@@ -439,13 +439,297 @@ test("plan:IJ-1-7 the skeleton declares no poll and has no preview or send", asy
     version: "0.1.0",
     capabilities: {
       refs: true,
-      poll: false,
+      poll: true,
       actions: true,
       ref_kinds: ["issue"],
     },
+    timeouts: { poll: 120000 },
     max_concurrency: 2,
   });
-  assert.equal(plugin.poll, undefined);
+  assert.equal(typeof plugin.poll, "function");
   assert.equal(plugin.actions.preview, undefined);
   assert.equal(plugin.actions.send, undefined);
+});
+
+const POLL_SCHEMA = `${SCHEMA}#/$defs/pollResult`;
+const JOBS = SCENARIOS.poll[1].jobs;
+
+test("behaviour:JIRA-POLL-01 the first poll returns the assigned set without events", async (t) => {
+  const { plugin, ctx, requests } = await start(t);
+  requests.length = 0;
+  const r = await plugin.poll(
+    { config: CONFIG, cursor: null, jobs: JOBS },
+    ctx,
+  );
+  assert.ok(validate(POLL_SCHEMA, r).ok, JSON.stringify(r));
+  assert.deepEqual(
+    r.items.map((/** @type {any} */ i) => i.key),
+    ["ABC-1", "ABC-12", "ABC-31", "ABC-40"],
+  );
+  assert.ok(r.items.every((/** @type {any} */ i) => !i.event && !i.refs));
+  assert.deepEqual(r.items[1], {
+    key: "ABC-12",
+    kind: "issue",
+    title: "Use Node 22 in CI",
+    url: "https://tracker.example.com/browse/ABC-12",
+    updated: "2026-11-29T08:50:00.000Z",
+  });
+  assert.deepEqual(r.sets, {
+    assigned: ["ABC-12", "ABC-1", "ABC-31", "ABC-40"],
+  });
+  assert.equal(r.cursor, '{"updated":"2026-11-29T09:00:00Z"}');
+  assert.equal(r.more, undefined);
+  assert.equal(requests.length, 1, "no tracked-ref read on a first poll");
+  assert.ok(requests[0].url.startsWith(`${API}/search?jql=`));
+});
+
+test("behaviour:JIRA-POLL-02 a later poll reports issues changed since the cursor minus 2 minutes", async (t) => {
+  const { plugin, ctx, requests } = await start(t);
+  const first = await plugin.poll(
+    { config: CONFIG, cursor: null, jobs: [] },
+    ctx,
+  );
+  requests.length = 0;
+  const r = await plugin.poll(
+    { config: CONFIG, cursor: first.cursor, jobs: JOBS },
+    ctx,
+  );
+  assert.ok(validate(POLL_SCHEMA, r).ok, JSON.stringify(r));
+  // ABC-31 changed at 08:59, before the cursor (09:00) but inside the overlap;
+  // ABC-1 did not change; ABC-50 changed at 08:57:59, just outside it.
+  assert.deepEqual(
+    r.items.map((/** @type {any} */ i) => i.key),
+    ["ABC-12", "ABC-31", "ABC-40", "DEF-3"],
+  );
+  assert.deepEqual(r.sets, {
+    assigned: ["ABC-12", "ABC-1", "ABC-31", "ABC-40"],
+  });
+  assert.equal(r.cursor, '{"updated":"2026-11-29T09:20:00Z"}');
+  assert.equal(requests.length, 2);
+  assert.ok(
+    decodeURIComponent(requests[1].url).includes(
+      'key in (DEF-3,ABC-50) AND updated >= "2026-11-28"',
+    ),
+    "tracked refs are read by key; a related ref is not",
+  );
+});
+
+test("behaviour:JIRA-POLL-03 events are assigned, status_changed and commented, by someone else", async (t) => {
+  const { plugin, ctx } = await start(t);
+  const first = await plugin.poll(
+    { config: CONFIG, cursor: null, jobs: [] },
+    ctx,
+  );
+  const r = await plugin.poll(
+    { config: CONFIG, cursor: first.cursor, jobs: JOBS },
+    ctx,
+  );
+  /** @type {Record<string, any>} */
+  const byKey = Object.fromEntries(
+    r.items.map((/** @type {any} */ i) => [i.key, i]),
+  );
+  assert.deepEqual(byKey["ABC-12"].event, {
+    type: "status_changed",
+    text: "Status: In Progress → In Review",
+    by: "Bob Example",
+  });
+  assert.deepEqual(byKey["ABC-31"].event, {
+    type: "assigned",
+    text: "Assigned to you",
+    by: "Carol Example",
+  });
+  assert.deepEqual(byKey["DEF-3"].event, {
+    type: "commented",
+    text: "Node 18 is gone from the matrix.",
+    by: "Dana Example",
+  });
+});
+
+test("behaviour:JIRA-POLL-04 the user's own changes give no event", async (t) => {
+  const { plugin, ctx } = await start(t);
+  const first = await plugin.poll(
+    { config: CONFIG, cursor: null, jobs: [] },
+    ctx,
+  );
+  const r = await plugin.poll(
+    { config: CONFIG, cursor: first.cursor, jobs: JOBS },
+    ctx,
+  );
+  const own = r.items.find((/** @type {any} */ i) => i.key === "ABC-40");
+  assert.ok(own, "an issue the user changed is still an item");
+  assert.equal(own.event, undefined);
+  // ABC-12 also holds the user's later comment, which does not hide Bob's change.
+  const mixed = r.items.find((/** @type {any} */ i) => i.key === "ABC-12");
+  assert.equal(mixed.event.type, "status_changed");
+});
+
+test("behaviour:JIRA-POLL-05 tracked refs outside the assigned query carry their refs", async (t) => {
+  const { plugin, ctx } = await start(t);
+  const first = await plugin.poll(
+    { config: CONFIG, cursor: null, jobs: [] },
+    ctx,
+  );
+  const r = await plugin.poll(
+    { config: CONFIG, cursor: first.cursor, jobs: JOBS },
+    ctx,
+  );
+  const item = r.items.find((/** @type {any} */ i) => i.key === "DEF-3");
+  assert.deepEqual(item.refs, [{ system: "jira", kind: "issue", id: "DEF-3" }]);
+  assert.ok(!r.sets.assigned.includes("DEF-3"));
+  assert.equal(
+    r.items.find((/** @type {any} */ i) => i.key === "ABC-12").refs,
+    undefined,
+    "a related ref is not routed",
+  );
+});
+
+test("behaviour:JIRA-POLL-06 a custom assigned_query loses its ORDER BY and is kept whole", async (t) => {
+  const query = "project = ABC AND assignee = currentUser() ORDER BY created";
+  const jql = encodeURIComponent(
+    "(project = ABC AND assignee = currentUser()) ORDER BY updated DESC",
+  );
+  const url = `${API}/search?jql=${jql}&fields=summary,status,updated&maxResults=100&startAt=0`;
+  const { plugin, ctx, requests } = await start(t, {
+    interactions: [
+      ME,
+      reply(
+        url,
+        200,
+        { total: 0, issues: [] },
+        { date: "Sun, 29 Nov 2026 09:00:00 GMT" },
+      ),
+    ],
+  });
+  requests.length = 0;
+  const r = await plugin.poll(
+    { config: { ...CONFIG, assigned_query: query }, cursor: null, jobs: [] },
+    ctx,
+  );
+  assert.deepEqual(r.items, []);
+  assert.deepEqual(r.sets, { assigned: [] });
+  assert.equal(requests[0].url, url);
+});
+
+test("behaviour:JIRA-POLL-07 Jira Cloud uses Basic auth, /search/jql and page tokens", async (t) => {
+  const secrets = { tracker_token: "me@example.com:cloud-token" };
+  const jql = encodeURIComponent(
+    "(assignee = currentUser() AND statusCategory != Done) ORDER BY updated DESC",
+  );
+  const base = `${API}/search/jql?jql=${jql}&fields=summary,status,updated&maxResults=100`;
+  const issue = (/** @type {string} */ key) => ({
+    key,
+    fields: { summary: key, updated: "2026-11-28T10:00:00.000+0000" },
+  });
+  const { plugin, ctx, requests, init } = await start(t, {
+    secrets,
+    interactions: [
+      ME,
+      reply(
+        base,
+        200,
+        { issues: [issue("ABC-2")], nextPageToken: "p2" },
+        { date: "Sun, 29 Nov 2026 09:00:00 GMT" },
+      ),
+      reply(`${base}&nextPageToken=p2`, 200, {
+        issues: [issue("ABC-3")],
+        isLast: true,
+      }),
+    ],
+  });
+  assert.deepEqual(init, { ok: true });
+  requests.length = 0;
+  const r = await plugin.poll({ config: CONFIG, cursor: null, jobs: [] }, ctx);
+  assert.deepEqual(r.sets, { assigned: ["ABC-2", "ABC-3"] });
+  assert.equal(r.cursor, '{"updated":"2026-11-29T09:00:00Z"}');
+  const basic = `Basic ${Buffer.from(secrets.tracker_token).toString("base64")}`;
+  assert.ok(
+    requests.length === 2 &&
+      requests.every((q) => q.headers.authorization === basic),
+  );
+});
+
+test("behaviour:JIRA-POLL-08 a long result is paged with more and finishes on the next call", async (t) => {
+  const jql = encodeURIComponent(
+    "(assignee = currentUser() AND statusCategory != Done) ORDER BY updated DESC",
+  );
+  const url = `${API}/search?jql=${jql}&fields=summary,status,updated&maxResults=100&startAt=0`;
+  const issues = Array.from({ length: 501 }, (_, i) => ({
+    key: `ABC-${i + 1}`,
+    fields: { summary: "x", updated: "2026-11-28T10:00:00.000+0000" },
+  }));
+  const body = { total: 501, issues };
+  const date = { date: "Sun, 29 Nov 2026 09:00:00 GMT" };
+  const { plugin, ctx } = await start(t, {
+    interactions: [
+      ME,
+      reply(url, 200, body, date),
+      reply(url, 200, body, { date: "Sun, 29 Nov 2026 09:05:00 GMT" }),
+    ],
+  });
+  const one = await plugin.poll(
+    { config: CONFIG, cursor: null, jobs: [] },
+    ctx,
+  );
+  assert.equal(one.items.length, 500);
+  assert.equal(one.more, true);
+  assert.equal(one.sets.assigned.length, 501);
+  const two = await plugin.poll(
+    { config: CONFIG, cursor: one.cursor, jobs: [] },
+    ctx,
+  );
+  assert.deepEqual(
+    two.items.map((/** @type {any} */ i) => i.key),
+    ["ABC-99"],
+  );
+  assert.equal(two.more, undefined);
+  assert.equal(two.cursor, '{"updated":"2026-11-29T09:00:00Z"}');
+});
+
+test("behaviour:JIRA-POLL-09 poll refuses bad params and maps tracker failures", async (t) => {
+  const jql = encodeURIComponent(
+    "(assignee = currentUser() AND statusCategory != Done) ORDER BY updated DESC",
+  );
+  const url = `${API}/search?jql=${jql}&fields=summary,status,updated&maxResults=100&startAt=0`;
+  const { plugin, ctx, requests } = await start(t, {
+    interactions: [
+      ME,
+      reply(url, 429, {}, { "retry-after": "30" }),
+      reply(url, 400, { errorMessages: ["bad jql"] }),
+      reply(url, 401),
+    ],
+  });
+  requests.length = 0;
+  for (const [params, field] of [
+    [{ config: null, cursor: null, jobs: [] }, "/config"],
+    [{ config: CONFIG, cursor: 5, jobs: [] }, "/cursor"],
+    [{ config: CONFIG, cursor: null, jobs: {} }, "/jobs"],
+    [{ config: CONFIG, cursor: null, jobs: [{ id: "j" }] }, "/jobs/0"],
+  ]) {
+    const r = await plugin.poll(params, ctx);
+    assert.equal(r.code, "invalid", JSON.stringify(params));
+    assert.equal(r.field, field);
+  }
+  assert.deepEqual(requests, []);
+  const limited = await plugin.poll(
+    { config: CONFIG, cursor: null, jobs: [] },
+    ctx,
+  );
+  assert.equal(limited.code, "rate_limited");
+  assert.equal(limited.retry_after_s, 30);
+  const bad = await plugin.poll(
+    { config: CONFIG, cursor: null, jobs: [] },
+    ctx,
+  );
+  assert.equal(bad.code, "invalid");
+  assert.equal(bad.field, "/config");
+  const denied = await plugin.poll(
+    { config: CONFIG, cursor: null, jobs: [] },
+    ctx,
+  );
+  assert.equal(denied.code, "unauthorized");
+  const offline = await plugin.poll(
+    { config: CONFIG, cursor: "not json", jobs: [] },
+    ctx,
+  );
+  assert.equal(offline.code, "unavailable");
 });

@@ -1,5 +1,5 @@
 // IJ-1: the contract kit on the integration-jira skeleton (contract-tests.md
-// section 5, P1 to P11, I1, I2, I6, I7), replaying
+// section 5, P1 to P11, I1 to I4, I6, I7), replaying
 // test/fixtures/integration-jira/.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -43,7 +43,6 @@ describe("integration-jira contract kit", () => {
     "P3",
     "P4",
     "P5",
-    "P6",
     "P7",
     "P8",
     "P9",
@@ -65,9 +64,13 @@ describe("integration-jira contract kit", () => {
     for (const id of ["I8", "I9", "I11"]) is(id, "pass");
   });
 
-  test("IJ-1 the skeleton has no poll, so I3 and I4 skip and never pass", () => {
-    is("I3", "skip", "poll capability is false");
-    is("I4", "skip", "poll capability is false");
+  test("kit:I3 and I4 pass on the recorded first and later polls", () => {
+    is("I3", "pass");
+    is("I4", "pass");
+  });
+
+  test("kit:P6 skips because every capability group is declared", () => {
+    is("P6", "skip", "the plugin declares no capability group absent");
   });
 
   test("IJ-1 I5 and I10 have no input in the skeleton and never pass", () => {

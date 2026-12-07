@@ -14,6 +14,16 @@ integration-jira:
         - { system: jira, kind: issue, id: "ABC-1" }
         - { system: jira, kind: issue, id: "DEF-3" }
         - { system: jira, kind: issue, id: "ABC-404" }
+  poll:
+    - { cursor: null }
+    - cursor: "$previous"
+      jobs:
+        - id: job-1
+          status: active
+          refs:
+            - { system: jira, kind: issue, id: "DEF-3", role: tracked }
+            - { system: jira, kind: issue, id: "ABC-50", role: tracked }
+            - { system: jira, kind: issue, id: "ABC-12", role: related }
   actions.valid:
     - {
         action: comment.add,
