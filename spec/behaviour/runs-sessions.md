@@ -104,6 +104,8 @@ The result holds the session id, its token (auth.md) and `pid`. The caller write
 | job_orchestrator | — | Sets `done_at`. `notice` with `session` and `job` set to `report_to`. |
 | others | — | Sets `done_at`. `notice` with `session` set (and `job` when there is one) to `report_to`. |
 
+The result is the `Session`. When `session:<id>` has messages after its acknowledged position (the position `mail.read` marks as read), the result also carries `warning`, a sentence naming the count and saying to read and acknowledge them. The call still succeeds, and the session can still call `mail.read` and `mail.ack` until it is released. The count in `unacked` includes the role box of a lease holder; the warning counts the session box only. A `user` call naming another session gets the same result.
+
 The session stays `live` until released. If the host's `completion_push` is true, the server writes the message and does not call `send`; otherwise the normal wake applies (mailbox.md).
 
 ### session.release
@@ -209,3 +211,5 @@ RS-24. Given an ended session whose Plexus-created worktree is clean and whose b
 RS-25. Given the same worktree with a pull request that is open, or with no sent pr.create action, then the sweep removes nothing.
 RS-26. Given a worktree that a `live` session records, then the sweep removes nothing even when its branch is merged.
 RS-27. Given a merged worktree that is dirty (W3), then the sweep removes nothing.
+RS-28. Given a live worker with a report and two unacknowledged messages in its own box, when it calls `session.done`, then the call succeeds and the result has a `warning` naming 2 unread messages; after `mail.ack` to the last of them, another `session.done` result has no `warning`.
+RS-29. Given a worker whose own box is empty or fully acknowledged, when it calls `session.done`, then the result has no `warning`.

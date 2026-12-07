@@ -8,7 +8,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `session.startOrchestrator` | `plexus session start-orchestrator` | user: user | no | `folder`?: string<br>`name`?: string<br>`prompt`?: string<br>`replace`?: boolean | {session, host_call, instructions, previous, stale_state} |
 | `session.confirm` | `plexus session confirm <session>` | local: agent, user | yes | `session`: IdIn<br>`host_ref`: object | Session |
 | `session.register` | `plexus session register` | local: agent, user | no | `role`: Role<br>`job`?: JobId<br>`run`?: RunId<br>`session`?: IdIn<br>`env`: object<br>`pids`?: integer[] | {session, lease, token, environment, pid} |
-| `session.done` | `plexus session done` | local: agent, user | yes | `session`?: IdIn | Session |
+| `session.done` | `plexus session done` | local: agent, user | yes | `session`?: IdIn | SessionDone |
 | `session.release` | `plexus session release <session>` | local: agent, user | yes | `session`: IdIn<br>`children`?: keep \| release | Session |
 | `session.list` | `plexus session list` | read: agent, reviewer, user | yes | `state`?: SessionState[]<br>`role`?: Role<br>`job`?: JobId<br>`limit`?: Limit<br>`cursor`?: Cursor<br>`id`?: IdIn[]<br>`lease`?: boolean | page of Session |
 | `session.takeover` | `plexus session takeover` | local: agent, user | no | `role`: orchestrator \| job_orchestrator<br>`job`?: JobId | {lease, previous, acked_seq} |
@@ -95,7 +95,7 @@ Example:
 
 The calling session reports that its work is finished.
 
-Default session: the caller's, from its session token. Sets done_at. A worker's call writes a worker_done message to the session's report_to box; any other role's call writes a notice with the session set. The server then wakes the recipient where the host supports wake. The session stays live until released.
+Default session: the caller's, from its session token. Sets done_at. The result carries a warning when session:<id> has unacknowledged messages; the call still succeeds and the session can still read and acknowledge them. A worker's call writes a worker_done message to the session's report_to box; any other role's call writes a notice with the session set. The server then wakes the recipient where the host supports wake. The session stays live until released.
 
 Errors:
 

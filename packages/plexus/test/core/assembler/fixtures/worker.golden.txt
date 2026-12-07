@@ -66,7 +66,7 @@ When your context is nearly full and the work is not done, stop at a clean point
 ## Finish
 
 1. Write the report in `work/report.md` from the report template (`runs` skill), then call `run.report <job> <run> --result <done|partial|failed> --context '{"used":"<n>%","fresh_recommended":<true|false>}' --body-file <path>`. Check the report first: writing it ends the run, and a changed report after that is refused `conflict`.
-2. Call `session.done`.
+2. Call `session.done`. If the result has a `warning`, your box holds unread messages: `mail.read`, act on them, `mail.ack --upto <seq>`.
 3. Make no further calls. Your coordinator releases the session.
 
 ## Never

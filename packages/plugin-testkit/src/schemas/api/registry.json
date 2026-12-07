@@ -875,6 +875,190 @@
     "delivery_overdue"
    ]
   },
+  "SessionDone": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "$ref": "#/$defs/Ulid"
+    },
+    "role": {
+     "$ref": "#/$defs/Role"
+    },
+    "job": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/JobId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "run": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/RunId"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "host": {
+     "type": "string",
+     "description": "Host plugin id."
+    },
+    "host_ref": {
+     "type": "object",
+     "description": "Opaque; owned by the host plugin."
+    },
+    "cwd": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "model": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tier": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Tier"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "$ref": "#/$defs/SessionState"
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Ulid"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "report_to": {
+     "$ref": "#/$defs/Address",
+     "description": "The box that receives news about this session: the starter's role box when the starter holds a lease, else session:<starter>; user for sessions the user or the server starts."
+    },
+    "done_at": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Timestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "started": {
+     "$ref": "#/$defs/Timestamp"
+    },
+    "ended": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Timestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "runtime": {
+     "anyOf": [
+      {
+       "type": "string",
+       "description": "Runtime plugin id."
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "keep_open": {
+     "type": "boolean"
+    },
+    "action": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Ulid",
+       "description": "For a reviewer session, the action it reviews."
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lease": {
+     "anyOf": [
+      {
+       "type": "string",
+       "description": "The role lease the session holds: orchestrator or job_orchestrator:<job>."
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unacked": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Messages in the session box, and in the role box whose lease it holds, after the acknowledged position."
+    },
+    "delivery_overdue": {
+     "type": "boolean",
+     "description": "An unacknowledged message is older than delivery.overdue_after."
+    },
+    "warning": {
+     "type": "string",
+     "description": "Present only when session:<id> has messages after the acknowledged position. Names the count and says to read and acknowledge them."
+    }
+   },
+   "required": [
+    "id",
+    "role",
+    "job",
+    "run",
+    "name",
+    "host",
+    "host_ref",
+    "state",
+    "parent",
+    "report_to",
+    "done_at",
+    "started",
+    "ended",
+    "runtime",
+    "keep_open",
+    "action",
+    "lease",
+    "unacked",
+    "delivery_overdue"
+   ],
+   "description": "The session after session.done. Adds warning when the session's own box has unacknowledged messages."
+  },
   "Lease": {
    "type": "object",
    "additionalProperties": false,
@@ -5358,7 +5542,7 @@
     "required": []
    },
    "result": {
-    "$ref": "#/$defs/Session"
+    "$ref": "#/$defs/SessionDone"
    },
    "errors": [
     {
@@ -5381,7 +5565,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "Default session: the caller's, from its session token. Sets done_at. A worker's call writes a worker_done message to the session's report_to box; any other role's call writes a notice with the session set. The server then wakes the recipient where the host supports wake. The session stays live until released.",
+   "notes": "Default session: the caller's, from its session token. Sets done_at. The result carries a warning when session:<id> has unacknowledged messages; the call still succeeds and the session can still read and acknowledge them. A worker's call writes a worker_done message to the session's report_to box; any other role's call writes a notice with the session set. The server then wakes the recipient where the host supports wake. The session stays live until released.",
    "example": {
     "input": {},
     "output": "(Session with done_at set)"
