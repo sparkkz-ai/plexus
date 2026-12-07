@@ -294,8 +294,10 @@ On success the server inserts a `proposals` row with state `proposed`, the tier,
 
 | Tier | A proposal is in it when it contains | Approval |
 |---|---|---|
-| `protected` | `plexus.yaml` (send policy and approval modes, reviewers, plugins, packages, proposal approval, MCP access for agent roles (`agent_mcp`), retention), or `custom/ui/tokens.css` | Always the user, with the user credential (`config.applyProposal`). No setting changes this. |
+| `protected` | `plexus.yaml` (send policy and approval modes, reviewers, plugins, packages, proposal approval, MCP access for agent roles (`agent_mcp`), retention), `custom/ui/tokens.css`, or a `config/settings.yaml` that turns on a protected setting (below) | Always the user, with the user credential (`config.applyProposal`). No setting changes this. |
 | `custom` | only `config/settings.yaml`, `config/profile.md`, and skills, fragments, overlays and job types | `proposals.custom`: `ask` (default) as for protected; `auto` applies at once. |
+
+**Protected settings.** One `config/settings.yaml` key is protected: `plugins.integration-github.allow_default_branch_push`. A proposal whose `config/settings.yaml` sets it to `true`, where the current file does not, is tier `protected`, so `proposals.custom: auto` does not apply it. Setting it to `false`, or leaving it as it is, does not change the tier. The user sets it with `config.set` or by editing the file.
 
 Agent permission rules come only from enabled packages, the core and `agent_mcp`, so they change only with `plugins`, `packages` or `agent_mcp`, which are in `plexus.yaml`. Secret values are never in a file, so a proposal cannot carry one.
 

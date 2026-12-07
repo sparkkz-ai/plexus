@@ -87,6 +87,48 @@ const PREFIX_PATHS = [
 ];
 /** A proposal holding one of these is tier `protected` (S18). */
 const PROTECTED_PATHS = new Set(["plexus.yaml", "custom/ui/tokens.css"]);
+/**
+ * Settings keys (dotted paths under the merged settings) that a proposal may
+ * not turn on without the user: a `config/settings.yaml` proposal that sets
+ * one to `true` is tier `protected` (config.md, section 2).
+ */
+const PROTECTED_SETTINGS = [
+  ["plugins", "integration-github", "allow_default_branch_push"],
+];
+
+/**
+ * @param {any} value a parsed settings file
+ * @param {string[]} keys
+ */
+function settingAt(value, keys) {
+  let cur = value;
+  for (const k of keys) {
+    if (cur === null || typeof cur !== "object") return undefined;
+    cur = cur[k];
+  }
+  return cur;
+}
+
+/**
+ * Whether a proposed settings file turns on a protected setting the current
+ * file does not already have on.
+ *
+ * @param {any} proposed
+ * @param {string | null} baseText the current file, or null
+ */
+function enablesProtectedSetting(proposed, baseText) {
+  let base = {};
+  try {
+    base =
+      (baseText === null ? {} : YAML.parse(baseText, { version: "1.2" })) ?? {};
+  } catch {
+    // An unreadable current file counts as having nothing on.
+  }
+  return PROTECTED_SETTINGS.some(
+    (keys) =>
+      settingAt(proposed, keys) === true && settingAt(base, keys) !== true,
+  );
+}
 /** Rule 2: the schema each YAML config file validates against. */
 const YAML_SCHEMAS = {
   "plexus.yaml": "plexus-yaml",
@@ -473,7 +515,7 @@ export function createProposalCommands(deps) {
   /**
    * Rules 1 to 4 of documents.md 13 over the proposed files.
    * @param {FoundFile[]} found
-   * @returns {Promise<{ errors: ProposalError[], stored: StoredFile[] }>}
+   * @returns {Promise<{ errors: ProposalError[], stored: StoredFile[], protectedSetting: boolean }>}
    */
   async function check(found) {
     /** @type {ProposalError[]} */
@@ -482,6 +524,7 @@ export function createProposalCommands(deps) {
     const stored = [];
     /** @type {{ path: string, text: string }[]} */
     const texts = [];
+    let protectedSetting = false;
     for (const f of found) {
       const fail = (
         /** @type {string} */ rule,
@@ -540,6 +583,12 @@ export function createProposalCommands(deps) {
           fail(`schema ${kind}`, `${mcp.key} ${mcp.message}`);
           continue;
         }
+        if (
+          kind === "settings" &&
+          enablesProtectedSetting(value, base === null ? null : asText(base))
+        ) {
+          protectedSetting = true;
+        }
       }
       texts.push({ path: f.path, text });
       stored.push({
@@ -573,7 +622,7 @@ export function createProposalCommands(deps) {
         });
       }
     }
-    return { errors, stored };
+    return { errors, stored, protectedSetting };
   }
 
   /**
@@ -964,7 +1013,7 @@ export function createProposalCommands(deps) {
           errors: [{ path: rel, rule: "empty", message: "no files" }],
         });
       }
-      const { errors, stored } = await check(found);
+      const { errors, stored, protectedSetting } = await check(found);
       if (errors.length > 0) {
         throw new CommandError(
           "invalid",
@@ -972,9 +1021,10 @@ export function createProposalCommands(deps) {
           { errors },
         );
       }
-      const tier = stored.some((f) => PROTECTED_PATHS.has(f.path))
-        ? "protected"
-        : "custom";
+      const tier =
+        protectedSetting || stored.some((f) => PROTECTED_PATHS.has(f.path))
+          ? "protected"
+          : "custom";
       const actor = ctx.actor ?? `session:${session}`;
       const id = /** @type {string} */ (
         await ctx.write({
