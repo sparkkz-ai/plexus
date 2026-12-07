@@ -122,6 +122,7 @@ function errorText(err) {
  * @param {(job: string) => import("./documents/kinds.js").KindOptions | undefined} [options.kindOptions]
  * @param {Schedule} [options.schedule]
  * @param {(message: string, error: unknown) => void} [options.log]
+ * @param {{ nowMs(): number }} [options.clock] Times the start-up recovery steps.
  */
 export function createWritePath(options) {
   const { state, store, git } = options;
@@ -605,12 +606,28 @@ export function createWritePath(options) {
      */
     startup({ crashed }) {
       return locked(async () => {
+        // One log line per recovery step with its duration, for a slow start.
+        let lapMs = options.clock?.nowMs() ?? 0;
+        /** @param {string} what */
+        const lap = (what) => {
+          if (!options.clock) return;
+          const now = options.clock.nowMs();
+          log(`start-up: recovery ${what} took ${now - lapMs} ms`, undefined);
+          lapMs = now;
+        };
         const removed = await store.cleanTemp();
+        lap("R1 temporary files");
         const gitignore = await restoreGitignore();
         for (const repo of gitignore) await commitGitignore(repo);
-        for (const repo of REPOS) await recover(repo, crashed);
+        lap("R3 .gitignore lines");
+        for (const repo of REPOS) {
+          await recover(repo, crashed);
+          lap(`R2 outside writes in ${repo}`);
+        }
         const { rendered, wrote } = await renderPass();
+        lap(`R6 render of ${rendered} events`);
         await commitRepair("render", wrote);
+        lap("R6 render commit");
         const snapshots = new Set();
         renderWrites = snapshots;
         try {
@@ -620,7 +637,9 @@ export function createWritePath(options) {
         } finally {
           renderWrites = null;
         }
+        lap("R6 action snapshots");
         await commitRepair("snapshots", snapshots);
+        lap("R6 snapshot commit");
         return { removed, gitignore, rendered };
       });
     },
