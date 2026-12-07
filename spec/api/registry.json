@@ -1782,8 +1782,14 @@
     },
     "require": {
      "type": "array",
-     "maxItems": 0,
-     "description": "Reserved for conditions; empty or absent."
+     "uniqueItems": true,
+     "items": {
+      "enum": [
+       "plexus_worktree",
+       "pushed_by_job"
+      ]
+     },
+     "description": "Ownership conditions that must all hold: plexus_worktree (a worktrees row of this job for target.worktree and target.branch), pushed_by_job (a sent push of this job to target.repo and the branch)."
     }
    },
    "required": [
@@ -3836,7 +3842,7 @@
    "group": "jobs",
    "cli": "ref get",
    "positional": [],
-   "summary": "Title, state and url of refs, from ref_cache or the integration.",
+   "summary": "Title, state, url and integration extras of refs, from ref_cache or the integration.",
    "effect": "read",
    "transport": [
     "cli",
@@ -3927,6 +3933,17 @@
           }
          ]
         },
+        "detail": {
+         "anyOf": [
+          {
+           "type": "object",
+           "description": "The integration's extra fields for the ref, when it has any. A GitHub pull request: checks (passing, failing, running or none), head_sha and mergeable (clean, conflicting, behind, blocked or unknown)."
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
         "fetched": {
          "anyOf": [
           {
@@ -3955,6 +3972,7 @@
         "url",
         "parent",
         "attention",
+        "detail",
         "fetched",
         "error"
        ]
@@ -3969,7 +3987,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "One item per input ref, in input order. A ref whose integration fails has error set and the cached values, if any. A row seeded by inbox.accept (fetched_at 0) is fetched again, and keeps the seeded url when the integration gives none.",
+   "notes": "One item per input ref, in input order. A ref whose integration fails has error set and the cached values, if any. A row seeded by inbox.accept (fetched_at 0) is fetched again, and keeps the seeded url when the integration gives none. `detail` is the integration's own object, or null: for a GitHub pull request that is open or draft it holds `checks`, `head_sha` and `mergeable` (plugin spec `integration.md` section 5, refs); rows cached before an upgrade have null until the next refresh.",
    "example": {
     "input": {
      "refs": [
@@ -3995,6 +4013,11 @@
        "url": "https://github.com/example-org/app/pull/412",
        "parent": null,
        "attention": null,
+       "detail": {
+        "checks": "passing",
+        "head_sha": "3f9c2a1e5b7d",
+        "mergeable": "clean"
+       },
        "fetched": "2027-03-03T10:40:00+00:00",
        "error": null
       }

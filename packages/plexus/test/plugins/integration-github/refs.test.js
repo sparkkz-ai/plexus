@@ -271,6 +271,11 @@ describe("IG-1a refs.get", () => {
           state_label: "open",
           url: "https://github.com/example-org/app/pull/412",
           attention: { reason: "review requested" },
+          detail: {
+            checks: "passing",
+            head_sha: "3f9c2a1e",
+            mergeable: "unknown",
+          },
         },
       ],
     });
@@ -290,6 +295,110 @@ describe("IG-1a refs.get", () => {
     );
     assert.equal(r.items[0].state, "active");
     assert.equal(r.items[0].attention, undefined);
+  });
+
+  test("iter:ref-pr-checks-1 refs.get summarises check runs of the head commit", async () => {
+    /** @type {[string, any[]][]} */
+    const cases = [
+      ["none", []],
+      [
+        "passing",
+        [
+          { status: "completed", conclusion: "success" },
+          { status: "completed", conclusion: "neutral" },
+          { status: "completed", conclusion: "skipped" },
+        ],
+      ],
+      [
+        "running",
+        [
+          { status: "completed", conclusion: "success" },
+          { status: "queued", conclusion: null },
+        ],
+      ],
+      [
+        "failing",
+        [
+          { status: "completed", conclusion: "success" },
+          { status: "completed", conclusion: "failure" },
+        ],
+      ],
+      ["failing", [{ status: "completed", conclusion: "timed_out" }]],
+      ["failing", [{ status: "completed", conclusion: "cancelled" }]],
+      ["failing", [{ status: "completed", conclusion: "action_required" }]],
+      [
+        "failing",
+        [
+          { status: "in_progress", conclusion: null },
+          { status: "completed", conclusion: "failure" },
+        ],
+      ],
+    ];
+    for (const [want, runs] of cases) {
+      const { plugin, ctx } = await started({
+        [pullsUrl("example-org/app", 412)]: { status: 200, body: pull() },
+        [reviewsUrl("example-org/app", 412)]: { status: 200, body: [] },
+        [checksUrl("example-org/app", "3f9c2a1e")]: checks(runs),
+      });
+      const r = await plugin.refs.get(
+        { refs: [ref("example-org/app#412")] },
+        ctx,
+      );
+      assert.deepEqual(
+        r.items[0].detail,
+        { checks: want, head_sha: "3f9c2a1e", mergeable: "unknown" },
+        JSON.stringify(runs),
+      );
+    }
+  });
+
+  test("iter:ref-pr-checks-2 refs.get maps mergeable and mergeable_state to one word", async () => {
+    /** @type {[any, string][]} */
+    const cases = [
+      [{ mergeable: true, mergeable_state: "clean" }, "clean"],
+      [{ mergeable: true, mergeable_state: "has_hooks" }, "clean"],
+      [{ mergeable: false, mergeable_state: "dirty" }, "conflicting"],
+      [{ mergeable: false, mergeable_state: "unknown" }, "conflicting"],
+      [{ mergeable: true, mergeable_state: "behind" }, "behind"],
+      [{ mergeable: true, mergeable_state: "blocked" }, "blocked"],
+      [{ mergeable: true, mergeable_state: "unstable" }, "blocked"],
+      [{ mergeable: true, mergeable_state: "draft" }, "blocked"],
+      [{ mergeable: null, mergeable_state: "unknown" }, "unknown"],
+      [{}, "unknown"],
+    ];
+    for (const [over, want] of cases) {
+      const { plugin, ctx } = await started({
+        [pullsUrl("example-org/app", 412)]: {
+          status: 200,
+          body: pull(over),
+        },
+        [reviewsUrl("example-org/app", 412)]: { status: 200, body: [] },
+        [checksUrl("example-org/app", "3f9c2a1e")]: checks([]),
+      });
+      const r = await plugin.refs.get(
+        { refs: [ref("example-org/app#412")] },
+        ctx,
+      );
+      assert.equal(r.items[0].detail.mergeable, want, JSON.stringify(over));
+    }
+  });
+
+  test("iter:ref-pr-checks-3 refs.get gives merged, closed and issue refs no detail", async () => {
+    const { plugin, ctx } = await started({
+      [pullsUrl("example-org/app", 5)]: {
+        status: 200,
+        body: pull({ number: 5, state: "closed", merged: true }),
+      },
+      [pullsUrl("example-org/app", 6)]: {
+        status: 200,
+        body: pull({ number: 6, state: "closed" }),
+      },
+    });
+    const r = await plugin.refs.get(
+      { refs: [ref("example-org/app#5"), ref("example-org/app#6")] },
+      ctx,
+    );
+    for (const item of r.items) assert.equal(item.detail, undefined);
   });
 
   test("IG-1a refs.get maps draft and unreviewed PRs to open", async () => {

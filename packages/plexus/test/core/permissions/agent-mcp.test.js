@@ -22,7 +22,7 @@ const corePolicy = permissions.corePolicy;
 /** @type {(role: string, agentMcp?: any, packages?: any[]) => any[]} */
 const mcpGrants = permissions.mcpGrants;
 const HEAD =
-  "format_version: 1\nmigrations: [0001-initial]\nhost: fake\nruntime: claude-code\nplugins: [host-fake, runtime-claude-code]\n";
+  "format_version: 2\nmigrations: [0001-initial, 0002-ref-cache-detail]\nhost: fake\nruntime: claude-code\nplugins: [host-fake, runtime-claude-code]\n";
 
 /** The intended config of design 2.2. */
 const FULL = {

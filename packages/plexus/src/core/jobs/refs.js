@@ -83,6 +83,7 @@ function refParse(deps) {
  * @property {string | null} url
  * @property {string | null} parent JSON of a ref.
  * @property {string | null} attention
+ * @property {string | null} detail JSON of the integration's extra fields.
  * @property {number} fetched_at
  * @property {string | null} error
  */
@@ -158,6 +159,10 @@ function refGet(deps) {
               typeof attention === "string"
                 ? attention
                 : (attention?.reason ?? null),
+            detail:
+              info.detail && typeof info.detail === "object"
+                ? JSON.stringify(info.detail)
+                : null,
             fetched_at: now,
             error: null,
           };
@@ -168,11 +173,11 @@ function refGet(deps) {
     if (fresh.length > 0) {
       await deps.state.writeTransaction((tx) => {
         const put = tx.db.prepare(
-          `INSERT INTO ref_cache (key, system, kind, ref_id, title, state, url, parent, attention, fetched_at, error)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+          `INSERT INTO ref_cache (key, system, kind, ref_id, title, state, url, parent, attention, detail, fetched_at, error)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
            ON CONFLICT (key) DO UPDATE SET title = excluded.title, state = excluded.state,
              url = excluded.url, parent = excluded.parent, attention = excluded.attention,
-             fetched_at = excluded.fetched_at, error = NULL`,
+             detail = excluded.detail, fetched_at = excluded.fetched_at, error = NULL`,
         );
         for (const { key, ref, row } of fresh) {
           put.run(
@@ -185,6 +190,7 @@ function refGet(deps) {
             row.url,
             row.parent,
             row.attention,
+            row.detail,
             row.fetched_at,
           );
         }
@@ -206,6 +212,7 @@ function refGet(deps) {
             role: parent.role ?? "related",
           },
           attention: row?.attention ?? null,
+          detail: row?.detail ? JSON.parse(row.detail) : null,
           fetched:
             row && row.fetched_at !== 0
               ? isoWithOffset(row.fetched_at, tz)

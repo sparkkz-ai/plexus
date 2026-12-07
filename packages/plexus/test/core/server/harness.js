@@ -92,7 +92,7 @@ export async function openServerHarness(t) {
   await commitFile(
     configDir,
     "plexus.yaml",
-    "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\n",
+    "format_version: 2\nmigrations: [0001-initial, 0002-ref-cache-detail]\ngit_commits: true\n",
     "seed",
   );
   await commitFile(

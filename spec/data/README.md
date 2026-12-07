@@ -12,7 +12,7 @@ This specification defines all persistent data of Plexus v1: the config folder a
 | `config.md` | The config folder, every configuration key with its default, layers, environment variables, secret store entries. |
 | `operations.md` | Format version and migrations, git commit policy, backup layout, doctor validation rules. |
 | `schemas/*.schema.json` | JSON Schema (draft 2020-12) for each structured format this spec owns. `common.schema.json` holds shared definitions. The extension manifest and overlay schemas belong to the plugin spec (`plugin/schemas/`). |
-| `sql/schema.sql` | DDL for `state.db` at format 1. |
+| `sql/schema.sql` | DDL for `state.db` at format 2. |
 | `examples/` | One valid example of every file kind, both `.gitignore` files, a worked migration and commit messages. |
 
 Acceptance: every example validates against its schema and grammar; `sql/schema.sql` loads into an empty SQLite database without error.

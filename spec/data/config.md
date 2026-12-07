@@ -56,7 +56,7 @@ Layer labels, as `doctor` and start-up errors print them: `core`, `package <pack
 | `send_policy.<outlet>.auto_when[].target` | map target field → list of globs | none | Every named field must match one of its globs. |
 | `send_policy.<outlet>.auto_when[].jobs` | list of globs | none | The action's job must match one. |
 | `send_policy.<outlet>.auto_when[].until` | timestamp | none | The rule stops matching after this instant. |
-| `send_policy.<outlet>.auto_when[].require` | list | `[]` | Reserved for ownership conditions. Only an empty list is valid. |
+| `send_policy.<outlet>.auto_when[].require` | list of `plexus_worktree` \| `pushed_by_job`, no repeats | `[]` | Ownership conditions that must all hold. See below. |
 | `reviewers` | map name → `{skill, tier}` | `{}` | `tier` defaults to `default`. `skill` must resolve in the layer resolver. |
 | `agent_mcp` | map role → server → grant | `{}` | MCP servers an agent role may use beyond Plexus. See below. |
 | `agent_mcp.<role>` | `worker` \| `reviewer` \| `orchestrator` \| `job_orchestrator` | | `poll` is not a key: a poll run's MCP reads come from its schedule's `mcp_read`, which the user saw when installing the package (plugin `README.md` sections 2.4 and 2.6). |
@@ -83,6 +83,11 @@ An outlet with no `send_policy` entry has `{mode: ask, actions: {}, chat_approva
 - For each field in `target`, the action's target has that field and its value matches one of the globs. A string is matched as is; an integer by its decimal text; any other value, or an absent field, never matches.
 - With `jobs`, the action has a job and it matches one of the globs.
 - With `until`, the server clock is at or before that instant.
+- With `require`, every listed condition holds:
+  - `plexus_worktree`: the action has a job, its target has `worktree` and `branch`, and a `worktrees` row (data `state.md`) has `path` equal to `worktree` resolved as the table stores it (the real path, else the absolute path), that `branch`, `created_by_job` equal to the action's job, and no `removed_at`. A worktree made by hand has no row and fails.
+  - `pushed_by_job`: the action has a job, its target has `repo` and a branch (`branch` for a `push`; else `head`, or `branch` when there is no `head`), and an earlier action of the same outlet, action `push`, state `sent` and the same job has a target with that `repo` and that branch as `branch`.
+
+  A condition that cannot be evaluated for the action, for want of a job or a target field, fails, so the rule does not match and the mode applies. The conditions are read inside the submit transaction. They name the target fields `worktree`, `branch`, `head` and `repo` and the action name `push` directly; this version does not let an integration declare them.
 
 Globs match the whole string and are case-sensitive: `**` matches any characters, `*` any characters except `/`, `?` one character except `/`; every other character matches itself. `example-org/*` matches `example-org/app` but not `example-org/app/x`; `fix/**` matches `fix/a/b`.
 
@@ -96,6 +101,11 @@ send_policy:
         target: { repo: ["example-org/*"], branch: ["iter/*", "fix/**"] }
         jobs: [example-job]
         until: 2027-12-31T00:00:00Z
+        require: [plexus_worktree]
+      - name: pr-own-branch
+        action: pr.create
+        target: { base: [main] }
+        require: [pushed_by_job]
 ```
 
 **`agent_mcp`.** A grant lets one role call one MCP server's tools without a prompt. Tool names are literal (letters, digits, `_` and `-`); there are no wildcards. The **write list** of a granted server is the union of every active package's `agent_policy` deny `{action: {mcp: <server>, tool: <tool>}}` that applies to the role (plugin `runtime.md` 4.1) and the grant's `deny`.
@@ -151,7 +161,7 @@ agent_mcp:
 | `git.author_email` | string | `plexus@localhost` | Author and committer email. |
 | `logs.max_file_mb` | integer ≥ 1 | 20 | A server log file is closed and a new one started at this size. |
 | `schedules.<entry-id>` | `{enabled?, interval?, cron?, working_hours?}` | per entry (section 4) | Overrides one scheduler entry. `interval` and `cron` are exclusive; giving one replaces the entry's default of either kind. |
-| `plugins.<plugin-id>` | object | from the plugin's schema | Plugin settings, validated by the plugin's config schema. Never secrets: a secret is named here and its value lives in the secret store. `config.set` writes one setting at a time with the key `plugins.<plugin-id>.<key>` (two or more segments after `plugins`) into the user or local layer, and validates the result against the plugin's schema; `plugins` alone is the enabled list in `plexus.yaml`, which `config.set` refuses. A failure is `invalid` with `details.errors: [{key, message}]` for the key being set or below it, so a `required` key that is still missing elsewhere does not stop an unrelated change. |
+| `plugins.<plugin-id>` | object | from the plugin's schema | Plugin settings, validated by the plugin's config schema. Never secrets: a secret is named here and its value lives in the secret store. `config.set` writes one setting at a time with the key `plugins.<plugin-id>.<key>` (two or more segments after `plugins`) into the user or local layer, and validates the result against the plugin's schema; `plugins` alone is the enabled list in `plexus.yaml`, which `config.set` refuses. `plugins.integration-github.allow_default_branch_push` is a protected setting: an agent's config proposal that turns it on is protected-tier (documents.md, section 13). A failure is `invalid` with `details.errors: [{key, message}]` for the key being set or below it, so a `required` key that is still missing elsewhere does not stop an unrelated change. |
 | `plugins.<integration-id>.backfill_hours` | number ≥ 0 | 0 | An integration that declares it in its config schema. Read by an integration's first poll, when it has no cursor: how many hours of history the poll fetches. The core resets it to 0 once a poll that ran with a value above 0 has finished, and when the plugin is disabled (the write is a `config.set` in the user layer: `config.changed` with actor `schedule:poll:<id>` or the disabling caller), so a later enable starts fresh. |
 
 ## 4. Scheduler entries

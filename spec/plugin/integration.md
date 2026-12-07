@@ -18,7 +18,7 @@ The integration's name (README 1) is `ref.system`, the action's `integration` an
 | `refs.parse` | `{text}` | `{ok, refs: [{system, kind, id}]}`, at most 100, in order of first appearance, no duplicates |
 | `refs.get` | `{refs}` (1 to 50, all with this `system`) | `{ok, items: [refInfo]}`, one per input ref, in input order |
 
-`refInfo` is `{ref, ok, title, state, state_label?, url, parent?, attention?}` or `{ref, ok:false, code}`. A failure for one ref must not fail the call.
+`refInfo` is `{ref, ok, title, state, state_label?, url, parent?, attention?, detail?}` or `{ref, ok:false, code}`. A failure for one ref must not fail the call.
 
 | Field | Rule |
 |---|---|
@@ -26,6 +26,7 @@ The integration's name (README 1) is `ref.system`, the action's `integration` an
 | `state_label` | The system's own word, shown on the chip |
 | `parent` | The containing object (an epic, a repository's project), as a ref |
 | `attention` | Present only when the user should act; `reason` is a short phrase ("review requested", "CI failed") |
+| `detail` | Optional object of the integration's own extra fields for the ref. The core stores it as JSON in `ref_cache.detail` and returns it from `ref.get` unchanged; it reads no field of it. Integrations that have none omit it. The fields of an integration's `detail` are listed in its section |
 
 The core stores results in `ref_cache` and calls `refs.get` for refs on open jobs at most once per 10 minutes per ref, in batches of 50, and on demand when a card opens. `refs.parse` is called on text the user or an agent enters as a ref; the core sets `role` (default `related`).
 
@@ -85,7 +86,7 @@ A `timeout` or `crashed` result means the outcome is unknown. The action becomes
 
 Secret `github_token`. Config: `{me: <login>, repos?: [owner/name], watch?, ignore_authors?, own_pr_events?, api_url?, allow_default_branch_push?}`. Capabilities `{refs, poll, actions: true, ref_kinds: [pr, issue]}`. Timeouts: `poll` 120 s, `actions.send` 300 s.
 
-**refs.** `parse` recognises `https://github.com/<o>/<r>/pull/<n>`, `…/issues/<n>` and `<o>/<r>#<n>`; ids are `<o>/<r>#<n>`, kind `pr` or `issue`. `get` maps PR state: draft or open without review → `open`; open with reviews or checks running → `active`; merged or closed → `closed`, `state_label` `merged` or `closed`. `attention` is "review requested" when the user is a requested reviewer, "changes requested" or "CI failed" on the user's own PRs.
+**refs.** `parse` recognises `https://github.com/<o>/<r>/pull/<n>`, `…/issues/<n>` and `<o>/<r>#<n>`; ids are `<o>/<r>#<n>`, kind `pr` or `issue`. `get` maps PR state: draft or open without review → `open`; open with reviews or checks running → `active`; merged or closed → `closed`, `state_label` `merged` or `closed`. `attention` is "review requested" when the user is a requested reviewer, "changes requested" or "CI failed" on the user's own PRs. For an open or draft PR `get` also returns `detail` `{checks, head_sha, mergeable}`; merged and closed PRs and issues have none. `checks` summarises the check runs of the head commit: `failing` if any run concluded `failure`, `timed_out`, `cancelled` or `action_required` (or completed with any other conclusion except `success`, `neutral` or `skipped`), else `running` if any run is not completed, else `passing`; `none` when the commit has no check runs. `head_sha` is the head commit the summary is for. `mergeable` is GitHub's `mergeable` and `mergeable_state` as one word: `conflicting` (`dirty`, or `mergeable` false), `behind`, `blocked` (`blocked`, `unstable` or `draft`), `clean` (`mergeable` true and `mergeable_state` is `clean` or `has_hooks`), otherwise `unknown`, which includes the time GitHub is still computing it.
 
 **poll.** Cursor `{"since": <ISO time>}`. Reads the open members of the sets `review_requested` (`review-requested:<me>`) and `assigned` (issues and PRs with `assignee:<me>`) in full on every poll, with no time filter, as PL5 requires. Reads `author:<me>` PRs updated since `since` minus 2 minutes, plus each tracked ref. Events come only from things updated since `since` minus 2 minutes. Searches are limited to the configured `repos`; when `repos` is unset they cover every repository the token can see. Tracked refs are read wherever they are. Items: key `<o>/<r>#<n>`, kind `pr` or `issue`, event types `opened`, `review_requested`, `commented`, `reviewed`, `checks_failed`, `merged`, `closed`. Sets: `review_requested`, `assigned`, as far as they are watched.
 
@@ -103,13 +104,14 @@ Three options shape the poll:
 | `comment` | `{repo, number}` | Comment text | Issue or PR exists and is not locked | `POST /repos/{repo}/issues/{number}/comments` |
 | `review` | `{repo, number, event}` with `event` `COMMENT`, `APPROVE` or `REQUEST_CHANGES` | Review body | PR open; head unchanged since draft (`target.head_sha`, optional in the draft and set by normalisation) | `POST /repos/{repo}/pulls/{number}/reviews` |
 | `push` | `{repo, branch, worktree}`; `validate` sets `head` | Empty string | Section 5.1 | Section 5.1 |
+| `pr.merge` | `{repo, number, base, head_sha}`; optional `method` and `delete_branch`, set by `validate` | Empty string | Section 5.2 | Section 5.2 |
 
 ### 5.1 push
 
 The server runs pushes so that agent sessions need no push rights.
 
 - `target.worktree` is an absolute path to a git worktree; `target.head` is a full commit SHA. The agent's draft may omit `head`; `validate` sets it to the worktree's current `HEAD`, so the approval binds to exact commits.
-- `validate` must check: the worktree exists and has a remote whose URL names `target.repo`; the current branch is `target.branch`; `HEAD` equals `target.head`; `branch` is not the repository's default branch unless `plugins.integration-github.allow_default_branch_push` is true; and the push is a fast-forward of the remote branch, or the remote branch does not exist. Failure codes: `invalid` or `conflict`.
+- `validate` must check: the worktree exists and has a remote whose URL names `target.repo`; the current branch is `target.branch`; `HEAD` equals `target.head`; `branch` is not the repository's default branch unless `plugins.integration-github.allow_default_branch_push` is true (a protected setting: a config proposal that turns it on always needs the user, documents.md, section 13); and the push is a fast-forward of the remote branch, or the remote branch does not exist. Failure codes: `invalid` or `conflict`.
 - `preview` lists `git log --oneline <remote branch or base>..<head>` (at most 50 lines) and the changed-files count, with title "Push <n> commits to <branch>".
 - `send` runs `git -C <worktree> push https://github.com/<repo>.git <head>:refs/heads/<branch>`, never with `--force` or a `+` refspec, then returns the branch URL. The auth header passes through the environment, never in argv: `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.extraheader` and `GIT_CONFIG_VALUE_0=Authorization: basic <base64 of x-access-token:<token>>`. Nothing secret appears in the process list, and a recorded fixture carries only the env key names. The header value is redacted from logs.
 
@@ -119,6 +121,37 @@ Example draft, after `validate` has set `head`:
 integration: github
 action: push
 target: {repo: example-org/app, branch: feature/node22, worktree: /w/app-node22, head: 3f9c2a1e…}
+content: ""
+```
+
+### 5.2 pr.merge
+
+The server merges a pull request only when it is safe to, so that an approval, or an `auto_when` rule, never merges a red or moved pull request.
+
+- Target: `repo`, `number`, `base` (the branch the pull request merges into), `head_sha` (the full SHA of the head the agent saw pass), `method` (`squash`, `merge` or `rebase`; default `squash`) and `delete_branch` (boolean, default `false`). `validate` sets `method` and `delete_branch` to their defaults when the draft omits them, so the approval and any `auto_when` rule see them. `base` is in the target so that a rule can match it by glob. Content is the empty string: GitHub writes the merge commit message.
+- `validate` reads the pull request, its check runs and its combined commit status, and refuses unless all of these hold:
+
+  | Condition | Failure |
+  |---|---|
+  | The pull request exists | `invalid` at `/target/number` |
+  | It is open, not merged and not a draft | `conflict` |
+  | Its base branch is `target.base` | `invalid` at `/target/base` |
+  | Its head SHA is `target.head_sha` | `conflict`: "has new commits since the draft" |
+  | GitHub has computed mergeability: `mergeable` is not null and `mergeable_state` is not `unknown` | `unavailable`, with a reason that says to try again |
+  | Every check run for the head (all pages) is `completed` with conclusion `success`, `neutral` or `skipped`, and every commit status is `success` | `conflict`, naming at most 10 checks that have not passed or are still running |
+  | `mergeable_state` is `clean` and `mergeable` is true | `conflict`, saying why (`dirty`: conflicts with the base; `behind`: merge the base into the branch; `blocked`: branch protection) |
+
+- `preview` reads the pull request. Title "<Squash-merge | Merge | Rebase-merge> <repo>#<number>: <PR title>", label `<repo>#<number>: <head branch> → <base>`, URL the pull request, lines the PR title, the commit and changed-file counts and the head SHA, and "Deletes <branch> after the merge" when `delete_branch` is true. When the head branch is in another repository, `preview` warns that it is kept.
+- `send` reads the pull request again. If it is already merged at `head_sha`, `send` returns the merge commit with `already_existed: true`; merged at another head is `conflict`. Otherwise it calls `PUT /repos/{repo}/pulls/{number}/merge` with `{sha: head_sha, merge_method: method}`, so GitHub refuses if the head moved (409) or the pull request cannot be merged (405); both are `conflict`. Then, when `delete_branch` is true and the head branch is in `repo`, it deletes the branch with `DELETE /repos/{repo}/git/refs/heads/{branch}`; a failed delete does not fail the action. The result is `url` `https://github.com/<repo>/commit/<merge sha>` and `external_id` the merge commit SHA.
+- GitHub's branch protection still applies: a merge it refuses fails the action.
+- Agents have no other merge route: `gh pr merge` and the GitHub MCP server's merge tool are denied by the package's `agent_policy`.
+
+Example draft, after `validate`:
+
+```yaml
+integration: github
+action: pr.merge
+target: {repo: example-org/app, number: 433, base: main, head_sha: 7e6d5c4b…, method: squash, delete_branch: false}
 content: ""
 ```
 

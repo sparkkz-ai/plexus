@@ -52,7 +52,7 @@ test("data:DS-4-recovery-01 a writer killed inside a transaction leaves a sound 
       state.db.prepare("PRAGMA integrity_check").get()
     );
     assert.equal(integrity.integrity_check, "ok");
-    assert.equal(state.readPragmas().user_version, 1);
+    assert.equal(state.readPragmas().user_version, 2);
     /** @param {string} prefix */
     const count = (prefix) =>
       /** @type {any} */ (

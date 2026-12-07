@@ -1108,6 +1108,249 @@
           "html_url": "https://github.com/example-org/tools/pull/5#pullrequestreview-70001"
         }
       }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/pulls/433"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/example-org/app/pulls/433",
+          "html_url": "https://github.com/example-org/app/pull/433",
+          "number": 433,
+          "title": "Use Node 22 in CI",
+          "state": "open",
+          "locked": false,
+          "draft": false,
+          "merged": false,
+          "mergeable": true,
+          "mergeable_state": "clean",
+          "merge_commit_sha": null,
+          "commits": 2,
+          "changed_files": 3,
+          "user": {
+            "login": "octo-me"
+          },
+          "base": {
+            "ref": "main",
+            "sha": "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90",
+            "repo": {
+              "full_name": "example-org/app"
+            }
+          },
+          "head": {
+            "ref": "feature/node22-ci",
+            "sha": "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
+            "repo": {
+              "full_name": "example-org/app"
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/pulls/433"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/example-org/app/pulls/433",
+          "html_url": "https://github.com/example-org/app/pull/433",
+          "number": 433,
+          "title": "Use Node 22 in CI",
+          "state": "open",
+          "locked": false,
+          "draft": false,
+          "merged": false,
+          "mergeable": true,
+          "mergeable_state": "clean",
+          "merge_commit_sha": null,
+          "commits": 2,
+          "changed_files": 3,
+          "user": {
+            "login": "octo-me"
+          },
+          "base": {
+            "ref": "main",
+            "sha": "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90",
+            "repo": {
+              "full_name": "example-org/app"
+            }
+          },
+          "head": {
+            "ref": "feature/node22-ci",
+            "sha": "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
+            "repo": {
+              "full_name": "example-org/app"
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/pulls/433"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/example-org/app/pulls/433",
+          "html_url": "https://github.com/example-org/app/pull/433",
+          "number": 433,
+          "title": "Use Node 22 in CI",
+          "state": "open",
+          "locked": false,
+          "draft": false,
+          "merged": false,
+          "mergeable": true,
+          "mergeable_state": "clean",
+          "merge_commit_sha": null,
+          "commits": 2,
+          "changed_files": 3,
+          "user": {
+            "login": "octo-me"
+          },
+          "base": {
+            "ref": "main",
+            "sha": "8d1f0a3b6c2e4f5a7b9c0d1e2f3a4b5c6d7e8f90",
+            "repo": {
+              "full_name": "example-org/app"
+            }
+          },
+          "head": {
+            "ref": "feature/node22-ci",
+            "sha": "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
+            "repo": {
+              "full_name": "example-org/app"
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/commits/7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b/check-runs?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 2,
+          "check_runs": [
+            {
+              "id": 5001,
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "id": 5002,
+              "name": "unit",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/commits/7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b/status?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "state": "success",
+          "sha": "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
+          "total_count": 1,
+          "statuses": [
+            {
+              "context": "dco",
+              "state": "success"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/commits/7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b/check-runs?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "total_count": 2,
+          "check_runs": [
+            {
+              "id": 5001,
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "id": 5002,
+              "name": "unit",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/commits/7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b/status?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "state": "success",
+          "sha": "7e6d5c4b3a29180716f5e4d3c2b1a09f8e7d6c5b",
+          "total_count": 1,
+          "statuses": [
+            {
+              "context": "dco",
+              "state": "success"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
     }
   ]
 }

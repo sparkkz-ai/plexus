@@ -50,6 +50,12 @@ const REF_ID = new RegExp(`^(${NAME})/(${NAME})#([1-9][0-9]*)$`);
 const REPO = new RegExp(`^${NAME}/${NAME}$`);
 const MAX_ITEMS = 500;
 const FAILED_CHECKS = Object.freeze(["failure", "timed_out"]);
+const SUMMARY_FAILED = Object.freeze([
+  ...FAILED_CHECKS,
+  "cancelled",
+  "action_required",
+]);
+const SUMMARY_PASSED = Object.freeze(["success", "neutral", "skipped"]);
 const DECISIVE_REVIEWS = Object.freeze([
   "APPROVED",
   "CHANGES_REQUESTED",
@@ -60,7 +66,7 @@ const DECISIVE_REVIEWS = Object.freeze([
  * @typedef {{system: string, kind: string, id: string, role?: string}} Ref
  * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
  * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string}>}} Ctx
- * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}}} Found
+ * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}, detail?: {checks: string, head_sha: string, mergeable: string}}} Found
  * @typedef {{found: Found} | {code: string, detail?: string} | {retryAfter: number}} Outcome
  * @typedef {{at: number, outcome: Promise<Outcome>}} CacheEntry
  * @typedef {{type: string, text: string, by?: string}} PollEvent
@@ -433,6 +439,39 @@ export function createPlugin({ now }) {
   }
 
   /**
+   * The check-run summary for one head commit (integration.md 5).
+   * @param {any[]} runs
+   * @returns {"passing" | "failing" | "running" | "none"}
+   */
+  function checksOf(runs) {
+    if (runs.length === 0) return "none";
+    if (runs.some((c) => SUMMARY_FAILED.includes(c?.conclusion))) {
+      return "failing";
+    }
+    if (runs.some((c) => c?.status !== "completed")) return "running";
+    return runs.every((c) => SUMMARY_PASSED.includes(c?.conclusion))
+      ? "passing"
+      : "failing";
+  }
+
+  /**
+   * GitHub's `mergeable` and `mergeable_state` as one word. `unknown` while
+   * GitHub is still computing.
+   * @param {any} pr
+   * @returns {"clean" | "conflicting" | "behind" | "blocked" | "unknown"}
+   */
+  function mergeableOf(pr) {
+    const state = String(pr?.mergeable_state ?? "unknown");
+    if (state === "dirty" || pr?.mergeable === false) return "conflicting";
+    if (state === "behind") return "behind";
+    if (["blocked", "draft", "unstable"].includes(state)) return "blocked";
+    if (pr?.mergeable === true && ["clean", "has_hooks"].includes(state)) {
+      return "clean";
+    }
+    return "unknown";
+  }
+
+  /**
    * integration.md 5: draft or open without review is open; open with
    * reviews or checks running is active; merged or closed is closed.
    * @param {Ctx} ctx @param {string} repo @param {number} n
@@ -480,6 +519,11 @@ export function createPlugin({ now }) {
       ...base,
       state: !draft && (reviewed || running) ? "active" : "open",
       state_label: draft ? "draft" : "open",
+      detail: {
+        checks: checksOf(runs),
+        head_sha: String(pr?.head?.sha ?? ""),
+        mergeable: mergeableOf(pr),
+      },
     };
     const requested = Array.isArray(pr?.requested_reviewers)
       ? pr.requested_reviewers.some(isMe)

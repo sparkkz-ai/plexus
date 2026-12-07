@@ -181,9 +181,14 @@ send_policy:
       - name: push-own-branch
         action: push
         target: { repo: ["example-org/*"], branch: ["iter/*"] }
+        require: [plexus_worktree]
+      - name: pr-own-branch
+        action: pr.create
+        target: { base: [main] }
+        require: [pushed_by_job]
 ```
 
-`*` stops at `/`; `**` does not. Settings > Send policy in the dashboard lists each outlet's rules and adds, edits and removes them (each rule is edited as JSON), and shows a warning while an outlet's mode is `auto`. Only your credential can change `plexus.yaml`. The data specification (`spec/data/config.md`, section 2) has the full rules.
+`*` stops at `/`; `**` does not. `require` limits a rule to branches the job owns: `plexus_worktree` holds when Plexus created the push's worktree for the action's job (a worktree made by hand does not count), and `pushed_by_job` when the same job has already pushed the branch (the PR's `head`) through the outbox. An action with no job, or a target without those fields, fails the condition and waits for you. Only your credential can change `plexus.yaml`. The data specification (`spec/data/config.md`, section 2) has the full rules.
 
 ## Inbox, cards and triage
 
@@ -283,6 +288,8 @@ plugins:
 ```
 
 A search that is switched off reports nothing, and the inbox keeps what it brought in earlier until you dismiss it. An item from a search that stays on leaves the inbox by itself when it stops matching, for example when its author is now ignored.
+
+The actions an agent can draft are `pr.create`, `comment`, `review`, `push` and `pr.merge`. `pr.merge` (target `{repo, number, base, head_sha}`, with `method` `squash`, `merge` or `rebase`, default `squash`, and `delete_branch`, default `false`) is refused at submit and again at approval unless the pull request is open and not a draft, merges into `base`, still has head `head_sha`, has every check passed and has merge state clean on GitHub. Agents cannot merge any other way: `gh pr merge` and the GitHub MCP merge tool are denied. A rule such as `{name: merge-green, action: pr.merge, target: {repo: ["example-org/*"], base: [main]}}` under `send_policy.github.auto_when` lets those merges go without asking.
 
 ## Jira
 

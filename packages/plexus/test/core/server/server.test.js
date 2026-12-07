@@ -92,7 +92,7 @@ test("behaviour:SRV-01", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   assert.ok(server.port >= 1024);
   assert.equal(info.version, "1.0.0");
   assert.equal(info.api, 1);
-  assert.equal(info.format_version, 1);
+  assert.equal(info.format_version, 2);
   assert.equal(info.started, "2027-03-03T10:02:00+00:00");
 
   const health = await get(server.port, "/health");

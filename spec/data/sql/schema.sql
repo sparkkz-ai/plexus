@@ -264,6 +264,7 @@ CREATE TABLE ref_cache (
   url        TEXT,
   parent     TEXT,
   attention  TEXT,
+  detail     TEXT CHECK (detail IS NULL OR json_valid(detail)),  -- integration extras, JSON object
   fetched_at INTEGER NOT NULL,
   error      TEXT
 ) STRICT;
@@ -322,4 +323,4 @@ CREATE TABLE proposals (
 ) STRICT;
 CREATE INDEX proposals_open ON proposals (state) WHERE state = 'proposed';
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;

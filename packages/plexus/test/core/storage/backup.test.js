@@ -106,7 +106,7 @@ test(
     const manifest = JSON.parse(
       await fs.readFile(path.join(folder, "manifest.json"), "utf8"),
     );
-    assert.equal(manifest.format_version, 1);
+    assert.equal(manifest.format_version, 2);
     assert.equal(manifest.plexus_version, "1.0.0");
     assert.equal(manifest.attachments, true);
     assert.equal(

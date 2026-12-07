@@ -75,7 +75,12 @@
                 },
                 "jobs": { "type": "array", "items": { "type": "string" } },
                 "until": { "$ref": "common.schema.json#/$defs/timestamp" },
-                "require": { "type": "array", "maxItems": 0 }
+                "require": {
+                  "description": "Ownership conditions that must all hold (config.md, section 2).",
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": { "enum": ["plexus_worktree", "pushed_by_job"] }
+                }
               }
             }
           }

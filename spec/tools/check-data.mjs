@@ -158,7 +158,7 @@ const cols = (t) => db.prepare(`SELECT name FROM pragma_table_info('${t}')`).all
 ok('messages has no delivery or resolution column; has session', !cols('messages').includes('delivery') && !cols('messages').includes('resolution') && cols('messages').includes('session'));
 ok('sessions has token_sha256 and done_at, no reviewer_token_sha256', cols('sessions').includes('token_sha256') && cols('sessions').includes('done_at') && !cols('sessions').includes('reviewer_token_sha256'));
 ok('actions has awaiting', cols('actions').includes('awaiting'));
-ok('user_version 1', db.prepare('PRAGMA user_version').get().user_version === 1);
+ok('user_version 2', db.prepare('PRAGMA user_version').get().user_version === 2);
 const id = (n) => ('01JQ' + String(n).padStart(22, '0')).replace(/[ILOU]/g, '0');
 const tries = (sql, args = []) => { try { db.prepare(sql).run(...args); return true; } catch { return false; } };
 const msg = "INSERT INTO messages (id, mailbox, kind, from_actor, reply_to, created_at, resolved_at) VALUES (?,?,?,?,?,?,?)";
