@@ -1,4 +1,4 @@
-// Config proposals: acceptance scenarios UX-proposals-01 to 09
+// Config proposals: acceptance scenarios UX-proposals-01 to 11
 // (ux/proposals.md section 5, plan DB-9), run by `npm run test:ux` through
 // the DB-0 harness. The config commands are test handlers over a list of
 // proposals in memory.
@@ -231,6 +231,9 @@ async function open(t, fake, extra = {}) {
   });
 }
 
+/** A modal opened over the proposal popup (the popup and the hidden drawer are dialogs too). */
+const MODAL = '.px-dialog[role="dialog"]:not([data-testid="popup"])';
+
 /** @param {import("@playwright/test").Locator} el */
 async function text(el) {
   return (await el.textContent()) ?? "";
@@ -357,17 +360,16 @@ test("ux:UX-proposals-04 Apply on a custom proposal sends the fetched sha256; on
     id: fake.f.skill.id,
     confirm: fake.f.skill.sha256,
   });
-  assert.equal(await page.getByRole("dialog").count(), 0);
-  await view
-    .getByText(/applied/)
-    .first()
-    .waitFor();
-  await view.getByText(COMMIT.slice(0, 7)).first().waitFor();
+  // A decision closes the popup and returns to the Board behind it.
+  await page
+    .getByTestId("popup")
+    .waitFor({ state: "detached", timeout: 10000 });
+  assert.equal(await page.evaluate(() => location.hash), "#/board");
 
   await page.goto(`${baseUrl}/#/proposal/${fake.f.prot.id}`);
   const prot = page.locator(`[data-proposal="${fake.f.prot.id}"]`);
   await prot.getByRole("button", { name: "Apply" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.locator(MODAL);
   await dialog.waitFor();
   const body = await text(dialog);
   assert.ok(body.includes("plexus.yaml"), body);
@@ -414,7 +416,7 @@ test("ux:UX-proposals-06 Reject needs a note before config.rejectProposal", {
   await page.goto(`${baseUrl}/#/proposal/${fake.f.prot.id}`);
   const view = page.locator(`[data-proposal="${fake.f.prot.id}"]`);
   await view.getByRole("button", { name: "Reject…" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.locator(MODAL);
   await dialog.waitFor();
   const send = dialog.getByRole("button", { name: "Reject", exact: true });
   assert.equal(await send.isDisabled(), true);
@@ -431,7 +433,9 @@ test("ux:UX-proposals-06 Reject needs a note before config.rejectProposal", {
     id: fake.f.prot.id,
     note: "Keep github on ask",
   });
-  await view.getByText("Keep github on ask").first().waitFor();
+  await page
+    .getByTestId("popup")
+    .waitFor({ state: "detached", timeout: 10000 });
 });
 
 test("ux:UX-proposals-07 a proposal applied by policy is only in the Applied tab with AUTO and its commit; the view offers git show and git revert to copy", {
@@ -583,4 +587,59 @@ test("plan:DB-9-2 an unknown proposal shows Not found with a link to the list", 
   await page.goto(`${baseUrl}/#/proposal/01JQ9D00000000000000000099`);
   await page.getByText("Not found").waitFor();
   await page.locator('a[href="#/settings/proposals"]').first().waitFor();
+});
+
+test("ux:UX-proposals-10 a proposal opens as a popup over the list it was opened from, and closing returns to the list", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = proposalServer();
+  const ux = await open(t, fake);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/proposals`);
+  const row = page.locator(`a[href="#/proposal/${fake.f.prot.id}"]`).first();
+  await row.click();
+  const popup = page.getByTestId("popup");
+  await popup
+    .locator(`[data-proposal="${fake.f.prot.id}"]`)
+    .waitFor({ timeout: 10000 });
+  assert.equal(
+    await page.evaluate(() => location.hash),
+    `#/proposal/${fake.f.prot.id}`,
+  );
+  assert.equal(
+    (await page.locator(`a[href="#/proposal/${fake.f.prot.id}"]`).count()) > 1,
+    true,
+    "the list stays behind the popup",
+  );
+  assert.equal(
+    await popup.getByRole("heading", { level: 1 }).getAttribute("id"),
+    "px-popup-title",
+  );
+  await popup.getByRole("button", { name: "Close" }).click();
+  await popup.waitFor({ state: "detached", timeout: 10000 });
+  assert.equal(
+    await page.evaluate(() => location.hash),
+    "#/settings/proposals",
+  );
+});
+
+test("ux:UX-proposals-11 a direct link opens the popup over the Board, and Reject closes it", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = proposalServer();
+  const ux = await open(t, fake);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/proposal/${fake.f.prot.id}`);
+  const popup = page.getByTestId("popup");
+  await popup
+    .locator(`[data-proposal="${fake.f.prot.id}"]`)
+    .waitFor({ timeout: 10000 });
+  await popup.getByRole("button", { name: "Reject…" }).click();
+  const dialog = page.locator(MODAL);
+  await dialog.getByLabel("Tell the proposing session why").fill("No");
+  await dialog.getByRole("button", { name: "Reject", exact: true }).click();
+  await popup.waitFor({ state: "detached", timeout: 10000 });
+  assert.equal(await page.evaluate(() => location.hash), "#/board");
 });

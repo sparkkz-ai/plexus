@@ -341,8 +341,9 @@ function fileBlock(p, f, ctx) {
  * command link preview.
  * @param {Proposal} p
  * @param {ViewContext} ctx
+ * @param {boolean} [popup] The heading titles the popup.
  */
-function proposalParts(p, ctx) {
+function proposalParts(p, ctx, popup = false) {
   const meta = [
     p.name,
     p.state,
@@ -351,7 +352,7 @@ function proposalParts(p, ctx) {
     p.run !== null ? `run ${p.run}` : null,
   ].filter(Boolean);
   return [
-    h("h1", {}, p.reason),
+    h("h1", { id: popup ? "px-popup-title" : undefined }, p.reason),
     h("p", { class: "px-muted" }, meta.join(" · "), " · ", ...sessionLink(p)),
     h(
       "p",
@@ -394,10 +395,13 @@ const tooLong = (p) =>
 /** @type {import("./views.js").View} */
 export const proposalView = {
   title: "Config proposal",
+  overlay: (route) => !isWindow(route),
   mount(el, route, ctx) {
     addStyles();
     const win = isWindow(route);
     const leaveWindow = win ? enterWindow() : null;
+    /** Leaves the view after a decision: closes the window or the popup. */
+    const leave = () => (win ? closeWindow() : ctx.closePopup());
     const body = h("div");
     const message = h("div", { role: "alert", class: "px-proposal-message" });
     el.append(
@@ -447,8 +451,7 @@ export const proposalView = {
         }
         return;
       }
-      if (win) return closeWindow();
-      void screen.refetch();
+      return leave();
     }
 
     /** @param {Proposal} p */
@@ -479,9 +482,7 @@ export const proposalView = {
               ok.disabled = false;
               if (done === undefined) return;
               dialog.close();
-              if (win) return closeWindow();
-              message.replaceChildren();
-              void screen.refetch();
+              return leave();
             },
           },
           "Reject",
@@ -614,7 +615,7 @@ export const proposalView = {
       render: ({ p, events }) => [
         ...(win && tooLong(p)
           ? [h("h1", {}, p.reason)]
-          : proposalParts(p, ctx)),
+          : proposalParts(p, ctx, !win)),
         message,
         ...decision(p),
         h("h2", {}, "History"),
