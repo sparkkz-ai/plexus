@@ -8,6 +8,7 @@ Changes since 0.1.0, from the iteration phase of real use.
 
 ### Added
 
+- `integration-jira`: config key `auth` (`basic` default, or `bearer`). `basic` sends `me` (an email) and `tracker_token` (the bare API token) as Basic authentication; a `tracker_token` of the form `<email>:<api token>` still works. A `:` in the token no longer selects Jira Cloud; `bearer` selects Data Center.
 - Dashboard: the board is drawn as rows and sections (`board.rows`), with a *To triage* strip for raw inbox items and due reminders, triage buttons (Create job, Dismiss, Start work / Start investigation / Start review), card menu, popup status buttons, an Outbox row, titles that link to the Jira issue, pull request or Slack message, `Status:` and `Next:` lines on cards, a Files list with View (`/view`) and Edit, a header Refresh that also runs every enabled integration's poll, and an integration health strip.
 - Job types `ticket`, `fyi`, `alert` and `review`; job outcome `dismissed`; commands `job.addFile` and `job.removeFile` (`plexus job add-file`, `plexus job remove-file`).
 - Orchestrator: `plexus session start-orchestrator` and the Start orchestrator button (an `orchestrator` model tier), `--replace` and the New orchestrator session button for a hand-over to a fresh session, the `/takeover` skill, and a `triage` skill that turns raw inbox items into readable job cards by the user's playbook (a fragment under `custom/fragments/`).

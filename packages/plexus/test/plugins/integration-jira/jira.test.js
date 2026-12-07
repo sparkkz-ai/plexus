@@ -610,7 +610,7 @@ test("behaviour:JIRA-POLL-06 a custom assigned_query loses its ORDER BY and is k
   assert.equal(requests[0].url, url);
 });
 
-test("behaviour:JIRA-POLL-07 Jira Cloud uses Basic auth, /search/jql and page tokens", async (t) => {
+test("behaviour:JIRA-POLL-07 auth basic with an email:token secret uses /search/jql and page tokens", async (t) => {
   const secrets = { tracker_token: "me@example.com:cloud-token" };
   const jql = encodeURIComponent(
     "(assignee = currentUser() AND statusCategory != Done) ORDER BY updated DESC",
@@ -622,6 +622,7 @@ test("behaviour:JIRA-POLL-07 Jira Cloud uses Basic auth, /search/jql and page to
   });
   const { plugin, ctx, requests, init } = await start(t, {
     secrets,
+    config: { ...CONFIG, auth: "basic" },
     interactions: [
       ME,
       reply(
@@ -645,6 +646,88 @@ test("behaviour:JIRA-POLL-07 Jira Cloud uses Basic auth, /search/jql and page to
   assert.ok(
     requests.length === 2 &&
       requests.every((q) => q.headers.authorization === basic),
+  );
+});
+
+const { auth: _bearer, ...NO_AUTH } = CONFIG;
+
+test("behaviour:JIRA-AUTH-01 auth defaults to basic: me and a bare token are combined", async (t) => {
+  const s = await start(t, { config: NO_AUTH });
+  assert.deepEqual(s.init, { ok: true });
+  const want = `Basic ${Buffer.from(`${NO_AUTH.me}:${SECRETS.tracker_token}`).toString("base64")}`;
+  assert.equal(s.requests[0].headers.authorization, want);
+  assert.ok(!s.logged().includes(SECRETS.tracker_token));
+});
+
+test("behaviour:JIRA-AUTH-02 basic with a token holding a colon sends it unchanged", async (t) => {
+  const secrets = { tracker_token: "other@example.com:abc-token" };
+  const s = await start(t, {
+    secrets,
+    config: { ...NO_AUTH, me: "not-an-email" },
+  });
+  assert.deepEqual(s.init, { ok: true });
+  assert.equal(
+    s.requests[0].headers.authorization,
+    `Basic ${Buffer.from(secrets.tracker_token).toString("base64")}`,
+  );
+});
+
+test("behaviour:JIRA-AUTH-03 basic with a bare token and a non-email me fails invalid", async (t) => {
+  const s = await start(t, {
+    config: { ...NO_AUTH, me: "5b10a2844c20165700ede21g" },
+  });
+  assert.equal(s.init.ok, false);
+  assert.equal(s.init.code, "invalid");
+  assert.equal(s.init.field, "/config/me");
+  assert.match(s.init.reason, /\bme\b.*\bauth\b/);
+  assert.ok(!s.init.reason.includes(SECRETS.tracker_token));
+  assert.deepEqual(s.requests, []);
+  assert.ok(!s.logged().includes(SECRETS.tracker_token));
+});
+
+test("behaviour:JIRA-AUTH-04 bearer sends the token as Bearer for any me", async (t) => {
+  const s = await start(t, {
+    config: { ...CONFIG, auth: "bearer", me: "jdoe" },
+  });
+  assert.deepEqual(s.init, { ok: true });
+  assert.equal(
+    s.requests[0].headers.authorization,
+    `Bearer ${SECRETS.tracker_token}`,
+  );
+});
+
+test("behaviour:JIRA-AUTH-05 an unknown auth value fails invalid", async (t) => {
+  const s = await start(t, { config: { ...CONFIG, auth: "digest" } });
+  assert.equal(s.init.code, "invalid");
+  assert.equal(s.init.field, "/config/auth");
+});
+
+test("behaviour:JIRA-AUTH-06 the search endpoint follows auth", async (t) => {
+  const jql = encodeURIComponent(
+    "(assignee = currentUser() AND statusCategory != Done) ORDER BY updated DESC",
+  );
+  const q = `jql=${jql}&fields=summary,status,updated&maxResults=100`;
+  const date = { date: "Sun, 29 Nov 2026 09:00:00 GMT" };
+  const run = async (/** @type {any} */ config, /** @type {string} */ url) => {
+    const s = await start(t, {
+      config,
+      interactions: [
+        ME,
+        reply(url, 200, { issues: [], total: 0, isLast: true }, date),
+      ],
+    });
+    s.requests.length = 0;
+    await s.plugin.poll({ config, cursor: null, jobs: [] }, s.ctx);
+    return s.requests[0].url;
+  };
+  assert.equal(
+    await run(NO_AUTH, `${API}/search/jql?${q}`),
+    `${API}/search/jql?${q}`,
+  );
+  const dc = { ...CONFIG, auth: "bearer" };
+  assert.equal(
+    await run(dc, `${API}/search?${q}&startAt=0`),
+    `${API}/search?${q}&startAt=0`,
   );
 });
 

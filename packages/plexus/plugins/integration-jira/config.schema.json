@@ -13,6 +13,11 @@
       "type": "string",
       "description": "The user's account id or email in the tracker"
     },
+    "auth": {
+      "enum": ["basic", "bearer"],
+      "default": "basic",
+      "description": "basic: Jira Cloud, sends me and tracker_token as Basic auth (me must be an email). bearer: Jira Data Center, sends tracker_token as a Bearer token"
+    },
     "projects": {
       "type": "array",
       "minItems": 1,
