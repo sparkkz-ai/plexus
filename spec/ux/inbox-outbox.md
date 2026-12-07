@@ -132,7 +132,7 @@ Route `#/action/<id>`. It opens as a popup over the screen it was opened from (t
 
 ### 3.3 Content and hash
 
-- **Rendered** (the default) shows the content as Markdown with long lines wrapped, for every action kind. String content is one Markdown document. A JSON object shows each string field as Markdown under its key, and any other value as indented JSON. The renderer is the one the chat panel uses (`README.md` §1, "Untrusted text"): it builds elements and sets all text as text, so raw HTML is shown as typed and never parsed, and only `http`, `https` and `mailto` links are links.
+- **Rendered** (the default; the tray's window mode opens in Exact, `tray.md` §4) shows the content as Markdown with long lines wrapped, for every action kind. String content is one Markdown document. A JSON object shows each string field as Markdown under its key, and any other value as indented JSON. The renderer is the one the chat panel uses (`README.md` §1, "Untrusted text"): it builds elements and sets all text as text, so raw HTML is shown as typed and never parsed, and only `http`, `https` and `mailto` links are links.
 - **Exact** shows string content as plain text in a monospace block, with whitespace kept and line numbers. A JSON value is shown as indented JSON with sorted keys. Approve is available in both modes. The hash checks of this section cover the content itself, whichever mode is shown.
 - `outbox.show` returns `canonical`, the RFC 8785 JSON text `{integration, action, target, content}` that the server hashes, and `content_sha256`. Before it enables Approve, the page must:
   1. Compute SHA-256 of `canonical` (UTF-8) with WebCrypto and check that it equals `content_sha256`.

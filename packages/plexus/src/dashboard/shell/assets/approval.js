@@ -233,8 +233,10 @@ export const approvalView = {
     let loadedAll = "";
     /** @type {import("./api.js").Reply | null} */
     let last = null;
-    /** The Content part's mode; Rendered until the user picks Exact. */
-    let contentMode = /** @type {"rendered" | "exact"} */ ("rendered");
+    /** The Content part's mode: Rendered, but Exact in the tray's window. */
+    let contentMode = /** @type {"rendered" | "exact"} */ (
+      win ? "exact" : "rendered"
+    );
 
     /** Leaves the view after a decision: closes the window or the popup. */
     const leave = () => (win ? closeWindow() : ctx.closePopup());
