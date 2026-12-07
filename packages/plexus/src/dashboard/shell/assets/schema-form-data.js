@@ -17,6 +17,7 @@
  * @property {string} help The schema's `description`.
  * @property {boolean} required
  * @property {unknown} default
+ * @property {unknown} example First entry of the schema's `examples`.
  * @property {Record<string, any>} schema
  * @property {unknown[]} [options] For `enum`, and the item options of a list.
  * @property {Kind} [item] The item kind of a `list`, the value kind of a `map`.
@@ -145,6 +146,7 @@ export function buildFields(schema, values, layers = {}, path = [], depth = 0) {
       help: typeof sub.description === "string" ? sub.description : "",
       required: required.has(key),
       default: sub.default,
+      example: Array.isArray(sub.examples) ? sub.examples[0] : undefined,
       schema: sub,
       layer: layerOf(layers, at),
     };

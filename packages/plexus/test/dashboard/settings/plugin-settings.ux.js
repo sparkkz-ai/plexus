@@ -355,3 +355,25 @@ test("ux:UX-settings-plugin-04 what the form cannot draw is a YAML text area; th
     value: [{ name: "c" }],
   });
 });
+
+test("ux:UX-settings-plugin-09 a YAML text area with examples and no default shows the first example as placeholder and as an Example block", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const s = server({});
+  const ux = await openPlugins(t, s);
+  if (!ux) return;
+  const { page } = ux;
+  await page
+    .getByRole("button", { name: "Settings of integration-github" })
+    .click();
+  const area = page.getByLabel("accounts (YAML)");
+  await area.waitFor();
+  const placeholder = (await area.getAttribute("placeholder")) ?? "";
+  assert.match(placeholder, /me: example-user/);
+  assert.match(placeholder, /token_secret: github_token_2/);
+  const block = page.getByTestId("example-accounts");
+  assert.match((await block.textContent()) ?? "", /^Example:/);
+  assert.match((await block.locator("pre").textContent()) ?? "", /me: octocat/);
+  await area.fill("- me: x");
+  assert.match((await block.locator("pre").textContent()) ?? "", /me: octocat/);
+});

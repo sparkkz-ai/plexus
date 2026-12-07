@@ -94,7 +94,7 @@ The section is a form drawn from the plugin's `config.schema.json` (`config_sche
 | object | A fieldset |
 | `additionalProperties` map | Key and value rows with Add and Remove |
 
-`description` is the field's help text, `required` a red asterisk, and `default` the placeholder. Empty text or the "(default)" choice means unset and removes the key. Anything the form cannot draw (`oneOf`, arrays of objects, free-form objects, objects holding keys the schema does not name, depth over 4) is a YAML text area for that property.
+`description` is the field's help text, `required` a red asterisk, and `default` the placeholder. A YAML text area with no `default` uses the first entry of the schema's `examples` (as YAML) as its placeholder, and shows that entry under the box as "Example:" in a preformatted block that stays after typing. Empty text or the "(default)" choice means unset and removes the key. Anything the form cannot draw (`oneOf`, arrays of objects, free-form objects, objects holding keys the schema does not name, depth over 4) is a YAML text area for that property.
 
 - Values come from `config.show {key: plugins.<id>}`. Save sends one `config.set {key: plugins.<id>.<property>, value}` per changed top-level property (`null` removes it). An `invalid` result shows the server's message at the field named in `details.errors`. A value that `config/local.yaml` or the environment sets is marked "a change here does not apply" (`config.show` reports the layer).
 - The plugin reads its settings at start. After a save the section shows "Saved. Restart the plugin to use the new settings." with a **Restart <id>** button (`plugin.restart`). A save does not restart the plugin itself.
@@ -278,3 +278,4 @@ UX-settings-plugin-05. Given a plugin with `oauth`, then Sign in starts the flow
 UX-settings-plugin-06. Given no client id, then the status says to set it and the server's refusal shows.
 UX-settings-plugin-07. Given a real server and the real Slack integration manifest, then Sign in round-trips through a fake Slack and the plugin starts with the token.
 UX-settings-plugin-08. Given Disable on a plugin, then the form shows the server's reset values without a page refresh.
+UX-settings-plugin-09. Given a YAML text area whose schema has `examples` and no `default`, then the box's placeholder and an "Example:" block under it show the first example as YAML, and the block stays after text is typed.

@@ -166,6 +166,7 @@ export function fieldControl(field, root, base) {
   }
 
   if (field.kind === "yaml") {
+    const sample = field.default === undefined ? field.example : field.default;
     const area = /** @type {HTMLTextAreaElement} */ (
       h("textarea", {
         id,
@@ -173,12 +174,22 @@ export function fieldControl(field, root, base) {
         class: "px-yaml",
         spellcheck: "false",
         "aria-label": `${label} (YAML)`,
-        placeholder: field.default === undefined ? "" : dumpYaml(field.default),
+        placeholder: sample === undefined ? "" : dumpYaml(sample).trimEnd(),
       })
     );
     area.value = value === undefined ? "" : dumpYaml(value).trimEnd();
     return {
-      el: wrap(area),
+      el: wrap(
+        area,
+        field.example === undefined
+          ? null
+          : h(
+              "div",
+              { class: "px-help", "data-testid": `example-${label}` },
+              "Example:",
+              h("pre", {}, dumpYaml(field.example).trimEnd()),
+            ),
+      ),
       get() {
         if (area.value.trim() === "") {
           show(err, null);
