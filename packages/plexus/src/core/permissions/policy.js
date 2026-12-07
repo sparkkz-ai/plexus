@@ -58,6 +58,7 @@ const RANK = { deny: 0, ask: 1, allow: 2 };
  * @typedef {{ action: Record<string, unknown>, effect: Effect }} PolicyRule
  * @typedef {{ action: Record<string, unknown>, effect: string, roles?: string[] }} PackageRule
  * @typedef {{ id?: string, agent_policy?: PackageRule[] }} PolicyPackage
+ * @typedef {{ server: string, tools: string[] }} McpRead
  */
 
 /**
@@ -69,10 +70,13 @@ const rule = (action, effect) => ({ action, effect });
 
 /**
  * The core rules of the runtime.md 4.1 table for one role, in table order.
+ * Role `poll` also gets its schedule's `mcp_read`: each server joins the
+ * `except` of the MCP deny, and each tool is an `{mcp, tool}` allow.
  * @param {string} role
+ * @param {McpRead[]} mcpRead
  * @returns {PolicyRule[]}
  */
-function tableRules(role) {
+function tableRules(role, mcpRead) {
   const rules = [
     rule({ write: "**", folder: "config" }, "deny"),
     ...SERVER_OWNED_PATHS.map((p) => rule({ write: p }, "deny")),
@@ -86,12 +90,14 @@ function tableRules(role) {
     for (const p of AGENT_WORKSPACE_PATHS)
       rules.push(rule({ write: p }, "allow"));
   }
+  const reads = role === "poll" ? mcpRead : [];
+  const except = [...new Set(["plexus", ...reads.map((r) => r.server)])];
   rules.push(
-    rule(
-      { mcp: "*", except: ["plexus"] },
-      COORDINATORS.includes(role) ? "ask" : "deny",
-    ),
+    rule({ mcp: "*", except }, COORDINATORS.includes(role) ? "ask" : "deny"),
   );
+  for (const { server, tools } of reads) {
+    for (const tool of tools) rules.push(rule({ mcp: server, tool }, "allow"));
+  }
   return rules;
 }
 
@@ -103,11 +109,13 @@ function tableRules(role) {
  * rule also lets a deny win over an allow.
  * @param {string} role
  * @param {PolicyPackage[]} [packages] the active packages
+ * @param {McpRead[]} [mcpRead] a poll run's schedule `mcp_read`; ignored for
+ *   other roles
  * @returns {PolicyRule[]}
  */
-export function corePolicy(role, packages = []) {
+export function corePolicy(role, packages = [], mcpRead = []) {
   if (!ROLES.includes(role)) throw new Error(`Unknown role ${role}.`);
-  const rules = tableRules(role);
+  const rules = tableRules(role, mcpRead);
   for (const pkg of packages) {
     for (const r of pkg.agent_policy ?? []) {
       if (r.effect !== "deny" && r.effect !== "ask") continue;

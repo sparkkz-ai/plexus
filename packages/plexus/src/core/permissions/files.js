@@ -1,7 +1,7 @@
 // The permission files (plugin runtime.md 4.2): calls the runtime plugin's
 // `permissions` for one role, writes the launch files under
-// `.plexus/permissions/<runtime plugin id>/<role>/` (a poll run with `allow_mcp`
-// uses `<role>/<hash of the list>/`), and tracks the hashes of
+// `.plexus/permissions/<runtime plugin id>/<role>/` (a poll run with `mcp_read`
+// uses `<role>/<hash of its MCP rules>/`), and tracks the hashes of
 // folder files in `plugin_state` key `core.permissions`.
 
 import crypto from "node:crypto";
@@ -145,18 +145,21 @@ export function createPermissions(deps) {
   /**
    * The permission argv and folder files of one role (the seam
    * `session.start` takes). Writes each launch file only when its content
-   * changed. A poll run's `allow_mcp` (its schedule's `mcp_read`) is passed
-   * to the runtime for role `poll` only; its files then go in a subfolder named
-   * by the hash of the list, so schedules with different lists do not share
-   * a launch file.
-   * @param {{ runtime: string, role: string, allow_mcp?: { server: string, tools: string[] }[] }} a
+   * changed. A poll run's `mcp_read` (its schedule's) becomes MCP rules in
+   * the policy for role `poll` only; its files then go in a subfolder named
+   * by the hash of those rules, so schedules with different lists do not
+   * share a launch file.
+   * @param {{ runtime: string, role: string, mcp_read?: import("./policy.js").McpRead[] }} a
    *   `runtime` is the runtime plugin id
    * @returns {Promise<Permissions>}
    */
-  async function permissionsFor({ runtime, role, allow_mcp }) {
-    const mcp = role === "poll" && allow_mcp?.length ? allow_mcp : null;
+  async function permissionsFor({ runtime, role, mcp_read }) {
+    const reads = role === "poll" && mcp_read?.length ? mcp_read : [];
     const packages = (await deps.packages?.()) ?? [];
-    const policy = corePolicy(role, packages);
+    const policy = corePolicy(role, packages, reads);
+    const mcp = reads.length
+      ? corePolicy(role, [], reads).filter((r) => "mcp" in r.action)
+      : null;
     const where = `${runtime} permissions`;
     const res = await deps.plugins.call(runtime, "permissions", {
       role,
@@ -166,7 +169,6 @@ export function createPermissions(deps) {
       data_dir: deps.dataDir,
       config_dir: deps.configDir,
       cache_dir: deps.cacheDir,
-      ...(mcp ? { allow_mcp: mcp } : {}),
     });
     checkResult(res, where);
 

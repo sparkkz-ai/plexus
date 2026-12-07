@@ -296,7 +296,7 @@ test(
 );
 
 test(
-  "plan:POLL-MCP-1 a poll run passes its schedule's mcp_read to permissionsFor as allow_mcp",
+  "plan:POLL-MCP-1 a poll run passes its schedule's mcp_read to permissionsFor",
   OPTS,
   async (t) => {
     const mcpRead = [{ server: "wiki", tools: ["search", "read_page"] }];
@@ -304,7 +304,7 @@ test(
     await until(() => s.session()?.state === "ended", "the session to end");
     await s.runner.drain();
     assert.deepEqual(s.h.permissionCalls, [
-      { runtime: "runtime-fake", role: "poll", allow_mcp: mcpRead },
+      { runtime: "runtime-fake", role: "poll", mcp_read: mcpRead },
     ]);
   },
 );
