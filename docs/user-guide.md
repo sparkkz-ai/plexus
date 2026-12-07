@@ -181,9 +181,14 @@ send_policy:
       - name: push-own-branch
         action: push
         target: { repo: ["example-org/*"], branch: ["iter/*"] }
+        require: [plexus_worktree]
+      - name: pr-own-branch
+        action: pr.create
+        target: { base: [main] }
+        require: [pushed_by_job]
 ```
 
-`*` stops at `/`; `**` does not. Only your credential can change `plexus.yaml`. The data specification (`spec/data/config.md`, section 2) has the full rules.
+`*` stops at `/`; `**` does not. `require` limits a rule to branches the job owns: `plexus_worktree` holds when Plexus created the push's worktree for the action's job (a worktree made by hand does not count), and `pushed_by_job` when the same job has already pushed the branch (the PR's `head`) through the outbox. An action with no job, or a target without those fields, fails the condition and waits for you. Only your credential can change `plexus.yaml`. The data specification (`spec/data/config.md`, section 2) has the full rules.
 
 ## Inbox, cards and triage
 

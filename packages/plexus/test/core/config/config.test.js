@@ -253,7 +253,8 @@ test("data:config-send_policy.auto_when", async (t) => {
       "        jobs: [plexus-dev]",
       "        until: 2027-12-31T00:00:00Z",
       "        require: []",
-      "      - {name: pr, action: pr.create}",
+      "      - {name: pr, action: pr.create, require: [pushed_by_job]}",
+      "      - {name: both, action: push, require: [plexus_worktree, pushed_by_job]}",
       "",
     ].join("\n"),
   );
@@ -266,7 +267,12 @@ test("data:config-send_policy.auto_when", async (t) => {
       until: "2027-12-31T00:00:00Z",
       require: [],
     },
-    { name: "pr", action: "pr.create" },
+    { name: "pr", action: "pr.create", require: ["pushed_by_job"] },
+    {
+      name: "both",
+      action: "push",
+      require: ["plexus_worktree", "pushed_by_job"],
+    },
   ]);
   // Rules do not change the mode itself.
   assert.equal(sendModeFor(q, "github", "push"), "ask");
@@ -283,7 +289,9 @@ test("data:config-send_policy.auto_when", async (t) => {
     "[{name: a, action: push, jobs: plexus-dev}]",
     "[{name: a, action: push, until: tomorrow}]",
     "[{name: a, action: push, until: 2027-12-31}]",
-    "[{name: a, action: push, require: [plexus_worktree]}]",
+    "[{name: a, action: push, require: [owned]}]",
+    "[{name: a, action: push, require: [plexus_worktree, plexus_worktree]}]",
+    "[{name: a, action: push, require: plexus_worktree}]",
     "{name: a, action: push}",
   ];
   for (const rules of bad) {
