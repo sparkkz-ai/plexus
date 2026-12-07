@@ -603,6 +603,14 @@ export const approvalView = {
             { class: "px-warn" },
             `The send policy changed since this was submitted: now ${mode}.`,
           ),
+        a.state === "submitted" &&
+          (a.auto_skipped ?? []).map((/** @type {any} */ r) =>
+            h(
+              "p",
+              { "data-auto-skipped": r.rule ?? "" },
+              `Not sent automatically: rule ${r.rule ?? "(unnamed)"}: ${r.reason}`,
+            ),
+          ),
         h(
           "p",
           {},

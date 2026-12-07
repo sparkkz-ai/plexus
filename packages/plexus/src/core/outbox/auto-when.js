@@ -47,24 +47,52 @@ function anyMatch(globs, value) {
 /**
  * The first `auto_when` rule of an outlet policy that matches an action at
  * `nowMs`, or null. `holds(name)` says whether a `require` condition holds
- * for the action; without it every condition fails.
+ * for the action; without it every condition fails. A rule whose `action`
+ * and `target` match but which does not apply is added to `skipped` as
+ * `{rule, reason}`, `why(name)` giving the reason a condition failed.
  *
  * @param {{ auto_when?: Record<string, any>[] }} policy
  * @param {{ action: string, target: Record<string, any>, job?: string | null }} action
  * @param {number} nowMs
  * @param {(name: string) => boolean} [holds]
+ * @param {{ skipped?: { rule: string | null, reason: string }[], why?: (name: string) => string }} [notes]
  * @returns {Record<string, any> | null}
  */
-export function autoRuleFor(policy, action, nowMs, holds = () => false) {
+export function autoRuleFor(
+  policy,
+  action,
+  nowMs,
+  holds = () => false,
+  notes = {},
+) {
+  /** @param {Record<string, any>} rule @param {string} reason */
+  const skip = (rule, reason) =>
+    notes.skipped?.push({ rule: rule.name ?? null, reason });
   for (const rule of policy.auto_when ?? []) {
     if (rule.action !== action.action) continue;
     const fields = Object.entries(rule.target ?? {});
     if (!fields.every(([k, globs]) => anyMatch(globs, action.target?.[k]))) {
       continue;
     }
-    if (rule.jobs !== undefined && !anyMatch(rule.jobs, action.job)) continue;
-    if (rule.until !== undefined && nowMs > Date.parse(rule.until)) continue;
-    if (!(rule.require ?? []).every((/** @type {string} */ c) => holds(c))) {
+    if (rule.jobs !== undefined && !anyMatch(rule.jobs, action.job)) {
+      skip(
+        rule,
+        action.job
+          ? `jobs does not include job ${action.job}`
+          : "jobs is set and the action has no job",
+      );
+      continue;
+    }
+    if (rule.until !== undefined && nowMs > Date.parse(rule.until)) {
+      skip(rule, `until ${rule.until} has passed`);
+      continue;
+    }
+    const failed = (rule.require ?? []).find(
+      (/** @type {string} */ c) => !holds(c),
+    );
+    if (failed !== undefined) {
+      const why = notes.why?.(failed);
+      skip(rule, `require ${failed} not met${why ? `: ${why}` : ""}`);
       continue;
     }
     return rule;
@@ -120,5 +148,36 @@ export function ownershipConditions(db, integration, action) {
       );
     }
     return false;
+  };
+}
+
+/**
+ * Why a `require` condition fails for an action, in a few words; the reason
+ * a skipped `auto_when` rule records. Mirrors `ownershipConditions`.
+ *
+ * @param {{ action: string, target: Record<string, any>, job?: string | null }} action
+ * @returns {(name: string) => string}
+ */
+export function ownershipReasons(action) {
+  const job = text(action.job);
+  const t = action.target ?? {};
+  return (name) => {
+    if (job === null) return "the action has no job";
+    if (name === "plexus_worktree") {
+      const branch = text(t.branch);
+      if (text(t.worktree) === null || branch === null) {
+        return "the target has no worktree or branch";
+      }
+      return `no worktree row for branch ${branch} and job ${job}`;
+    }
+    if (name === "pushed_by_job") {
+      const branch =
+        action.action === "push" ? text(t.branch) : text(t.head ?? t.branch);
+      if (text(t.repo) === null || branch === null) {
+        return "the target has no repo or branch";
+      }
+      return `no sent push of branch ${branch} by job ${job}`;
+    }
+    return "unknown condition";
   };
 }
