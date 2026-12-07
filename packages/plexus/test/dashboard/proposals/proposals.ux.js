@@ -488,13 +488,13 @@ test("ux:UX-proposals-08 offline disables Apply and Reject; no key applies or re
   const reject = view.getByRole("button", { name: "Reject…" });
   await apply.waitFor();
 
-  await page.locator("body").click({ position: { x: 1, y: 1 } });
+  await view.getByRole("heading", { level: 1 }).click();
   for (const key of ["a", "A", "r", "R", "y", "Enter", "Control+Enter"]) {
     await page.keyboard.press(key);
   }
   assert.equal(fake.calls["config.applyProposal"].length, 0);
   assert.equal(fake.calls["config.rejectProposal"].length, 0);
-  assert.equal(await page.getByRole("dialog").count(), 0);
+  assert.equal(await page.locator(MODAL).count(), 0);
 
   await page.route("**/api/events", (route) =>
     route.abort("connectionrefused"),
@@ -608,8 +608,8 @@ test("ux:UX-proposals-10 a proposal opens as a popup over the list it was opened
     `#/proposal/${fake.f.prot.id}`,
   );
   assert.equal(
-    (await page.locator(`a[href="#/proposal/${fake.f.prot.id}"]`).count()) > 1,
-    true,
+    await page.locator(`a[href="#/proposal/${fake.f.prot.id}"]`).count(),
+    1,
     "the list stays behind the popup",
   );
   assert.equal(
