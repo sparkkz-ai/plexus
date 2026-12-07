@@ -17,6 +17,7 @@ import {
   targetRows,
   verifyAction,
 } from "./approval-data.js";
+import { renderMarkdown } from "./chat/markdown.js";
 import { saveEdit } from "./conflict.js";
 import { openDialog } from "./dialog.js";
 import { h, shortId } from "./dom.js";
@@ -168,6 +169,34 @@ function exactBlock(text) {
 }
 
 /**
+ * The content as Markdown, as the Rendered mode shows it: string content is
+ * one Markdown document; a JSON object shows each string field as Markdown
+ * under its key and any other value as indented JSON. Raw HTML stays text.
+ * @param {unknown} content
+ * @param {string} [text] The exact text of `content`, cut when it is long.
+ */
+function renderedContent(content, text = exactText(content)) {
+  if (typeof content === "string") return renderMarkdown(text);
+  if (content && typeof content === "object" && !Array.isArray(content)) {
+    return h(
+      "dl",
+      { class: "px-md" },
+      Object.entries(content).flatMap(([k, v]) => [
+        h("dt", { class: "px-muted" }, k),
+        h(
+          "dd",
+          {},
+          typeof v === "string"
+            ? renderMarkdown(v)
+            : h("pre", {}, h("code", {}, JSON.stringify(v, null, 2))),
+        ),
+      ]),
+    );
+  }
+  return renderMarkdown(`\`\`\`\n${text}\n\`\`\``);
+}
+
+/**
  * Reads a target field back from its input.
  * @param {string} raw
  * @param {unknown} old The stored value.
@@ -186,6 +215,7 @@ function fieldValue(raw, old, type) {
 /** @type {View} */
 export const approvalView = {
   title: "Approval",
+  overlay: (route) => !isWindow(route),
   mount(el, route, ctx) {
     addStyles();
     const id = route.param;
@@ -203,6 +233,11 @@ export const approvalView = {
     let loadedAll = "";
     /** @type {import("./api.js").Reply | null} */
     let last = null;
+    /** The Content part's mode; Rendered until the user picks Exact. */
+    let contentMode = /** @type {"rendered" | "exact"} */ ("rendered");
+
+    /** Leaves the view after a decision: closes the window or the popup. */
+    const leave = () => (win ? closeWindow() : ctx.closePopup());
 
     const refetch = () => screen.refetch();
 
@@ -219,7 +254,7 @@ export const approvalView = {
         await ctx.api.write(command, args);
         note = "";
         message = null;
-        if (win) return closeWindow();
+        return leave();
       } catch (err) {
         if (
           err instanceof ApiError &&
@@ -273,8 +308,7 @@ export const approvalView = {
               });
               if (done === undefined) return;
               dialog.close();
-              if (win) return closeWindow();
-              await refetch();
+              return leave();
             }),
           },
           "Reject",
@@ -332,6 +366,7 @@ export const approvalView = {
                   const done = await ctx.run("outbox.discard", args);
                   if (done === undefined) return;
                   dialog.close();
+                  if (!win) return ctx.closePopup();
                   await refetch();
                 }),
               },
@@ -611,10 +646,34 @@ export const approvalView = {
           ),
       );
 
+      const shown = partial ? text.slice(0, LONG_CONTENT) : text;
+      const rendered = contentMode === "rendered";
+      /** @param {"rendered" | "exact"} mode @param {string} label */
+      const modeButton = (mode, label) =>
+        h(
+          "button",
+          {
+            type: "button",
+            "data-content-mode": mode,
+            "aria-pressed": String(contentMode === mode),
+            onclick: () => {
+              contentMode = mode;
+              if (last) screen.apply(last);
+            },
+          },
+          label,
+        );
       const contentPart = h(
         "section",
         { class: "px-part" },
-        h("h2", {}, "Content ", h("span", { class: "px-muted" }, "Exact")),
+        h(
+          "h2",
+          {},
+          "Content ",
+          modeButton("rendered", "Rendered"),
+          " ",
+          modeButton("exact", "Exact"),
+        ),
         partial &&
           h(
             "button",
@@ -627,11 +686,13 @@ export const approvalView = {
             },
             `Load all ${text.length} characters`,
           ),
-        h(
-          "div",
-          { class: "px-exact-scroll" },
-          exactBlock(partial ? text.slice(0, LONG_CONTENT) : text),
-        ),
+        rendered
+          ? h(
+              "div",
+              { class: "px-rendered", "data-rendered": "" },
+              renderedContent(partial ? shown : a.content, shown),
+            )
+          : h("div", { class: "px-exact-scroll" }, exactBlock(shown)),
       );
 
       const hashLine = h(
@@ -811,7 +872,7 @@ export const approvalView = {
           h(
             "header",
             { class: "px-action-head" },
-            h("h1", {}, a.summary),
+            h("h1", { id: win ? undefined : "px-popup-title" }, a.summary),
             h(
               "p",
               { class: "px-muted" },
