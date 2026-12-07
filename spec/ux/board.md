@@ -350,7 +350,7 @@ For `alert` and `review` the orchestrator, not the page, starts the work, becaus
 
 ### 3.3 File links
 
-The popup's **Files** part lists every file of the job, one row each: a label, the path, **View** and **Edit**.
+The popup's **Files** part lists every file of the job, one row each: a label, **View** and **Edit**. The path is not shown. A label too long for the row is cut with an ellipsis on one line, and its title tooltip holds the full label; View and Edit keep their size at every width.
 
 | Row | Path |
 |---|---|
@@ -407,5 +407,5 @@ UX-board-triage-04. Given an `alert` job, then Start investigation sends the ale
 UX-board-triage-05. Given a GitHub pull request item, then its tile and popup have Start review, which creates a `review` job titled `Review <repo>#<n> <title>` and sends the start request; other items keep Create job, and the popup has the same primary button, Create job… and a described Link to job….
 UX-board-links-01. Given a job of any type with a ref url, or a raw inbox item with a `url`, then its title links to it on the tile and in the popup, in a new tab, without opening the popup.
 UX-board-links-02. Given a `ticket` or `review` card, then its title links to the issue or pull request and the tile's type chip is not cut short.
-UX-board-files-01. Given a job with runs and notes, then the popup lists its files with View (new tab, `.md` and `.txt` only) and Edit (`file.open`), and a `review` job has a Review button for its newest report.
+UX-board-files-01. Given a job with runs and notes, then the popup lists its files with View (new tab, `.md` and `.txt` only) and Edit (`file.open`), shows no path, cuts a long label to one line with the full label in its title, and a `review` job has a Review button for its newest report.
 UX-board-status-01. Given a Summary with `Status:` and `Next:` lines, then the tile shows each under the title, one line, cut to the tile, with the whole text as its tooltip.
