@@ -77,7 +77,7 @@ Schema: `schemas/extension-manifest.schema.json`. Unknown top-level fields are i
 | `dashboard[]` | list | no | `cardRenderer` and `action` contributions (dashboard.md) |
 | `config_schema` | path | no | JSON Schema for settings (layers.md 4) |
 | `secrets[]` | names or `{name, description, required}` | no | Secret names the package's plugins may receive |
-| `agent_policy[]` | `{action, effect, roles?}` | no | Deny or ask rules added to agent permission files (runtime.md 4.1) |
+| `agent_policy[]` | `{action, effect, roles?}` | no | Deny or ask rules added to agent permission files, including `{mcp, tool}` denies for MCP write tools (runtime.md 4.1) |
 | `protected[]` | list | core only | Protected sections (layers.md 3) |
 | `x-oauth` | object | no | Browser sign-in for an integration plugin (2.2.1) |
 
@@ -378,7 +378,7 @@ Choices this unit makes where the design is silent. Each is the simplest option 
 | SD17 | Host `release` takes `worktree: keep\|remove`; the core decides, the plugin removes with its host's tool | The design has the core check before "any host removes a worktree" but no operation to remove one |
 | SD18 | Host capability `runtime_launch` and spawn param `folder_files` | Orca starts agents by name and cannot take runtime argv, so permissions must be written into the folder |
 | SD19 | `runtime.launch` serves both host-started sessions (`interactive: true`) and unattended poll runs (`interactive: false`) | The Host interface needs runtime argv; one operation gives it for both uses |
-| SD20 | Code-host CLI write rules come from packages (`agent_policy`), not the core list | The core names no external system |
+| SD20 | Code-host CLI write rules and the write tools of an external system's MCP server come from packages (`agent_policy`), not the core list | The core names no external system or MCP tool |
 | SD21 | `push` target includes `head`, set by `validate` | Binds the approval to exact commits |
 | SD22 | First poll returns no history; `refs.get` at most once per 10 minutes per ref | Avoids a flood of old items; bounds API use |
 | SD23 | Overlay operations skip individually when a heading is missing; protected-section violations refuse the whole overlay | Keeps customisations working after a rename; never partially weakens a protected rule |

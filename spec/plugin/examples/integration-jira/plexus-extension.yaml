@@ -10,3 +10,24 @@ job_types: [job-types/issue.yaml]
 config_schema: config.schema.json
 secrets:
   - {name: tracker_token, description: "API token for the tracker account"}
+agent_policy:
+  - { action: { mcp: atlassian, tool: addCommentToJiraIssue }, effect: deny }
+  - { action: { mcp: atlassian, tool: addWorklogToJiraIssue }, effect: deny }
+  - { action: { mcp: atlassian, tool: createConfluenceFooterComment }, effect: deny }
+  - { action: { mcp: atlassian, tool: createConfluenceInlineComment }, effect: deny }
+  - { action: { mcp: atlassian, tool: createConfluencePage }, effect: deny }
+  - { action: { mcp: atlassian, tool: createIssueLink }, effect: deny }
+  - { action: { mcp: atlassian, tool: createJiraIssue }, effect: deny }
+  - { action: { mcp: atlassian, tool: editJiraIssue }, effect: deny }
+  - { action: { mcp: atlassian, tool: transitionJiraIssue }, effect: deny }
+  - { action: { mcp: atlassian, tool: updateConfluencePage }, effect: deny }
+  - { action: { mcp: claude_ai_Atlassian, tool: addCommentToJiraIssue }, effect: deny }
+  - { action: { mcp: claude_ai_Atlassian, tool: addWorklogToJiraIssue }, effect: deny }
+  - { action: { mcp: claude_ai_Atlassian, tool: createConfluenceFooterComment }, effect: deny }
+  - { action: { mcp: claude_ai_Atlassian, tool: createConfluenceInlineComment }, effect: deny }
+  - { action: { mcp: claude_ai_Atlassian, tool: createConfluencePage }, effect: deny }
+  - { action: { mcp: claude_ai_Atlassian, tool: createIssueLink }, effect: deny }
+  - { action: { mcp: claude_ai_Atlassian, tool: createJiraIssue }, effect: deny }
+  - { action: { mcp: claude_ai_Atlassian, tool: editJiraIssue }, effect: deny }
+  - { action: { mcp: claude_ai_Atlassian, tool: transitionJiraIssue }, effect: deny }
+  - { action: { mcp: claude_ai_Atlassian, tool: updateConfluencePage }, effect: deny }

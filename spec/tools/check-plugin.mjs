@@ -92,6 +92,10 @@ const policy = [
 ok("runtime.schema.json#/$defs/permissionsParams", {role:"worker",policy,plexus_command:["plexus"],mcp_command:["plexus","mcp"],data_dir:"/d",config_dir:"/c",cache_dir:"/k"}, `permissions params, v1 policy (${policy.length} rules)`);
 no("runtime.schema.json#/$defs/permissionsParams", {role:"worker",purpose:"work",policy:[],plexus_command:["plexus"],data_dir:"/d",config_dir:"/c"}, "permissions with purpose");
 no("extension-manifest.schema.json", {id:"p-x",version:"1.0.0",requires:{plexus:">=1"},agent_policy:[{action:{write:"jobs/**"},effect:"allow"}]}, "package agent_policy allow");
+ok("extension-manifest.schema.json", {id:"p-x",version:"1.0.0",requires:{plexus:">=1"},agent_policy:[{action:{mcp:"github",tool:"create_pull_request"},effect:"deny"},{action:{mcp:"plugin:slack:slack",tool:"slack_send_message"},effect:"deny"}]}, "package agent_policy mcp tool deny");
+no("extension-manifest.schema.json", {id:"p-x",version:"1.0.0",requires:{plexus:">=1"},agent_policy:[{action:{mcp:"*",tool:"create_pull_request"},effect:"deny"}]}, "package agent_policy mcp * with tool");
+no("extension-manifest.schema.json", {id:"p-x",version:"1.0.0",requires:{plexus:">=1"},agent_policy:[{action:{mcp:"github",tool:""},effect:"deny"}]}, "package agent_policy mcp empty tool");
+no("extension-manifest.schema.json", {id:"p-x",version:"1.0.0",requires:{plexus:">=1"},agent_policy:[{action:{mcp:"github",tool:"merge_pull_request"},effect:"allow"}]}, "package agent_policy mcp tool allow");
 ok("extension-manifest.schema.json", {id:"chat-pack",version:"0.1.0",requires:{plexus:">=1.0 <2"},skills:["skills/chat-poll"],
   schedules:[{id:"chat-poll",role:"poll",skill:"chat-poll",prompt:"Poll the chat channels.",interval:"15m",mcp_read:[{server:"chat",tools:["search","read_channel","read_thread"]}]}]}, "agent-run source manifest (integration.md 7)");
 no("extension-manifest.schema.json", {id:"p-x",version:"1.0.0",requires:{plexus:">=1"},fragments:[{file:"f.md",roles:["job-orchestrator"]}]}, "fragment role job-orchestrator");

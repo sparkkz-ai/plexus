@@ -26,6 +26,7 @@ Changes since 0.1.0, from the iteration phase of real use.
 - A takeover marks the previous orchestrator `superseded`; a late `run.report` is accepted once for a run abandoned without one; the Orca host opens a coordinator terminal for a parentless orchestrator.
 - `plexus start --foreground` is what the login item runs; the server's PATH comes from the login shell and plugins run under Electron-as-node when started by the tray.
 - Runtime interface: the abstract `mcp` action takes an optional `tool` (`{mcp: <server>, tool?}`), and `allow` rules for one MCP server or tool reach roles `poll` and `reviewer`. The `permissions` parameter `allow_mcp` is removed: the core turns a poll schedule's `mcp_read` into those rules, and the Claude Code files it produces are unchanged. `runtime-claude-code` maps `plugin:<plugin>:<server>` names to `mcp__plugin_<plugin>_<server>`, writes each rule for a plugin server's user-scope twin as well, and in the launch form loads an excepted plugin server under its own key with `${CLAUDE_PLUGIN_ROOT}` replaced. No config key grants a server yet.
+- `integration-github`, `integration-jira` and `integration-slack` deny the write tools of their MCP servers (`github`; `atlassian` and `claude_ai_Atlassian`; `plugin:slack:slack` and `slack`) through `agent_policy`, for every role. Coordinators lose these tools too; send through the outbox.
 
 ### Fixed
 

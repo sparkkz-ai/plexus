@@ -11,3 +11,34 @@ fragments:
 config_schema: config.schema.json
 secrets:
   - {name: slack_token, description: "User token with read and post scopes"}
+agent_policy:
+  - { action: { mcp: "plugin:slack:slack", tool: slack_send_message }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_send_message_draft }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_schedule_message }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_create_canvas }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_update_canvas }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_create_conversation }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_add_reaction }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_create_list }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_update_list }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_add_list_record }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_update_list_record }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_add_list_comment }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_update_list_comment }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_get_file_upload_url }, effect: deny }
+  - { action: { mcp: "plugin:slack:slack", tool: slack_complete_file_upload }, effect: deny }
+  - { action: { mcp: slack, tool: slack_send_message }, effect: deny }
+  - { action: { mcp: slack, tool: slack_send_message_draft }, effect: deny }
+  - { action: { mcp: slack, tool: slack_schedule_message }, effect: deny }
+  - { action: { mcp: slack, tool: slack_create_canvas }, effect: deny }
+  - { action: { mcp: slack, tool: slack_update_canvas }, effect: deny }
+  - { action: { mcp: slack, tool: slack_create_conversation }, effect: deny }
+  - { action: { mcp: slack, tool: slack_add_reaction }, effect: deny }
+  - { action: { mcp: slack, tool: slack_create_list }, effect: deny }
+  - { action: { mcp: slack, tool: slack_update_list }, effect: deny }
+  - { action: { mcp: slack, tool: slack_add_list_record }, effect: deny }
+  - { action: { mcp: slack, tool: slack_update_list_record }, effect: deny }
+  - { action: { mcp: slack, tool: slack_add_list_comment }, effect: deny }
+  - { action: { mcp: slack, tool: slack_update_list_comment }, effect: deny }
+  - { action: { mcp: slack, tool: slack_get_file_upload_url }, effect: deny }
+  - { action: { mcp: slack, tool: slack_complete_file_upload }, effect: deny }
