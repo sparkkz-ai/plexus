@@ -9,7 +9,8 @@ An action is one outward operation: an integration, an action name, a target and
 1. `outbox.catalog [--integration <name>]` lists each integration's actions, their target and content schemas, and the policy mode that applies.
 2. `outbox.draft --job <job> --integration <name> --action <action> --target '<json>' --content <text or json> --summary "<one line>"`. Use `--content-file` for long text. The integration validates the draft and returns a preview. Fix any `invalid` error and draft again.
 3. Write the content as it should be read: final wording, no placeholders, no notes to yourself. The summary says what the action does, in words a person approving it can check against the content.
-4. Code pushes are actions too (for example `github` `push`, target `{repo, branch, worktree}`). Commit first; the server pushes exactly the worktree's current commit to that branch.
+4. Code pushes are actions too. Commit first, then draft `github push` with target `{repo, branch, worktree, head}`, `head` being the full sha of that commit. The server pushes exactly that commit to the branch. It never force-pushes.
+5. A pull request is `github pr.create`, target `{repo, head, base}`, content `# <title>` then the body. Draft and submit it after the push is sent.
 
 ## Submit
 
@@ -22,7 +23,22 @@ An action is one outward operation: an integration, an action name, a target and
 | `auto` | The server sends it at once. |
 
 - Submit only what the brief, the charter or the user asked for. Otherwise leave it as a draft and name it under Proposed outward actions in your report or reply.
-- After submitting, do not wait in a loop. The outcome arrives as a `notice` with the action set.
+- A worker submits the pushes and pull requests its brief asks for. It does not leave them for its coordinator.
+- Run `policy.show` before the first submit. An `auto_when` rule that matches the action sends it at submit, with approval `{by: policy, via: auto, rule}`. Otherwise the outlet's mode applies. A rule never releases an action that is already `submitted`.
+- After submitting, do not wait in a loop. If the action is not sent at once, end your turn: the outcome arrives as a `notice` with the action set, and wakes you. An action waiting for approval is not a reason to report `partial`.
+
+## Push, pull request and CI
+
+Carry a code change through to a pull request that is green and mergeable.
+
+1. Branch from `origin/main`, not the local `main`, which can be stale. Merge `origin/main` into the branch before the first push if it is behind.
+2. Commit, submit the `push`, then the `pr.create`, as above. Wait for each `sent` notice before the next step.
+3. Read the pull request: `ref.get` on its ref returns `detail: {checks, head_sha, mergeable}`, where `checks` is `passing`, `failing`, `running` or `none`, and `mergeable` is `clean`, `conflicting`, `behind`, `blocked` or `unknown`. `gh pr checks <n>` and `gh pr view <n> --json mergeable,mergeStateStatus` are reads and are allowed. CI takes minutes: wait with an until-loop, not repeated short sleeps.
+4. If a check fails, read its log, fix the cause, commit and push again. If `mergeable` is `behind` or `conflicting`, merge `origin/main` into the branch, resolve conflicts, run the tests, commit and push again. Never rebase, never `git reset --hard`, never bare `git stash`: the push action never force-pushes.
+5. A job in `checks: running` or `mergeable: unknown` is not a result. Read again later.
+6. A check that was cancelled or looks flaky cannot be rerun by you: rerunning is a `gh` write. Report it so the user can rerun it.
+7. Repeat until `checks` is `passing` and `mergeable` is `clean`, or until you meet a failure you cannot fix. Then report.
+8. Merging is the user's, unless an `auto_when` rule for `github pr.merge` allows it. Where one applies, draft `github pr.merge` with target `{repo, number, base, head_sha, method, delete_branch}` and submit it. The integration refuses it unless the pull request is open, not a draft, its head is unchanged, `mergeable` is `clean` and all checks passed. "Unavailable, try again" means GitHub is still computing mergeability: retry later. Otherwise name the merge under Proposed outward actions.
 
 ## Outcomes
 
