@@ -39,7 +39,7 @@ If you keep everything under one parent folder, for example `~/plexus/data`, the
 
 - **Board**: your jobs, with the header controls described below.
 - **Inbox**: raw items brought in by integrations, waiting for you or the orchestrator.
-- **Outbox**: actions agents drafted, waiting for your approval.
+- **Outbox**: actions agents drafted, waiting for your approval. An action opens as a popup over the page you were on, with its text shown as wrapped Markdown; **Exact** shows the unrendered text. Approving, rejecting or discarding closes the popup.
 - **Sessions**: every agent session and who holds the orchestrator role.
 - **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Proposals and Appearance tabs.
 

@@ -40,6 +40,24 @@
   overflow-wrap: anywhere;
 }
 
+.px-rendered {
+  max-height: 32rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border: 1px solid var(--px-line);
+  background: var(--px-surface);
+  overflow-wrap: anywhere;
+}
+
+.px-rendered dd {
+  margin: 0 0 0.5rem;
+}
+
+.px-action h2 button[aria-pressed="true"] {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .px-exact-scroll {
   max-height: 32rem;
   overflow: auto;

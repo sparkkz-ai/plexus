@@ -88,7 +88,7 @@ Each row shows: short id, integration and action name, `summary`, a one-line tar
 
 ## 3. Approval view
 
-Route `#/action/<id>`. Data: `outbox.show {id}`, `policy.show {outlet}`, and `event.list {type: "action.state", job}` for the history. The tray's approval window shows the same parts (`tray.md` §4).
+Route `#/action/<id>`. It opens as a popup over the screen it was opened from (the Outbox list, the Board, a card popup), like the card popup of `board.md` §3.2: the `×`, Esc and a click outside close it and return to that screen. A link opened directly shows the popup over the Board. A decision that succeeds (Approve and send, Retry, Reject, Discard) closes the popup. In the tray's window mode (`?window=1`, `tray.md` §4) the view is the page itself, not a popup. Data: `outbox.show {id}`, `policy.show {outlet}`, and `event.list {type: "action.state", job}` for the history. The tray's approval window shows the same parts (`tray.md` §4).
 
 ### 3.1 Wireframe
 
@@ -132,8 +132,8 @@ Route `#/action/<id>`. Data: `outbox.show {id}`, `policy.show {outlet}`, and `ev
 
 ### 3.3 Content and hash
 
-- **Exact** (the default) shows string content as plain text in a monospace block, with whitespace kept and line numbers. A JSON value is shown as indented JSON with sorted keys.
-- **Rendered** shows Markdown content rendered, with raw HTML disabled. It is offered only when the content is a string and the action's `content_schema` (`outbox.catalog`) has `format: markdown`. Approve is available in both modes.
+- **Rendered** (the default; the tray's window mode opens in Exact, `tray.md` §4) shows the content as Markdown with long lines wrapped, for every action kind. String content is one Markdown document. A JSON object shows each string field as Markdown under its key, and any other value as indented JSON. The renderer is the one the chat panel uses (`README.md` §1, "Untrusted text"): it builds elements and sets all text as text, so raw HTML is shown as typed and never parsed, and only `http`, `https` and `mailto` links are links.
+- **Exact** shows string content as plain text in a monospace block, with whitespace kept and line numbers. A JSON value is shown as indented JSON with sorted keys. Approve is available in both modes. The hash checks of this section cover the content itself, whichever mode is shown.
 - `outbox.show` returns `canonical`, the RFC 8785 JSON text `{integration, action, target, content}` that the server hashes, and `content_sha256`. Before it enables Approve, the page must:
   1. Compute SHA-256 of `canonical` (UTF-8) with WebCrypto and check that it equals `content_sha256`.
   2. Parse `canonical` and check that its `integration`, `action`, `target` and `content` are deeply equal to the values it rendered.
@@ -212,7 +212,7 @@ UX-inbox-outbox-02. Given an inbox item, then its summary and body are drawn ins
 UX-inbox-outbox-03. Given Dismiss, then `inbox.dismiss` is called with no confirm, and Undo within 6 s calls `inbox.restore`.
 UX-inbox-outbox-04. Given Link to job, then `inbox.accept {id, job}` is called with the picked job.
 UX-inbox-outbox-05. Given actions in every state, then Open, Sent and Closed hold the states of §2, and needs-you rows come first in Open.
-UX-inbox-outbox-06. Given a submitted action, then the approval view shows every target field as text, the exact content with line numbers, and the hash as 6 and 4 characters with a Copy button.
+UX-inbox-outbox-06. Given a submitted action, then the approval view shows every target field as text, the exact content (after choosing Exact) with line numbers, and the hash as 6 and 4 characters with a Copy button.
 UX-inbox-outbox-07. Given `canonical` whose SHA-256 differs from `content_sha256`, or whose parsed content differs from what is rendered, then the hash line reads "✕ Content could not be verified. Reload." and Approve stays disabled.
 UX-inbox-outbox-08. Given content over 200,000 characters, then Approve stays disabled until "Load all" is used.
 UX-inbox-outbox-09. Given Approve and send, then `outbox.approve` carries the hash the page computed; a `conflict` reloads the view with "The content changed after you opened it. Review it again."
@@ -222,3 +222,7 @@ UX-inbox-outbox-12. Given Edit and Save on a `submitted` action, then the view w
 UX-inbox-outbox-13. Given an outlet with `chat_approval: true`, then the policy part says chat approval is on; given an approval `via: chat`, then the words are quoted with "These words were reported by an agent; Plexus did not see you type them."
 UX-inbox-outbox-14. Given each mode indicator situation of §3.4, then the row and the view show its text.
 UX-inbox-outbox-15. Given "Save and send" under an `auto` mode, then a confirm "This outlet sends without approval. Send now?" shows first.
+UX-inbox-outbox-16. Given Review on a row of the Outbox list, then the approval view opens as a popup over the list with its heading as the popup title, and closing it returns to `#/outbox`.
+UX-inbox-outbox-17. Given a direct link `#/action/<id>`, then the popup shows over the Board; given Discard confirmed, then the popup closes and the hash is `#/board`.
+UX-inbox-outbox-18. Given string content with Markdown, raw HTML and an unsafe link, then Rendered shows headings, emphasis, code and lists, shows the HTML as text, links only the `http(s)` URL and wraps long words; given Exact, then the source lines show with line numbers and the hash still verifies.
+UX-inbox-outbox-19. Given JSON content, then Rendered shows each field's key, its string value as Markdown, and any other value as indented JSON.
