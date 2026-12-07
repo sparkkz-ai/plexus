@@ -59,6 +59,8 @@ import {
 import { createWritePath } from "../store/write.js";
 import { createSupervisor, osCacheDir } from "../supervisor/index.js";
 import {
+  activePackages,
+  firstPartyPackages,
   inboxJobs,
   installedPackages,
   loadLayers,
@@ -447,6 +449,8 @@ export async function startServer(options) {
     };
     let plexus = await readPlexus(configDir);
     let packages = await installedPackages(dataDir, plexus, log);
+    // Enabled first-party packages, for their `agent_policy` and `schedules`.
+    let firstParty = await firstPartyPackages(plexus);
     const layers = await loadResolver({ configDir, packages, log, plexus });
     /** @type {import("../storage/retention.js").RetentionDeps} */
     const jobsDeps = {
@@ -537,7 +541,8 @@ export async function startServer(options) {
       randomBytes: options.randomBytes ?? nodeRandomBytes,
       plexus: () => ({ host: plexus.host, runtime: plexus.runtime }),
       permissionsFor: (a) => permissionsFor(a),
-      schedules: (source) => scheduleOf(packages, source),
+      schedules: (source) =>
+        scheduleOf(activePackages(firstParty, packages), source),
       log,
     });
     const ownScheduler = createScheduler({
@@ -555,7 +560,7 @@ export async function startServer(options) {
         ...(supervisor?.ids() ?? [])
           .filter((id) => supervisor?.info(id).interface === "integration")
           .map((id) => pollEntry(id)),
-        ...packages.flatMap((p) =>
+        ...activePackages(firstParty, packages).flatMap((p) =>
           (p.manifest.schedules ?? []).map((/** @type {any} */ s) =>
             sourceEntry(p.id, s),
           ),
@@ -714,11 +719,14 @@ export async function startServer(options) {
       cacheDir: path.join(cacheDir, "plexus"),
       state,
       plugins,
-      packages: () =>
-        packages.map((p) => ({
+      packages: async () => {
+        // Read at call time: `plugin.enable` changes which are enabled.
+        firstParty = await firstPartyPackages(plexus);
+        return activePackages(firstParty, packages).map((p) => ({
           id: p.id,
           agent_policy: p.manifest.agent_policy ?? [],
-        })),
+        }));
+      },
     });
     regenerateAgentFiles = async (reload = true) => {
       const runtime = `runtime-${plexus.runtime}`;

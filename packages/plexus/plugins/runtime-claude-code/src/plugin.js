@@ -110,12 +110,19 @@ function ruleProblem(rule, at) {
     return only(["shell"]) && isStrings(a.shell) && a.shell.length > 0
       ? null
       : bad;
-  if ("mcp" in a)
-    return only(["mcp", "except"]) &&
-      isString(a.mcp) &&
-      (a.except === undefined || isStrings(a.except))
-      ? null
-      : bad;
+  if ("mcp" in a) {
+    if (!isString(a.mcp) || a.mcp.length === 0) return bad;
+    // `except` goes only with every server, `tool` only with one.
+    return a.mcp === "*"
+      ? only(["mcp", "except"]) &&
+        (a.except === undefined || isStrings(a.except))
+        ? null
+        : bad
+      : only(["mcp", "tool"]) &&
+          (a.tool === undefined || (isString(a.tool) && a.tool.length > 0))
+        ? null
+        : bad;
+  }
   for (const kind of ["write", "read"]) {
     if (kind in a)
       return only([kind, "folder"]) &&
@@ -153,21 +160,21 @@ function checkPermissionsParams(p) {
     if (!isString(p[key]) || claudeRoot(p[key]) === null)
       return invalid(`/${key}`, `${key} must be an absolute path`);
   }
-  if (p.allow_mcp !== undefined) {
-    if (!Array.isArray(p.allow_mcp))
-      return invalid("/allow_mcp", "allow_mcp must be an array");
-    for (let i = 0; i < p.allow_mcp.length; i++) {
-      const e = p.allow_mcp[i];
-      if (!isObject(e) || !isString(e.server))
-        return invalid(`/allow_mcp/${i}`, "allow_mcp entries need a server");
-      if (!isStrings(e.tools) || e.tools.length === 0)
-        return invalid(
-          `/allow_mcp/${i}/tools`,
-          "tools must be a non-empty list",
-        );
-    }
-  }
   return null;
+}
+
+/**
+ * @template T
+ * @param {() => T} f
+ * @returns {() => T} `f`, called at most once
+ */
+function once(f) {
+  /** @type {{value: T} | null} */
+  let got = null;
+  return () => {
+    if (!got) got = { value: f() };
+    return got.value;
+  };
 }
 
 /** @param {string[]} list */
@@ -205,16 +212,46 @@ function readClaudeJson(home) {
   }
 }
 
+/** @param {string} n */
+const safe = (n) => n.replace(/[^A-Za-z0-9_-]/g, "_");
+
+const PLUGIN_SERVER = /^plugin:([^:]+):([^:]+)$/;
+
 /**
- * Deny rules for the MCP servers of the plugins enabled in Claude Code's
- * `settings.json`. A plugin server's tools are `mcp__plugin_<plugin>_<server>__<tool>`,
- * so the rule is `mcp__plugin_<plugin>_<server>`. Servers come from the plugin's
- * `.mcp.json` (wrapped in `mcpServers` or bare) and from `mcpServers` in its
- * `.claude-plugin/plugin.json`. Unreadable files give no rules.
- * @param {string} configDir Claude Code's config folder (`~/.claude`)
- * @returns {string[]}
+ * @typedef {{plugin: string, server: string, rule: string, definition: Record<string, any>}} PluginServer
  */
-function pluginServerRules(configDir) {
+
+/**
+ * Replaces `${CLAUDE_PLUGIN_ROOT}` in every string of a plugin server
+ * definition, as Claude Code does for a plugin's own servers.
+ * @param {unknown} v @param {string} root
+ * @returns {any}
+ */
+function substituteRoot(v, root) {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's variable
+  if (isString(v)) return v.split("${CLAUDE_PLUGIN_ROOT}").join(root);
+  if (Array.isArray(v)) return v.map((x) => substituteRoot(x, root));
+  if (isObject(v))
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => [k, substituteRoot(x, root)]),
+    );
+  return v;
+}
+
+/**
+ * The MCP servers of the plugins enabled in Claude Code's `settings.json`. A
+ * plugin server's tools are `mcp__plugin_<plugin>_<server>__<tool>`, so its
+ * `rule` is `mcp__plugin_<plugin>_<server>`. Servers come from the plugin's
+ * `.mcp.json` (wrapped in `mcpServers` or bare) and from `mcpServers` in its
+ * `.claude-plugin/plugin.json`. `definition` is the server's entry with
+ * `${CLAUDE_PLUGIN_ROOT}` replaced by the plugin's `installPath`; a stdio
+ * server also gets `env.CLAUDE_PLUGIN_ROOT`, which Claude Code does not set
+ * for a server from `--mcp-config`. Plexus's own server is left out.
+ * Unreadable files give no servers.
+ * @param {string} configDir Claude Code's config folder (`~/.claude`)
+ * @returns {PluginServer[]}
+ */
+function pluginServers(configDir) {
   /** @param {string} file @returns {Record<string, any> | null} */
   const readJson = (file) => {
     try {
@@ -229,8 +266,8 @@ function pluginServerRules(configDir) {
     path.join(configDir, "plugins", "installed_plugins.json"),
   )?.plugins;
   if (!isObject(enabled) || !isObject(installed)) return [];
-  const safe = (/** @type {string} */ n) => n.replace(/[^A-Za-z0-9_-]/g, "_");
-  const rules = new Set();
+  /** @type {Map<string, PluginServer>} */
+  const found = new Map();
   for (const key of Object.keys(enabled).sort()) {
     if (enabled[key] !== true) continue;
     const entries = Array.isArray(installed[key]) ? installed[key] : [];
@@ -253,13 +290,49 @@ function pluginServerRules(configDir) {
       ].filter(isObject);
       for (const map of maps) {
         for (const server of Object.keys(map)) {
-          if (isObject(map[server]))
-            rules.add(`mcp__plugin_${safe(plugin)}_${safe(server)}`);
+          if (!isObject(map[server])) continue;
+          const rule = `mcp__plugin_${safe(plugin)}_${safe(server)}`;
+          if (PLEXUS_MCP.includes(rule) || found.has(rule)) continue;
+          const definition = substituteRoot(map[server], dir);
+          if (isString(definition.command))
+            definition.env = {
+              ...(isObject(definition.env) ? definition.env : {}),
+              CLAUDE_PLUGIN_ROOT: dir,
+            };
+          found.set(rule, { plugin, server, rule, definition });
         }
       }
     }
   }
-  return [...rules].filter((r) => !PLEXUS_MCP.includes(r)).sort();
+  return [...found.values()].sort((a, b) =>
+    a.rule < b.rule ? -1 : a.rule > b.rule ? 1 : 0,
+  );
+}
+
+/**
+ * The rule prefix of a server as Claude Code names it: `mcp__<name>` for a
+ * user or project server, `mcp__plugin_<plugin>_<server>` for
+ * `plugin:<plugin>:<server>`.
+ * @param {string} name
+ */
+function rulePrefix(name) {
+  const m = PLUGIN_SERVER.exec(name);
+  return m ? `mcp__plugin_${safe(m[1])}_${safe(m[2])}` : `mcp__${name}`;
+}
+
+/**
+ * Whether Claude Code treats two definitions as one server: the same `url`
+ * for HTTP, the same `command` and `args` for stdio (runtime.md 6).
+ * @param {unknown} a @param {unknown} b
+ */
+function sameServer(a, b) {
+  if (!isObject(a) || !isObject(b)) return false;
+  if (isString(a.url) || isString(b.url)) return a.url === b.url;
+  return (
+    isString(a.command) &&
+    a.command === b.command &&
+    JSON.stringify(a.args ?? []) === JSON.stringify(b.args ?? [])
+  );
 }
 
 /**
@@ -306,9 +379,9 @@ function serverDefinition(doc, name) {
  * The launch and folder forms for one role (runtime.md 4.2 and 6).
  * @param {any} p checked permissions params
  * @param {() => Record<string, any> | null} claudeJson the user's `~/.claude.json`
- * @param {() => string[]} [pluginServers] deny rules for enabled plugins' servers
+ * @param {() => PluginServer[]} [plugins] enabled plugins' servers
  */
-function buildPermissions(p, claudeJson, pluginServers = () => []) {
+function buildPermissions(p, claudeJson, plugins = () => []) {
   const readOnly = p.role === "poll" || p.role === "reviewer";
   /** @type {Record<string, string>} */
   const roots = {
@@ -332,26 +405,48 @@ function buildPermissions(p, claudeJson, pluginServers = () => []) {
 
   if (readOnly) both("allow", [...READ_TOOLS]);
   both("allow", [`Bash(${p.plexus_command.join(" ")}:*)`, ...PLEXUS_MCP]);
-  if (p.role === "poll") {
-    for (const { server, tools } of p.allow_mcp ?? []) {
-      both(
-        "allow",
-        tools.map((/** @type {string} */ t) => `mcp__${server}__${t}`),
-      );
-    }
-  }
 
-  // Role poll's MCP read servers are excepted from an MCP deny (runtime.md 6).
-  const readServers =
-    p.role === "poll"
-      ? unique((p.allow_mcp ?? []).map((/** @type {any} */ e) => e.server))
-      : [];
+  const claude = once(claudeJson);
+  const pluginsNow = once(plugins);
+  /** @param {string} name */
+  const pluginServer = (name) => {
+    const m = PLUGIN_SERVER.exec(name);
+    return m
+      ? pluginsNow().find((x) => x.plugin === m[1] && x.server === m[2])
+      : undefined;
+  };
+  /**
+   * A server and its twins: a plugin server with the same definition as a
+   * user server loads only as the user server, so a rule for either name is
+   * written for both (runtime.md 6).
+   * @param {string} name
+   */
+  const withTwins = (name) => {
+    const users = isObject(claude()?.mcpServers) ? claude()?.mcpServers : {};
+    const own = pluginServer(name);
+    const twins = own
+      ? Object.keys(users).filter((n) => sameServer(users[n], own.definition))
+      : isObject(users[name])
+        ? pluginsNow()
+            .filter((x) => sameServer(users[name], x.definition))
+            .map((x) => `plugin:${x.plugin}:${x.server}`)
+        : [];
+    return [name, ...twins];
+  };
+  /** @param {string} name */
+  const definition = (name) =>
+    PLUGIN_SERVER.test(name)
+      ? (pluginServer(name)?.definition ?? null)
+      : serverDefinition(claude(), name);
+
   /** @type {Record<string, any>} */
   const loaded = {};
   let mcpDenied = false;
   for (const rule of /** @type {Rule[]} */ (p.policy)) {
     const a = rule.action;
-    if (readOnly && rule.effect === "allow") {
+    // Read-only roles take an allow only for one MCP server or tool.
+    const oneServer = isString(a.mcp) && a.mcp !== "*";
+    if (readOnly && rule.effect === "allow" && !oneServer) {
       unmapped.push({
         rule,
         note: `role ${p.role} only reads; allow not written`,
@@ -369,27 +464,37 @@ function buildPermissions(p, claudeJson, pluginServers = () => []) {
       const glob = a.write ?? a.read;
       both(rule.effect, [`${tool}(${roots[a.folder ?? "data"]}/${glob})`]);
       unmapped.push({ rule, note: NOTE.file });
-    } else if (a.mcp !== "*") {
-      both(rule.effect, [`mcp__${a.mcp}`]);
+    } else if (oneServer) {
+      const tool = a.tool === undefined ? "" : `__${a.tool}`;
+      both(
+        rule.effect,
+        unique(withTwins(a.mcp).map((n) => `${rulePrefix(n)}${tool}`)),
+      );
     } else if (rule.effect === "deny") {
       mcpDenied = true;
-      const doc = claudeJson();
-      const except = [...(a.except ?? []), ...readServers];
+      const granted = unique(/** @type {string[]} */ (a.except ?? [])).filter(
+        (n) => n !== "plexus" && rulePrefix(n) !== PLEXUS_MCP[1],
+      );
+      const except = new Set(["plexus", ...granted.flatMap(withTwins)]);
       folder.deny.push(
-        ...knownServers(doc)
-          .filter((n) => !except.includes(n))
+        ...knownServers(claude())
+          .filter((n) => !except.has(n))
           .map((n) => `mcp__${n}`),
-        ...pluginServers().filter((r) => !except.includes(r)),
+        ...pluginsNow()
+          .filter((x) => !except.has(`plugin:${x.plugin}:${x.server}`))
+          .map((x) => x.rule),
       );
       unmapped.push({ rule, note: NOTE.mcpFolder });
       if (p.role === "reviewer") unmapped.push({ rule, note: NOTE.reviewer });
-      for (const name of readServers) {
-        const def = serverDefinition(doc, name);
+      // The launch form loads each excepted server under its own name, so a
+      // plugin server keeps its login key `plugin:<plugin>:<server>`.
+      for (const name of granted) {
+        const def = definition(name);
         if (def) loaded[name] = def;
         else
           unmapped.push({
             rule,
-            note: `allow_mcp server ${name} is not in ~/.claude.json, so it is not loaded`,
+            note: `MCP server ${name} is not in ~/.claude.json or an enabled plugin, so it is not loaded`,
           });
       }
     } else if (rule.effect === "allow") {
@@ -640,7 +745,7 @@ export function createPlugin(deps = {}) {
       return buildPermissions(
         params,
         () => readClaudeJson(homedir()),
-        () => pluginServerRules(claudeDir()),
+        () => pluginServers(claudeDir()),
       );
     },
 

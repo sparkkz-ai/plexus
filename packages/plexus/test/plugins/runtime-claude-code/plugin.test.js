@@ -35,7 +35,7 @@ const WINDOWS = {
 
 /** @param {{config?: any, home?: string}} [o] */
 async function plugin(o = {}) {
-  const p = createPlugin({ homedir: () => o.home ?? NO_HOME });
+  const p = createPlugin({ homedir: () => o.home ?? NO_HOME, env: {} });
   const init = await p.init({ config: o.config ?? {} });
   assert.equal(init.ok, true);
   return p;
@@ -51,6 +51,30 @@ function params(role, extra = {}) {
     ...POSIX,
     ...extra,
   };
+}
+
+/**
+ * Role `poll`'s policy with its schedule's `mcp_read`, as the core builds it:
+ * each server joins the MCP deny's `except`, each tool is an allow.
+ * @param {{server: string, tools: string[]}[]} reads
+ */
+function pollPolicy(reads) {
+  return [
+    ...v1Policy("poll").map((/** @type {any} */ r) =>
+      r.action.mcp === "*"
+        ? {
+            ...r,
+            action: {
+              mcp: "*",
+              except: ["plexus", ...reads.map((x) => x.server)],
+            },
+          }
+        : r,
+    ),
+    ...reads.flatMap(({ server, tools }) =>
+      tools.map((tool) => ({ action: { mcp: server, tool }, effect: "allow" })),
+    ),
+  ];
 }
 
 /** @param {any} result */
@@ -412,27 +436,20 @@ describe("runtime-claude-code permissions", () => {
     assert.deepEqual(s.ask, ["Bash(gh pr merge:*)"]);
   });
 
-  test("plan:RC-1-6 no allow reaches roles poll or reviewer", async () => {
+  test("plan:RC-1-6 only allows for one MCP server or tool reach roles poll or reviewer", async () => {
     const p = await plugin({ home: HOME });
     for (const role of ["poll", "reviewer"]) {
       const leaky = [
         ...v1Policy(role),
+        { action: { mcp: "linear", tool: "get_issue" }, effect: "allow" },
+        { action: { mcp: "linear", tool: "list_issues" }, effect: "allow" },
         { action: { write: "jobs/*/notes/**" }, effect: "allow" },
         { action: { shell: ["rm"] }, effect: "allow" },
+        { action: { mcp: "*" }, effect: "allow" },
       ];
-      const r = await p.permissions(
-        params(role, {
-          policy: leaky,
-          allow_mcp: [
-            { server: "linear", tools: ["get_issue", "list_issues"] },
-          ],
-        }),
-      );
+      const r = await p.permissions(params(role, { policy: leaky }));
       assert.equal(r.ok, true);
-      const extra =
-        role === "poll"
-          ? ["mcp__linear__get_issue", "mcp__linear__list_issues"]
-          : [];
+      const extra = ["mcp__linear__get_issue", "mcp__linear__list_issues"];
       for (const s of [settings(r), folderSettings(r)]) {
         assert.deepEqual(s.allow, [
           "Read",
@@ -445,7 +462,7 @@ describe("runtime-claude-code permissions", () => {
         ]);
         assert.ok(s.deny.includes("Edit(//**)"));
       }
-      for (const rule of leaky.slice(-2)) {
+      for (const rule of leaky.slice(-3)) {
         assert.ok(
           r.unmapped.some(
             (/** @type {any} */ u) =>
@@ -557,7 +574,22 @@ describe("runtime-claude-code permissions", () => {
       [{ mcp_command: "plexus mcp" }, "/mcp_command"],
       [{ config_dir: 5 }, "/config_dir"],
       [{ cache_dir: "cache" }, "/cache_dir"],
-      [{ allow_mcp: [{ server: "x", tools: [] }] }, "/allow_mcp/0/tools"],
+      [
+        { policy: [{ action: { mcp: "x", except: ["y"] }, effect: "deny" }] },
+        "/policy/0/action",
+      ],
+      [
+        { policy: [{ action: { mcp: "*", tool: "t" }, effect: "deny" }] },
+        "/policy/0/action",
+      ],
+      [
+        { policy: [{ action: { mcp: "x", tool: "" }, effect: "deny" }] },
+        "/policy/0/action",
+      ],
+      [
+        { policy: [{ action: { mcp: "" }, effect: "deny" }] },
+        "/policy/0/action",
+      ],
     ])) {
       const r = await p.permissions({ ...params("worker"), ...extra });
       assert.equal(r.code, "invalid", JSON.stringify(extra));
@@ -614,14 +646,14 @@ describe("runtime-claude-code permissions, MCP sources and drift", () => {
     }
   });
 
-  test("plan:RC-2-10 poll: allow_mcp servers are loaded in the launch form and not denied in the folder form", async () => {
+  test("plan:RC-2-10 poll: servers excepted from the MCP deny are loaded in the launch form and not denied in the folder form", async () => {
     const p = await plugin({ home: HOME });
     const r = await p.permissions(
       params("poll", {
-        allow_mcp: [
+        policy: pollPolicy([
           { server: "kit-project", tools: ["get_issue"] },
           { server: "kit-home", tools: ["search"] },
-        ],
+        ]),
       }),
     );
     assert.equal(r.ok, true);
@@ -648,24 +680,22 @@ describe("runtime-claude-code permissions, MCP sources and drift", () => {
       assert.ok(s.allow.includes("mcp__kit-project__get_issue"));
       assert.ok(s.allow.includes("mcp__kit-home__search"));
     }
-    // Other roles get no exception from allow_mcp.
+    // A tool allow alone excepts nothing: the server stays denied.
     const w = await p.permissions(
       params("worker", {
-        allow_mcp: [{ server: "kit-home", tools: ["search"] }],
+        policy: [
+          ...v1Policy("worker"),
+          { action: { mcp: "kit-home", tool: "search" }, effect: "allow" },
+        ],
       }),
     );
     assert.ok(folderSettings(w).deny.includes("mcp__kit-home"));
   });
 
-  test("plan:RC-2-11 poll: an allow_mcp server missing from ~/.claude.json is listed in unmapped", async () => {
+  test("plan:RC-2-11 poll: an excepted server found in neither ~/.claude.json nor an enabled plugin is listed in unmapped", async () => {
     const p = await plugin({ home: HOME });
-    const policy = v1Policy("poll");
-    const r = await p.permissions(
-      params("poll", {
-        policy,
-        allow_mcp: [{ server: "linear", tools: ["get_issue"] }],
-      }),
-    );
+    const policy = pollPolicy([{ server: "linear", tools: ["get_issue"] }]);
+    const r = await p.permissions(params("poll", { policy }));
     const mcp = r.launch.files.find(
       (/** @type {any} */ f) => f.name === "mcp.json",
     );
@@ -716,5 +746,252 @@ describe("runtime-claude-code permissions, MCP sources and drift", () => {
     const now = await p.permissions(params("worker"));
     assert.notEqual(JSON.stringify(now), written);
     assert.ok(folderSettings(now).deny.includes("mcp__two"));
+  });
+});
+
+// Per-server and per-tool MCP rules, plugin servers and twins (runtime.md 4.1
+// and 6).
+describe("runtime-claude-code per-server and per-tool MCP rules", () => {
+  /**
+   * A fake home with `~/.claude.json` user servers and enabled plugins, each
+   * `{name: {server: definition}}`.
+   * @param {any} t
+   * @param {Record<string, any>} users
+   * @param {Record<string, Record<string, any>>} plugins
+   */
+  async function fakeHome(t, users, plugins) {
+    const { rootDir } = await createTempFolders(t);
+    const home = path.join(rootDir, "home");
+    const cfg = path.join(home, ".claude");
+    const put = (/** @type {string} */ file, /** @type {unknown} */ doc) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(doc));
+    };
+    put(path.join(home, ".claude.json"), { mcpServers: users });
+    /** @type {Record<string, boolean>} */
+    const enabledPlugins = {};
+    /** @type {Record<string, any>} */
+    const installed = {};
+    /** @type {Record<string, string>} */
+    const roots = {};
+    for (const [name, servers] of Object.entries(plugins)) {
+      const root = path.join(cfg, "plugins", "cache", "m", name, "1.0.0");
+      put(path.join(root, ".claude-plugin", "plugin.json"), { name });
+      put(path.join(root, ".mcp.json"), { mcpServers: servers });
+      enabledPlugins[`${name}@m`] = true;
+      installed[`${name}@m`] = [{ installPath: root }];
+      roots[name] = root;
+    }
+    put(path.join(cfg, "settings.json"), { enabledPlugins });
+    put(path.join(cfg, "plugins", "installed_plugins.json"), {
+      plugins: installed,
+    });
+    const p = createPlugin({ homedir: () => home, env: {} });
+    assert.equal((await p.init({ config: {} })).ok, true);
+    return { p, roots };
+  }
+
+  /**
+   * Role `role`'s v1 policy with `granted` excepted from the MCP deny, plus
+   * `extra` rules.
+   * @param {string} role @param {string[]} granted @param {any[]} [extra]
+   */
+  const grant = (role, granted, extra = []) => [
+    ...v1Policy(role).map((/** @type {any} */ r) =>
+      r.action.mcp === "*"
+        ? { ...r, action: { mcp: "*", except: ["plexus", ...granted] } }
+        : r,
+    ),
+    ...extra,
+  ];
+  /** @param {any} r */
+  const mcpJson = (r) =>
+    JSON.parse(
+      r.launch.files.find((/** @type {any} */ f) => f.name === "mcp.json")
+        .content,
+    ).mcpServers;
+  /** @param {string[]} list */
+  const mcpOnly = (list) => list.filter((x) => x.startsWith("mcp__")).sort();
+
+  test("plan:MCP-RULES-1 {mcp, tool} allow, deny and ask map to mcp__<server>__<tool> in both forms", async () => {
+    const p = await plugin({ home: HOME });
+    const w = await p.permissions(
+      params("worker", {
+        policy: grant(
+          "worker",
+          ["kit-home"],
+          [
+            { action: { mcp: "kit-home", tool: "write" }, effect: "deny" },
+            { action: { mcp: "kit-home", tool: "search" }, effect: "allow" },
+          ],
+        ),
+      }),
+    );
+    for (const s of [settings(w), folderSettings(w)]) {
+      assert.ok(s.allow.includes("mcp__kit-home__search"));
+      assert.ok(s.deny.includes("mcp__kit-home__write"));
+      assert.ok(!s.allow.includes("mcp__kit-home"));
+    }
+    assert.deepEqual(mcpOnly(folderSettings(w).deny), [
+      "mcp__kit-home__write",
+      "mcp__kit-project",
+    ]);
+    assert.deepEqual(mcpJson(w), {
+      plexus: { command: "plexus", args: ["mcp"] },
+      "kit-home": { command: "kit-home" },
+    });
+    // A whole-server allow, and a coordinator's tool ask.
+    const o = await p.permissions(
+      params("orchestrator", {
+        policy: [
+          ...v1Policy("orchestrator"),
+          { action: { mcp: "kit-home", tool: "write" }, effect: "ask" },
+          { action: { mcp: "kit-home" }, effect: "allow" },
+        ],
+      }),
+    );
+    for (const s of [settings(o), folderSettings(o)]) {
+      assert.deepEqual(s.ask, ["mcp__kit-home__write"]);
+      assert.ok(s.allow.includes("mcp__kit-home"));
+    }
+  });
+
+  test("plan:MCP-RULES-2 a plugin-form rule maps to mcp__plugin_<plugin>_<server> and excepts the plugin server", async (t) => {
+    const chat = { type: "http", url: "https://chat.example.com/mcp" };
+    const { p } = await fakeHome(
+      t,
+      {},
+      {
+        chat: { chat },
+        other: {
+          other: { type: "http", url: "https://other.example.com/mcp" },
+        },
+      },
+    );
+    const r = await p.permissions(
+      params("worker", {
+        policy: grant(
+          "worker",
+          ["plugin:chat:chat"],
+          [
+            {
+              action: { mcp: "plugin:chat:chat", tool: "post" },
+              effect: "deny",
+            },
+            { action: { mcp: "plugin:chat:chat" }, effect: "allow" },
+          ],
+        ),
+      }),
+    );
+    for (const s of [settings(r), folderSettings(r)]) {
+      assert.ok(s.allow.includes("mcp__plugin_chat_chat"));
+      assert.ok(s.deny.includes("mcp__plugin_chat_chat__post"));
+    }
+    assert.deepEqual(mcpOnly(folderSettings(r).deny), [
+      "mcp__plugin_chat_chat__post",
+      "mcp__plugin_other_other",
+    ]);
+    // Launch form: the same key Claude Code stores the login under, and the
+    // definition exactly as found.
+    assert.deepEqual(mcpJson(r), {
+      plexus: { command: "plexus", args: ["mcp"] },
+      "plugin:chat:chat": chat,
+    });
+  });
+
+  test("plan:MCP-RULES-3 a plugin definition is copied into mcp.json with CLAUDE_PLUGIN_ROOT replaced and env set", async (t) => {
+    const tools = {
+      type: "stdio",
+      command: "node",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's variable
+      args: ["${CLAUDE_PLUGIN_ROOT}/server.mjs", "--flag"],
+      env: { MODE: "read" },
+    };
+    const { p, roots } = await fakeHome(t, {}, { "kit-tools": { tools } });
+    const root = roots["kit-tools"];
+    const r = await p.permissions(
+      params("poll", {
+        policy: pollPolicy([
+          { server: "plugin:kit-tools:tools", tools: ["list"] },
+        ]),
+      }),
+    );
+    assert.deepEqual(mcpJson(r)["plugin:kit-tools:tools"], {
+      type: "stdio",
+      command: "node",
+      args: [`${root}/server.mjs`, "--flag"],
+      env: { MODE: "read", CLAUDE_PLUGIN_ROOT: root },
+    });
+    for (const s of [settings(r), folderSettings(r)])
+      assert.ok(s.allow.includes("mcp__plugin_kit-tools_tools__list"));
+    assert.deepEqual(mcpOnly(folderSettings(r).deny), []);
+    // Without the exception the plugin server stays denied and is not loaded.
+    const w = await p.permissions(params("worker"));
+    assert.deepEqual(mcpOnly(folderSettings(w).deny), [
+      "mcp__plugin_kit-tools_tools",
+    ]);
+    assert.deepEqual(Object.keys(mcpJson(w)), ["plexus"]);
+  });
+
+  test("plan:MCP-RULES-4 a twin gets every rule under both prefixes and is excepted under both", async (t) => {
+    const stash = { command: "stash-mcp", args: ["serve"] };
+    const wiki = { type: "http", url: "https://wiki.example.com/mcp" };
+    const { p } = await fakeHome(
+      t,
+      { stash, wiki, solo: { command: "solo" } },
+      {
+        stash: { "stash-srv": { ...stash, env: { X: "1" } } },
+        wiki: { wiki: { ...wiki, headers: { A: "b" } } },
+        solo: { solo: { command: "solo", args: ["--plugin"] } },
+      },
+    );
+    const r = await p.permissions(
+      params("worker", {
+        policy: grant(
+          "worker",
+          ["stash", "plugin:wiki:wiki", "solo"],
+          [
+            {
+              action: { mcp: "plugin:stash:stash-srv", tool: "write" },
+              effect: "deny",
+            },
+            { action: { mcp: "wiki", tool: "edit" }, effect: "deny" },
+            { action: { mcp: "stash" }, effect: "allow" },
+            { action: { mcp: "plugin:wiki:wiki" }, effect: "allow" },
+            { action: { mcp: "solo" }, effect: "allow" },
+          ],
+        ),
+      }),
+    );
+    for (const s of [settings(r), folderSettings(r)]) {
+      for (const rule of [
+        "mcp__stash",
+        "mcp__plugin_stash_stash-srv",
+        "mcp__wiki",
+        "mcp__plugin_wiki_wiki",
+        "mcp__solo",
+      ])
+        assert.ok(s.allow.includes(rule), rule);
+      for (const rule of [
+        "mcp__plugin_stash_stash-srv__write",
+        "mcp__stash__write",
+        "mcp__wiki__edit",
+        "mcp__plugin_wiki_wiki__edit",
+      ])
+        assert.ok(s.deny.includes(rule), rule);
+      // Different args: not a twin.
+      assert.ok(!s.allow.includes("mcp__plugin_solo_solo"));
+    }
+    assert.deepEqual(
+      mcpOnly(folderSettings(r).deny).filter((x) => !x.includes("__", 5)),
+      ["mcp__plugin_solo_solo"],
+    );
+    // The launch form loads only the granted name.
+    assert.deepEqual(Object.keys(mcpJson(r)), [
+      "plexus",
+      "stash",
+      "plugin:wiki:wiki",
+      "solo",
+    ]);
   });
 });

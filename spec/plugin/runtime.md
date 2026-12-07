@@ -10,7 +10,7 @@ Capabilities: `{interactive, agent}`. `interactive` is true when `launch` can st
 |---|---|---|
 | `model` | `{tier}` | `{ok, id}` |
 | `launch` | `{role, prompt, model, cwd, name?, interactive, permission_argv?, output?}` | `{ok, argv, env, stdin?}` |
-| `permissions` | `{role, policy, plexus_command, mcp_command?, data_dir, config_dir, cache_dir, allow_mcp?}` | `{ok, launch: {files, argv}, folder: [files], unmapped: [{rule, note}]}` |
+| `permissions` | `{role, policy, plexus_command, mcp_command?, data_dir, config_dir, cache_dir}` | `{ok, launch: {files, argv}, folder: [files], unmapped: [{rule, note}]}` |
 | `installSkills` | `{skills: [{name, path}], mcp_command}` | `{ok, installed, namespace?}` |
 
 `role` is one of `orchestrator`, `job_orchestrator`, `worker`, `poll`, `reviewer`. All four operations are pure with respect to the data and config folders. `permissions` and `launch` must have no side effects; `installSkills` may write only in `PLEXUS_PLUGIN_DIR` and run the harness's own registration commands.
@@ -42,7 +42,7 @@ Rules:
 
 ### 4.1 The core policy
 
-The core passes the rules for one role, `{action, effect}`. Actions: `shell` (a command prefix), `mcp` (a server name or `*`), `write` and `read` (a path glob relative to `folder`, which is `data`, `config` or `cache`, default `data`; `cache` is `cache_dir`, `<OS cache dir>/plexus`), and `read_secret_store`. Effects: `deny`, `ask` and `allow`. The runtime writes the rules in the harness's own permission format. It adds two allows of its own: the Plexus CLI (`plexus_command`) and the Plexus MCP server. A deny wins over an allow for the same call.
+The core passes the rules for one role, `{action, effect}`. Actions: `shell` (a command prefix), `mcp` (`{mcp: "*", except?}` for every MCP server except those named, or `{mcp: <server>, tool?}` for one server or one of its tools), `write` and `read` (a path glob relative to `folder`, which is `data`, `config` or `cache`, default `data`; `cache` is `cache_dir`, `<OS cache dir>/plexus`), and `read_secret_store`. Effects: `deny`, `ask` and `allow`. The runtime writes the rules in the harness's own permission format. It adds two allows of its own: the Plexus CLI (`plexus_command`) and the Plexus MCP server. A deny wins over an allow for the same call.
 
 The v1 policy follows the three zones of the data spec (`README.md` section 2): agents read both folders, write the agent workspace, and change nothing else except through commands.
 
@@ -56,7 +56,9 @@ The v1 policy follows the three zones of the data spec (`README.md` section 2): 
 | `{shell: [git, push]}` | all | deny |
 | `{shell: [plexus, open]}`, `{shell: [plexus, init]}`, `{shell: [plexus, restore]}`, `{shell: [plexus, uninstall]}`, `{shell: [plexus, start, --break-lock]}` | all | deny |
 | `{write: <w>}` for each agent workspace path `<w>` below | orchestrator, job_orchestrator, worker | allow |
-| `{mcp: "*", except: [plexus]}` | worker, poll, reviewer | deny |
+| `{mcp: "*", except: [plexus]}` | worker, reviewer | deny |
+| `{mcp: "*", except: [plexus, <server>…]}`, one `<server>` for each entry of the schedule's `mcp_read` | poll | deny |
+| `{mcp: <server>, tool: <tool>}` for each tool of each `mcp_read` entry | poll | allow |
 | `{mcp: "*", except: [plexus]}` | orchestrator, job_orchestrator | ask |
 | Each `agent_policy` rule from active packages | as listed (default all) | `deny` or `ask` |
 
@@ -78,15 +80,17 @@ A write to a data folder path in neither list gets the harness's default handlin
 
 The `plexus` denies keep every path to the user credential away from agents: `open`, `init`, `restore` and `uninstall` read or create the user token (API spec, SD-11), and `start --break-lock` is for the user only. `user`-effect commands need no rule: their CLI form prints a dashboard link and calls nothing.
 
-Packages add code-host and other CLI write subcommands through the manifest field `agent_policy: [{action, effect, roles?}]`, because the core names no external system. Package rules may only deny or ask. Example from `integration-github`: `{action: {shell: [gh, pr, create]}, effect: deny}`.
+Packages add code-host and other CLI write subcommands through the manifest field `agent_policy: [{action, effect, roles?}]`, because the core names no external system. Package rules may only deny or ask. Example from `integration-github`: `{action: {shell: [gh, pr, create]}, effect: deny}`. A package can name one MCP tool the same way: `{action: {mcp: <server>, tool: <tool>}, effect: deny}`.
 
-Roles `poll` and `reviewer` only read and call Plexus. For them the runtime allows file reads, the Plexus CLI and MCP server and, for `poll`, the MCP read tools in `allow_mcp` (the source's `schedules[].mcp_read`), and must deny or leave unallowed every other tool. The server also restricts which commands these roles may call (API spec, `README.md` section 2.4).
+MCP server names are those the harness uses: for Claude Code, `<name>` for a user or project server and `plugin:<plugin>:<server>` for a plugin's server. A tool name is the tool's own name, without the harness's prefix.
+
+Roles `poll` and `reviewer` only read and call Plexus. For them the runtime allows file reads, the Plexus CLI and MCP server and the `allow` rules whose action is `{mcp: <server>, tool?}` (for `poll`, those built from the source's `schedules[].mcp_read`), and must deny or leave unallowed every other tool. It writes no other `allow` rule for these roles and lists each one in `unmapped`. The server also restricts which commands these roles may call (API spec, `README.md` section 2.4).
 
 ### 4.2 Launch and folder forms
 
 The runtime returns both forms:
 
-- `launch`: files (by bare name) and argv flags that reference them as `{file:<name>}`. The server writes the files to `.plexus/permissions/<runtime plugin id>/<role>/<name>` (for a `poll` run whose `allow_mcp` is not empty, `<role>/<12 hex>/<name>`, where the 12 hex are the first 12 of the SHA-256 of the JSON `allow_mcp` list, so schedules with different lists do not share a file), substitutes the absolute paths, and passes the argv as `permission_argv`. Used with hosts whose `runtime_launch` is `argv`, and for poll runs.
+- `launch`: files (by bare name) and argv flags that reference them as `{file:<name>}`. The server writes the files to `.plexus/permissions/<runtime plugin id>/<role>/<name>` (for a `poll` run whose schedule's `mcp_read` is not empty, `<role>/<12 hex>/<name>`, where the 12 hex are the first 12 of the SHA-256 of the JSON list of the policy's `mcp` rules built without packages, so schedules with different lists do not share a file), substitutes the absolute paths, and passes the argv as `permission_argv`. Used with hosts whose `runtime_launch` is `argv`, and for poll runs.
 - `folder`: files relative to the session's folder, passed to the host as `folder_files`. Used with `runtime_launch: agent`. The server records the SHA-256 of each written content in `plugin_state` (key `core.permissions`) and passes the earlier hashes as `replace_if`.
 
 The core always passes `mcp_command` to `permissions`.
@@ -145,10 +149,13 @@ With a long prompt (over 8 000 characters), `-- <prompt>` is omitted when `inter
 | `write: <glob>` | `Edit(<root>/<glob>)` |
 | `read: <glob>` | `Read(<root>/<glob>)` |
 | `read_secret_store` | The `Bash(…)` rules for `security`, `secret-tool` and `cmdkey` shown above |
-| `mcp: "*"`, launch form | `--strict-mcp-config --mcp-config {file:mcp.json}`, where `mcp.json` holds only the `plexus` server (for `deny`); for `ask`, no flag and no allow rule, so the harness asks |
-| `mcp: "*"`, folder form, deny | `mcp__<server>` in `deny` for each server name found in `~/.claude.json` and enabled plugins' MCP files, and the file sets `"enableAllProjectMcpServers": false` so that servers in the folder's `.mcp.json` are not enabled without the user's approval; names it cannot find go in `unmapped` |
-| `allow_mcp` (poll) | `mcp__<server>__<tool>` in `allow`. For role `poll`, the `mcp: "*"` deny excepts the servers in `allow_mcp`; in the launch form `mcp.json` also holds each such server's definition from `~/.claude.json`, and in the folder form those servers are not denied |
-| Roles `poll`, `reviewer` | `allow` holds `Read`, `Glob`, `Grep`, the Plexus rules and any `allow_mcp` tools; `deny` adds `Edit(//**)`. Other tools are refused in a `-p` run and asked in an interactive one |
+| `mcp: <server>` | `P(<server>)`, where `P(<name>)` is `mcp__<name>` and `P(plugin:<p>:<n>)` is `mcp__plugin_<p>_<n>` (each part with characters other than letters, digits, `_` and `-` replaced by `_`) |
+| `mcp: <server>, tool: <tool>` | `P(<server>)__<tool>` |
+| `mcp: "*"`, launch form, deny | `--strict-mcp-config --mcp-config {file:mcp.json}`. `mcp.json` holds the `plexus` server and each server in `except`, under the same key: a user or project server's definition from `~/.claude.json` (the user's first), and a plugin server's from the plugin's MCP file under the key `plugin:<p>:<n>`. Definitions are copied exactly, because Claude Code finds a stored OAuth login by the key and a hash of `type`, `url` and `headers`. In a plugin definition `${CLAUDE_PLUGIN_ROOT}` is replaced by the plugin's `installPath`, and a stdio definition also gets `env.CLAUDE_PLUGIN_ROOT` set to it, because Claude Code does not set it for a `--mcp-config` server |
+| `mcp: "*"`, launch form, ask | No flag and no allow rule, so the harness asks |
+| `mcp: "*"`, folder form, deny | `mcp__<server>` in `deny` for each server name found in `~/.claude.json` and `mcp__plugin_<p>_<n>` for each server of an enabled plugin, except the servers in `except` and their twins, and the file sets `"enableAllProjectMcpServers": false` so that servers in the folder's `.mcp.json` are not enabled without the user's approval; names it cannot find go in `unmapped` |
+| Twins | A plugin server whose definition matches a user server in `~/.claude.json` (the same `command` and `args`, or the same `url`) loads only as the user server. Every rule for either name is written for both prefixes, and an exception for either excepts both. The launch form loads only the name in `except` |
+| Roles `poll`, `reviewer` | `allow` holds `Read`, `Glob`, `Grep`, the Plexus rules and any `{mcp: <server>, tool?}` allows; `deny` adds `Edit(//**)`. Other tools are refused in a `-p` run and asked in an interactive one |
 
 Launch form: file `settings.json` with the JSON above, `mcp.json`, and argv `--settings {file:settings.json}` plus the MCP flags. Folder form: the same JSON at `.claude/settings.local.json`.
 
@@ -159,6 +166,8 @@ What the harness cannot enforce, which the runtime lists in `unmapped`:
 | `{shell: [git, push]}` and every other `shell` rule | "prefix only": `git -C <dir> push` does not match `Bash(git push:*)` |
 | Every `write` and `read` rule | "file tools only": a shell command such as `cat` or a redirect is not matched |
 | `{mcp: "*", except: [plexus]}` for role `reviewer` | "asked, not denied" in an interactive session |
+| `{mcp: "*", except}` deny with a server found in neither `~/.claude.json` nor an enabled plugin | "MCP server `<name>` is not in ~/.claude.json or an enabled plugin, so it is not loaded" |
+| An `allow` other than `{mcp: <server>, tool?}` for role `poll` or `reviewer` | "role `<role>` only reads; allow not written" |
 
 These are the residual risks the design states (design section 5, Residual risk). They are accepted for v1: a session's shell can read `.plexus/agent.token` and write into the config folder or a server-owned file. The server treats such a write as a hand edit (data spec, `documents.md` section 7): it validates it and commits it separately, so it shows in history, but nothing prevents it. The server-side checks still hold: approval binds the content hash, and the credential and role checks refuse commands an agent may not call.
 

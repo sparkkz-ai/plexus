@@ -20,7 +20,7 @@ import { endRows, stateEvent } from "../sessions/commands.js";
  * @property {() => string} ids Session ids.
  * @property {(size: number) => Buffer} randomBytes
  * @property {() => { host: string, runtime: string }} plexus
- * @property {(a: { runtime: string, role: string, allow_mcp?: { server: string, tools: string[] }[] }) => { permission_argv: string[] } | Promise<{ permission_argv: string[] }>} permissionsFor
+ * @property {(a: { runtime: string, role: string, mcp_read?: { server: string, tools: string[] }[] }) => { permission_argv: string[] } | Promise<{ permission_argv: string[] }>} permissionsFor
  * @property {(source: string) => Schedule | null | undefined} schedules The
  *   manifest `schedules[]` item of a source `<package-id>/<name>`.
  * @property {(message: string, error: unknown) => void} [log]
@@ -96,7 +96,7 @@ export function createSources(deps) {
       const perms = await deps.permissionsFor({
         runtime: runtimeId,
         role: "poll",
-        ...(schedule.mcp_read?.length ? { allow_mcp: schedule.mcp_read } : {}),
+        ...(schedule.mcp_read?.length ? { mcp_read: schedule.mcp_read } : {}),
       });
       const name = `poll-${source.replace("/", "-")}`;
       const prompt = pollPrompt(deps.prompts, {
