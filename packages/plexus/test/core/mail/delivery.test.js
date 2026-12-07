@@ -298,7 +298,7 @@ test(
 );
 
 test(
-  "behaviour:MB-12a role with no holder gets no wake, the message becomes overdue after 15 minutes, and the next holder reads it",
+  "behaviour:MB-12 a role with no holder gets no wake, the message becomes overdue after 15 minutes, and the next holder reads it",
   OPTS,
   async (t) => {
     const h = await openSessionsHarness(t);
