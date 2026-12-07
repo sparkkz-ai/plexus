@@ -13,6 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-timeout=300000 \"packages/*/test/**/*.test.js\"",
     "check:spec": "node scripts/check-spec.js",
+    "changelog": "node scripts/changelog.mjs",
+    "check:changes": "node scripts/changelog.mjs --check",
     "check:docs": "node scripts/check-docs-commands.mjs",
     "check:spec-frozen": "node scripts/ci/spec-frozen.js",
     "check:tests-frozen": "node scripts/ci/tests-frozen.js",
