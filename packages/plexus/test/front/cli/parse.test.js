@@ -107,6 +107,36 @@ test("plan:RG-2-2 syntax: words, kebab flags, types, arrays, JSON and --", async
   r = await p(["job", "list", "--status", "active", "--status", "waiting"]);
   assert.deepEqual(r.input, { status: ["active", "waiting"] });
 
+  // A JSON array value is the whole array; it mixes with repeated flags.
+  r = await p(["job", "list", "--status", '["active","waiting"]']);
+  assert.deepEqual(r.input, { status: ["active", "waiting"] });
+  r = await p(["job", "list", "--status", "done", "--status", '["active"]']);
+  assert.deepEqual(r.input, { status: ["done", "active"] });
+  const rules = [
+    { action: "pr.create", repo: "example-org/app" },
+    { action: "comment", repo: "example-org/app" },
+  ];
+  r = await p([
+    "policy",
+    "set",
+    "github",
+    "--auto-when",
+    JSON.stringify(rules),
+  ]);
+  assert.deepEqual(r.input.auto_when, rules);
+  r = await p([
+    "policy",
+    "set",
+    "github",
+    "--auto-when",
+    JSON.stringify(rules[0]),
+    "--auto-when",
+    JSON.stringify(rules[1]),
+  ]);
+  assert.deepEqual(r.input.auto_when, rules);
+  r = await p(["policy", "set", "github", "--auto-when", "[]"]);
+  assert.deepEqual(r.input.auto_when, []);
+
   r = await p(["mail", "ack", "--upto", "42"]);
   assert.deepEqual(r.input, { upto: 42 });
   await assert.rejects(p(["mail", "ack", "--upto", "4x"]), { code: "usage" });

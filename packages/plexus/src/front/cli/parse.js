@@ -155,6 +155,21 @@ function convert(kind, raw, arg) {
   }
 }
 
+/**
+ * The elements of `raw` when it is JSON text of an array, else null.
+ * @param {string} raw
+ * @returns {unknown[] | null}
+ */
+function jsonArray(raw) {
+  if (!raw.trimStart().startsWith("[")) return null;
+  try {
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** @param {string} name */
 export const kebab = (name) => name.replaceAll("_", "-");
 
@@ -247,6 +262,15 @@ async function parse(argv, opts, globals) {
   /** @param {string} arg @param {string} raw */
   const setText = (arg, raw) => {
     const kind = kindOf(props[arg]);
+    if (kind === "array") {
+      // cli.md section 1: a value that is a JSON array is the whole array.
+      const list = jsonArray(raw);
+      if (list) {
+        input[arg] ??= [];
+        for (const item of list) set(arg, item);
+        return;
+      }
+    }
     const itemKind = kind === "array" ? kindOf(itemsOf(props[arg])) : kind;
     set(arg, convert(itemKind, raw, arg));
   };
