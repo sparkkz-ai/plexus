@@ -20,7 +20,7 @@ import {
 
 const OPTS = { timeout: TEST_TIMEOUT_MS };
 const FAKE_PLEXUS =
-  "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n";
+  "format_version: 2\nmigrations: [0001-initial, 0002-ref-cache-detail]\ngit_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n";
 
 /** @param {string} id @param {"host" | "runtime"} kind */
 const agent = (id, kind) => ({
@@ -95,7 +95,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nhost: orca\nplugins:\n  - host-orca\n  - host-claude-code\n",
+      "format_version: 2\nmigrations: [0001-initial, 0002-ref-cache-detail]\ngit_commits: true\nhost: orca\nplugins:\n  - host-orca\n  - host-claude-code\n",
       "seed plugins",
     );
     const server = await h.start({ secrets: createMemorySecretStore() });
@@ -226,7 +226,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nhost: fake\nruntime: broken\nplugins:\n  - host-fake\n  - runtime-broken\n",
+      "format_version: 2\nmigrations: [0001-initial, 0002-ref-cache-detail]\ngit_commits: true\nhost: fake\nruntime: broken\nplugins:\n  - host-fake\n  - runtime-broken\n",
       "seed",
     );
     const opts = {

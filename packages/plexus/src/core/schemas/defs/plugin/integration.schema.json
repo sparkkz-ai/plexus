@@ -47,7 +47,8 @@
         "attention": {
           "type": "object", "required": ["reason"], "additionalProperties": false,
           "properties": {"reason": {"type": "string", "maxLength": 120}, "since": {"type": "string", "format": "date-time"}}
-        }
+        },
+        "detail": {"type": "object", "description": "The integration's own extra fields for the ref; the core stores and returns it unchanged"}
       },
       "if": {"properties": {"ok": {"const": true}}},
       "then": {"required": ["title", "state", "url"]},

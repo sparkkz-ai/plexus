@@ -18,7 +18,7 @@ The integration's name (README 1) is `ref.system`, the action's `integration` an
 | `refs.parse` | `{text}` | `{ok, refs: [{system, kind, id}]}`, at most 100, in order of first appearance, no duplicates |
 | `refs.get` | `{refs}` (1 to 50, all with this `system`) | `{ok, items: [refInfo]}`, one per input ref, in input order |
 
-`refInfo` is `{ref, ok, title, state, state_label?, url, parent?, attention?}` or `{ref, ok:false, code}`. A failure for one ref must not fail the call.
+`refInfo` is `{ref, ok, title, state, state_label?, url, parent?, attention?, detail?}` or `{ref, ok:false, code}`. A failure for one ref must not fail the call.
 
 | Field | Rule |
 |---|---|
@@ -26,6 +26,7 @@ The integration's name (README 1) is `ref.system`, the action's `integration` an
 | `state_label` | The system's own word, shown on the chip |
 | `parent` | The containing object (an epic, a repository's project), as a ref |
 | `attention` | Present only when the user should act; `reason` is a short phrase ("review requested", "CI failed") |
+| `detail` | Optional object of the integration's own extra fields for the ref. The core stores it as JSON in `ref_cache.detail` and returns it from `ref.get` unchanged; it reads no field of it. Integrations that have none omit it. The fields of an integration's `detail` are listed in its section |
 
 The core stores results in `ref_cache` and calls `refs.get` for refs on open jobs at most once per 10 minutes per ref, in batches of 50, and on demand when a card opens. `refs.parse` is called on text the user or an agent enters as a ref; the core sets `role` (default `related`).
 
@@ -85,7 +86,7 @@ A `timeout` or `crashed` result means the outcome is unknown. The action becomes
 
 Secret `github_token`. Config: `{me: <login>, repos?: [owner/name], watch?, ignore_authors?, own_pr_events?, api_url?, allow_default_branch_push?}`. Capabilities `{refs, poll, actions: true, ref_kinds: [pr, issue]}`. Timeouts: `poll` 120 s, `actions.send` 300 s.
 
-**refs.** `parse` recognises `https://github.com/<o>/<r>/pull/<n>`, `…/issues/<n>` and `<o>/<r>#<n>`; ids are `<o>/<r>#<n>`, kind `pr` or `issue`. `get` maps PR state: draft or open without review → `open`; open with reviews or checks running → `active`; merged or closed → `closed`, `state_label` `merged` or `closed`. `attention` is "review requested" when the user is a requested reviewer, "changes requested" or "CI failed" on the user's own PRs.
+**refs.** `parse` recognises `https://github.com/<o>/<r>/pull/<n>`, `…/issues/<n>` and `<o>/<r>#<n>`; ids are `<o>/<r>#<n>`, kind `pr` or `issue`. `get` maps PR state: draft or open without review → `open`; open with reviews or checks running → `active`; merged or closed → `closed`, `state_label` `merged` or `closed`. `attention` is "review requested" when the user is a requested reviewer, "changes requested" or "CI failed" on the user's own PRs. For an open or draft PR `get` also returns `detail` `{checks, head_sha, mergeable}`; merged and closed PRs and issues have none. `checks` summarises the check runs of the head commit: `failing` if any run concluded `failure`, `timed_out`, `cancelled` or `action_required` (or completed with any other conclusion except `success`, `neutral` or `skipped`), else `running` if any run is not completed, else `passing`; `none` when the commit has no check runs. `head_sha` is the head commit the summary is for. `mergeable` is GitHub's `mergeable` and `mergeable_state` as one word: `conflicting` (`dirty`, or `mergeable` false), `behind`, `blocked` (`blocked`, `unstable` or `draft`), `clean` (`mergeable` true and `mergeable_state` is `clean` or `has_hooks`), otherwise `unknown`, which includes the time GitHub is still computing it.
 
 **poll.** Cursor `{"since": <ISO time>}`. Reads the open members of the sets `review_requested` (`review-requested:<me>`) and `assigned` (issues and PRs with `assignee:<me>`) in full on every poll, with no time filter, as PL5 requires. Reads `author:<me>` PRs updated since `since` minus 2 minutes, plus each tracked ref. Events come only from things updated since `since` minus 2 minutes. Searches are limited to the configured `repos`; when `repos` is unset they cover every repository the token can see. Tracked refs are read wherever they are. Items: key `<o>/<r>#<n>`, kind `pr` or `issue`, event types `opened`, `review_requested`, `commented`, `reviewed`, `checks_failed`, `merged`, `closed`. Sets: `review_requested`, `assigned`, as far as they are watched.
 

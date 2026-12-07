@@ -4,7 +4,7 @@
 
 ### 1.1 The version
 
-- `plexus.yaml` `format_version` is an integer that covers every document kind in both folders, every schema in `schemas/` and `state.db` (`PRAGMA user_version`). v1 ships format 1.
+- `plexus.yaml` `format_version` is an integer that covers every document kind in both folders, every schema in `schemas/` and `state.db` (`PRAGMA user_version`). v1 ships format 1; format 2 adds `ref_cache.detail` (step `0002-ref-cache-detail`).
 - The core ships one schema set per format version. Readers accept only the current version.
 - A change that a reader of the current version would reject needs a new format version and a migration step. Adding an optional field that the current schema already allows under `ext` does not.
 - Plugins version their own `ext.<plugin-id>` data and the state they keep in cursors and session refs; the core never migrates them.

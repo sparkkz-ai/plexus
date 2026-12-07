@@ -48,8 +48,8 @@ function tableNames(db) {
     .map((/** @type {any} */ r) => r.name);
 }
 
-test("data:DS-4-open-01 FORMAT_VERSION is 1 and stateDbPath is <data>/.plexus/state.db", () => {
-  assert.equal(FORMAT_VERSION, 1);
+test("data:DS-4-open-01 FORMAT_VERSION is 2 and stateDbPath is <data>/.plexus/state.db", () => {
+  assert.equal(FORMAT_VERSION, 2);
   assert.equal(
     stateDbPath(path.join("x", "data")),
     path.join("x", "data", ".plexus", "state.db"),
@@ -66,7 +66,7 @@ test("data:DS-4-open-02 opening creates .plexus/state.db with every state.md sec
     foreign_keys: 1,
     busy_timeout: 5000,
     wal_autocheckpoint: 1000,
-    user_version: 1,
+    user_version: 2,
   });
   assert.equal(state.readOnly, false);
 });
@@ -127,7 +127,7 @@ test("data:DS-4-open-05 reopening an existing database keeps rows and does not r
   clock.advance(60_000);
   const second = openStateDb({ dbPath, clock, idGenerator });
   try {
-    assert.equal(second.readPragmas().user_version, 1);
+    assert.equal(second.readPragmas().user_version, 2);
     assert.equal(second.readPragmas().journal_mode, "wal");
     assert.deepEqual(tableNames(second.db), EXPECTED_TABLES);
     const row = /** @type {any} */ (
@@ -165,7 +165,7 @@ test("data:DS-4-open-06 a read-only connection reads but refuses writes and crea
   try {
     assert.equal(ro.readOnly, true);
     const pragmas = ro.readPragmas();
-    assert.equal(pragmas.user_version, 1);
+    assert.equal(pragmas.user_version, 2);
     assert.equal(pragmas.journal_mode, "wal");
     assert.equal(pragmas.foreign_keys, 1);
     assert.equal(pragmas.busy_timeout, 5000);
@@ -209,12 +209,12 @@ test("data:DS-4-open-08 a database from a newer format is refused", async (t) =>
     t,
     openStateDb,
   );
-  state.db.exec("PRAGMA user_version = 2");
+  state.db.exec("PRAGMA user_version = 3");
   await state.close();
   assert.throws(
     () => openStateDb({ dbPath, clock, idGenerator }),
     (/** @type {any} */ err) =>
-      err instanceof StateDbError && err.details.user_version === 2,
+      err instanceof StateDbError && err.details.user_version === 3,
   );
 });
 
@@ -252,7 +252,7 @@ test("plan:FU-6-1 a database at another user_version is refused with invalid and
     t,
     openStateDb,
   );
-  state.db.exec("PRAGMA user_version = 2");
+  state.db.exec("PRAGMA user_version = 3");
   await state.close();
   assert.throws(
     () => openStateDb({ dbPath, clock, idGenerator }),
@@ -262,7 +262,7 @@ test("plan:FU-6-1 a database at another user_version is refused with invalid and
       assert.deepEqual(err.details, {
         format_version: FORMAT_VERSION,
         server_format_version: FORMAT_VERSION,
-        user_version: 2,
+        user_version: 3,
       });
       return true;
     },
