@@ -140,7 +140,7 @@ The data spec owns the settings layers, the environment variable form and the me
 
 - Each plugin's config schema (the plugin's own `config_schema`, else the package's) validates `plugins.<plugin id>` after merging. Its `default` values form the package layer of the merge.
 - `init.config` is that validated subtree. A value that fails it is reported as the data spec says, with its JSON Pointer and the layer it came from.
-- Keys under `plugins.` for a plugin that is not installed are a doctor warning.
+- Keys under `plugins.` for a plugin that is neither in an installed package nor in an enabled first-party package are a doctor warning.
 - Secrets are never config values. A schema property whose name ends `_token`, `_secret`, `_password` or `_key` is a manifest validation error (M8) unless it holds a secret name and the schema marks it `"x-secret-name": true`.
 
 ## 5. Changes to the user layer
