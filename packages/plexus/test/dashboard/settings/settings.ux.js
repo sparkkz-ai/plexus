@@ -389,10 +389,11 @@ test("ux:UX-settings-auto-when-04 adding a rule asks for the loosening confirm; 
 
   // Narrowing: an added require condition saves without a confirm.
   await rules.getByRole("button", { name: "Edit rule new" }).click();
-  await form
+  const edit = page.getByRole("dialog", { name: "Edit rule new" });
+  await edit
     .getByLabel("Rule")
     .fill('{"name":"new","action":"comment","require":["plexus_worktree"]}');
-  await form.getByRole("button", { name: "Save" }).click();
+  await edit.getByRole("button", { name: "Save" }).click();
   await waitFor(() => fake.calls.length === 2, "policy.set for narrowing");
   assert.equal(await confirm.count(), 0, "no confirm for a narrowing edit");
 
