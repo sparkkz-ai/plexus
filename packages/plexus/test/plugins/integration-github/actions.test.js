@@ -293,6 +293,12 @@ describe("IG-2 validate", () => {
       "invalid",
       "/target/number",
     );
+    assert.match(
+      String(
+        (await missing.plugin.actions.validate(COMMENT, missing.ctx)).reason,
+      ),
+      /was not found, or the token cannot see /,
+    );
     const locked = await started({
       [ISSUE]: ok({ number: 412, state: "open", locked: true }),
     });
@@ -355,6 +361,12 @@ describe("IG-2 validate", () => {
       await missing.plugin.actions.validate(draft, missing.ctx),
       "invalid",
       "/target/number",
+    );
+    assert.match(
+      String(
+        (await missing.plugin.actions.validate(draft, missing.ctx)).reason,
+      ),
+      /was not found, or the token cannot see /,
     );
   });
 
@@ -947,7 +959,12 @@ describe("PR-MERGE pr.merge", () => {
 
   test("plan:PR-MERGE-3 validate refuses a missing, merged, closed or draft PR, another base and a moved head", async () => {
     const cases = /** @type {any[][]} */ ([
-      [{ status: 404, body: {} }, "invalid", "/target/number"],
+      [
+        { status: 404, body: {} },
+        "invalid",
+        "/target/number",
+        /was not found, or the token cannot see /,
+      ],
       [
         pull({ merged: true, state: "closed" }),
         "conflict",

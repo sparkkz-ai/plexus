@@ -177,10 +177,18 @@ function schemaError(schema, value, at) {
  *   request: (ctx: Ctx, path: string, method?: string, body?: unknown) => Promise<HttpResponse>,
  *   failure: (res: HttpResponse) => Outcome,
  *   fromOutcome: (o: Outcome) => Record<string, any>,
- *   settings: () => {token: string, allowDefaultBranchPush: boolean},
+ *   settings: (repo: string) => {token: string, allowDefaultBranchPush: boolean},
  * }} deps
  */
 export function createActions({ request, failure, fromOutcome, settings }) {
+  /**
+   * GitHub answers 404 both for a missing item and for a repository the
+   * token cannot see, so the message names both causes.
+   * @param {string} repo @param {number} number
+   */
+  const notFound = (repo, number) =>
+    `${repo}#${number} was not found, or the token cannot see ${repo}`;
+
   /**
    * GET a path: the body, or the failure result; `missing` is used for 404.
    * @param {Ctx} ctx @param {string} p @param {() => any} [missing]
@@ -349,8 +357,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
   /** @type {Record<string, (ctx: Ctx, t: Record<string, any>, content: any) => Promise<Record<string, any>>>} */
   const validators = {
     async comment(ctx, t) {
-      const gone = () =>
-        invalid(`${t.repo}#${t.number} does not exist`, "/target/number");
+      const gone = () => invalid(notFound(t.repo, t.number), "/target/number");
       const r = await get(ctx, `/repos/${t.repo}/issues/${t.number}`, gone);
       if ("failed" in r) return r.failed;
       if (r.body?.locked === true) {
@@ -360,11 +367,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
     },
 
     async review(ctx, t) {
-      const gone = () =>
-        invalid(
-          `${t.repo}#${t.number} is not a pull request`,
-          "/target/number",
-        );
+      const gone = () => invalid(notFound(t.repo, t.number), "/target/number");
       const r = await get(ctx, `/repos/${t.repo}/pulls/${t.number}`, gone);
       if ("failed" in r) return r.failed;
       if (r.body?.state !== "open") {
@@ -427,7 +430,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
           "/target/repo",
         );
       }
-      if (!settings().allowDefaultBranchPush) {
+      if (!settings(t.repo).allowDefaultBranchPush) {
         const r = await get(ctx, `/repos/${t.repo}`);
         if ("failed" in r) return r.failed;
         if (r.body?.default_branch === t.branch) {
@@ -455,8 +458,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
 
     async "pr.merge"(ctx, t) {
       const label = `${t.repo}#${t.number}`;
-      const gone = () =>
-        invalid(`${label} is not a pull request`, "/target/number");
+      const gone = () => invalid(notFound(t.repo, t.number), "/target/number");
       const r = await get(ctx, pullPath(t), gone);
       if ("failed" in r) return r.failed;
       const pr = r.body;
@@ -708,9 +710,9 @@ export function createActions({ request, failure, fromOutcome, settings }) {
     async push(ctx, t) {
       if (t.head === undefined)
         return invalid("head is required", "/target/head");
-      const basic = Buffer.from(`x-access-token:${settings().token}`).toString(
-        "base64",
-      );
+      const basic = Buffer.from(
+        `x-access-token:${settings(t.repo).token}`,
+      ).toString("base64");
       const r = await git(
         ctx,
         t.worktree,
@@ -744,8 +746,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
 
     async "pr.merge"(ctx, t) {
       const label = `${t.repo}#${t.number}`;
-      const gone = () =>
-        invalid(`${label} is not a pull request`, "/target/number");
+      const gone = () => invalid(notFound(t.repo, t.number), "/target/number");
       const r = await get(ctx, pullPath(t), gone);
       if ("failed" in r) return r.failed;
       const pr = r.body;

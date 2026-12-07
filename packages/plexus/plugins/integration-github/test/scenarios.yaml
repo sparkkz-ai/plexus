@@ -90,7 +90,7 @@ integration-github:
     - action: comment
       target: { repo: example-org/app, number: 412 }
       content: "Rebased."
-      request: 40
+      request: 41
     - action: review
       target:
         {
@@ -100,4 +100,4 @@ integration-github:
           head_sha: "5a5b5c5d5e5f50515253545556575859505a5b5c",
         }
       content: "Looks good."
-      request: 41
+      request: 42

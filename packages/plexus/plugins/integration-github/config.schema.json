@@ -1,10 +1,59 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["me"],
+  "oneOf": [
+    {
+      "required": ["me"],
+      "not": {
+        "required": ["accounts"]
+      }
+    },
+    {
+      "required": ["accounts"],
+      "not": {
+        "required": ["me"]
+      }
+    }
+  ],
   "additionalProperties": false,
   "properties": {
-    "me": { "type": "string", "description": "The user's GitHub login" },
+    "me": {
+      "type": "string",
+      "description": "The user's GitHub login. Not used with accounts."
+    },
+    "accounts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "description": "GitHub accounts, each with its own login and token. A repository uses the first account whose owners match its owner; one no account matches uses the first account. Replaces me.",
+      "items": {
+        "type": "object",
+        "required": ["me", "token_secret"],
+        "additionalProperties": false,
+        "properties": {
+          "me": {
+            "type": "string",
+            "minLength": 1,
+            "description": "This account's GitHub login"
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "description": "Repository owners this account is for, exact or with * (case-insensitive)"
+          },
+          "token_secret": {
+            "type": "string",
+            "enum": ["github_token", "github_token_2", "github_token_3"],
+            "x-secret-name": true,
+            "description": "The secret holding this account's token"
+          }
+        }
+      }
+    },
     "repos": {
       "type": "array",
       "items": {
@@ -26,7 +75,10 @@
     },
     "ignore_authors": {
       "type": "array",
-      "items": { "type": "string", "minLength": 1 },
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
       "description": "Logins to ignore, exact or with * (case-insensitive), e.g. dependabot[bot] or *[bot]. Applies to the author of a found PR or issue and to the authors of comments and reviews; tracked refs always report."
     },
     "own_pr_events": {
@@ -51,6 +103,9 @@
       "format": "uri",
       "default": "https://api.github.com"
     },
-    "allow_default_branch_push": { "type": "boolean", "default": false }
+    "allow_default_branch_push": {
+      "type": "boolean",
+      "default": false
+    }
   }
 }
