@@ -493,3 +493,46 @@ test("behaviour:AC-36", OPTS, async (t) => {
     "submitted",
   );
 });
+
+test("behaviour:AC-37", OPTS, async (t) => {
+  const h = await harness(t);
+  h.plexus.send_policy.github = {
+    mode: "ask",
+    auto_when: [
+      { ...RULE, name: "needs-wt", require: ["plexus_worktree"] },
+      { ...RULE, name: "one-job", jobs: ["plexus-dev"] },
+      { ...RULE, name: "expired", until: "2020-01-01T00:00:00Z" },
+      { name: "other-target", action: "push", target: { repo: ["x/*"] } },
+      { ...RULE, name: "other-action", action: "pr.create" },
+    ],
+  };
+  const s = await submitPush(h, { worktree: "/tmp/none" }, "other");
+  assert.equal(s.state, "submitted");
+  assert.deepEqual(s.auto_skipped, [
+    {
+      rule: "needs-wt",
+      reason:
+        "require plexus_worktree not met: no worktree row for branch iter/x and job other",
+    },
+    { rule: "one-job", reason: "jobs does not include job other" },
+    { rule: "expired", reason: "until 2020-01-01T00:00:00Z has passed" },
+  ]);
+  // outbox.show returns it while submitted.
+  const shown = await h.ok("outbox.show", { id: s.id });
+  assert.deepEqual(shown.auto_skipped, s.auto_skipped);
+  // No job: the reason names the missing job.
+  const n = await submitPush(h, {}, undefined);
+  assert.equal(
+    n.auto_skipped[0].reason,
+    "require plexus_worktree not met: the action has no job",
+  );
+  assert.equal(
+    n.auto_skipped[1].reason,
+    "jobs is set and the action has no job",
+  );
+  // A sent action and a plain ask outlet record nothing.
+  h.plexus.send_policy.github = { mode: "ask", auto_when: [RULE] };
+  assert.deepEqual((await submitPush(h)).auto_skipped, []);
+  h.plexus.send_policy.github = { mode: "ask" };
+  assert.deepEqual((await submitPush(h)).auto_skipped, []);
+});
