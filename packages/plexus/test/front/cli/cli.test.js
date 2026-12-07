@@ -4,10 +4,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
 import { REGISTRY } from "../../../src/core/registry/index.js";
-import { onlyOn } from "../../helpers/index.js";
+import { onlyOn, startTestServer } from "../../helpers/index.js";
 import {
   errorReply,
   FILE_TOKEN,
@@ -86,6 +87,60 @@ test("api:X6 CLI with the server stopped", async (t) => {
   assert.equal(r.code, 8);
   assert.match(r.stderr, /Plexus server is not running/);
   assert.equal(live.apiRequests().length, 0);
+});
+
+test("api:X17 a slow reply is waited for; a reset says the command may have run", async (t) => {
+  // The global agent's 5 s socket timeout is lowered so the delay needs only
+  // a fraction of a second.
+  const agentOptions = /** @type {any} */ (http.globalAgent).options;
+  const was = agentOptions.timeout;
+  agentOptions.timeout = 50;
+  t.after(() => {
+    agentOptions.timeout = was;
+  });
+
+  /** @param {(req: http.IncomingMessage, res: http.ServerResponse) => void} onCommand */
+  async function withServer(onCommand) {
+    const s = await setup(t, { server: false });
+    const srv = await startTestServer((req, res) => {
+      if (req.url === "/health") {
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify({
+            ok: true,
+            version: VERSION,
+            api: 1,
+            pid: SERVER_PID,
+          }),
+        );
+        return;
+      }
+      req.resume();
+      req.on("end", () => onCommand(req, res));
+    }, t);
+    await fs.writeFile(
+      path.join(s.dataDir, ".plexus", "server.json"),
+      JSON.stringify({ pid: SERVER_PID, port: srv.port }),
+    );
+    return s;
+  }
+
+  const slow = await withServer((_req, res) => {
+    setTimeout(() => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(okReply({ items: [], next_cursor: null }).body));
+    }, 300);
+  });
+  let r = await slow.run(["--json", "job", "list"]);
+  assert.equal(r.code, 0);
+  assert.equal(JSON.parse(r.stdout).ok, true);
+
+  const reset = await withServer((req) => req.socket.destroy());
+  r = await reset.run(["job", "list"]);
+  assert.equal(r.code, 8);
+  assert.doesNotMatch(r.stderr, /is not running/);
+  assert.match(r.stderr, /connection to the Plexus server was lost/);
+  assert.match(r.stderr, /may have run/);
 });
 
 test("api:X7 a user command prints a dashboard link and sends nothing", async (t) => {

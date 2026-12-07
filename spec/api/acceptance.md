@@ -133,6 +133,7 @@ Each test is written to be one `node:test` case against a temporary data folder 
 | X14 | `plexus open` with a fake OS opener | The opener received one `/pair?code=` URL; stdout and stderr contain no URL. `plexus open --print` is `usage`. |
 | X15 | `plexus init --yes` twice on empty folders | Both exit 0; the second changes no file; both folders are git repositories; `config/local.yaml` is ignored in the config folder. |
 | X16 | `plexus uninstall --yes` | The login item, `.plexus/permissions/`, `location.json`, `.plexus/agent.token` and the user token are gone; both folders remain. |
+| X17 | A command whose reply takes longer than 5 seconds, then one whose connection is reset before a reply | The first prints its result. The second exits 8 with a message that the connection was lost and the command may have run, not "not running". |
 
 ## Pairing and SSE
 

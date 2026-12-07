@@ -165,6 +165,8 @@ Written atomically (temporary file, fsync, rename) after the server is listening
 
 "Not running" is `unavailable` with the message "Plexus server is not running. Start it with: plexus start".
 
+Once the server is found, a command request that fails is not "not running" unless the connection was refused. A client does not apply a short socket timeout to a command: `session.start` waits for the host and can take longer than a minute. The CLI gives up after 15 minutes, which is longer than `sessions.start_timeout`. A request that is reset, or that has no reply in that time, is `unavailable` with a message that says the connection was lost or timed out, that the command may have run, and that the caller should check its effect (for example `plexus session list`) before repeating it.
+
 ### 6.4 Port in use
 
 If the port is taken, start-up fails at the listen step: "Port 7420 is in use by another program. Set another as server.port in config/local.yaml in the config folder, or stop that program." The server does not pick another port. (`config.set` cannot be used here, because it needs a running server.)

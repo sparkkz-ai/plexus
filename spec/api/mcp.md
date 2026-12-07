@@ -43,6 +43,7 @@ A `tools/call` maps to `POST /api/cmd/<name>` (or `/api/q/<name>` for reads) wit
 | Success | `{"content": [{"type": "text", "text": "<JSON of result>"}], "isError": false}` |
 | Command error | `{"content": [{"type": "text", "text": "<JSON of the error object>"}], "isError": true}` |
 | Server not running | `isError: true` with `{"code": "unavailable", "message": "Plexus server is not running. Start it with: plexus start"}` |
+| Connection lost or timed out after the server was found | `isError: true` with code `unavailable` and a message saying the command may have run (`http.md` 6.3) |
 | Arguments fail `inputSchema` | `isError: true` with code `usage`, checked by the MCP server before any request |
 
 The result JSON is the server's `result` value exactly, with external fields already wrapped by the server. Protocol-level JSON-RPC errors are used only for unknown tool names (`-32602`) and malformed requests.
