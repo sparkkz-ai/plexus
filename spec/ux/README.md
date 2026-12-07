@@ -126,7 +126,7 @@ The route `#/cmd/<command>` shows a confirm view:
 | `failed_send` | An action in state `failed` | error | Action id | Approval view | Retry succeeds, or the action is discarded |
 | `proposal` | A config proposal in state `proposed` | warn | Proposal id | Proposal view | The proposal is applied or rejected |
 | `question` | Messages in the `user` box after its acknowledged position | warn | Message id | Chat panel, at the message | The user acknowledges the box (`sessions-chat.md` §2.2) |
-| `failed_delivery` | A message not acknowledged within `delivery.overdue_after` | error | Message id | Sessions view | The message is acknowledged |
+| `failed_delivery` | A mailbox with a message not acknowledged within `delivery.overdue_after` (one item per mailbox; not the box of an ended session) | error | Mailbox (`session:<id>` or `role:<name>`) | Sessions view | The box's cursor covers the message, or its session ends |
 | `plugin` | A plugin failed, or disabled after crashes | error | Plugin id | Settings > Plugins | The plugin is `ready` |
 | `backup` | No backup, or the last one older than `backup.warn_after_days` | warn | none | Settings > Backup | A backup succeeds |
 | `storage` | The data folder above `storage.warn_size_gb` | warn | none | Settings > Storage | Size under the threshold |

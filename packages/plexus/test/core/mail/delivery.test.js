@@ -6,7 +6,10 @@ import path from "node:path";
 import test from "node:test";
 import { mintToken, PREFIX, sha256Hex } from "../../../src/core/auth/tokens.js";
 import { createDelivery } from "../../../src/core/mail/delivery.js";
-import { deliveryCounts } from "../../../src/core/mail/overdue.js";
+import {
+  deliveryCounts,
+  overdueBoxes,
+} from "../../../src/core/mail/overdue.js";
 import { OPTS, openSessionsHarness } from "../sessions/harness.js";
 
 const MINUTE = 60 * 1000;
@@ -257,6 +260,40 @@ test(
       await runDelivery(h);
     }
     assert.deepEqual(sends(h), []);
+  },
+);
+
+test(
+  "behaviour:MB-16 mail unacknowledged in the box of an ended session is not overdue, but stays readable",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const s = liveSession(h);
+    const live = liveSession(h);
+    await chat(h, s.box);
+    await chat(h, live.box);
+    h.w.clock.advance(OVERDUE);
+    assert.equal((await failedDeliveryItems(h)).length, 2);
+    const db = h.sessions.state.db;
+    db.prepare(
+      "UPDATE sessions SET state = 'ended', ended_at = ? WHERE id = ?",
+    ).run(h.w.clock.nowMs(), s.id);
+    const items = await failedDeliveryItems(h);
+    assert.deepEqual(
+      items.map((/** @type {any} */ n) => n.id),
+      [live.box],
+    );
+    const now = h.w.clock.nowMs();
+    assert.equal(deliveryCounts(db, now, OVERDUE).overdue, 1);
+    assert.deepEqual(
+      overdueBoxes(db, now, OVERDUE).map((b) => b.box),
+      [live.box],
+    );
+    const listed = await h.ok("session.list", {});
+    const row = listed.items.find((/** @type {any} */ x) => x.id === s.id);
+    assert.equal(row.delivery_overdue, false);
+    const read = await h.ok("mail.read", { box: s.box });
+    assert.equal(read.items.length, 1);
   },
 );
 

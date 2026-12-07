@@ -1,6 +1,6 @@
 // Overdue mail (behaviour `mailbox.md` "Overdue"): an unacknowledged message
-// in a session or role box older than `delivery.overdue_after`. Computed on
-// read, never stored.
+// in a session or role box older than `delivery.overdue_after`, except in the
+// box of an ended session. Computed on read, never stored.
 
 import { parseDuration } from "../scheduler/index.js";
 
@@ -33,9 +33,11 @@ export function renoticeNote(b) {
   return ` (re-sent ${b.renotices} time${b.renotices === 1 ? "" : "s"}, last ${at}Z)`;
 }
 
-/** Unacknowledged messages outside the `user` box. */
+/** Unacknowledged messages outside the `user` box and ended sessions' boxes. */
 const UNACKED = `FROM messages m
   WHERE m.mailbox <> 'user'
+    AND NOT EXISTS (SELECT 1 FROM sessions s
+      WHERE s.state = 'ended' AND m.mailbox = 'session:' || s.id)
     AND m.seq > COALESCE((SELECT acked_seq FROM acks a WHERE a.mailbox = m.mailbox), 0)`;
 
 /**
