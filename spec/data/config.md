@@ -8,7 +8,7 @@ All configuration files are in the config folder (section 6), which is its own g
 
 | File | In git | Holds | Changed by |
 |---|---|---|---|
-| `plexus.yaml` | yes | Folder identity and safety settings: format version, plugins, packages, send policy, reviewers, proposal approval, git commits, retention. | User-credential commands; applied protected-tier proposals; migrations; the user's editor. |
+| `plexus.yaml` | yes | Folder identity and safety settings: format version, plugins, packages, send policy, reviewers, proposal approval, MCP access for agent roles, git commits, retention. | User-credential commands; applied protected-tier proposals; migrations; the user's editor. |
 | `config/settings.yaml` | yes | The user's other settings. | User-credential commands; applied proposals; the user's editor. |
 | `config/local.yaml` | no (ignored) | Settings for this machine only, such as the port and local paths. Same schema as settings.yaml. | User-credential commands; the user's editor. |
 | `config/profile.md` | yes | Profile prose for role instructions. | Applied proposals; the user's editor. |
@@ -51,6 +51,13 @@ Layer labels, as `doctor` and start-up errors print them: `core`, `package <pack
 | `send_policy.<outlet>.reviewer` | reviewer name | none | Required when `mode` or any `actions` value is `review`. Must be a key of `reviewers`. |
 | `send_policy.<outlet>.chat_approval` | boolean | `false` | |
 | `reviewers` | map name → `{skill, tier}` | `{}` | `tier` defaults to `default`. `skill` must resolve in the layer resolver. |
+| `agent_mcp` | map role → server → grant | `{}` | MCP servers an agent role may use beyond Plexus. See below. |
+| `agent_mcp.<role>` | `worker` \| `reviewer` \| `orchestrator` \| `job_orchestrator` | | `poll` is not a key: a poll run's MCP reads come from its schedule's `mcp_read`, which the user saw when installing the package (plugin `README.md` sections 2.4 and 2.6). |
+| `agent_mcp.<role>.<server>` | server name | | As the runtime names it (plugin `runtime.md` 4.1): `<name>` for a user or project server, `plugin:<plugin>:<server>` for a plugin's server. Letters, digits, `_`, `.` and `-` in each part. Not `plexus` or `plugin:plexus:plexus`, which are always allowed. |
+| `agent_mcp.<role>.<server>.access` | `read` \| `write` | required | `reviewer` takes `read` only. |
+| `agent_mcp.<role>.<server>.allow` | list of tool names | none | `access: read` only: allow just these tools instead of the whole server. |
+| `agent_mcp.<role>.<server>.deny` | list of tool names | `[]` | More write tools to deny, added to the package write lists. |
+| `agent_mcp.<role>.<server>.ask` | list of tool names | `[]` | `orchestrator` and `job_orchestrator` only: these tools prompt. |
 | `proposals.custom` | `ask` \| `auto` | `ask` | Approval mode for custom-tier config proposals (documents.md, section 13). Protected-tier proposals always need the user; no key changes that. |
 | `git_commits` | boolean | `true` | `false` stops all commits by the server in both repositories (operations.md, section 2). |
 | `retention.attachments_days` | integer ≥ 1 | 90 | state.md, section 6. |
@@ -62,6 +69,36 @@ Layer labels, as `doctor` and start-up errors print them: `core`, `package <pack
 | `retention.sessions_days` | integer ≥ 1 | 90 | |
 
 An outlet with no `send_policy` entry has `{mode: ask, actions: {}, chat_approval: false}`. The mode for an action is `actions[name]` if present, else `mode`.
+
+**`agent_mcp`.** A grant lets one role call one MCP server's tools without a prompt. Tool names are literal (letters, digits, `_` and `-`); there are no wildcards. The **write list** of a granted server is the union of every active package's `agent_policy` deny `{action: {mcp: <server>, tool: <tool>}}` that applies to the role (plugin `runtime.md` 4.1) and the grant's `deny`.
+
+- `access: read`: the server is allowed whole, except its write list, which is denied. With `allow`, only the listed tools are allowed, and the write list is still denied. A tool that no list names is allowed under a read grant without `allow`; under a grant with `allow` it follows the user's own harness settings.
+- `access: write`: the server is allowed whole, except `deny` and the package write lists, which still hold (packages only tighten).
+- A read grant whose write list is empty and that has no `allow` is not applied: the server stays denied, and doctor check `agent_mcp` reports an error. This fails closed for a server no package covers.
+- `ask` needs a person to answer, so it is valid for the coordinator roles only.
+- A role without grants keeps the plugin `runtime.md` 4.1 rules: denied for `worker` and `reviewer`, asked for the coordinators.
+
+Rules checked at load and at `config.propose`, with the error printed after the key:
+
+| Condition | Error |
+|---|---|
+| `ask` under `worker` or `reviewer` | `agent_mcp.<role>.<server>.ask needs a person; <role> runs unattended` |
+| `access: write` under `reviewer` | `agent_mcp.reviewer.<server>.access must be read; reviewers only read` |
+| `allow` with `access: write` | `agent_mcp.<role>.<server>.allow applies only to access read` |
+| a tool in both `allow` and `deny` | `agent_mcp.<role>.<server> <tool> is both allowed and denied` |
+
+The server applies a changed `agent_mcp` to the permission files when a proposal that changes it is applied; a hand edit takes effect at the next start, and until then doctor check `permissions` reports the files out of date. The server reads `plexus.yaml` leniently, so a grant that breaks the schema or these rules is never applied.
+
+Example:
+
+```yaml
+agent_mcp:
+  worker:
+    github: {access: read}                 # write list from integration-github
+    plugin:slack:slack: {access: read}     # write list from integration-slack
+    glean: {access: read, allow: [chat, company_search]}
+    stash: {access: write}
+```
 
 ## 3. Settings keys (settings.yaml, local.yaml)
 

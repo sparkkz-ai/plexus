@@ -56,10 +56,13 @@ The v1 policy follows the three zones of the data spec (`README.md` section 2): 
 | `{shell: [git, push]}` | all | deny |
 | `{shell: [plexus, open]}`, `{shell: [plexus, init]}`, `{shell: [plexus, restore]}`, `{shell: [plexus, uninstall]}`, `{shell: [plexus, start, --break-lock]}` | all | deny |
 | `{write: <w>}` for each agent workspace path `<w>` below | orchestrator, job_orchestrator, worker | allow |
-| `{mcp: "*", except: [plexus]}` | worker, reviewer | deny |
+| `{mcp: "*", except: [plexus, <server>…]}`, one `<server>` for each applied `agent_mcp` grant of the role | worker, reviewer | deny |
 | `{mcp: "*", except: [plexus, <server>…]}`, one `<server>` for each entry of the schedule's `mcp_read` | poll | deny |
 | `{mcp: <server>, tool: <tool>}` for each tool of each `mcp_read` entry | poll | allow |
-| `{mcp: "*", except: [plexus]}` | orchestrator, job_orchestrator | ask |
+| `{mcp: "*", except: [plexus, <server>…]}`, one `<server>` for each applied `agent_mcp` grant of the role | orchestrator, job_orchestrator | ask |
+| `{mcp: <server>}`, or for a read grant with `allow` `{mcp: <server>, tool: <tool>}` for each listed tool, for each applied grant | the grant's role | allow |
+| `{mcp: <server>, tool: <tool>}` for each tool in a grant's `deny` | the grant's role | deny |
+| `{mcp: <server>, tool: <tool>}` for each tool in a grant's `ask` | orchestrator, job_orchestrator | ask |
 | Each `agent_policy` rule from active packages | as listed (default all) | `deny` or `ask` |
 
 Server-owned paths (zone 2), relative to the data folder. `<J>` stands for both `jobs/*` and `archive/*/*`:
@@ -82,6 +85,8 @@ The `plexus` denies keep every path to the user credential away from agents: `op
 
 Packages add code-host and other CLI write subcommands through the manifest field `agent_policy: [{action, effect, roles?}]`, because the core names no external system. Package rules may only deny or ask. Example from `integration-github`: `{action: {shell: [gh, pr, create]}, effect: deny}`. A package can name one MCP tool the same way: `{action: {mcp: <server>, tool: <tool>}, effect: deny}`. The first-party integrations ship such a deny for each write tool of their system's MCP server (`integration-github`: `github`; `integration-jira`: `atlassian` and `claude_ai_Atlassian`; `integration-slack`: `plugin:slack:slack` and `slack`). The rules apply to every role, coordinators included, and the server names are those users commonly give; a rule for a name the user does not have does nothing.
 
+The `agent_mcp` grants are those of `plexus.yaml` (data `config.md` section 2); a role without grants has only the `{mcp: "*"}` rule, with `except: [plexus]`. A read grant whose write list (the package `{mcp, tool}` denies that apply to the role, plus the grant's `deny`) is empty and that has no `allow` is not applied. Every deny sorts before every ask and allow, so a package write deny holds under any grant.
+
 MCP server names are those the harness uses: for Claude Code, `<name>` for a user or project server and `plugin:<plugin>:<server>` for a plugin's server. A tool name is the tool's own name, without the harness's prefix.
 
 Roles `poll` and `reviewer` only read and call Plexus. For them the runtime allows file reads, the Plexus CLI and MCP server and the `allow` rules whose action is `{mcp: <server>, tool?}` (for `poll`, those built from the source's `schedules[].mcp_read`), and must deny or leave unallowed every other tool. It writes no other `allow` rule for these roles and lists each one in `unmapped`. The server also restricts which commands these roles may call (API spec, `README.md` section 2.4).
@@ -99,7 +104,7 @@ The core always passes `mcp_command` to `permissions`.
 
 ### 4.3 When the core calls it, and drift
 
-The core calls `permissions` for every role at `plexus init`, at each server start, after any change to installed packages, enabled plugins or `plexus.yaml` `runtime:`, and for folder files at each spawn. Doctor (check `permissions`) calls it again and reports "permission files out of date" when a written file's content differs from the current result. `unmapped` entries are shown in doctor as rules the harness cannot enforce fully, each with its note.
+The core calls `permissions` for every role at `plexus init`, at each server start, after any change to installed packages, enabled plugins or `plexus.yaml` `runtime:`, after an applied proposal that changes `plexus.yaml` `agent_mcp`, and for folder files at each spawn. Doctor (check `permissions`) calls it again and reports "permission files out of date" when a written file's content differs from the current result. `unmapped` entries are shown in doctor as rules the harness cannot enforce fully, each with its note.
 
 ## 5. installSkills
 

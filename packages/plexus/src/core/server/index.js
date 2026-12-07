@@ -727,6 +727,7 @@ export async function startServer(options) {
           agent_policy: p.manifest.agent_policy ?? [],
         }));
       },
+      agentMcp: () => plexus.agent_mcp,
     });
     regenerateAgentFiles = async (reload = true) => {
       const runtime = `runtime-${plexus.runtime}`;
@@ -912,6 +913,19 @@ export async function startServer(options) {
         await regenerateAgentFiles();
       },
     );
+    // An applied proposal reloads plexus.yaml `agent_mcp` (config.md section
+    // 2); the permission files follow it at once.
+    const applyBase = table["config.applyProposal"];
+    if (applyBase) {
+      table["config.applyProposal"] = async (args, c) => {
+        const before = JSON.stringify(plexus.agent_mcp ?? {});
+        const result = await applyBase(args, c);
+        if (JSON.stringify(plexus.agent_mcp ?? {}) !== before) {
+          await regenerateAgentFiles(false);
+        }
+        return result;
+      };
+    }
     const enableBase = table["plugin.enable"];
     if (enableBase) {
       table["plugin.enable"] = async (args, c) => {

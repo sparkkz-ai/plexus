@@ -11,7 +11,11 @@ import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
-import { applyPlexusDefaults, loadSettings } from "../config/index.js";
+import {
+  agentMcpProblems,
+  applyPlexusDefaults,
+  loadSettings,
+} from "../config/index.js";
 import { jcsSha256, sha256Hex } from "../jcs/index.js";
 import { resolveLayers } from "../layers/index.js";
 import { frontMatterYaml } from "../layers/overlay.js";
@@ -522,6 +526,13 @@ export function createProposalCommands(deps) {
           fail(`schema ${kind}`, `${e.pointer || "/"}: ${e.message}`);
           continue;
         }
+        // The agent_mcp rules the schema cannot state (config.md, section 2).
+        const [mcp] =
+          kind === "plexus-yaml" ? agentMcpProblems(value.agent_mcp) : [];
+        if (mcp) {
+          fail(`schema ${kind}`, `${mcp.key} ${mcp.message}`);
+          continue;
+        }
       }
       texts.push({ path: f.path, text });
       stored.push({
@@ -856,6 +867,7 @@ export function createProposalCommands(deps) {
           reviewers: p.reviewers,
           proposals: p.proposals,
           retention: p.retention,
+          agent_mcp: p.agent_mcp,
         });
       } catch {
         // The file passed its schema at propose time; a later failure is

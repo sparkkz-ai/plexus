@@ -1,6 +1,7 @@
 // FU-17: the runtime's agent files (permission files and skills) are
 // regenerated in a running server after `host.use`, `package.add`,
-// `package.remove` and `plugin.enable` (runtime.md 4.3 and 5), and
+// `package.remove`, `plugin.enable` and (MCP-4) an applied proposal that
+// changes `agent_mcp` (runtime.md 4.3 and 5), and
 // `host.status` reports the host plugin's manifest `whoami_env`.
 
 import assert from "node:assert/strict";
@@ -9,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import YAML from "yaml";
 import { corePolicy, ROLES } from "../../../src/core/permissions/index.js";
+import { createTestCredentialSource } from "../../../src/core/registry/credentials.js";
 import { activePackages } from "../../../src/core/server/assembly.js";
 import { FIRST_PARTY_DIR } from "../../../src/core/server/plugins.js";
 import { commitFile, createMemorySecretStore } from "../../helpers/index.js";
@@ -363,3 +365,87 @@ test("iter:first-party-policy-3 a package that is both first-party and installed
     1,
   );
 });
+
+test(
+  "plan:MCP-4-15 an applied proposal that changes agent_mcp regenerates the permission files once",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(h.configDir, "plexus.yaml", POLICY_PLEXUS, "seed");
+    const session = "01JQP00000000000000000MCP4";
+    const token = "pxa_test-mcp4-token";
+    const at = h.clock.nowMs();
+    await h.db((db) =>
+      db
+        .prepare(
+          `INSERT INTO sessions (id, role, job, run, name, host, runtime, host_ref, report_to, credential,
+             token_sha256, state, created_at, started_at, last_seen_at)
+           VALUES (?, 'job_orchestrator', 'node22', NULL, 'jo', 'host-fake', 'runtime-policy', ?, 'user', 'agent', ?, 'live', ?, ?, ?)`,
+        )
+        .run(
+          session,
+          JSON.stringify({ host: "fake", id: "h-jo", name: "jo" }),
+          "0".repeat(64),
+          at,
+          at,
+          at,
+        ),
+    );
+    const server = await h.start({
+      secrets: createMemorySecretStore(),
+      plugins: POLICY_PLUGINS,
+      credentials: createTestCredentialSource({
+        tokens: new Map([
+          [USER_TOKEN, { credential: "user" }],
+          [token, { credential: "agent", session, role: "job_orchestrator" }],
+        ]),
+        sessions: new Map([[session, { state: "live" }]]),
+      }),
+    });
+    assert.doesNotMatch(await workerFile(h), /"stash"/);
+    await h.put(
+      "jobs/node22/notes/proposals/grant/plexus.yaml",
+      `${POLICY_PLEXUS}agent_mcp:\n  worker:\n    stash: {access: write}\n`,
+    );
+    const res = await fetch(
+      `http://127.0.0.1:${server.port}/api/cmd/config.propose`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "X-Plexus-Client": "cli",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: "grant",
+          reason: "Let workers use Stash",
+        }),
+      },
+    );
+    const proposed = /** @type {any} */ (await res.json());
+    assert.equal(proposed.ok, true, JSON.stringify(proposed));
+    const before = (await calls(h, "runtime-policy", "permissions")).length;
+    assert.equal(before, ROLES.length);
+
+    const applied = await call(server.port, "config.applyProposal", {
+      id: proposed.result.id,
+      confirm: proposed.result.sha256,
+    });
+    assert.equal(applied.ok, true, JSON.stringify(applied));
+    assert.equal(
+      (await calls(h, "runtime-policy", "permissions")).length,
+      2 * ROLES.length,
+    );
+    const worker = JSON.parse(await workerFile(h));
+    assert.deepEqual(
+      worker.policy.filter(
+        (/** @type {any} */ r) => r.action.mcp === "stash" && !r.action.tool,
+      ),
+      [{ action: { mcp: "stash" }, effect: "allow" }],
+    );
+    const mcpAll = worker.policy.find(
+      (/** @type {any} */ r) => r.action.mcp === "*",
+    );
+    assert.deepEqual(mcpAll.action.except, ["plexus", "stash"]);
+  },
+);

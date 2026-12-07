@@ -80,6 +80,29 @@
         "custom": { "enum": ["ask", "auto"] }
       }
     },
+    "agent_mcp": {
+      "description": "MCP servers each agent role may use beyond Plexus (config.md, section 2). Roles: worker, reviewer, orchestrator, job_orchestrator; poll takes its schedule mcp_read instead.",
+      "type": "object",
+      "propertyNames": { "enum": ["worker", "reviewer", "orchestrator", "job_orchestrator"] },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "description": "A server as the runtime names it: <name> for a user or project server, plugin:<plugin>:<server> for a plugin server. Plexus itself is always allowed and cannot be named.",
+          "pattern": "^(?!plexus$)(?!plugin:plexus:plexus$)([A-Za-z0-9_.-]+|plugin:[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+)$"
+        },
+        "additionalProperties": {
+          "type": "object",
+          "required": ["access"],
+          "additionalProperties": false,
+          "properties": {
+            "access": { "enum": ["read", "write"] },
+            "allow": { "$ref": "#/$defs/mcpTools", "description": "access read only: allow just these tools instead of the whole server." },
+            "deny": { "$ref": "#/$defs/mcpTools", "description": "More write tools to deny, added to the package write lists." },
+            "ask": { "$ref": "#/$defs/mcpTools", "description": "Coordinators only: tools that prompt." }
+          }
+        }
+      }
+    },
     "git_commits": { "type": "boolean" },
     "retention": {
       "type": "object",
@@ -93,6 +116,13 @@
         "inbox_days": { "type": "integer", "minimum": 1 },
         "sessions_days": { "type": "integer", "minimum": 1 }
       }
+    }
+  },
+  "$defs": {
+    "mcpTools": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" }
     }
   }
 }
