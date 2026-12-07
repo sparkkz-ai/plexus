@@ -93,6 +93,7 @@ const ACTIONS = Object.freeze([
       number: NUMBER,
       base: BRANCH,
       head_sha: { type: "string", pattern: SHA },
+      head: BRANCH,
       method: { type: "string", enum: MERGE_METHODS },
       delete_branch: { type: "boolean" },
     }),
@@ -509,6 +510,19 @@ export function createActions({ request, failure, fromOutcome, settings }) {
       if (String(pr?.head?.sha ?? "") !== t.head_sha) {
         return fail("conflict", `${label} has new commits since the draft`);
       }
+      // `head` is the branch of a pull request from this repository, so an
+      // `auto_when` rule with `pushed_by_job` can match it; an agent's value
+      // must equal the pull request's own.
+      const headRef = String(pr?.head?.ref ?? "");
+      const own = sameRepo(t, pr);
+      if (t.head !== undefined && (!own || t.head !== headRef)) {
+        return invalid(
+          own
+            ? `${label} has head ${headRef}, not ${t.head}`
+            : `${label} is from another repository, so it has no head here`,
+          "/target/head",
+        );
+      }
       const state = pr?.mergeable_state;
       if (pr?.mergeable == null || state == null || state === "unknown") {
         return fail(
@@ -531,6 +545,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
         ok: true,
         target: {
           ...t,
+          ...(own ? { head: headRef } : {}),
           method: t.method ?? "squash",
           delete_branch: t.delete_branch ?? false,
         },
