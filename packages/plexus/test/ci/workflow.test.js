@@ -76,7 +76,7 @@ test("plan:SK-3-02 workflow defines all required jobs", () => {
   );
 });
 
-test("plan:SK-3-03 workflow unit job has matrix of 3 OSes and 2 Node versions with fail-fast false", () => {
+test("plan:SK-3-03 workflow unit job matrix: pull requests run Node 22.13.0 on Linux and Windows, main runs 3 OSes x 2 Node versions, fail-fast false", () => {
   const ci = loadCiWorkflow();
   const unit = ci.jobs.unit;
   assert.ok(unit, "unit job must exist");
@@ -87,40 +87,32 @@ test("plan:SK-3-03 workflow unit job has matrix of 3 OSes and 2 Node versions wi
     "unit strategy fail-fast must be false",
   );
 
-  const matrix = unit.strategy.matrix;
-  assert.ok(matrix, "unit job must have matrix");
-
-  const osList = matrix.os;
-  assert.ok(Array.isArray(osList), "matrix.os must be array");
-  assert.ok(
-    osList.includes("ubuntu-latest"),
-    "matrix.os must include ubuntu-latest",
-  );
-  assert.ok(
-    osList.includes("macos-latest"),
-    "matrix.os must include macos-latest",
-  );
-  assert.ok(
-    osList.includes("windows-latest"),
-    "matrix.os must include windows-latest",
-  );
-  assert.equal(osList.length, 3, "matrix.os must have exactly 3 platforms");
-
-  const nodeVersions = matrix["node-version"];
-  assert.ok(Array.isArray(nodeVersions), "matrix.node-version must be array");
-  assert.ok(
-    nodeVersions.includes("22.13.0"),
-    "matrix.node-version must include 22.13.0",
-  );
-  assert.ok(
-    nodeVersions.includes("22.x"),
-    "matrix.node-version must include 22.x",
-  );
+  const include = unit.strategy.matrix?.include;
   assert.equal(
-    nodeVersions.length,
-    2,
-    "matrix.node-version must have exactly 2 versions",
+    typeof include,
+    "string",
+    "matrix.include must be an expression",
   );
+  const match = include.match(
+    /^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(.*)' \|\| '(.*)'\) \}\}$/,
+  );
+  assert.ok(
+    match,
+    "matrix.include must choose its legs by event with fromJSON",
+  );
+  const pull = JSON.parse(match[1]);
+  const main = JSON.parse(match[2]);
+  const keys = (legs) => legs.map((l) => `${l.os}|${l["node-version"]}`).sort();
+
+  assert.deepEqual(keys(pull), [
+    "ubuntu-latest|22.13.0",
+    "windows-latest|22.13.0",
+  ]);
+  const expectedMain = [];
+  for (const os of ["ubuntu-latest", "macos-latest", "windows-latest"]) {
+    for (const node of ["22.13.0", "22.x"]) expectedMain.push(`${os}|${node}`);
+  }
+  assert.deepEqual(keys(main), expectedMain.sort());
 });
 
 test("plan:SK-3-04 workflow uses setup-node with npm cache in jobs", () => {
