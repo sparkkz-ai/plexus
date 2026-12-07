@@ -91,24 +91,28 @@ async function entry(port, id) {
 }
 
 /**
- * Runs the entry and waits until that run has ended and recorded an exit. A
- * poll that `plugin.enable` started may still be running, and `schedule.run`
- * refuses while it is, so wait for the entry to be idle first. The test clock
- * is fixed, so `last_run` cannot tell the two runs apart; `schedule.run` marks
- * the entry running before it returns, so the next idle state is the end of this run.
+ * Runs the entry and waits until that run has ended. A poll that
+ * `plugin.enable` started may still be running, and `schedule.run` refuses
+ * while it is, so a `conflict` waits for the entry to be idle and tries
+ * again. The entry stays running until a run's exit is recorded on its row
+ * (SCH-12), so the first idle state after `schedule.run` succeeds has this
+ * run's exit.
  * @param {number} port @param {string} id
  */
 async function runAndWait(port, id) {
+  for (;;) {
+    const run = await call(port, "schedule.run", { id: `poll:${id}` });
+    if (run.ok) break;
+    assert.equal(run.error?.code, "conflict", JSON.stringify(run));
+    await waitFor(
+      async () => (await entry(port, id))?.running === false,
+      `${id} to be idle before a run`,
+    );
+  }
   await waitFor(
     async () => (await entry(port, id))?.running === false,
-    `${id} to be idle before a run`,
+    `${id} to finish a run`,
   );
-  const run = await call(port, "schedule.run", { id: `poll:${id}` });
-  assert.equal(run.ok, true, JSON.stringify(run));
-  await waitFor(async () => {
-    const row = await entry(port, id);
-    return row?.running === false && row.last_exit != null;
-  }, `${id} to finish a run`);
   return entry(port, id);
 }
 

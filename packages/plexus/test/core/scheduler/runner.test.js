@@ -454,6 +454,30 @@ test(
 );
 
 test(
+  "behaviour:SCH-12 schedule.list shows an entry running until its exit is recorded",
+  OPTS,
+  async (t) => {
+    const d = deferred();
+    const h = await openRunner(t, {
+      now: "2027-03-03T10:00:00Z",
+      declared: [
+        { id: SOURCE, owner: "pack", interval: "1h", working_hours: false },
+      ],
+      jobs: { [SOURCE]: () => d.promise },
+    });
+    const row = () =>
+      h.runner.list().schedules.find((/** @type {any} */ s) => s.id === SOURCE);
+    assert.equal(row().running, true);
+    d.resolve();
+    while (row().running) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(row().last_exit, "ok", JSON.stringify(row()));
+    await h.runner.drain();
+  },
+);
+
+test(
   "plan:SC-1b-1 R5 commits as plexus: startup schedules, once",
   OPTS,
   async (t) => {
