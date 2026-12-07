@@ -948,12 +948,55 @@ describe("PR-MERGE pr.merge", () => {
     const { plugin, ctx } = await started(GREEN);
     assert.deepEqual(await plugin.actions.validate(DRAFT, ctx), {
       ok: true,
-      target: { ...TARGET, method: "squash", delete_branch: false },
+      target: {
+        ...TARGET,
+        head: "feature/node22",
+        method: "squash",
+        delete_branch: false,
+      },
     });
-    const kept = { ...TARGET, method: "rebase", delete_branch: true };
+    const kept = {
+      ...TARGET,
+      head: "feature/node22",
+      method: "rebase",
+      delete_branch: true,
+    };
     assert.deepEqual(
       await plugin.actions.validate({ ...DRAFT, target: kept }, ctx),
       { ok: true, target: kept },
+    );
+  });
+
+  test("plan:PR-MERGE-HEAD validate sets head to the PR's own branch, refuses a forged head and sets none for a fork", async () => {
+    const { plugin, ctx } = await started(GREEN);
+    const ok = await plugin.actions.validate(
+      { ...DRAFT, target: { ...TARGET, head: "feature/node22" } },
+      ctx,
+    );
+    assert.equal(ok.ok, true);
+    assert.equal(ok.target.head, "feature/node22");
+    // An agent that names another branch, to borrow that branch's push, is refused.
+    const forged = await plugin.actions.validate(
+      { ...DRAFT, target: { ...TARGET, head: "iter/other" } },
+      ctx,
+    );
+    failed(forged, "invalid", "/target/head");
+    assert.match(forged.reason, /has head feature\/node22, not iter\/other/);
+    // A pull request from a fork gets no head, and a head the agent gives is refused.
+    const fork = pull({
+      head: { ref: "feature/node22", sha: H, repo: { full_name: "fork/app" } },
+    });
+    const f = await started({ ...GREEN, [PULL]: fork });
+    const plain = await f.plugin.actions.validate(DRAFT, f.ctx);
+    assert.equal(plain.ok, true);
+    assert.equal("head" in plain.target, false);
+    failed(
+      await f.plugin.actions.validate(
+        { ...DRAFT, target: { ...TARGET, head: "feature/node22" } },
+        f.ctx,
+      ),
+      "invalid",
+      "/target/head",
     );
   });
 
