@@ -17,7 +17,7 @@ dashboard:
     params: {id: {$from: /id}, create: {id: {$ask: "Job id"}, type: review}}
 config_schema: config.schema.json
 secrets:
-  - {name: github_token, description: "Fine-grained token: contents read/write, pull requests read/write, issues read/write, checks read, commit statuses read"}
+  - {name: github_token, description: "Fine-grained token: contents read/write, pull requests read/write, issues read/write, checks read, commit statuses read, Actions read/write (ci.rerun)"}
 agent_policy:
   - {action: {shell: [gh, pr, create]}, effect: deny}
   - {action: {shell: [gh, pr, merge]}, effect: deny}

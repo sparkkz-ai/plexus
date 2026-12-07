@@ -107,6 +107,7 @@ Three options shape the poll:
 | `review` | `{repo, number, event}` with `event` `COMMENT`, `APPROVE` or `REQUEST_CHANGES` | Review body | PR exists (a 404 is `invalid` as for `comment`), is open; head unchanged since draft (`target.head_sha`, optional in the draft and set by normalisation) | `POST /repos/{repo}/pulls/{number}/reviews` |
 | `push` | `{repo, branch, worktree}`; `validate` sets `head` | Empty string | Section 5.1 | Section 5.1 |
 | `pr.merge` | `{repo, number, base, head_sha}`; optional `method` and `delete_branch`, set by `validate` | Empty string | Section 5.2 | Section 5.2 |
+| `ci.rerun` | `{repo, run_id, branch}` | One-line reason (1 to 200 characters, no line break) | Section 5.3 | Section 5.3 |
 
 ### 5.1 push
 
@@ -156,6 +157,34 @@ integration: github
 action: pr.merge
 target: {repo: example-org/app, number: 433, base: main, head_sha: 7e6d5c4b…, head: feature/node22, method: squash, delete_branch: false}
 content: ""
+```
+
+### 5.3 ci.rerun
+
+An agent cannot rerun a flaky CI job with `gh`, which is denied. `ci.rerun` reruns the failed jobs of one GitHub Actions workflow run through the outbox.
+
+- Target: `repo`, `run_id` (the integer id of the workflow run) and `branch` (the run's head branch). `branch` is in the target so that an `auto_when` rule with `require: [pushed_by_job]` can match it (`target.branch`, data/config.md section on `auto_when`) and allow reruns only on branches the job pushed. Content is a one-line reason, shown in the preview.
+- `validate` reads `GET /repos/{repo}/actions/runs/{run_id}` and refuses unless all of these hold:
+
+  | Condition | Failure |
+  |---|---|
+  | The run exists | `invalid` at `/target/run_id`: "was not found, or the token cannot see the repository" |
+  | Its `head_branch` is `target.branch` | `invalid` at `/target/branch` |
+  | Its `status` is `completed` | `conflict`: "has not finished" |
+  | Its `conclusion` is not `success` | `conflict`: "succeeded; there is nothing to rerun" |
+
+  Because a rerun makes the run `queued`, a second `ci.rerun` for the same run is refused until the rerun has finished.
+- `preview`: title "Rerun failed jobs of <repo> run <run_id> on <branch>", label `<repo>: <branch>`, URL the run, lines the reason, `<workflow name>: <conclusion>` and `Head <head sha>`.
+- `send` calls `POST /repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs` with no body. The result is `url` `https://github.com/<repo>/actions/runs/<run_id>` and `external_id` the run id. A 403 is `unauthorized`, 404 and 422 are `invalid`, 409 is `conflict`.
+- The token needs the fine-grained permission Actions: read and write, in addition to those of section 5.
+
+Example draft:
+
+```yaml
+integration: github
+action: ci.rerun
+target: {repo: example-org/app, run_id: 9001, branch: feature/node22}
+content: "macOS unit job hung to its time limit"
 ```
 
 ## 6. Worked example: a Jira-like tracker (`integration-jira`, next)

@@ -23,7 +23,11 @@ import {
   stateEvent,
   transition,
 } from "./approval.js";
-import { autoRuleFor, ownershipConditions } from "./auto-when.js";
+import {
+  autoRuleFor,
+  ownershipConditions,
+  ownershipReasons,
+} from "./auto-when.js";
 import {
   actionDefs,
   checkDraft,
@@ -33,7 +37,7 @@ import {
   revalidate,
 } from "./plugins.js";
 import { sendApproved } from "./send/index.js";
-import { actionView, storedPreview } from "./view.js";
+import { actionView, storedAutoSkipped, storedPreview } from "./view.js";
 
 export { effectiveMode } from "./approval.js";
 export { interruptedSends } from "./send/index.js";
@@ -137,6 +141,7 @@ export function createOutboxHandlers(deps) {
   function view(db, row, ctx, preview) {
     return actionView(row, {
       preview: preview === undefined ? storedPreview(db, row.id) : preview,
+      autoSkipped: storedAutoSkipped(db, row),
       timezone: timezone(),
       wrap: ctx.caller.credential === "reviewer",
     });
@@ -489,6 +494,8 @@ export function createOutboxHandlers(deps) {
           let policy = sendModeFor(config, row.integration, row.action);
           // An auto_when rule only loosens, and only when the mode is not auto.
           const draft = draftOf(row);
+          /** @type {{ rule: string | null, reason: string }[]} */
+          const skipped = [];
           const rule =
             policy === "auto"
               ? null
@@ -497,6 +504,7 @@ export function createOutboxHandlers(deps) {
                   draft,
                   tx.nowMs,
                   ownershipConditions(tx.db, row.integration, draft),
+                  { skipped, why: ownershipReasons(draft) },
                 );
           if (rule) policy = "auto";
           const fixed = {
@@ -531,7 +539,7 @@ export function createOutboxHandlers(deps) {
               "submitted",
               actor,
               { ...fixed, awaiting: "user" },
-              {},
+              skipped.length > 0 ? { auto_skipped: skipped } : {},
               { policy, awaiting: "user" },
             );
           }
