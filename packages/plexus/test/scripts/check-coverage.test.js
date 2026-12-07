@@ -27,10 +27,10 @@ function cleanTempDir(dir) {
   }
 }
 
-test("plan:PD3 check-coverage extracts all behaviour scenario ids (222)", () => {
+test("plan:PD3 check-coverage extracts all behaviour scenario ids (223)", () => {
   const specDir = path.resolve("spec");
   const scenarios = extractScenarios(specDir);
-  assert.equal(scenarios.behaviour.length, 222);
+  assert.equal(scenarios.behaviour.length, 223);
   for (const id of scenarios.behaviour) {
     assert.match(id, /^[A-Z]+-\d\d$/);
   }
@@ -128,7 +128,7 @@ test("plan:PD3 check-coverage identifies covered vs missing scenarios", () => {
     // Other scenarios must be in missing
     assert.equal(coverage.missing.has("api:C2"), true);
     assert.equal(coverage.missing.has("api:C11"), true);
-    assert.equal(coverage.total, 222 + 101 + 66 + 139);
+    assert.equal(coverage.total, 223 + 101 + 66 + 139);
   } finally {
     cleanTempDir(tmp);
   }

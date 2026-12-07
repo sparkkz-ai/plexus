@@ -286,6 +286,17 @@ export async function startServer(options) {
   const secretStore = options.secrets ?? createSecretStore({ platform, env });
   const started = timestamp(clock.nowMs());
 
+  // One log line per start-up phase with its duration (server.md,
+  // "Start-up steps"), so a slow start shows which phase took the time.
+  const startedMs = clock.nowMs();
+  let phaseMs = startedMs;
+  /** @param {string} name */
+  const phaseDone = (name) => {
+    const now = clock.nowMs();
+    log(`start-up: ${name} took ${now - phaseMs} ms`);
+    phaseMs = now;
+  };
+
   /** @type {Step} */
   let step = "locking";
   /** @type {"starting" | "running" | "stopping" | "stopped"} */
@@ -307,6 +318,7 @@ export async function startServer(options) {
     throw new StartupError("locking", lock.reason, { url: lock.url });
   }
   const crashed = lock.crashed;
+  phaseDone("locking");
 
   // In-flight HTTP requests and write commands (shutdown step 3).
   let inflight = 0;
@@ -386,6 +398,7 @@ export async function startServer(options) {
       gitEnv: options.gitEnv,
       execGit: options.execGit,
     });
+    phaseDone("migrating");
 
     step = "opening_store";
     let settings =
@@ -425,6 +438,7 @@ export async function startServer(options) {
       configDir,
       timezone: () => resolveTimeZone(settings.timezone ?? "system"),
       log,
+      clock,
     });
     writePath = {
       ...inner,
@@ -455,6 +469,7 @@ export async function startServer(options) {
     // Enabled first-party packages, for their `agent_policy` and `schedules`.
     let firstParty = await firstPartyPackages(plexus);
     const layers = await loadResolver({ configDir, packages, log, plexus });
+    phaseDone("opening_store");
     /** @type {import("../storage/retention.js").RetentionDeps} */
     const jobsDeps = {
       store,
@@ -578,6 +593,7 @@ export async function startServer(options) {
 
     step = "recovering";
     await inner.startup({ crashed });
+    phaseDone("recovering: documents and git");
     const auth = createAuth({
       dataDir,
       state,
@@ -600,6 +616,7 @@ export async function startServer(options) {
         )
         .run();
     });
+    phaseDone("recovering: token, sends, schedules, runs");
 
     // Events the supervisor and package commands emit outside a command are
     // the server's own changes; the next render pass renders them.
@@ -615,6 +632,8 @@ export async function startServer(options) {
     });
 
     step = "starting_plugins";
+    /** @type {Map<string, number>} */
+    const pluginStartMs = new Map();
     const cacheDir =
       options.cacheDir ?? osCacheDir({ env, platform, home: os.homedir() });
     jobsDeps.cacheDir = path.join(cacheDir, "plexus");
@@ -699,6 +718,16 @@ export async function startServer(options) {
           return secretStore.get(secretAccount(name));
         }),
       configFor: (id) => oauth.configFor(id, settings.plugins?.[id]),
+      onState: (e) => {
+        if (phase !== "starting") return;
+        if (e.state === "starting") pluginStartMs.set(e.plugin, clock.nowMs());
+        else if (pluginStartMs.has(e.plugin)) {
+          const took =
+            clock.nowMs() - /** @type {number} */ (pluginStartMs.get(e.plugin));
+          pluginStartMs.delete(e.plugin);
+          log(`start-up: plugin ${e.plugin} ${e.state} after ${took} ms`);
+        }
+      },
       emit: relay.emit,
       enabled: enabledRule({
         plexus: () => plexus,
@@ -718,6 +747,7 @@ export async function startServer(options) {
       // A plugin that fails stays failed or disabled; the start goes on.
       log(`starting plugins: ${errorText(err)}`, err);
     }
+    phaseDone("starting_plugins");
     const plugins = supervisor;
     const { permissionsFor } = createPermissions({
       dataDir,
@@ -762,6 +792,7 @@ export async function startServer(options) {
       });
     };
     await regenerateAgentFiles(false);
+    phaseDone("writing agent files and installing skills");
 
     step = "listening";
     const registry = loadRegistry();
@@ -999,10 +1030,12 @@ export async function startServer(options) {
       format_version: FORMAT_VERSION,
       started,
     });
+    phaseDone("listening");
 
     step = "running";
     phase = "running";
     await scheduler.start?.(ctx);
+    phaseDone("running: scheduler");
   } catch (err) {
     phase = "stopped";
     await abandonStart();
@@ -1015,6 +1048,8 @@ export async function startServer(options) {
   } catch (err) {
     log(`reconciling sessions failed: ${errorText(err)}`, err);
   }
+  phaseDone("running: session reconcile");
+  log(`start-up: finished in ${clock.nowMs() - startedMs} ms`);
 
   const live = {
     server: /** @type {http.Server} */ (server),
@@ -1051,6 +1086,7 @@ export async function startServer(options) {
         : new Promise((resolve) => {
             timer = timers.setTimeout(() => resolve("limit"), ms);
           });
+    const begun = clock.nowMs();
     try {
       const work = Promise.resolve().then(fn);
       work.catch((err) =>
@@ -1061,6 +1097,7 @@ export async function startServer(options) {
       // Logged above.
     } finally {
       if (timer !== null) timers.clearTimeout(timer);
+      log(`shutdown: ${what} took ${clock.nowMs() - begun} ms`);
     }
   }
 

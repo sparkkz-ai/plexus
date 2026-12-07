@@ -413,6 +413,54 @@ test("behaviour:SRV-13", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   );
 });
 
+test("behaviour:SRV-14", { timeout: TEST_TIMEOUT_MS }, async (t) => {
+  const h = await openServerHarness(t);
+  const server = await h.start({
+    plugins: [pluginDef("integration-good")],
+    recovery: {
+      interruptedSends: () => {
+        h.clock.advance(250);
+      },
+    },
+  });
+  await server.close();
+  const lines = h.logged
+    .map((l) => l.message)
+    .filter((m) => /^(start-up|shutdown): /.test(m));
+  const phases = [
+    /^start-up: locking took 0 ms$/,
+    /^start-up: migrating took 0 ms$/,
+    /^start-up: opening_store took 0 ms$/,
+    /^start-up: recovery R1 temporary files took 0 ms$/,
+    /^start-up: recovery R3 \.gitignore lines took 0 ms$/,
+    /^start-up: recovery R2 outside writes in data took 0 ms$/,
+    /^start-up: recovery R2 outside writes in config took 0 ms$/,
+    /^start-up: recovery R6 render of 0 events took 0 ms$/,
+    /^start-up: recovery R6 render commit took 0 ms$/,
+    /^start-up: recovery R6 action snapshots took 0 ms$/,
+    /^start-up: recovery R6 snapshot commit took 0 ms$/,
+    /^start-up: recovering: documents and git took 0 ms$/,
+    /^start-up: recovering: token, sends, schedules, runs took 250 ms$/,
+    /^start-up: plugin integration-good ready after \d+ ms$/,
+    /^start-up: starting_plugins took 0 ms$/,
+    /^start-up: writing agent files and installing skills took 0 ms$/,
+    /^start-up: listening took 0 ms$/,
+    /^start-up: running: scheduler took 0 ms$/,
+    /^start-up: running: session reconcile took 0 ms$/,
+    /^start-up: finished in 250 ms$/,
+    /^shutdown: stopping the scheduler took 0 ms$/,
+    /^shutdown: waiting for commands took 0 ms$/,
+    /^shutdown: waiting for scheduler entries took 0 ms$/,
+    /^shutdown: interrupting scheduler entries took 0 ms$/,
+    /^shutdown: the final flush took 0 ms$/,
+    /^shutdown: stopping plugins took 0 ms$/,
+  ];
+  assert.equal(lines.length, phases.length, lines.join("\n"));
+  for (const [i, pattern] of phases.entries()) {
+    assert.match(lines[i], pattern);
+  }
+});
+
 test("plan:SV-1-2", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   // L2: a lock from another host refuses the start and is left in place.
   const h = await openServerHarness(t);
