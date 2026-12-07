@@ -175,6 +175,7 @@ Entry ids: `core:<name>` for the core, `poll:<plugin-id>` for an integration's p
 | `core:backup-check` | interval `6h` | no | Shows the backup warning when the last backup is older than `backup.warn_after_days`. |
 | `core:size-report` | interval `6h` | no | Measures folder size by area; stores it in `meta.last_size_report`. |
 | `core:sessions-reconcile` | interval `1m` | no | Calls each host plugin's `list`; a session missing from two consecutive results becomes `lost`; applies `sessions.lost_after`. |
+| `core:worktree-sweep` | interval `15m` | no | Removes the worktrees of ended sessions whose branch is merged (behaviour `runs-sessions.md`, Worktree sweep). |
 | `core:delivery` | interval `1m` | no | Wakes recipients of unacknowledged messages: 1, 5 and 15 minutes after the message, then one coalesced re-notice per box every `delivery.renotice_after` (every 30 minutes when that is `0` or `null`). |
 | `core:timers` | interval `1m` | no | Applies `review.decision_timeout_minutes` and `sessions.start_timeout`. |
 | `core:refs-refresh` | interval `30m` | yes | Refreshes `ref_cache` for refs of jobs not done. |

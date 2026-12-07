@@ -48,7 +48,10 @@ import {
   knownSecrets,
   secretAccount,
 } from "../secrets/index.js";
-import { createSessionReconciler } from "../sessions/index.js";
+import {
+  createSessionReconciler,
+  createWorktreeSweep,
+} from "../sessions/index.js";
 import { createMaintenance, storageJobs } from "../storage/index.js";
 import { createDocumentStore } from "../store/documents/index.js";
 import {
@@ -466,21 +469,23 @@ export async function startServer(options) {
     // FU-25: board.show contributions and `/ext/` read the folders per call.
     /** @type {any} */ (jobsDeps).contributions = () =>
       listContributions({ dataDir, configDir });
-    const reconciler = createSessionReconciler(
-      /** @type {any} */ ({
-        ...jobsDeps,
-        plugins: {
-          call: (
-            /** @type {string} */ id,
-            /** @type {string} */ method,
-            /** @type {Record<string, unknown>} */ params,
-          ) =>
-            /** @type {ReturnType<typeof createSupervisor>} */ (
-              supervisor
-            ).call(id, method, params),
-        },
-      }),
-    );
+    const sessionDeps = /** @type {any} */ ({
+      ...jobsDeps,
+      plugins: {
+        call: (
+          /** @type {string} */ id,
+          /** @type {string} */ method,
+          /** @type {Record<string, unknown>} */ params,
+        ) =>
+          /** @type {ReturnType<typeof createSupervisor>} */ (supervisor).call(
+            id,
+            method,
+            params,
+          ),
+      },
+    });
+    const reconciler = createSessionReconciler(sessionDeps);
+    const worktreeSweep = createWorktreeSweep(sessionDeps);
     recovery.reconcile ??= reconciler.hook;
     /** @type {ReturnType<typeof createReview> | null} */
     let review = null;
@@ -550,6 +555,7 @@ export async function startServer(options) {
       jobs: intake.jobs({
         "core:archive": archiveJob(jobsDeps),
         "core:sessions-reconcile": reconciler.job,
+        "core:worktree-sweep": worktreeSweep.job,
         ...storageJobs(jobsDeps),
         "core:timers": (run) => review?.job(run),
         // Read at run time: `jobsDeps.plugins` is the supervisor by then.

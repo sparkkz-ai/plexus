@@ -7,7 +7,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { createSessionReconciler } from "../../../src/core/sessions/index.js";
+import {
+  createSessionReconciler,
+  createWorktreeSweep,
+} from "../../../src/core/sessions/index.js";
 import { commitFile, initGitRepo, runGit } from "../../helpers/git.js";
 import { OPTS, openSessionsHarness } from "./harness.js";
 
@@ -310,6 +313,156 @@ test(
     const [row] = h.all("SELECT * FROM worktrees");
     assert.equal(row.path, path.resolve(wt));
     assert.notEqual(row.removed_at, null);
+  },
+);
+
+/**
+ * A worktree whose branch has a commit its base lacks (a squash merge leaves
+ * it so), and a sent `pr.create` action for the branch.
+ * @param {any} h
+ * @param {{ pr?: boolean, job?: string }} [options]
+ */
+async function squashedWorktree(h, { pr = true, job = "node22" } = {}) {
+  const w = await plexusWorktree(h);
+  await commitFile(w.wt, "feature.txt", "work\n", "feature work");
+  if (pr) {
+    await h.w.state.writeTransaction((/** @type {any} */ tx) => {
+      const at = h.w.clock.nowMs();
+      tx.db
+        .prepare(
+          `INSERT INTO actions (id, job, integration, action, target, content, summary, state,
+             content_sha256, drafted_by, created_at, updated_at, submitted_at, sent_at, result, approval, snapshot_path)
+           VALUES (?, ?, 'github', 'pr.create', ?, '"# t"', 's', 'sent', ?, 'user', ?, ?, ?, ?, ?, '{"by":"user"}', 'actions/x')`,
+        )
+        .run(
+          "01JQ9C4RXT2M8B5K7Q3W1Z6Y0D",
+          job,
+          JSON.stringify({
+            repo: "example-org/app",
+            head: "feature/node22",
+            base: "main",
+          }),
+          "0".repeat(64),
+          at,
+          at,
+          at,
+          at + 1000,
+          JSON.stringify({
+            ok: true,
+            url: "https://github.com/example-org/app/pull/7",
+            external_id: "example-org/app#7",
+          }),
+        );
+    });
+  }
+  return w;
+}
+
+/** @param {any} h */
+const sweeper = (h) => {
+  const s = createWorktreeSweep(h.sessions);
+  return () => s.sweep(h.w.wp);
+};
+
+test(
+  "behaviour:RS-24 the sweep removes the worktree of an ended session whose pull request has merged, though the branch is not an ancestor",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, { host: { prLabel: "open" } });
+    const { orch, session, wt, repo } = await squashedWorktree(h);
+    h.w.clock.advance(5000);
+    await h.ok("session.release", { session: session.id }, orch.token);
+    assert.equal(h.plugins.params("release")[0].worktree, "keep");
+    assert.ok(h.logged.some((l) => /W4/.test(l.message)));
+    h.host.prLabel = "merged";
+    await sweeper(h)();
+    const releases = h.plugins.params("release");
+    assert.equal(releases.length, 2);
+    assert.equal(releases[1].worktree, "remove");
+    assert.equal(releases[1].children, "keep");
+    const [row] = h.all("SELECT * FROM worktrees");
+    assert.equal(row.path, path.resolve(wt));
+    assert.notEqual(row.removed_at, null);
+    // `git branch -d` keeps the squash-merged branch.
+    const branches = await runGit(repo, ["branch", "--list", "feature/node22"]);
+    assert.match(branches.stdout, /feature\/node22/);
+  },
+);
+
+test(
+  "behaviour:RS-25 the sweep removes nothing for an open pull request, an unreachable integration or no pr.create action",
+  OPTS,
+  async (t) => {
+    for (const [pr, label] of /** @type {const} */ ([
+      [true, "open"],
+      [true, null],
+      [false, "merged"],
+    ])) {
+      const h = await openSessionsHarness(t, { host: { prLabel: label } });
+      const { orch, session } = await squashedWorktree(h, { pr });
+      await h.ok("session.release", { session: session.id }, orch.token);
+      await sweeper(h)();
+      assert.equal(h.plugins.params("release").length, 1, `${pr} ${label}`);
+      assert.equal(h.all("SELECT * FROM worktrees")[0].removed_at, null);
+    }
+  },
+);
+
+test(
+  "behaviour:RS-25 the sweep ignores a pr.create action of another job",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, { host: { prLabel: "open" } });
+    const { orch, session } = await squashedWorktree(h, { job: "other" });
+    await h.ok("session.release", { session: session.id }, orch.token);
+    h.host.prLabel = "merged";
+    await sweeper(h)();
+    assert.equal(h.plugins.params("release").length, 1);
+  },
+);
+
+test(
+  "behaviour:RS-26 the sweep never touches a worktree that a live session records",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, { host: { prLabel: "merged" } });
+    await squashedWorktree(h);
+    await sweeper(h)();
+    assert.equal(h.plugins.params("release").length, 0);
+    assert.equal(h.all("SELECT * FROM worktrees")[0].removed_at, null);
+  },
+);
+
+test(
+  "behaviour:RS-27 the sweep keeps a merged worktree that is dirty",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, { host: { prLabel: "open" } });
+    const { orch, session, wt } = await squashedWorktree(h);
+    await h.ok("session.release", { session: session.id }, orch.token);
+    await fs.writeFile(path.join(wt, "scratch.txt"), "x\n");
+    h.host.prLabel = "merged";
+    await sweeper(h)();
+    assert.equal(h.plugins.params("release").length, 1);
+    assert.equal(h.all("SELECT * FROM worktrees")[0].removed_at, null);
+  },
+);
+
+test(
+  "behaviour:RS-27 a host refusal leaves the row for the next sweep",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, { host: { prLabel: "open" } });
+    const { orch, session } = await squashedWorktree(h);
+    await h.ok("session.release", { session: session.id }, orch.token);
+    h.host.releaseFails = { ok: false, code: "refused", reason: "busy" };
+    h.host.prLabel = "merged";
+    await sweeper(h)();
+    assert.equal(h.all("SELECT * FROM worktrees")[0].removed_at, null);
+    h.host.releaseFails = null;
+    h.host.prLabel = "merged";
+    await sweeper(h)();
+    assert.notEqual(h.all("SELECT * FROM worktrees")[0].removed_at, null);
   },
 );
 
