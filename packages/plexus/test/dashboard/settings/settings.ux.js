@@ -317,6 +317,10 @@ test("ux:UX-settings-auto-when-03 rules are added, edited and removed with polic
     .getByLabel("Rule")
     .fill('{"name":"new","action":"comment","jobs":["a*"]}');
   await dialog.getByRole("button", { name: "Save" }).click();
+  await page
+    .getByRole("dialog", { name: "Loosen send policy?" })
+    .getByRole("button", { name: "Confirm" })
+    .click();
   await waitFor(() => fake.calls.length === 1, "policy.set for add");
   assert.deepEqual(Object.keys(fake.calls[0]).sort(), ["auto_when", "outlet"]);
   assert.deepEqual(
@@ -331,6 +335,10 @@ test("ux:UX-settings-auto-when-03 rules are added, edited and removed with polic
     .getByLabel("Rule")
     .fill('{"name":"new","action":"comment","jobs":["j*"]}');
   await dialog.getByRole("button", { name: "Save" }).click();
+  await page
+    .getByRole("dialog", { name: "Loosen send policy?" })
+    .getByRole("button", { name: "Confirm" })
+    .click();
   await waitFor(() => fake.calls.length === 2, "policy.set for edit");
   assert.deepEqual(fake.calls[1].auto_when[1].jobs, ["j*"]);
 
@@ -344,6 +352,54 @@ test("ux:UX-settings-auto-when-03 rules are added, edited and removed with polic
   await rules.getByRole("button", { name: "Remove rule new" }).click();
   await waitFor(() => fake.calls.length === 4, "policy.set for last remove");
   assert.deepEqual(fake.calls[3].auto_when, []);
+});
+
+test("ux:UX-settings-auto-when-04 adding a rule asks for the loosening confirm; adding a require condition and removing do not", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = policyServer({
+    auto_when: [{ name: "old", action: "comment" }],
+  });
+  const ux = await openPairedPage(t, { server: { handlers: fake.handlers } });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/policy`);
+  const rules = page.getByRole("group", { name: `Rules ${OUTLET}` });
+  await rules.getByRole("row", { name: /old/ }).waitFor();
+  await rules.getByRole("button", { name: "+ Add rule" }).click();
+  const form = page.getByRole("dialog", { name: "Add auto-send rule" });
+  await form.getByLabel("Rule").fill('{"name":"new","action":"comment"}');
+  await form.getByRole("button", { name: "Save" }).click();
+
+  const confirm = page.getByRole("dialog", { name: "Loosen send policy?" });
+  await confirm.waitFor();
+  const text = (await confirm.textContent()) ?? "";
+  assert.ok(text.includes(AUTO_TRUST), text);
+  assert.ok(text.includes(`Outlet ${OUTLET}, action comment: rule new`), text);
+  assert.equal(fake.calls.length, 0, "nothing is sent before the confirm");
+
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await form.waitFor();
+  assert.equal(fake.calls.length, 0, "Cancel sends nothing");
+
+  await form.getByRole("button", { name: "Save" }).click();
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await waitFor(() => fake.calls.length === 1, "policy.set after Confirm");
+  await rules.getByRole("row", { name: /new/ }).waitFor();
+
+  // Narrowing: an added require condition saves without a confirm.
+  await rules.getByRole("button", { name: "Edit rule new" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit rule new" });
+  await edit
+    .getByLabel("Rule")
+    .fill('{"name":"new","action":"comment","require":["plexus_worktree"]}');
+  await edit.getByRole("button", { name: "Save" }).click();
+  await waitFor(() => fake.calls.length === 2, "policy.set for narrowing");
+  assert.equal(await confirm.count(), 0, "no confirm for a narrowing edit");
+
+  await rules.getByRole("button", { name: "Remove rule old" }).click();
+  await waitFor(() => fake.calls.length === 3, "policy.set for remove");
+  assert.equal(await confirm.count(), 0, "no confirm for Remove");
 });
 
 test("ux:UX-settings-auto-when-02 a warning shows while an outlet's mode is auto and not otherwise", {

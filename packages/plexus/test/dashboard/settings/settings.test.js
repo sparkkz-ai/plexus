@@ -14,7 +14,9 @@ import {
   needsReviewer,
   parseRule,
   policyArgs,
+  ruleConfirmLine,
   ruleExpired,
+  ruleLoosens,
   TRUST,
   withRule,
 } from "../../../src/dashboard/shell/assets/settings-data.js";
@@ -330,4 +332,48 @@ test("behaviour:AUTO-WHEN-ui-3 withRule adds, replaces and removes by index and 
   );
   assert.deepEqual(withRule(list, 0, null), [b]);
   assert.equal(list.length, 2);
+});
+
+test("behaviour:AUTO-WHEN-confirm-1 a new rule loosens; an edit loosens unless it only narrows or renames", () => {
+  const base = {
+    name: "a",
+    action: "push",
+    target: { repo: ["example-org/*"] },
+    jobs: ["j*"],
+    until: "2030-01-01T00:00:00Z",
+    require: ["plexus_worktree"],
+  };
+  assert.equal(ruleLoosens(null, base), true);
+  assert.equal(ruleLoosens(base, { ...base, name: "b" }), false);
+  assert.equal(
+    ruleLoosens(base, { ...base, until: "2029-01-01T00:00:00Z" }),
+    false,
+  );
+  assert.equal(
+    ruleLoosens(base, {
+      ...base,
+      require: ["plexus_worktree", "pushed_by_job"],
+    }),
+    false,
+  );
+  assert.equal(ruleLoosens(base, { ...base, action: "comment" }), true);
+  assert.equal(ruleLoosens(base, { ...base, target: {} }), true);
+  assert.equal(ruleLoosens(base, { ...base, jobs: undefined }), true);
+  assert.equal(
+    ruleLoosens(base, { ...base, until: "2031-01-01T00:00:00Z" }),
+    true,
+  );
+  assert.equal(ruleLoosens(base, { ...base, until: undefined }), true);
+  assert.equal(ruleLoosens(base, { ...base, require: [] }), true);
+  assert.equal(
+    ruleLoosens({ name: "a", action: "push" }, { name: "a", action: "push" }),
+    false,
+  );
+});
+
+test("behaviour:AUTO-WHEN-confirm-2 the rule confirm line names the outlet, action and rule and quotes the auto trust text", () => {
+  assert.equal(
+    ruleConfirmLine("github", { name: "own", action: "push" }),
+    `Outlet github, action push: rule own sends without approval. It trusts: ${TRUST.auto}.`,
+  );
 });
