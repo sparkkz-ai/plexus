@@ -68,10 +68,10 @@ test("plan:PD3 check-coverage extracts all kit scenario ids (66)", () => {
   assert.ok(scenarios.kit.includes("L-5"));
 });
 
-test("plan:PD3 check-coverage extracts all ux scenario ids (138)", () => {
+test("plan:PD3 check-coverage extracts all ux scenario ids (139)", () => {
   const specDir = path.resolve("spec");
   const scenarios = extractScenarios(specDir);
-  assert.equal(scenarios.ux.length, 138);
+  assert.equal(scenarios.ux.length, 139);
   for (const id of scenarios.ux) {
     assert.match(id, /^UX-[A-Za-z0-9-]+$/);
   }
@@ -128,7 +128,7 @@ test("plan:PD3 check-coverage identifies covered vs missing scenarios", () => {
     // Other scenarios must be in missing
     assert.equal(coverage.missing.has("api:C2"), true);
     assert.equal(coverage.missing.has("api:C11"), true);
-    assert.equal(coverage.total, 221 + 100 + 66 + 138);
+    assert.equal(coverage.total, 221 + 100 + 66 + 139);
   } finally {
     cleanTempDir(tmp);
   }
@@ -246,18 +246,18 @@ test("plan:PD3 check-coverage reports scenario coverage correctly", () => {
       specDir: path.resolve("spec"),
       testRoots: [emptyTmp],
     });
-    assert.equal(emptyCoverage.total, 525);
+    assert.equal(emptyCoverage.total, 526);
     assert.equal(emptyCoverage.covered.size, 0);
-    assert.equal(emptyCoverage.missing.size, 525);
+    assert.equal(emptyCoverage.missing.size, 526);
   } finally {
     cleanTempDir(emptyTmp);
   }
 
-  // (b) Against the live repository default testRoots, coverage.total === 525 and coverage.covered.size + coverage.missing.size === 525 (and coverage.covered.has('api:V7') === true)
+  // (b) Against the live repository default testRoots, coverage.total === 526 and coverage.covered.size + coverage.missing.size === 526 (and coverage.covered.has('api:V7') === true)
   const coverage = checkCoverage({
     specDir: path.resolve("spec"),
   });
-  assert.equal(coverage.total, 525);
-  assert.equal(coverage.covered.size + coverage.missing.size, 525);
+  assert.equal(coverage.total, 526);
+  assert.equal(coverage.covered.size + coverage.missing.size, 526);
   assert.equal(coverage.covered.has("api:V7"), true);
 });
