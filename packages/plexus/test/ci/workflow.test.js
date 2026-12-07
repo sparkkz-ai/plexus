@@ -76,7 +76,7 @@ test("plan:SK-3-02 workflow defines all required jobs", () => {
   );
 });
 
-test("plan:SK-3-03 workflow unit job matrix: pull requests run Node 22.13.0 on Linux and Windows, main runs 3 OSes x 2 Node versions, fail-fast false", () => {
+test("plan:SK-3-03 workflow unit job matrix: pull requests run Node 22.13.0 on Linux and Windows, main runs five legs (Linux and Windows on both Node versions, macOS on 22.13.0), fail-fast false", () => {
   const ci = loadCiWorkflow();
   const unit = ci.jobs.unit;
   assert.ok(unit, "unit job must exist");
