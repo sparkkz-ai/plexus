@@ -23,6 +23,7 @@ import {
   stateEvent,
   transition,
 } from "./approval.js";
+import { autoRuleFor } from "./auto-when.js";
 import {
   actionDefs,
   checkDraft,
@@ -484,8 +485,14 @@ export function createOutboxHandlers(deps) {
           const row = reread(tx.db, seen.id);
           unchanged(row, seen);
           const config = plexus();
-          const policy = sendModeFor(config, row.integration, row.action);
           const outlet = sendPolicyFor(config, row.integration);
+          let policy = sendModeFor(config, row.integration, row.action);
+          // An auto_when rule only loosens, and only when the mode is not auto.
+          const rule =
+            policy === "auto"
+              ? null
+              : autoRuleFor(outlet, draftOf(row), tx.nowMs);
+          if (rule) policy = "auto";
           const fixed = {
             policy,
             reviewer: policy === "review" ? (outlet.reviewer ?? null) : null,
@@ -499,6 +506,7 @@ export function createOutboxHandlers(deps) {
               via: "auto",
               at: tx.nowMs,
               content_sha256: row.content_sha256,
+              ...(rule ? { rule: rule.name } : {}),
             };
             event = transition(
               tx,

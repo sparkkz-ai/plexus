@@ -155,7 +155,7 @@ Route `#/action/<id>`. Data: `outbox.show {id}`, `policy.show {outlet}`, and `ev
 | `rejected`, `rejection.by` is the user | `✕ Rejected by you: <note>` |
 | Outlet has `chat_approval: true` | Policy part: "Chat approval: on. The orchestrator may approve this from your words in chat." |
 | Approved via chat (`approval.via: chat`) | Approval record: "Approved via chat. Words relayed by session <short id>:" then `approval.words` in a quote box, then "These words were reported by an agent; Plexus did not see you type them." |
-| `approval.via: auto` | "Sent without approval (auto)" |
+| `approval.via: auto` | "Sent without approval (auto)"; with `approval.rule`, "Sent without approval (auto: <rule>)" |
 | `sending` | `◌ Sending…`; no buttons |
 | `failed` | `✕ <code>: <reason>` and, for `outcome unknown`, the preview `url` so the user can check the target before pressing Retry |
 

@@ -1235,6 +1235,17 @@
        "type": "null"
       }
      ]
+    },
+    "rule": {
+     "anyOf": [
+      {
+       "type": "string",
+       "description": "The auto_when rule that matched, when via is auto."
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "required": [
@@ -1245,7 +1256,8 @@
     "content_sha256",
     "session",
     "words",
-    "note"
+    "note",
+    "rule"
    ]
   },
   "Action": {
@@ -1715,6 +1727,12 @@
     },
     "chat_approval": {
      "type": "boolean"
+    },
+    "auto_when": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/AutoRule"
+     }
     }
    },
    "required": [
@@ -1722,7 +1740,55 @@
     "mode",
     "actions",
     "reviewer",
-    "chat_approval"
+    "chat_approval",
+    "auto_when"
+   ]
+  },
+  "AutoRule": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "A send_policy auto_when rule (data config.md section 2): an action that matches is sent as auto at submit.",
+   "properties": {
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "description": "Unique within the outlet; recorded as approval.rule."
+    },
+    "action": {
+     "type": "string",
+     "minLength": 1,
+     "description": "An action name of the outlet."
+    },
+    "target": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "description": "Target field to globs; every field must match one of its globs. ** any characters, * any except /, ? one except /; whole string, case-sensitive. A field absent from the target never matches."
+    },
+    "jobs": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Job id globs; an action with no job never matches."
+    },
+    "until": {
+     "$ref": "#/$defs/Timestamp",
+     "description": "The rule stops matching after this instant."
+    },
+    "require": {
+     "type": "array",
+     "maxItems": 0,
+     "description": "Reserved for conditions; empty or absent."
+    }
+   },
+   "required": [
+    "name",
+    "action"
    ]
   },
   "Reviewer": {
@@ -7400,7 +7466,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "An integration with no entry in send_policy is shown with mode ask, no overrides, chat_approval false.",
+   "notes": "An integration with no entry in send_policy is shown with mode ask, no overrides, chat_approval false and no auto_when rules.",
    "example": {
     "input": {
      "outlet": "github"
@@ -7415,7 +7481,21 @@
         "comment": "auto"
        },
        "reviewer": "code-reviewer",
-       "chat_approval": false
+       "chat_approval": false,
+       "auto_when": [
+        {
+         "name": "push-own-branch",
+         "action": "push",
+         "target": {
+          "repo": [
+           "example-org/*"
+          ],
+          "branch": [
+           "iter/*"
+          ]
+         }
+        }
+       ]
       }
      ],
      "reviewers": {
@@ -7439,7 +7519,7 @@
    "positional": [
     "outlet"
    ],
-   "summary": "Change an outlet's mode, per-action overrides, reviewer or chat opt-in, and the named reviewers.",
+   "summary": "Change an outlet's mode, per-action overrides, reviewer, chat opt-in or auto_when rules, and the named reviewers.",
    "effect": "user",
    "transport": [
     "cli",
@@ -7482,6 +7562,13 @@
      },
      "chat_approval": {
       "type": "boolean"
+     },
+     "auto_when": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/AutoRule"
+      },
+      "description": "Replaces the outlet's rules; an empty list removes them."
      },
      "reviewers": {
       "type": "object",
@@ -7533,7 +7620,11 @@
     },
     {
      "code": "invalid",
-     "when": "An action name is not in the integration's catalog"
+     "when": "An action name in actions or in an auto_when rule is not in the integration's catalog"
+    },
+    {
+     "code": "invalid",
+     "when": "Two auto_when rules have the same name"
     },
     {
      "code": "invalid",

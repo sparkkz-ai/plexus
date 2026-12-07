@@ -7,6 +7,7 @@ import path from "node:path";
 import YAML from "yaml";
 import {
   applyPlexusDefaults,
+  autoWhenProblems,
   REVIEWER_TIER_DEFAULT,
   sendPolicyFor,
 } from "../config/index.js";
@@ -32,7 +33,13 @@ import { CommandError } from "../registry/errors.js";
 export const POLICY_COMMANDS = Object.freeze(["policy.show", "policy.set"]);
 
 /** The `policy.set` arguments that need `outlet`. */
-const OUTLET_ARGS = ["mode", "actions", "reviewer", "chat_approval"];
+const OUTLET_ARGS = [
+  "mode",
+  "actions",
+  "reviewer",
+  "chat_approval",
+  "auto_when",
+];
 
 // plexus.yaml is not a front matter document: a kind with no grammar has the
 // store write the text as given.
@@ -51,6 +58,7 @@ export function outletView(plexus, outlet) {
     actions: { ...p.actions },
     reviewer: p.reviewer ?? null,
     chat_approval: p.chat_approval === true,
+    auto_when: structuredClone(p.auto_when ?? []),
   };
 }
 
@@ -146,6 +154,10 @@ export function createPolicyHandlers(deps) {
       if (args.chat_approval !== undefined) {
         doc.setIn([...at, "chat_approval"], args.chat_approval);
       }
+      if (args.auto_when?.length === 0) doc.deleteIn([...at, "auto_when"]);
+      else if (args.auto_when !== undefined) {
+        doc.setIn([...at, "auto_when"], doc.createNode(args.auto_when));
+      }
     }
     /** @type {string[]} */
     const removed = [];
@@ -175,11 +187,18 @@ export function createPolicyHandlers(deps) {
         throw new CommandError("usage", "These arguments need outlet.");
       }
       if (outlet !== undefined) known(outlet);
-      if (outlet !== undefined && args.actions !== undefined) {
+      if (
+        outlet !== undefined &&
+        (args.actions !== undefined || args.auto_when !== undefined)
+      ) {
         const names = (await actionDefs(deps.plugins, outlet)).map(
           (/** @type {any} */ d) => d.name,
         );
-        for (const name of Object.keys(args.actions)) {
+        const used = [
+          ...Object.keys(args.actions ?? {}),
+          ...(args.auto_when ?? []).map((/** @type {any} */ r) => r.action),
+        ];
+        for (const name of used) {
           if (!names.includes(name)) {
             throw new CommandError(
               "invalid",
@@ -187,6 +206,9 @@ export function createPolicyHandlers(deps) {
             );
           }
         }
+        const [dup] = autoWhenProblems({ [outlet]: args });
+        if (dup)
+          throw new CommandError("invalid", `${dup.key} ${dup.message}.`);
       }
       for (const r of Object.values(args.reviewers ?? {})) {
         if (

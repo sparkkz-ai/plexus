@@ -56,7 +56,7 @@ A refused `outbox.draft` stores nothing. After V3, `actions.preview` supplies `p
 
 ## Effective mode
 
-The mode for `(integration, action)` is `send_policy.<integration>.actions.<action>`, else `send_policy.<integration>.mode`, else `ask` (data `config.md` section 2).
+The mode for `(integration, action)` is `send_policy.<integration>.actions.<action>`, else `send_policy.<integration>.mode`, else `ask` (data `config.md` section 2). At submit only, when that mode is not `auto` and a rule of `send_policy.<integration>.auto_when` matches the action (data `config.md` section 2), the mode at submit is `auto` and the approval records the rule's name as `rule`. Rules are not read at approval: an action already `submitted` is not released by a rule added later.
 
 `policy` on the action is the mode at submit. At every approval call the **effective mode** is the stricter of `policy` and the current mode, in the order `ask` (strictest), `review`, `auto`. A policy loosened after submit therefore never loosens a pending action; a policy tightened after submit applies at once.
 
@@ -64,7 +64,7 @@ The mode for `(integration, action)` is `send_policy.<integration>.actions.<acti
 |---|---|
 | ask | `submitted`, `awaiting: user`. A needs-you `approval` item appears. |
 | review | `submitted`, `awaiting: reviewer`. The review flow starts. |
-| auto | Approval `{by: policy, via: auto, content_sha256}` is recorded and the send runs in the same call. The result is `sent` or `failed`. |
+| auto | Approval `{by: policy, via: auto, content_sha256}` is recorded, with `rule: <name>` when an `auto_when` rule matched, and the send runs in the same call. The result is `sent` or `failed`. |
 
 When the effective mode becomes `ask` while `awaiting: reviewer` (the user tightened the outlet), the server sets `awaiting: user` and ends the reviewer session in the same transaction as the policy change.
 
@@ -189,3 +189,9 @@ AC-25. Given any approval, then `actions_log` and the committed snapshot both ho
 AC-26. Given an approval where step 4's `actions.validate` fails, then the action is `failed` with code `invalid` and `send` is not called.
 AC-27. Given an approval where the integration plugin is `disabled`, then the call is refused `unavailable` and the action stays `submitted`.
 AC-28. Given a draft for a disabled integration, then `outbox.draft` is refused `unavailable` and no action exists.
+AC-29. Given an ask outlet with an `auto_when` rule `push-own-branch` for `push` with target globs `repo: [example-org/*]`, `branch: [iter/*, fix/**]`, when a push to `example-org/app` branch `iter/x` is submitted, then `send` is called in the same call, `policy` is `auto`, and the approval is `{by: policy, via: auto, rule: push-own-branch}` in the action view, `actions_log` and the snapshot.
+AC-30. Given the rule of AC-29, when a push to branch `main`, to repo `other-org/app` or to branch `iter/a/b`, or a `comment`, is submitted, then it is `submitted` with `awaiting: user` and `policy: ask`.
+AC-31. Given a rule with `jobs: [plexus-dev]` and `until`, when actions of job `plexus-dev`, of another job and of no job are submitted before `until`, then only the first is sent; after `until`, an action of job `plexus-dev` is `submitted`.
+AC-32. Given a rule whose `target` names a field the action's target lacks, when the action is submitted, then it is `submitted`.
+AC-33. Given an outlet with `mode: auto` and a matching rule, when an action is submitted, then it is sent with the approval's `rule` null; given `mode: review` and `actions.push: ask` with a matching rule, then a push is sent as `auto` with the rule recorded.
+AC-34. Given an action `submitted` under `ask`, when a matching rule is added, then the action stays `submitted` and is sent only on the user's approval, with the approval's `rule` null.

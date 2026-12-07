@@ -376,6 +376,33 @@ function checkPlexusRules(plexus, file) {
   }
   const [mcp] = agentMcpProblems(plexus.agent_mcp);
   if (mcp) fail(mcp.key, mcp.message);
+  const [rule] = autoWhenProblems(plexus.send_policy);
+  if (rule) fail(rule.key, rule.message);
+}
+
+/**
+ * The `send_policy.<outlet>.auto_when` rules the schema cannot state
+ * (config.md, section 2): rule names are unique within an outlet.
+ *
+ * @param {Record<string, any> | undefined} sendPolicy
+ * @returns {{ key: string, message: string }[]}
+ */
+export function autoWhenProblems(sendPolicy) {
+  /** @type {{ key: string, message: string }[]} */
+  const out = [];
+  for (const [outlet, policy] of Object.entries(sendPolicy ?? {})) {
+    const seen = new Set();
+    for (const rule of policy?.auto_when ?? []) {
+      if (seen.has(rule.name)) {
+        out.push({
+          key: `send_policy.${outlet}.auto_when`,
+          message: `names rule ${rule.name} more than once`,
+        });
+      }
+      seen.add(rule.name);
+    }
+  }
+  return out;
 }
 
 /**
@@ -405,7 +432,7 @@ export async function loadPlexusYaml(configDir) {
  *
  * @param {Record<string, any>} plexus
  * @param {string} outlet
- * @returns {{ mode: string, actions: Record<string, string>, chat_approval: boolean, reviewer?: string }}
+ * @returns {{ mode: string, actions: Record<string, string>, chat_approval: boolean, reviewer?: string, auto_when?: Record<string, any>[] }}
  */
 export function sendPolicyFor(plexus, outlet) {
   const entry = plexus.send_policy?.[outlet];
