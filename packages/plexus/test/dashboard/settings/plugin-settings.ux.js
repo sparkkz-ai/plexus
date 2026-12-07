@@ -212,7 +212,11 @@ test("ux:UX-settings-plugin-02 a server refusal and a bad entry show next to the
     .click();
   const form = page.getByTestId("plugin-settings-integration-github");
   await form.getByLabel("me", { exact: true }).waitFor();
-  assert.match((await form.getByTestId("field-me").textContent()) ?? "", /\*/);
+  // `me` and `accounts` are alternatives (oneOf), so `me` has no required mark.
+  assert.doesNotMatch(
+    (await form.getByTestId("field-me").textContent()) ?? "",
+    /\*/,
+  );
   await form.getByLabel("me", { exact: true }).fill("bad");
   await form
     .getByTestId("field-repos")
