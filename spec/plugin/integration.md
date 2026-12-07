@@ -130,7 +130,7 @@ content: ""
 
 The server merges a pull request only when it is safe to, so that an approval, or an `auto_when` rule, never merges a red or moved pull request.
 
-- Target: `repo`, `number`, `base` (the branch the pull request merges into), `head_sha` (the full SHA of the head the agent saw pass), `method` (`squash`, `merge` or `rebase`; default `squash`) and `delete_branch` (boolean, default `false`). `validate` sets `method` and `delete_branch` to their defaults when the draft omits them, so the approval and any `auto_when` rule see them. `base` is in the target so that a rule can match it by glob. Content is the empty string: GitHub writes the merge commit message.
+- Target: `repo`, `number`, `base` (the branch the pull request merges into), `head_sha` (the full SHA of the head the agent saw pass), `method` (`squash`, `merge` or `rebase`; default `squash`) and `delete_branch` (boolean, default `false`) and `head` (the pull request's head branch name). `validate` sets `method` and `delete_branch` to their defaults when the draft omits them, and sets `head` to the pull request's head branch when that branch is in `repo`, so the approval and any `auto_when` rule see them. `head` lets a rule with `require: [pushed_by_job]` match a merge of a branch the job pushed; the draft's own `head` is only checked, never trusted. `base` is in the target so that a rule can match it by glob. Content is the empty string: GitHub writes the merge commit message.
 - `validate` reads the pull request, its check runs and its combined commit status, and refuses unless all of these hold:
 
   | Condition | Failure |
@@ -139,6 +139,7 @@ The server merges a pull request only when it is safe to, so that an approval, o
   | It is open, not merged and not a draft | `conflict` |
   | Its base branch is `target.base` | `invalid` at `/target/base` |
   | Its head SHA is `target.head_sha` | `conflict`: "has new commits since the draft" |
+  | `target.head`, when the draft has it, is the pull request's head branch and that branch is in `repo` | `invalid` at `/target/head`. A pull request from another repository gets no `head` |
   | GitHub has computed mergeability: `mergeable` is not null and `mergeable_state` is not `unknown` | `unavailable`, with a reason that says to try again |
   | Every check run for the head (all pages) is `completed` with conclusion `success`, `neutral` or `skipped`, and every commit status is `success` | `conflict`, naming at most 10 checks that have not passed or are still running |
   | `mergeable_state` is `clean` and `mergeable` is true | `conflict`, saying why (`dirty`: conflicts with the base; `behind`: merge the base into the branch; `blocked`: branch protection) |
@@ -153,7 +154,7 @@ Example draft, after `validate`:
 ```yaml
 integration: github
 action: pr.merge
-target: {repo: example-org/app, number: 433, base: main, head_sha: 7e6d5c4b…, method: squash, delete_branch: false}
+target: {repo: example-org/app, number: 433, base: main, head_sha: 7e6d5c4b…, head: feature/node22, method: squash, delete_branch: false}
 content: ""
 ```
 
