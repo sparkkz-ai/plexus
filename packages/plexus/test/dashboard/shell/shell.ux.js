@@ -153,7 +153,7 @@ test("ux:UX-README-01 an unknown route shows the Board with a toast; a missing c
   await popup.waitFor({ state: "hidden" });
 });
 
-test("ux:UX-README-02 the needs-you flag counts items in --px-danger when one is an error, and hides at 0", {
+test("ux:UX-README-02 the needs-you flag and tab count items in --px-danger when one is an error, and hide the count at 0", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   /** @type {Item[]} */
@@ -191,22 +191,38 @@ test("ux:UX-README-02 the needs-you flag counts items in --px-danger when one is
   });
   assert.equal(colours.got, colours.want);
 
+  const tab = page.getByTestId("needs-you-tab");
+  assert.equal(String(await tab.textContent()).trim(), "Needs you(2)");
+  const tabColours = await tab.evaluate((el) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--px-danger)";
+    document.body.append(probe);
+    const want = getComputedStyle(probe).color;
+    probe.remove();
+    return { got: getComputedStyle(el).color, want };
+  });
+  assert.equal(tabColours.got, tabColours.want);
+
+  assert.equal(await flag.getAttribute("href"), "#/needs-you");
   await flag.click();
-  const drawer = page.getByTestId("needs-you-drawer");
-  await drawer.waitFor();
-  assert.deepEqual(await drawer.getByRole("listitem").allInnerTexts(), [
-    "Approve the comment",
-    "integration-fake failed",
+  await page.waitForURL(/#\/needs-you$/);
+  const screen = page.getByTestId("screen");
+  await screen.locator('[data-state="ready"]').waitFor();
+  assert.deepEqual(await screen.getByRole("listitem").allInnerTexts(), [
+    "Approve the comment\nReview",
+    "integration-fake failed\nOpen",
   ]);
+  assert.equal(await tab.getAttribute("aria-current"), "page");
 
   items = [];
   await page.reload();
-  await page.getByTestId("board").waitFor();
-  await page.getByTestId("screen").locator('[data-state="empty"]').waitFor();
+  await screen.locator('[data-state="empty"]').waitFor();
+  assert.match(String(await screen.textContent()), /Nothing needs you\./);
   assert.equal(await flag.isVisible(), false);
+  assert.equal(String(await tab.textContent()).trim(), "Needs you");
 });
 
-test("ux:UX-README-03 backup and storage items show one banner, for storage; dismissing it keeps both in the drawer", {
+test("ux:UX-README-03 backup and storage items show one banner, for storage; dismissing it keeps both on the Needs-you page", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const items = () => [
@@ -252,12 +268,94 @@ test("ux:UX-README-03 backup and storage items show one banner, for storage; dis
   assert.equal(await banner.count(), 0);
 
   await page.getByTestId("needs-you-flag").click();
-  const drawer = page.getByTestId("needs-you-drawer");
-  await drawer.waitFor();
-  assert.deepEqual(await drawer.getByRole("listitem").allInnerTexts(), [
-    "No backup yet.",
-    "The data folder is over 5 GB.",
+  const screen = page.getByTestId("screen");
+  await screen.locator('[data-state="ready"]').waitFor();
+  assert.deepEqual(await screen.getByRole("listitem").allInnerTexts(), [
+    "No backup yet.\nOpen\nBack up now",
+    "The data folder is over 5 GB.\nOpen",
   ]);
+});
+
+test("ux:UX-README-17 the Needs-you page groups items by kind with Open links and inline actions; Restart runs plugin.restart and Reply opens the chat", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @type {Item[]} */
+  let items = [
+    {
+      kind: "plugin",
+      id: "integration-fake",
+      text: "Plugin integration-fake is failed.",
+      command: "plugin.restart",
+    },
+    {
+      kind: "question",
+      id: SESSION_ID,
+      text: "Which branch?",
+      command: "mail.send",
+    },
+    {
+      kind: "approval",
+      id: ACTION_ID,
+      text: "Approve the comment",
+      command: "outbox.approve",
+    },
+    {
+      kind: "proposal",
+      id: "p1",
+      text: "Review proposal p1: a reason",
+      command: "config.applyProposal",
+    },
+  ];
+  /** @type {unknown[]} */
+  const restarts = [];
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "board.show": boardShow(() => items),
+        "plugin.restart": async (/** @type {unknown} */ args) => {
+          restarts.push(args);
+          items = items.filter((i) => i.kind !== "plugin");
+          return { id: "integration-fake", state: "starting" };
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/needs-you`);
+  const screen = page.getByTestId("screen");
+  await screen.locator('[data-state="ready"]').waitFor();
+
+  assert.deepEqual(
+    await screen.getByRole("heading", { level: 2 }).allInnerTexts(),
+    ["Approvals (1)", "Config proposals (1)", "Questions (1)", "Plugins (1)"],
+  );
+  const approval = page.getByTestId("needs-you-approval");
+  assert.equal(
+    await approval.getByRole("link", { name: "Review" }).getAttribute("href"),
+    `#/action/${ACTION_ID}`,
+  );
+  assert.equal(
+    await page
+      .getByTestId("needs-you-proposal")
+      .getByRole("link", { name: "Review" })
+      .getAttribute("href"),
+    "#/proposal/p1",
+  );
+
+  await page
+    .getByTestId("needs-you-plugin")
+    .getByRole("button", { name: "Restart" })
+    .click();
+  await waitFor(() => restarts.length === 1, "plugin.restart");
+  assert.deepEqual(restarts, [{ id: "integration-fake" }]);
+  await page.getByTestId("needs-you-plugin").waitFor({ state: "detached" });
+
+  await page
+    .getByTestId("needs-you-question")
+    .getByRole("button", { name: "Reply" })
+    .click();
+  await page.getByTestId("chat-composer").waitFor();
 });
 
 test("ux:UX-README-05 loading after 150 ms, empty, error with Try again, and offline with write controls disabled", {

@@ -231,7 +231,7 @@ async function open(t, fake, extra = {}) {
   });
 }
 
-/** A modal opened over the proposal popup (the popup and the hidden drawer are dialogs too). */
+/** A modal opened over the proposal popup (the popup is a dialog too). */
 const MODAL = '.px-dialog[role="dialog"]:not([data-testid="popup"])';
 
 /** @param {import("@playwright/test").Locator} el */

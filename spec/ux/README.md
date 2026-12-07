@@ -33,7 +33,7 @@ The dashboard is one plain web page served by the server at `/`, for any browser
 
 ```
 ┌ Header (always) ─────────────────────────────────────────────────────────────────────────────┐
-│ Plexus  Last updated 10:42:07  [Board] [Inbox 3] [Outbox 2] [Sessions]                       │
+│ Plexus  Last updated 10:42:07  [Board] [Inbox 3] [Outbox 2] [Sessions] [Needs you 4]         │
 │                    ⚑ 4  Project [All ▾]  Theme [System ▾]  [Refresh]  [Chat]  ⚙  ● Live      │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
   #/board            Board (default)
@@ -42,12 +42,12 @@ The dashboard is one plain web page served by the server at `/`, for any browser
   #/outbox           Outbox list
     #/action/<id>      Approval view, a popup over the current screen
   #/sessions         Sessions and runs
+  #/needs-you        Needs-you page: every needs-you item, grouped by kind
   #/settings/<tab>   Settings: policy | plugins | credentials | storage | backup | doctor | board | proposals | appearance
     #/proposal/<id>    Config proposal view, a popup over the current screen
   #/cmd/<command>    Command link: confirm view for a user command
   #/setup            First-run setup
   Chat panel         Side panel, toggled on any screen; state kept per browser
-  Needs-you drawer   Opened from the header flag, on any screen
 /signin              Sign-in screen (served when the request has no valid cookie)
 /pair?code=…         Pairing link target; exchanges the code, then redirects to /
 ```
@@ -60,7 +60,8 @@ The dashboard is one plain web page served by the server at `/`, for any browser
 | Outbox | Header tab | `inbox-outbox.md` §2 |
 | Approval view | Outbox row; needs-you item; tray "Open in dashboard"; card popup action row; board Outbox card; link `#/action/<id>` (a popup over the screen it was opened from, over the Board when the link is opened directly); the tray's window mode is a page, not a popup | `inbox-outbox.md` §3 |
 | Sessions | Header tab; popup Sessions section; needs-you item `failed_delivery` | `sessions-chat.md` §1 |
-| Chat panel | Header "Chat"; key `c`; needs-you item `question` | `sessions-chat.md` §2 |
+| Needs-you page | Header tab "Needs you"; header flag `⚑ n`; key `n`; link `#/needs-you` | §3.1 |
+| Chat panel | Header "Chat"; key `c`; needs-you item `question` (Reply) | `sessions-chat.md` §2 |
 | Settings | Header gear; needs-you items that point to a tab | `settings.md` §1 |
 | Config proposal view | Needs-you item `proposal`; Settings > Proposals; tray; link `#/proposal/<id>` (a popup over the screen it was opened from, over the Board when the link is opened directly); the tray's window mode is a page, not a popup | `proposals.md` §2 |
 | Command link | A link the CLI prints for a user command | §2.1 |
@@ -94,7 +95,7 @@ The route `#/cmd/<command>` shows a confirm view:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Plexus  Last updated 10:42:07  Board  Inbox(3)  Outbox(2)  Sessions                          │
+│ Plexus  Last updated 10:42:07  Board  Inbox(3)  Outbox(2)  Sessions  Needs you(4)             │
 │                    ⚑ 4  Project [All ▾]  Theme [System ▾]  [Refresh]  [Chat]  ⚙  ● Live      │
 │ ⚠ No backup yet. [Back up now] [Dismiss for today]                                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -104,10 +105,11 @@ The route `#/cmd/<command>` shows a confirm view:
 |---|---|---|
 | Title | "Plexus", linking to `#/board` | |
 | Last updated | The time of the last refetch of the open screen, `hh:mm:ss` | |
-| Tabs | Board, Inbox, Outbox, Sessions | The current tab is outlined (`aria-current="page"`) |
+| Tabs | Board, Inbox, Outbox, Sessions, Needs you | The current tab is outlined (`aria-current="page"`) |
 | Inbox count | `inbox.list` with `status: new`, count | Hidden at 0 |
 | Outbox count | `outbox.list` (default states `draft`, `submitted`, `sending`, `failed`), count | Hidden at 0 |
-| Needs-you flag `⚑ n` | `board.show`, `needs_you` | `n` is the number of items. Colour `--px-danger` when any item has severity `error`, `--px-warn` otherwise. Hidden at 0. |
+| Needs-you count | `board.show`, `needs_you`, count | Hidden at 0. While `n` > 0 the tab is in `--px-danger` when any item has severity `error`, `--px-warn` otherwise. |
+| Needs-you flag `⚑ n` | `board.show`, `needs_you` | A link to `#/needs-you`. `n` is the number of items. Colour `--px-danger` when any item has severity `error`, `--px-warn` otherwise. Hidden at 0. |
 | Project select | The `project:` labels on the board | Board only; sets the Board's Label filter (`board.md` §1.5). Hidden when no project exists. |
 | Theme select | System, Light, Dark (stored per browser, §13) | |
 | Refresh | Reloads the open screen, the counts, the board and the chat, then runs the integration polls (§3.2) | |
@@ -118,18 +120,22 @@ The route `#/cmd/<command>` shows a confirm view:
 
 ### 3.1 Needs-you items
 
-`board.show` returns `needs_you`: items `{kind, id, text, command}`. The server derives them from state on every call; there is no notification record and nothing to acknowledge. An item disappears when the state that produced it changes. The drawer lists them in the order below. Each row shows the item's `text` and opens its target.
+`board.show` returns `needs_you`: items `{kind, id, text, command}`. The server derives them from state on every call; there is no notification record and nothing to acknowledge. An item disappears when the state that produced it changes.
 
-| `kind` | Item | Severity | `id` | Opens | Clears when |
-|---|---|---|---|---|---|
-| `approval` | A `submitted` action with `awaiting: user` (the mode is ask, or a reviewer did not start or did not decide in time) | warn | Action id | Approval view | The action leaves `submitted` or `awaiting` changes |
-| `failed_send` | An action in state `failed` | error | Action id | Approval view | Retry succeeds, or the action is discarded |
-| `proposal` | A config proposal in state `proposed` | warn | Proposal id | Proposal view | The proposal is applied or rejected |
-| `question` | Messages in the `user` box after its acknowledged position | warn | Message id | Chat panel, at the message | The user acknowledges the box (`sessions-chat.md` §2.2) |
-| `failed_delivery` | A message not acknowledged within `delivery.overdue_after` | error | Message id | Sessions view | The message is acknowledged |
-| `plugin` | A plugin failed, or disabled after crashes | error | Plugin id | Settings > Plugins | The plugin is `ready` |
-| `backup` | No backup, or the last one older than `backup.warn_after_days` | warn | none | Settings > Backup | A backup succeeds |
-| `storage` | The data folder above `storage.warn_size_gb` | warn | none | Settings > Storage | Size under the threshold |
+The Needs-you page (`#/needs-you`) lists them grouped by kind, in the order below. Each group has the heading `<title> (<n>)`. Each row shows the item's `text`, a link to its target, and the kind's inline action where it has one. The page redraws on every `board.show` result. With no items it shows "Nothing needs you."
+
+| `kind` | Item | Severity | `id` | Group title | Opens | Inline action | Clears when |
+|---|---|---|---|---|---|---|---|
+| `approval` | A `submitted` action with `awaiting: user` (the mode is ask, or a reviewer did not start or did not decide in time) | warn | Action id | Approvals | "Review": the approval view | — | The action leaves `submitted` or `awaiting` changes |
+| `failed_send` | An action in state `failed` | error | Action id | Failed sends | "Review and retry": the approval view, which has Retry | — | Retry succeeds, or the action is discarded |
+| `proposal` | A config proposal in state `proposed` | warn | Proposal id | Config proposals | "Review": the proposal view | — | The proposal is applied or rejected |
+| `question` | Messages in the `user` box after its acknowledged position | warn | Message id | Questions | — | "Reply": opens the chat panel | The user acknowledges the box (`sessions-chat.md` §2.2) |
+| `failed_delivery` | A message not acknowledged within `delivery.overdue_after` | error | Message id | Overdue messages | "Open": the Sessions view | — | The message is acknowledged |
+| `plugin` | A plugin failed, or disabled after crashes | error | Plugin id | Plugins | "Open": Settings > Plugins | "Restart" (`plugin.restart`) when the item's `command` is `plugin.restart`, "Enable" (`plugin.enable`) when it is `plugin.enable` | The plugin is `ready` |
+| `backup` | No backup, or the last one older than `backup.warn_after_days` | warn | none | Backup | "Open": Settings > Backup | "Back up now": the Back up now dialog of Settings > Backup (`settings.md` §1.5) | A backup succeeds |
+| `storage` | The data folder above `storage.warn_size_gb` | warn | none | Storage | "Open": Settings > Storage | — | Size under the threshold |
+
+Retry is not offered on the page itself: `outbox.retry` carries the hash of the content the user was shown (U3), and only the approval view shows it.
 
 The `text` of each item is a full sentence:
 
@@ -146,7 +152,7 @@ The `text` of each item is a full sentence:
 
 The card's `attention` (`board.md` §2) is the shorter `Approve: <summary>`.
 
-`backup` and `storage` items also show as the banner. A banner may be dismissed for the current day with "Dismiss for today". The dismissal is per browser (`localStorage`) and never hides the drawer item. No other item can be hidden: failed sends, failed deliveries and failed plugins are never silent.
+`backup` and `storage` items also show as the banner. A banner may be dismissed for the current day with "Dismiss for today". The dismissal is per browser (`localStorage`) and never hides the item on the Needs-you page. No other item can be hidden: failed sends, failed deliveries and failed plugins are never silent.
 
 Reminders that are due do not appear in needs-you. They show in the board's To triage strip (`board.md` §1.2).
 
@@ -272,14 +278,14 @@ Shortcuts are active when focus is not in a text field. `?` lists them.
 | `g b`, `g i`, `g o`, `g s` | Go to Board, Inbox, Outbox, Sessions |
 | `/` | Focus the board filter |
 | `c` | Toggle the chat panel |
-| `n` | Open the needs-you drawer |
+| `n` | Go to the Needs-you page |
 | Arrow keys | Move focus between tiles (within a section: up and down; between sections: left and right, in the order the sections are drawn) |
 | `Enter` | Open the focused tile's popup or the focused row |
 | `m` | Open the focused tile's card menu |
 | `Alt+↑` / `Alt+↓` | Move the focused card up or down one place (`job.move`) |
 | `Alt+←` / `Alt+→` | Move the focused card to the previous or next section that takes it, by the same rules as a drop (`board.md` §1.4) |
 | `e` | Open the focused card's file (`file.open`) |
-| `Esc` | Close the top dialog, popup, drawer or panel |
+| `Esc` | Close the top dialog, popup or panel |
 | `Ctrl+Enter` / `Cmd+Enter` | Send in the chat panel; save the section being edited in the popup |
 
 The approval view and the proposal view have no single-key approve. Approve needs a click, a tap, or Tab to the button and Enter or Space.
@@ -336,6 +342,7 @@ Every registry command the UI calls, by screen. A command not listed here is not
 | Card popup | `job.show`, `job.move`, `job.setFields`, `job.setSection`, `job.setCharter`, `job.decide`, `ref.get`, `run.show`, `outbox.list`, `reminder.list`, `reminder.add`, `reminder.done`, `mail.send`, `mail.read`, `file.open`, `jobType.list` |
 | Inbox | `inbox.list`, `inbox.show`, `inbox.accept`, `inbox.dismiss`, `inbox.restore`, `job.list`, `job.move`, `mail.send`, `schedule.list` |
 | Outbox, approval view | `outbox.list`, `outbox.show`, `outbox.catalog`, `outbox.edit`, `outbox.submit`, `outbox.discard`, `outbox.approve`, `outbox.reject`, `outbox.retry`, `policy.show`, `event.list`, `session.list` |
+| Needs-you page | `board.show`, `plugin.restart`, `plugin.enable`, `backup.create` |
 | Sessions, chat | `session.list`, `session.startOrchestrator`, `run.list`, `run.show`, `session.release`, `host.status`, `mail.read`, `mail.send`, `mail.ack` |
 | Settings | `policy.show`, `policy.set`, `outbox.catalog`, `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.restart`, `plugin.oauthStart`, `plugin.oauthStatus`, `plugin.oauthSignOut`, `schedule.list`, `package.list`, `package.inspect`, `package.add`, `package.remove`, `secret.list`, `secret.set`, `secret.delete`, `storage.report`, `storage.compactHistory`, `backup.create`, `doctor.run`, `config.show`, `config.set`, `custom.list`, `auth.signOut`, `auth.rotate`, `server.restart`, `host.status`, `file.open` |
 | Proposals | `config.listProposals`, `config.applyProposal`, `config.rejectProposal`, `config.show`, `config.set`, `event.list`, `file.open`, `session.list` |
@@ -347,7 +354,7 @@ Names that this specification defines itself:
 
 | Name | Meaning | Where used |
 |---|---|---|
-| Routes `#/board`, `#/card/<id>`, `#/inbox`, `#/outbox`, `#/action/<id>`, `#/sessions`, `#/settings/<tab>`, `#/proposal/<id>`, `#/cmd/<command>`, `#/setup` | Hash routes of the page | §2 |
+| Routes `#/board`, `#/card/<id>`, `#/inbox`, `#/outbox`, `#/action/<id>`, `#/sessions`, `#/needs-you`, `#/settings/<tab>`, `#/proposal/<id>`, `#/cmd/<command>`, `#/setup` | Hash routes of the page | §2 |
 | `localStorage` keys `px.chat.draft`, `px.chat.open`, `px.theme`, `px.banner.<kind>`, `px.setup.seen`, `px.board.rows` | Per-browser conveniences; the page works without them | Chat, Appearance, banners, setup, board rows |
 | Route `/view?path=<path>` and the `POST /view/edit` form of that page (API `http.md`) | A standalone read-only page for a `.md` or `.txt` file of the data folder, opened by View | `board.md` §3.3 |
 
@@ -383,8 +390,8 @@ Choices made where the design is silent. Each can change without affecting the a
 Each scenario is one headless-browser test against a server with fake plugins, named by its id (`UX-<file>-<nn>`, where `<file>` is the UX file's stem). Every UX file ends with its own scenarios.
 
 UX-README-01. Given an unknown route, then the Board shows with the toast "Page not found"; given `#/card/job:nope`, then the popup shows "Not found" with a link to the Board.
-UX-README-02. Given 2 needs-you items, one of severity `error`, then the header flag reads `⚑ 2` in `--px-danger`; given none, then the flag is hidden.
-UX-README-03. Given `backup` and `storage` items, then one banner shows, for `storage`; after "Dismiss for today", the banner is gone and the drawer still lists both items.
+UX-README-02. Given 2 needs-you items, one of severity `error`, then the header flag reads `⚑ 2` in `--px-danger` and the tab reads "Needs you(2)" in `--px-danger`; the flag opens `#/needs-you`, which lists both items; given none, then the flag is hidden, the tab shows no count and the page shows "Nothing needs you."
+UX-README-03. Given `backup` and `storage` items, then one banner shows, for `storage`; after "Dismiss for today", the banner is gone and the Needs-you page still lists both items.
 UX-README-04. Given a command link `#/cmd/secret.set?name=github_token`, then the confirm view asks for the value and runs nothing until Run is clicked; given a link for a command whose effect is not `user`, then it shows "This command does not need a link."
 UX-README-05. Given each screen with fake data, then its loading (after 150 ms), empty, error and offline states can each be reached, and offline disables every write control with the tooltip "Plexus server is not reachable".
 UX-README-06. Given a drag that moves a card and a `job.move` that fails, then the card returns to its place and an error toast shows; a second click on a control while its call is in flight sends no second call.
@@ -398,3 +405,4 @@ UX-README-13. Given each screen in the light and dark themes, then axe-core repo
 UX-README-14. Given `prefers-reduced-motion: reduce`, then no animation runs.
 UX-README-15. Given a `hello` frame whose `api` differs from the page's, then the banner "Plexus was updated. [Reload]" shows.
 UX-README-16. Given enabled integrations with idle polls, then Refresh shows "Polling…", runs each poll once with `schedule.run`, ends when they have ended, and toasts the error of a poll that failed.
+UX-README-17. Given `approval`, `proposal`, `question` and `plugin` items, then the Needs-you page shows the groups Approvals, Config proposals, Questions and Plugins in that order; the approval's Review links to `#/action/<id>` and the proposal's to `#/proposal/<id>`; Restart on the plugin row calls `plugin.restart {id}` and the row goes when the item clears; Reply opens the chat panel.

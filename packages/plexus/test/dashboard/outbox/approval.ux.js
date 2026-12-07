@@ -241,7 +241,7 @@ async function openView(ux, actionId) {
     .waitFor({ timeout: 10000 });
 }
 
-/** A modal opened over the action popup (the popup and the hidden drawer are dialogs too). */
+/** A modal opened over the action popup (the popup is a dialog too). */
 const MODAL = '.px-dialog[role="dialog"]:not([data-testid="popup"])';
 
 /** The Content part opens in Rendered; switches it to Exact. @param {import("@playwright/test").Page} page */

@@ -1,5 +1,5 @@
 // The header (ux/README.md section 3): tabs with counts, the needs-you flag
-// and drawer, the connection dot and the banners.
+// (a link to the Needs-you page), the connection dot and the banners.
 
 import { filterHash, readFilters } from "./board/model.js";
 import { h } from "./dom.js";
@@ -8,8 +8,6 @@ import {
   dismissKey,
   flagState,
   itemRoute,
-  severity,
-  sortItems,
   today,
 } from "./needs-you.js";
 import { setTheme, storedTheme } from "./theme.js";
@@ -34,8 +32,7 @@ function dismissed(kind) {
 /**
  * @param {HTMLElement} container
  * @param {{ run: (command: string) => Promise<unknown>,
- *   chat?: () => void, toggleChat?: () => void,
- *   refresh?: () => unknown }} actions
+ *   toggleChat?: () => void, refresh?: () => unknown }} actions
  */
 export function createHeader(container, actions) {
   /** @type {NeedsYouItem[]} */
@@ -45,12 +42,18 @@ export function createHeader(container, actions) {
     h("span", { class: "px-count", "aria-label": `${label}`, hidden: true });
   const inboxCount = count("new inbox items");
   const outboxCount = count("open outbox actions");
-  const flag = h("button", {
-    type: "button",
+  const needsCount = count("items need you");
+  const needsTab = h(
+    "a",
+    { href: "#/needs-you", "data-testid": "needs-you-tab" },
+    "Needs you",
+    needsCount,
+  );
+  const flag = h("a", {
+    href: "#/needs-you",
     class: "px-flag",
     "data-testid": "needs-you-flag",
     hidden: true,
-    onclick: () => toggleDrawer(),
   });
   const refresh = h(
     "button",
@@ -154,6 +157,7 @@ export function createHeader(container, actions) {
       h("a", { href: "#/inbox" }, "Inbox", inboxCount),
       h("a", { href: "#/outbox" }, "Outbox", outboxCount),
       h("a", { href: "#/sessions" }, "Sessions"),
+      needsTab,
     ),
     h(
       "div",
@@ -175,14 +179,7 @@ export function createHeader(container, actions) {
       dot,
     ),
   );
-  const drawer = h("div", {
-    class: "px-drawer",
-    role: "dialog",
-    "aria-label": "Needs you",
-    "data-testid": "needs-you-drawer",
-    hidden: true,
-  });
-  container.append(header, banners, drawer);
+  container.append(header, banners);
 
   /** Marks the tab of the open screen. */
   function markTab() {
@@ -218,56 +215,6 @@ export function createHeader(container, actions) {
   function toggleMenu(open = !header.hasAttribute("data-menu-open")) {
     header.toggleAttribute("data-menu-open", open);
     menu.setAttribute("aria-expanded", String(open));
-  }
-
-  function renderDrawer() {
-    const close = h(
-      "button",
-      {
-        type: "button",
-        class: "px-close",
-        "aria-label": "Close",
-        onclick: () => toggleDrawer(false),
-      },
-      "×",
-    );
-    const rows = sortItems(items).map((item) => {
-      const target = itemRoute(item);
-      return h(
-        "li",
-        { class: `px-needs px-needs-${severity(item.kind)}` },
-        h(
-          "a",
-          {
-            href: target ?? "#",
-            onclick: (/** @type {Event} */ e) => {
-              if (!target) {
-                e.preventDefault();
-                actions.chat?.();
-              }
-              toggleDrawer(false);
-            },
-          },
-          item.text,
-        ),
-      );
-    });
-    drawer.replaceChildren(
-      h("h2", {}, "Needs you"),
-      close,
-      rows.length > 0 ? h("ul", {}, rows) : h("p", {}, "Nothing needs you."),
-    );
-  }
-
-  /** @param {boolean} [open] */
-  function toggleDrawer(open = drawer.hidden) {
-    drawer.hidden = !open;
-    if (open) {
-      renderDrawer();
-      /** @type {HTMLElement | null} */ (
-        drawer.querySelector("a, button")
-      )?.focus();
-    }
   }
 
   function renderBanner() {
@@ -338,8 +285,12 @@ export function createHeader(container, actions) {
         `Needs you: ${state.count} ${state.count === 1 ? "item" : "items"}${state.severity === "error" ? ", with errors" : ""}`,
       );
       flag.className = `px-flag px-flag-${state.severity ?? "none"}`;
+      needsCount.hidden = state.count === 0;
+      needsCount.textContent = state.count === 0 ? "" : `(${state.count})`;
+      needsTab.className = state.severity
+        ? `px-tab-needs px-tab-needs-${state.severity}`
+        : "px-tab-needs";
       renderBanner();
-      if (!drawer.hidden) renderDrawer();
     },
     /** @param {"inbox" | "outbox"} which @param {number} n */
     count(which, n) {
@@ -371,8 +322,5 @@ export function createHeader(container, actions) {
         ),
       );
     },
-    closeDrawer: () => toggleDrawer(false),
-    openDrawer: () => toggleDrawer(true),
-    drawerOpen: () => !drawer.hidden,
   };
 }

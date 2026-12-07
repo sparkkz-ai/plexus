@@ -25,7 +25,8 @@ Other messages in the `user` box (`notice`, `answer`) are shown in the header's 
 
 | Surface | Behaviour |
 |---|---|
-| Dashboard header | Shows the items from `board.show` and refetches on every SSE `change` frame. |
+| Dashboard header | Shows the number of items as the Needs-you tab's count and the `⚑` flag, from `board.show`, and refetches on every SSE `change` frame. |
+| Dashboard Needs-you page | `#/needs-you` lists every item, grouped by kind, with a link to its target and the kind's inline action (UX `README.md` §3.1). |
 | Tray app | Subscribes to the SSE feed and refetches `board.show`. Shows one OS alert when an item id first appears. For `approval` it offers approve and reject: it first fetches `outbox.show` and displays the target and exact content, then calls `outbox.approve` with the `content_sha256` of what it displayed. |
 | `/health` | `problems` lists the same conditions in plain words (API `http.md` section 7). |
 

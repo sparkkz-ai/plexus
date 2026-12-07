@@ -220,6 +220,7 @@ const SCREENS = [
   "#/inbox",
   "#/outbox",
   "#/sessions",
+  "#/needs-you",
   "#/settings/policy",
   "#/proposal/p1",
   "#/setup",
@@ -466,7 +467,7 @@ test("ux:UX-README-14 with prefers-reduced-motion: reduce, no animation runs", {
   assert.deepEqual(moving, { out: [], running: 0 });
 });
 
-test("plan:DB-1b-8 shortcuts: g i goes to the Inbox, n opens needs-you, ? lists the keys and Esc returns focus; nothing fires in a text field", {
+test("plan:DB-1b-8 shortcuts: g i goes to the Inbox, n goes to the Needs-you page, ? lists the keys and Esc returns focus; nothing fires in a text field", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const board = fakeBoard();
@@ -484,9 +485,11 @@ test("plan:DB-1b-8 shortcuts: g i goes to the Inbox, n opens needs-you, ? lists 
   await page.waitForURL(`${baseUrl}/#/board`);
 
   await page.keyboard.press("n");
-  await page.getByTestId("needs-you-drawer").waitFor();
-  await page.keyboard.press("Escape");
-  await page.getByTestId("needs-you-drawer").waitFor({ state: "hidden" });
+  await page.waitForURL(`${baseUrl}/#/needs-you`);
+  await page.locator("body").focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("b");
+  await page.waitForURL(`${baseUrl}/#/board`);
 
   const opener = tile(page, "a").getByRole("button").first();
   await opener.focus();

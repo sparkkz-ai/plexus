@@ -110,9 +110,9 @@ select {
   align-items: center;
   gap: 8px;
 }
-.px-header-end button:not(.px-flag),
+.px-header-end button,
 .px-header-end select,
-.px-header-end > a {
+.px-header-end > a:not(.px-flag) {
   font: inherit;
   font-size: 13px;
   color: var(--px-ink);
@@ -145,11 +145,8 @@ select {
   border-color: var(--px-accent);
 }
 .px-flag {
-  background: none;
-  border: 0;
-  font: inherit;
   font-weight: 600;
-  cursor: pointer;
+  text-decoration: none;
 }
 .px-flag-error {
   color: var(--px-danger);
@@ -174,28 +171,32 @@ select {
   border-bottom: 1px solid var(--px-line);
   color: var(--px-warn);
 }
-.px-drawer {
-  position: fixed;
-  top: 48px;
-  right: 16px;
-  width: 360px;
-  max-height: 70vh;
-  overflow: auto;
-  padding: 12px 16px;
-  background: var(--px-card);
-  border: 1px solid var(--px-line);
-  z-index: 20;
+.px-tabs a.px-tab-needs-warn {
+  color: var(--px-warn);
+  font-weight: 600;
 }
-.px-drawer ul {
+.px-tabs a.px-tab-needs-error {
+  color: var(--px-danger);
+  font-weight: 600;
+}
+.px-needs-group ul {
   list-style: none;
   padding: 0;
-  margin: 0;
+  margin: 0 0 16px;
 }
-.px-drawer li {
+.px-needs-group li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
   padding: 6px 0;
   border-top: 1px solid var(--px-line);
 }
-.px-needs-error a {
+.px-needs-group h2 {
+  font-size: 15px;
+  margin: 16px 0 6px;
+}
+.px-needs-error .px-needs-text {
   color: var(--px-danger);
 }
 .px-close {
@@ -500,11 +501,6 @@ html[data-px-offline] .px-screen {
     width: 100vw;
     height: 100vh;
     max-height: 100vh;
-  }
-  .px-drawer {
-    left: 8px;
-    right: 8px;
-    width: auto;
   }
   .px-toasts {
     left: 8px;

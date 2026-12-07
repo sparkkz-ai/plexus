@@ -1,5 +1,5 @@
-// Needs-you items (ux/README.md section 3.1): drawer order, severity, the
-// banner and where each item opens.
+// Needs-you items (ux/README.md section 3.1): page order, severity, the
+// banner, where each item opens and its inline action.
 
 /**
  * @typedef {object} NeedsYouItem An item of `board.show`'s `needs_you`.
@@ -9,7 +9,7 @@
  * @property {string | null} command
  */
 
-/** Drawer order. */
+/** Page order. */
 const ORDER = [
   "approval",
   "failed_send",
@@ -29,7 +29,7 @@ export function severity(kind) {
 }
 
 /**
- * The items in drawer order.
+ * The items in page order.
  * @param {NeedsYouItem[]} items
  * @returns {NeedsYouItem[]}
  */
@@ -99,6 +99,75 @@ export function itemRoute(item) {
       return "#/settings/backup";
     case "storage":
       return "#/settings/storage";
+    default:
+      return null;
+  }
+}
+
+/** The heading of each kind's group on the Needs-you page. */
+const TITLES = /** @type {Record<string, string>} */ ({
+  approval: "Approvals",
+  failed_send: "Failed sends",
+  proposal: "Config proposals",
+  question: "Questions",
+  failed_delivery: "Overdue messages",
+  plugin: "Plugins",
+  backup: "Backup",
+  storage: "Storage",
+});
+
+/**
+ * The items grouped by kind, in page order.
+ * @param {NeedsYouItem[]} items
+ * @returns {{ kind: string, title: string, items: NeedsYouItem[] }[]}
+ */
+export function groupItems(items) {
+  /** @type {{ kind: string, title: string, items: NeedsYouItem[] }[]} */
+  const groups = [];
+  for (const item of sortItems(items)) {
+    const last = groups.at(-1);
+    if (last?.kind === item.kind) last.items.push(item);
+    else {
+      groups.push({
+        kind: item.kind,
+        title: TITLES[item.kind] ?? item.kind,
+        items: [item],
+      });
+    }
+  }
+  return groups;
+}
+
+/**
+ * The label of an item's link to its target: "Review" where the target is
+ * where the user decides, else "Open".
+ * @param {string} kind
+ */
+export function openLabel(kind) {
+  if (kind === "failed_send") return "Review and retry";
+  return kind === "approval" || kind === "proposal" ? "Review" : "Open";
+}
+
+/**
+ * The inline action of an item, or null: Reply for a question, Restart or
+ * Enable for a plugin (its `command`), Back up now for a backup.
+ * @param {NeedsYouItem} item
+ * @returns {{ label: string, command: string | null } | null}
+ */
+export function inlineAction(item) {
+  switch (item.kind) {
+    case "question":
+      return { label: "Reply", command: null };
+    case "plugin":
+      if (item.command === "plugin.restart") {
+        return { label: "Restart", command: "plugin.restart" };
+      }
+      if (item.command === "plugin.enable") {
+        return { label: "Enable", command: "plugin.enable" };
+      }
+      return null;
+    case "backup":
+      return { label: "Back up now", command: "backup.create" };
     default:
       return null;
   }
