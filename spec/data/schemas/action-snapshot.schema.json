@@ -37,7 +37,8 @@
             "session": { "$ref": "common.schema.json#/$defs/ulid", "description": "Reviewer session (via review) or relaying session (via chat)." },
             "reviewer": { "$ref": "common.schema.json#/$defs/slug" },
             "words": { "type": "string", "minLength": 1, "maxLength": 2000 },
-            "note": { "type": "string", "maxLength": 2000 }
+            "note": { "type": "string", "maxLength": 2000 },
+            "rule": { "type": "string", "minLength": 1, "description": "The send_policy auto_when rule that matched (via auto)." }
           },
           "allOf": [
             { "if": { "properties": { "via": { "enum": ["dashboard", "tray"] } } }, "then": { "properties": { "by": { "const": "user" } } } },

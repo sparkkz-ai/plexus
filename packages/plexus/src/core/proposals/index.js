@@ -14,6 +14,7 @@ import YAML from "yaml";
 import {
   agentMcpProblems,
   applyPlexusDefaults,
+  autoWhenProblems,
   loadSettings,
 } from "../config/index.js";
 import { jcsSha256, sha256Hex } from "../jcs/index.js";
@@ -526,9 +527,15 @@ export function createProposalCommands(deps) {
           fail(`schema ${kind}`, `${e.pointer || "/"}: ${e.message}`);
           continue;
         }
-        // The agent_mcp rules the schema cannot state (config.md, section 2).
+        // The agent_mcp and auto_when rules the schema cannot state (config.md,
+        // section 2).
         const [mcp] =
-          kind === "plexus-yaml" ? agentMcpProblems(value.agent_mcp) : [];
+          kind === "plexus-yaml"
+            ? [
+                ...agentMcpProblems(value.agent_mcp),
+                ...autoWhenProblems(value.send_policy),
+              ]
+            : [];
         if (mcp) {
           fail(`schema ${kind}`, `${mcp.key} ${mcp.message}`);
           continue;

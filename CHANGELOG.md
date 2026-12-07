@@ -20,6 +20,7 @@ Changes since 0.1.0, from the iteration phase of real use.
 - Mail: unacknowledged messages are re-noticed to a live recipient (`delivery.renotice_after`, `delivery.renotice_max`).
 - Tray: a PX icon with two status dots, an `exit.log`, exit code 75 for an unrequested quit, and a launchd agent `plexus.tray` (`packages/tray/launchd`) that restarts it.
 - Guides: an expanded user and operations guide, and `docs/development.md`.
+- `plexus.yaml` key `send_policy.<outlet>.auto_when` (protected tier): rules that send a matching action as `auto` at submit, by `action`, target-field globs (`*`, `**`, `?`), `jobs` globs and an optional `until` instant. The approval records the rule as `approval.rule`; the dashboard shows "Sent without approval (auto: <rule>)". `policy.set` takes `auto_when` and `policy.show` lists the rules. Rules only loosen and are read at submit only. Without `auto_when`, nothing changes.
 - `plexus.yaml` key `agent_mcp` (protected tier): grants a role (`worker`, `reviewer`, `orchestrator`, `job_orchestrator`) an MCP server with `access: read` or `write`, and optional `allow`, `deny` and `ask` (coordinators only) tool lists. A read grant denies the server's write list, which is the integration packages' MCP write denies plus `deny`; a read grant with neither a write list nor `allow` is not applied. Doctor check `agent_mcp` reports such a grant, an unknown server and each grant's residual risk. An applied proposal that changes `agent_mcp` regenerates the permission files. Without `agent_mcp`, nothing changes.
 
 ### Changed

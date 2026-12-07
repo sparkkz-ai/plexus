@@ -55,7 +55,30 @@
             "additionalProperties": { "enum": ["ask", "review", "auto"] }
           },
           "reviewer": { "$ref": "common.schema.json#/$defs/slug" },
-          "chat_approval": { "type": "boolean" }
+          "chat_approval": { "type": "boolean" },
+          "auto_when": {
+            "description": "Rules that send a matching action without approval (config.md, section 2). Names are unique within the outlet.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "action"],
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "action": { "type": "string", "minLength": 1 },
+                "target": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  }
+                },
+                "jobs": { "type": "array", "items": { "type": "string" } },
+                "until": { "$ref": "common.schema.json#/$defs/timestamp" },
+                "require": { "type": "array", "maxItems": 0 }
+              }
+            }
+          }
         }
       }
     },

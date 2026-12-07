@@ -17,6 +17,7 @@ const DEFAULT_SLACK = {
   actions: {},
   reviewer: null,
   chat_approval: false,
+  auto_when: [],
 };
 
 test("plan:OB-2a-7 policy.show", OPTS, async (t) => {
@@ -34,6 +35,7 @@ test("plan:OB-2a-7 policy.show", OPTS, async (t) => {
     actions: { comment: "review" },
     reviewer: "code",
     chat_approval: true,
+    auto_when: [],
   };
   const all = await h.ok("policy.show", {}, "agent");
   assert.deepEqual(all, {
@@ -66,6 +68,7 @@ test("plan:OB-2a-8 policy.set writes plexus.yaml", OPTS, async (t) => {
     actions: { label: "auto" },
     reviewer: "code",
     chat_approval: false,
+    auto_when: [],
   };
   assert.deepEqual(res, {
     outlets: [github, DEFAULT_SLACK],

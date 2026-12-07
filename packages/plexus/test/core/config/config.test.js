@@ -238,6 +238,70 @@ test("data:config-send_policy.chat_approval", async (t) => {
   assert.equal(q.send_policy.github.chat_approval, true);
 });
 
+test("data:config-send_policy.auto_when", async (t) => {
+  const p = await plexusWith(t, "send_policy:\n  github: {mode: ask}\n");
+  assert.equal(p.send_policy.github.auto_when, undefined);
+  const q = await plexusWith(
+    t,
+    [
+      "send_policy:",
+      "  github:",
+      "    auto_when:",
+      "      - name: push-own-branch",
+      "        action: push",
+      '        target: {repo: ["example-org/*"], branch: ["iter/*", "fix/**"]}',
+      "        jobs: [plexus-dev]",
+      "        until: 2027-12-31T00:00:00Z",
+      "        require: []",
+      "      - {name: pr, action: pr.create}",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(q.send_policy.github.auto_when, [
+    {
+      name: "push-own-branch",
+      action: "push",
+      target: { repo: ["example-org/*"], branch: ["iter/*", "fix/**"] },
+      jobs: ["plexus-dev"],
+      until: "2027-12-31T00:00:00Z",
+      require: [],
+    },
+    { name: "pr", action: "pr.create" },
+  ]);
+  // Rules do not change the mode itself.
+  assert.equal(sendModeFor(q, "github", "push"), "ask");
+
+  const bad = [
+    "[{name: a, action: push}, {name: a, action: pr.create}]",
+    "[{action: push}]",
+    "[{name: a}]",
+    '[{name: a, action: ""}]',
+    '[{name: "", action: push}]',
+    "[{name: a, action: push, colour: red}]",
+    "[{name: a, action: push, target: {repo: example-org/app}}]",
+    "[{name: a, action: push, target: {repo: [1]}}]",
+    "[{name: a, action: push, jobs: plexus-dev}]",
+    "[{name: a, action: push, until: tomorrow}]",
+    "[{name: a, action: push, until: 2027-12-31}]",
+    "[{name: a, action: push, require: [plexus_worktree]}]",
+    "{name: a, action: push}",
+  ];
+  for (const rules of bad) {
+    const { configDir } = await configFolder(t, {
+      "plexus.yaml": `${MINIMAL_PLEXUS}send_policy:\n  github:\n    auto_when: ${rules}\n`,
+    });
+    await rejectsConfig(() => loadPlexusYaml(configDir), {
+      layer: "plexus.yaml",
+    });
+  }
+  const { configDir } = await configFolder(t, {
+    "plexus.yaml": `${MINIMAL_PLEXUS}send_policy:\n  github:\n    auto_when: [{name: a, action: push}, {name: a, action: push}]\n`,
+  });
+  await rejectsConfig(() => loadPlexusYaml(configDir), {
+    key: "send_policy.github.auto_when",
+  });
+});
+
 test("data:config-reviewers", async (t) => {
   assert.deepEqual(PLEXUS_YAML_DEFAULTS.reviewers, {});
   assert.deepEqual((await plexusWith(t, "")).reviewers, {});

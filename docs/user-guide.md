@@ -171,6 +171,20 @@ plexus outbox show <id>
 
 The dashboard shows the exact content. Approving it sends it; rejecting it discards it. The send policy for each outlet (`ask`, `review` or `auto`) is shown by `plexus policy show` and changed in the dashboard.
 
+An outlet can also send some actions without asking, by rule. Each rule in `send_policy.<outlet>.auto_when` in `plexus.yaml` names an action and, optionally, target globs, job globs and an `until` time; an action that matches one is sent at submit and shown as "Sent without approval (auto: <rule>)". For example, to push without asking to `iter/` branches of your own repositories:
+
+```yaml
+send_policy:
+  github:
+    mode: ask
+    auto_when:
+      - name: push-own-branch
+        action: push
+        target: { repo: ["example-org/*"], branch: ["iter/*"] }
+```
+
+`*` stops at `/`; `**` does not. Only your credential can change `plexus.yaml`. The data specification (`spec/data/config.md`, section 2) has the full rules.
+
 ## Inbox, cards and triage
 
 Integrations (GitHub, Jira, Slack) poll on a schedule (every 15 minutes by default) and put what they find in the **inbox** as **raw items**: a machine title, the source's own markup (Slack `:emoji:` and `<@U123>` codes, bare links) and a link. A raw item is not yet your work. On the board it sits in the **To triage** strip. A **card** is a job: a readable title, a Summary, a type and a status. Triage turns a raw item into a card, or removes it.

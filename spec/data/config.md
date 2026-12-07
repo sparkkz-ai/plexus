@@ -50,6 +50,13 @@ Layer labels, as `doctor` and start-up errors print them: `core`, `package <pack
 | `send_policy.<outlet>.actions` | map action name → mode | `{}` | Overrides `mode` for named actions. Names must be actions the integration declares. |
 | `send_policy.<outlet>.reviewer` | reviewer name | none | Required when `mode` or any `actions` value is `review`. Must be a key of `reviewers`. |
 | `send_policy.<outlet>.chat_approval` | boolean | `false` | |
+| `send_policy.<outlet>.auto_when` | list of rules | `[]` | Rules that send a matching action as `auto` at submit. See below. |
+| `send_policy.<outlet>.auto_when[].name` | string | required | Unique within the outlet. Recorded as `approval.rule`. |
+| `send_policy.<outlet>.auto_when[].action` | action name | required | An action the integration declares (`policy.set` checks; at load only non-empty). |
+| `send_policy.<outlet>.auto_when[].target` | map target field → list of globs | none | Every named field must match one of its globs. |
+| `send_policy.<outlet>.auto_when[].jobs` | list of globs | none | The action's job must match one. |
+| `send_policy.<outlet>.auto_when[].until` | timestamp | none | The rule stops matching after this instant. |
+| `send_policy.<outlet>.auto_when[].require` | list | `[]` | Reserved for ownership conditions. Only an empty list is valid. |
 | `reviewers` | map name → `{skill, tier}` | `{}` | `tier` defaults to `default`. `skill` must resolve in the layer resolver. |
 | `agent_mcp` | map role → server → grant | `{}` | MCP servers an agent role may use beyond Plexus. See below. |
 | `agent_mcp.<role>` | `worker` \| `reviewer` \| `orchestrator` \| `job_orchestrator` | | `poll` is not a key: a poll run's MCP reads come from its schedule's `mcp_read`, which the user saw when installing the package (plugin `README.md` sections 2.4 and 2.6). |
@@ -69,6 +76,27 @@ Layer labels, as `doctor` and start-up errors print them: `core`, `package <pack
 | `retention.sessions_days` | integer ≥ 1 | 90 | |
 
 An outlet with no `send_policy` entry has `{mode: ask, actions: {}, chat_approval: false}`. The mode for an action is `actions[name]` if present, else `mode`.
+
+**`auto_when`.** At `outbox.submit`, when the mode for the action is not `auto`, the server takes the first rule in list order that matches; a match makes the action `auto` whatever `mode` and `actions` say (behaviour `actions.md`, "Effective mode"). Rules only loosen. A rule matches when all of these hold:
+
+- `action` equals the action name.
+- For each field in `target`, the action's target has that field and its value matches one of the globs. A string is matched as is; an integer by its decimal text; any other value, or an absent field, never matches.
+- With `jobs`, the action has a job and it matches one of the globs.
+- With `until`, the server clock is at or before that instant.
+
+Globs match the whole string and are case-sensitive: `**` matches any characters, `*` any characters except `/`, `?` one character except `/`; every other character matches itself. `example-org/*` matches `example-org/app` but not `example-org/app/x`; `fix/**` matches `fix/a/b`.
+
+```yaml
+send_policy:
+  github:
+    mode: ask
+    auto_when:
+      - name: push-own-branch
+        action: push
+        target: { repo: ["example-org/*"], branch: ["iter/*", "fix/**"] }
+        jobs: [example-job]
+        until: 2027-12-31T00:00:00Z
+```
 
 **`agent_mcp`.** A grant lets one role call one MCP server's tools without a prompt. Tool names are literal (letters, digits, `_` and `-`); there are no wildcards. The **write list** of a granted server is the union of every active package's `agent_policy` deny `{action: {mcp: <server>, tool: <tool>}}` that applies to the role (plugin `runtime.md` 4.1) and the grant's `deny`.
 

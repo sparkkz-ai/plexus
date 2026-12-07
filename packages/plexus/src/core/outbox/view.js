@@ -74,6 +74,7 @@ function approvalView(approval) {
     session: null,
     words: null,
     note: null,
+    rule: null,
     ...approval,
   };
 }

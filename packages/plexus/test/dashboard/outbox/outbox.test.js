@@ -147,6 +147,24 @@ test("plan:DB-4-7 each row indicator of section 3.4", () => {
   assert.equal(indicator(action({ state: "sent" })), null);
 });
 
+test("plan:AUTO-WHEN-5 an auto send names the rule that matched", () => {
+  /** @param {any} approval */
+  const sent = (approval) =>
+    indicator(action({ state: "sent", policy: "auto", approval }));
+  assert.equal(
+    sent({ by: "policy", via: "auto", rule: "push-own-branch" }),
+    "Sent without approval (auto: push-own-branch)",
+  );
+  assert.equal(
+    sent({ by: "policy", via: "auto", rule: null }),
+    "Sent without approval (auto)",
+  );
+  assert.equal(
+    sent({ by: "policy", via: "auto" }),
+    "Sent without approval (auto)",
+  );
+});
+
 test("plan:DB-4-8 the target line is preview.target_label, else the target fields joined by spaces", () => {
   assert.equal(
     targetText(
