@@ -28,6 +28,7 @@ All commands run unchanged in PowerShell, `cmd.exe`, bash and zsh.
 | All unit and acceptance tests | `npm test` |
 | One test by name | `node --test --test-name-pattern="behaviour:JOB-04" packages/plexus/test` |
 | Spec checks | `npm run check:spec` |
+| Validate changelog fragments | `npm run check:changes` |
 | Plugin contract kit | `npx plexus-plugin-testkit <plugin folder>` |
 | End-to-end tests | `npm run test:e2e` |
 | Plan checks | `node spec/plan/tools/check-plan.mjs` |
@@ -47,6 +48,10 @@ All commands run unchanged in PowerShell, `cmd.exe`, bash and zsh.
 | `~/plexus/data`, the OS config folder, `~/plexus/orchestrator`, `workers`, `job-orchestrators` | Live data, settings and agent session folders | Not for experiments. |
 
 Agents that change Plexus are placed in a worktree of the development clone (`new_worktree`), never in the app checkout. A test server needs its own port, its own folders and an in-memory secret store, because the OS keychain entry is shared with the live server.
+
+## Changelog
+
+A user-visible change adds a fragment file `changes/<name>.md` in the same pull request. Do not edit `CHANGELOG.md`: every pull request appending to it conflicts with the others. The format is in [changes/README.md](changes/README.md); `npm run changelog` folds the fragments into `CHANGELOG.md` at release.
 
 ## The specification comes first
 
