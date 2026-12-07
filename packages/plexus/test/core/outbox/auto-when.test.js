@@ -3,8 +3,11 @@
 // section 2).
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { autoRuleFor, globMatch } from "../../../src/core/outbox/auto-when.js";
+import { worktreePath } from "../../../src/core/sessions/commands.js";
 import { OPTS, openOutboxHarness } from "./harness.js";
 
 /** @param {any} res @param {string} code */
@@ -29,11 +32,67 @@ const RULE = Object.freeze({
   target: { repo: ["example-org/*"], branch: ["iter/*", "fix/**"] },
 });
 
+/** A `pr.create`-shaped action for the fake `integration-github`. */
+const PR = Object.freeze({
+  name: "pr.create",
+  target_schema: {
+    type: "object",
+    required: ["repo", "head", "base"],
+    properties: {
+      repo: { type: "string" },
+      head: { type: "string" },
+      base: { type: "string" },
+    },
+  },
+});
+
 /** @param {import("node:test").TestContext} t */
 async function harness(t) {
   const h = await openOutboxHarness(t);
-  h.plugins.plugins["integration-github"].actions.push(PUSH);
+  h.plugins.plugins["integration-github"].actions.push(PUSH, PR);
   return h;
+}
+
+/**
+ * A `worktrees` row as `session.start` writes it for a `new_worktree`
+ * placement.
+ * @param {import("./harness.js").OutboxHarness} h
+ * @param {{ path: string, branch: string, job: string, removed?: number }} wt
+ */
+function addWorktree(h, wt) {
+  h.w.state.db
+    .prepare(
+      `INSERT INTO worktrees (path, repo, branch, root, created_by_job, created_at, removed_at)
+       VALUES (?, ?, ?, ?, ?, 0, ?)`,
+    )
+    .run(
+      worktreePath(wt.path),
+      path.dirname(wt.path),
+      wt.branch,
+      path.dirname(wt.path),
+      wt.job,
+      wt.removed ?? null,
+    );
+}
+
+/**
+ * @param {import("./harness.js").OutboxHarness} h
+ * @param {Record<string, unknown>} target
+ * @param {string} [job]
+ */
+async function submitPr(h, target = {}, job) {
+  const a = await h.draft({
+    action: "pr.create",
+    target: {
+      repo: "example-org/app",
+      head: "iter/x",
+      base: "main",
+      ...target,
+    },
+    content: "# Title\nBody",
+  });
+  if (job !== undefined) h.force(a.id, { job });
+  return h.ok("outbox.submit", { id: a.id });
 }
 
 /**
@@ -314,7 +373,8 @@ test("plan:AUTO-WHEN-4 policy.set refuses bad rules", OPTS, async (t) => {
     [[{ ...RULE, target: { repo: "example-org/*" } }], "usage"],
     [[{ ...RULE, target: { repo: [1] } }], "usage"],
     [[{ ...RULE, until: "tomorrow" }], "usage"],
-    [[{ ...RULE, require: ["plexus_worktree"] }], "usage"],
+    [[{ ...RULE, require: ["owned"] }], "usage"],
+    [[{ ...RULE, require: ["plexus_worktree", "plexus_worktree"] }], "usage"],
   ];
   for (const [rules, code] of bad) {
     const res = await h.call("policy.set", {
@@ -325,4 +385,111 @@ test("plan:AUTO-WHEN-4 policy.set refuses bad rules", OPTS, async (t) => {
   }
   refused(await h.call("policy.set", { auto_when: [RULE] }), "usage");
   assert.equal(h.rev(), before);
+});
+
+test("plan:AUTO-WHEN-5 autoRuleFor: require conditions", () => {
+  const row = { action: "push", target: { branch: "iter/x" }, job: "j" };
+  const both = {
+    ...RULE,
+    target: {},
+    require: ["plexus_worktree", "pushed_by_job"],
+  };
+  /** @param {string[]} held */
+  const name = (held) =>
+    autoRuleFor({ auto_when: [both] }, row, 0, (c) => held.includes(c))?.name ??
+    null;
+  assert.equal(name(["plexus_worktree", "pushed_by_job"]), "push-own-branch");
+  assert.equal(name(["plexus_worktree"]), null);
+  assert.equal(name([]), null);
+  // Without a condition reader every condition fails.
+  assert.equal(autoRuleFor({ auto_when: [both] }, row, 0), null);
+  // An empty require needs nothing.
+  assert.equal(
+    autoRuleFor({ auto_when: [{ ...both, require: [] }] }, row, 0)?.name,
+    "push-own-branch",
+  );
+});
+
+test("behaviour:AC-35", OPTS, async (t) => {
+  const h = await harness(t);
+  const dir = path.join(h.w.dataDir, "wt", "app-x");
+  fs.mkdirSync(dir, { recursive: true });
+  addWorktree(h, { path: dir, branch: "iter/x", job: "plexus-dev" });
+  addWorktree(h, {
+    path: path.join(h.w.dataDir, "wt", "gone"),
+    branch: "iter/x",
+    job: "plexus-dev",
+    removed: 1,
+  });
+  h.plexus.send_policy.github = {
+    mode: "ask",
+    auto_when: [{ ...RULE, require: ["plexus_worktree"] }],
+  };
+  // The path is compared after resolving it as the worktrees table stores it.
+  const unresolved = path.join(dir, "..", "app-x");
+  const s = await submitPush(h, { worktree: unresolved }, "plexus-dev");
+  assert.equal(s.state, "sent");
+  assert.equal(s.approval.rule, "push-own-branch");
+  /** @type {[Record<string, unknown>, string | undefined][]} */
+  const fails = [
+    [{ worktree: dir }, "other"],
+    [{ worktree: dir, branch: "iter/y" }, "plexus-dev"],
+    [{ worktree: path.join(h.w.dataDir, "wt", "gone") }, "plexus-dev"],
+    [{ worktree: path.join(h.w.dataDir, "wt", "none") }, "plexus-dev"],
+    [{}, "plexus-dev"],
+    [{ worktree: dir }, undefined],
+  ];
+  for (const [target, job] of fails) {
+    const f = await submitPush(h, target, job);
+    assert.equal(f.state, "submitted", JSON.stringify(target));
+    assert.equal(f.policy, "ask");
+    assert.equal(f.awaiting, "user");
+  }
+  assert.equal(h.plugins.count("actions.send"), 1);
+});
+
+test("behaviour:AC-36", OPTS, async (t) => {
+  const h = await harness(t);
+  const pushed = { ...RULE, name: "push" };
+  const pr = {
+    name: "pr-own-branch",
+    action: "pr.create",
+    target: { base: ["main"] },
+    require: ["pushed_by_job"],
+  };
+  h.plexus.send_policy.github = { mode: "ask", auto_when: [pr] };
+  // No earlier push: the rule does not match.
+  assert.equal((await submitPr(h, {}, "plexus-dev")).state, "submitted");
+  // A push submitted but not sent does not count.
+  assert.equal((await submitPush(h, {}, "plexus-dev")).state, "submitted");
+  assert.equal((await submitPr(h, {}, "plexus-dev")).state, "submitted");
+  h.plexus.send_policy.github = { mode: "ask", auto_when: [pushed, pr] };
+  assert.equal((await submitPush(h, {}, "plexus-dev")).state, "sent");
+  const s = await submitPr(h, {}, "plexus-dev");
+  assert.equal(s.state, "sent");
+  assert.equal(s.approval.rule, "pr-own-branch");
+  // Another job, another head, another repo, or no job.
+  for (const [
+    target,
+    job,
+  ] of /** @type {[Record<string, unknown>, string | undefined][]} */ ([
+    [{}, "other"],
+    [{ head: "iter/y" }, "plexus-dev"],
+    [{ repo: "example-org/lib" }, "plexus-dev"],
+    [{}, undefined],
+  ])) {
+    const f = await submitPr(h, target, job);
+    assert.equal(f.state, "submitted", JSON.stringify(target));
+    assert.equal(f.awaiting, "user");
+  }
+  // A later push to the same branch also counts the earlier one.
+  h.plexus.send_policy.github = {
+    mode: "ask",
+    auto_when: [{ ...RULE, require: ["pushed_by_job"] }],
+  };
+  assert.equal((await submitPush(h, {}, "plexus-dev")).state, "sent");
+  assert.equal(
+    (await submitPush(h, { branch: "iter/z" }, "plexus-dev")).state,
+    "submitted",
+  );
 });

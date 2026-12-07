@@ -23,7 +23,7 @@ import {
   stateEvent,
   transition,
 } from "./approval.js";
-import { autoRuleFor } from "./auto-when.js";
+import { autoRuleFor, ownershipConditions } from "./auto-when.js";
 import {
   actionDefs,
   checkDraft,
@@ -488,10 +488,16 @@ export function createOutboxHandlers(deps) {
           const outlet = sendPolicyFor(config, row.integration);
           let policy = sendModeFor(config, row.integration, row.action);
           // An auto_when rule only loosens, and only when the mode is not auto.
+          const draft = draftOf(row);
           const rule =
             policy === "auto"
               ? null
-              : autoRuleFor(outlet, draftOf(row), tx.nowMs);
+              : autoRuleFor(
+                  outlet,
+                  draft,
+                  tx.nowMs,
+                  ownershipConditions(tx.db, row.integration, draft),
+                );
           if (rule) policy = "auto";
           const fixed = {
             policy,
