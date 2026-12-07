@@ -32,7 +32,7 @@ An action is one outward operation: an integration, an action name, a target and
 Carry a code change through to a pull request that is green and mergeable.
 
 1. Branch from `origin/main`, not the local `main`, which can be stale. Merge `origin/main` into the branch before the first push if it is behind.
-2. Commit, submit the `push`, then the `pr.create`, as above. Wait for each `sent` notice before the next step.
+2. Commit, submit the push, then the pull request, as above. Wait for each `sent` notice before the next step.
 3. Read the pull request: `ref.get` on its ref returns `detail: {checks, head_sha, mergeable}`, where `checks` is `passing`, `failing`, `running` or `none`, and `mergeable` is `clean`, `conflicting`, `behind`, `blocked` or `unknown`. `gh pr checks <n>` and `gh pr view <n> --json mergeable,mergeStateStatus` are reads and are allowed. CI takes minutes: wait with an until-loop, not repeated short sleeps.
 4. If a check fails, read its log, fix the cause, commit and push again. If `mergeable` is `behind` or `conflicting`, merge `origin/main` into the branch, resolve conflicts, run the tests, commit and push again. Never rebase, never `git reset --hard`, never bare `git stash`: the push action never force-pushes.
 5. A job in `checks: running` or `mergeable: unknown` is not a result. Read again later.
