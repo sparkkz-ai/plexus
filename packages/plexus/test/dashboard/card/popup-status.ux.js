@@ -93,6 +93,14 @@ test("ux:UX-board-popup-03 the popup's type select lists the job types and chang
   if (!ux) return;
   const { page, baseUrl } = ux;
   await ok(ux, "job.create", { id: "a", title: "Job a", type: "alert" });
+  // The card Log renderer appends "created" after job.create returns and
+  // changes the job's rev; a popup that loaded the earlier rev would send a
+  // stale expect_rev and get a conflict.
+  await waitFor(
+    async () =>
+      (await ok(ux, "job.show", { id: "a" })).sections.Log.includes("created"),
+    "a's Log renders",
+  );
   await page.goto(`${baseUrl}/#/board`);
   await page.goto(`${baseUrl}/#/card/job:a`);
   const select = page.getByTestId("popup").getByRole("combobox", {
