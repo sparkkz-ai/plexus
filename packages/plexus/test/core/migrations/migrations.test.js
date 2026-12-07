@@ -108,6 +108,7 @@ async function formatOneFolders(t, opts = {}) {
   await commitFile(dataDir, REPORT_2, REPORT_2_TEXT, "seed report 2");
   const dbPath = path.join(dataDir, ".plexus", "state.db");
   await openStateDb({ dbPath, clock, idGenerator: ids }).close();
+  withDb(dbPath, (db) => db.exec("PRAGMA user_version = 1"));
   const gitConfig = path.join(rootDir, "empty-gitconfig");
   await fs.writeFile(gitConfig, "");
   const gitEnv = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: gitConfig };
@@ -470,10 +471,10 @@ test("behaviour:MG-06 a database at another format than plexus.yaml refuses star
   const h = await openServerHarness(t);
   await fs.writeFile(
     path.join(h.configDir, "plexus.yaml"),
-    "format_version: 2\nmigrations: [0001-initial, 0002-report-context-pct]\ngit_commits: true\n",
+    "format_version: 3\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-later]\ngit_commits: true\n",
   );
   /** @param {any} ctx */
-  const atTwo = (ctx) => migrate({ ...ctx, formatVersion: 2, steps: [] });
+  const atTwo = (ctx) => migrate({ ...ctx, formatVersion: 3, steps: [] });
   await assert.rejects(h.start({ migrate: atTwo }), (err) => {
     const e = /** @type {any} */ (err);
     assert.equal(e.name, "StartupError");
@@ -481,9 +482,9 @@ test("behaviour:MG-06 a database at another format than plexus.yaml refuses star
     assert.equal(e.check, "format_version");
     assert.equal(e.cause.code, "invalid");
     assert.deepEqual(e.cause.details, {
-      format_version: 2,
-      server_format_version: 2,
-      user_version: 1,
+      format_version: 3,
+      server_format_version: 3,
+      user_version: 2,
     });
     return true;
   });
@@ -538,7 +539,7 @@ test("plan:OP-2-2 a fresh folder with no state.db starts and gets one", async (t
   await server.close();
   assert.equal(
     withDb(path.join(h.dataDir, ".plexus", "state.db"), userVersion),
-    1,
+    2,
   );
 });
 

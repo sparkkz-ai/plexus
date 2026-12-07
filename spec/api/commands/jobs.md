@@ -238,14 +238,14 @@ Example:
 
 ## ref.get
 
-Title, state and url of refs, from ref_cache or the integration.
+Title, state, url and integration extras of refs, from ref_cache or the integration.
 
-One item per input ref, in input order. A ref whose integration fails has error set and the cached values, if any. A row seeded by inbox.accept (fetched_at 0) is fetched again, and keeps the seeded url when the integration gives none.
+One item per input ref, in input order. A ref whose integration fails has error set and the cached values, if any. A row seeded by inbox.accept (fetched_at 0) is fetched again, and keeps the seeded url when the integration gives none. `detail` is the integration's own object, or null: for a GitHub pull request that is open or draft it holds `checks`, `head_sha` and `mergeable` (plugin spec `integration.md` section 5, refs); rows cached before an upgrade have null until the next refresh.
 
 Example:
 
 ```json
-{ "input": { "refs": [ { "system": "github", "kind": "pr", "id": "example-org/app#412", "role": "primary" } ] }, "output": { "items": [ { "ref": { "system": "github", "kind": "pr", "id": "example-org/app#412", "role": "primary" }, "title": "Node 22", "state": "open", "url": "https://github.com/example-org/app/pull/412", "parent": null, "attention": null, "fetched": "2027-03-03T10:40:00+00:00", "error": null } ] } }
+{ "input": { "refs": [ { "system": "github", "kind": "pr", "id": "example-org/app#412", "role": "primary" } ] }, "output": { "items": [ { "ref": { "system": "github", "kind": "pr", "id": "example-org/app#412", "role": "primary" }, "title": "Node 22", "state": "open", "url": "https://github.com/example-org/app/pull/412", "parent": null, "attention": null, "detail": { "checks": "passing", "head_sha": "3f9c2a1e5b7d", "mergeable": "clean" }, "fetched": "2027-03-03T10:40:00+00:00", "error": null } ] } }
 ```
 
 ## reminder.add

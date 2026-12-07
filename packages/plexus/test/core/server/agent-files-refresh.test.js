@@ -35,7 +35,7 @@ const agent = (id, kind) => ({
  * @param {string} host @param {string} runtime @param {string[]} plugins
  */
 const plexusYaml = (host, runtime, plugins) =>
-  `format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nhost: ${host}\nruntime: ${runtime}\nplugins:\n${plugins
+  `format_version: 2\nmigrations: [0001-initial, 0002-ref-cache-detail]\ngit_commits: true\nhost: ${host}\nruntime: ${runtime}\nplugins:\n${plugins
     .map((p) => `  - ${p}\n`)
     .join("")}`;
 

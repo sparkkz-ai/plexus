@@ -35,8 +35,8 @@ const JOB_ID = "node22";
 const PACKAGE_ID = "example-pack";
 const PLUGIN_ID = "integration-example";
 
-const PLEXUS_YAML = `format_version: 1
-migrations: [0001-initial]
+const PLEXUS_YAML = `format_version: 2
+migrations: [0001-initial, 0002-ref-cache-detail]
 host: fake
 runtime: fake
 plugins: [host-fake, runtime-fake]
@@ -401,17 +401,17 @@ test("plan:OP-3a-2 node: 22.13 or later passes", async (t) => {
   }
 });
 
-test("plan:OP-3a-3 format_version: user_version 1 and format_version 2 (MG-06)", async (t) => {
+test("plan:OP-3a-3 format_version: user_version 2 and format_version 3 (MG-06)", async (t) => {
   const f = await install(t);
   await fs.writeFile(
     path.join(f.configDir, "plexus.yaml"),
-    PLEXUS_YAML.replace("format_version: 1", "format_version: 2"),
+    PLEXUS_YAML.replace("format_version: 2", "format_version: 3"),
   );
   const r = await f.run();
   const found = of(r, "format_version");
   assert.ok(found.length >= 1);
   assert.ok(found.every((x) => x.severity === "error"));
-  assert.ok(found.some((x) => /user_version 1/.test(x.message)));
+  assert.ok(found.some((x) => /user_version 2/.test(x.message)));
   assert.equal(r.ok, false);
 });
 
@@ -585,7 +585,7 @@ test("plan:OP-3a-12 the CLI's default offline doctor runs the checks asked for",
   const f = await install(t);
   await fs.writeFile(
     path.join(f.configDir, "plexus.yaml"),
-    PLEXUS_YAML.replace("format_version: 1", "format_version: 2"),
+    PLEXUS_YAML.replace("format_version: 2", "format_version: 3"),
   );
   let stdout = "";
   const code = await runCli(["--json", "doctor", "--only", "format_version"], {

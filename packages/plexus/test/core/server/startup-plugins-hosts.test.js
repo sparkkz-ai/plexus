@@ -53,7 +53,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - host-other\n  - host-idle\n  - runtime-fake\n",
+      "format_version: 2\nmigrations: [0001-initial, 0002-ref-cache-detail]\ngit_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - host-other\n  - host-idle\n  - runtime-fake\n",
       "seed",
     );
     await seedLiveSession(h, "01HZZZZZZZZZZZZZZZZZZZZZZ3", "host-other");
@@ -82,7 +82,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 1\nmigrations: [0001-initial]\ngit_commits: true\nhost: fake\nruntime: dead\nplugins:\n  - host-fake\n  - runtime-dead\n",
+      "format_version: 2\nmigrations: [0001-initial, 0002-ref-cache-detail]\ngit_commits: true\nhost: fake\nruntime: dead\nplugins:\n  - host-fake\n  - runtime-dead\n",
       "seed",
     );
     const server = await h.start({

@@ -407,6 +407,15 @@ function fakePlugins() {
                   state: "open",
                   url: `https://github.com/${r.id}`,
                   attention: { reason: "review requested" },
+                  ...(r.id === "o/a#1"
+                    ? {
+                        detail: {
+                          checks: "passing",
+                          head_sha: "3f9c2a1e",
+                          mergeable: "clean",
+                        },
+                      }
+                    : {}),
                 },
           ),
         };
@@ -817,6 +826,7 @@ test(
       url: "https://github.com/o/a#1",
       parent: null,
       attention: "review requested",
+      detail: { checks: "passing", head_sha: "3f9c2a1e", mergeable: "clean" },
       fetched: "2027-03-03T10:02:00+00:00",
       error: null,
     });
@@ -839,6 +849,11 @@ test(
     const cached = await h.ok("ref.get", { refs: [r("github", "o/a#1")] });
     assert.equal(plugins.calls.length, 0);
     assert.equal(cached.items[0].fetched, "2027-03-03T10:02:00+00:00");
+    assert.deepEqual(cached.items[0].detail, {
+      checks: "passing",
+      head_sha: "3f9c2a1e",
+      mergeable: "clean",
+    });
     // refresh bypasses it; a failure keeps the cached values.
     plugins.plugins["integration-github"].fail = true;
     const refreshed = await h.ok("ref.get", {
