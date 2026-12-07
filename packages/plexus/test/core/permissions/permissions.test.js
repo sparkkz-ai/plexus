@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { createPlugin } from "../../../plugins/runtime-claude-code/src/plugin.js";
 import {
   corePolicy,
@@ -23,6 +24,7 @@ import {
 import { fakeDef, setup } from "../supervisor/harness.js";
 
 const OPTS = { timeout: 60000 };
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROLES = [
   "orchestrator",
   "job_orchestrator",
@@ -182,11 +184,29 @@ test(
     }
     assert.equal(corePolicy("worker").length, 32);
     assert.throws(() => corePolicy("user"));
+    // A poll run's mcp_read: its servers join the MCP deny's except, and each
+    // tool is an {mcp, tool} allow. Other roles ignore it.
+    const reads = [
+      { server: "wiki", tools: ["search", "read_page"] },
+      { server: "plugin:chat:chat", tools: ["read"] },
+    ];
+    assert.deepEqual(corePolicy("poll", [], reads), [
+      ...ALL_DENY,
+      {
+        action: { mcp: "*", except: ["plexus", "wiki", "plugin:chat:chat"] },
+        effect: "deny",
+      },
+      { action: { mcp: "wiki", tool: "search" }, effect: "allow" },
+      { action: { mcp: "wiki", tool: "read_page" }, effect: "allow" },
+      { action: { mcp: "plugin:chat:chat", tool: "read" }, effect: "allow" },
+    ]);
+    for (const role of ROLES.filter((r) => r !== "poll"))
+      assert.deepEqual(corePolicy(role, [], reads), corePolicy(role), role);
   },
 );
 
 test(
-  "plan:SE-1c-2 no allow rule reaches the roles poll and reviewer",
+  "plan:SE-1c-2 no package allow reaches any role, and only mcp_read's {mcp, tool} allows reach poll and reviewer",
   OPTS,
   () => {
     const packages = [
@@ -194,13 +214,22 @@ test(
         id: "pkg-a",
         agent_policy: [
           { action: { write: "jobs/**" }, effect: "allow" },
+          { action: { mcp: "wiki", tool: "edit" }, effect: "allow" },
+          { action: { mcp: "wiki" }, effect: "allow" },
           { action: { shell: ["gh", "pr", "create"] }, effect: "deny" },
         ],
       },
     ];
+    const reads = [{ server: "wiki", tools: ["search"] }];
     for (const role of ["poll", "reviewer"]) {
-      const policy = corePolicy(role, packages);
-      assert.deepEqual(withEffect(policy, "allow"), [], role);
+      const policy = corePolicy(role, packages, reads);
+      assert.deepEqual(
+        withEffect(policy, "allow"),
+        role === "poll"
+          ? [{ action: { mcp: "wiki", tool: "search" }, effect: "allow" }]
+          : [],
+        role,
+      );
       assert.ok(
         policy.some((r) => r.effect === "deny" && r.action.shell?.[0] === "gh"),
       );
@@ -525,7 +554,7 @@ test(
 );
 
 test(
-  "plan:POLL-MCP-2 allow_mcp reaches the runtime for role poll only, and each list has its own launch file",
+  "plan:POLL-MCP-2 mcp_read becomes MCP rules for role poll only, and each list has its own launch file",
   OPTS,
   async (t) => {
     const s = await setup(t, { plugins: [fakeDef("runtime")] });
@@ -540,25 +569,26 @@ test(
     const pa = await h.perms.permissionsFor({
       runtime,
       role: "poll",
-      allow_mcp: a,
+      mcp_read: a,
     });
     const pb = await h.perms.permissionsFor({
       runtime,
       role: "poll",
-      allow_mcp: b,
+      mcp_read: b,
     });
     const none = await h.perms.permissionsFor({ runtime, role: "poll" });
     const worker = await h.perms.permissionsFor({
       runtime,
       role: "worker",
-      allow_mcp: a,
+      mcp_read: a,
     });
 
     const [ca, cb, cn, cw] = permissionsParams();
-    assert.deepEqual(ca.allow_mcp, a);
-    assert.deepEqual(cb.allow_mcp, b);
-    assert.equal("allow_mcp" in cn, false);
-    assert.equal("allow_mcp" in cw, false, "only role poll receives allow_mcp");
+    assert.deepEqual(ca.policy, corePolicy("poll", [], a));
+    assert.deepEqual(cb.policy, corePolicy("poll", [], b));
+    assert.deepEqual(cn.policy, corePolicy("poll"));
+    assert.deepEqual(cw.policy, corePolicy("worker"), "only role poll");
+    for (const c of [ca, cb, cn, cw]) assert.equal("allow_mcp" in c, false);
 
     assert.notEqual(pa.permission_argv[1], pb.permission_argv[1]);
     assert.notEqual(pa.permission_argv[1], none.permission_argv[1]);
@@ -575,8 +605,48 @@ test(
     const again = await h.perms.permissionsFor({
       runtime,
       role: "poll",
-      allow_mcp: a,
+      mcp_read: a,
     });
     assert.deepEqual(again.permission_argv, pa.permission_argv);
+  },
+);
+
+test(
+  "plan:POLL-MCP-3 a poll schedule's mcp_read gives the same Claude Code files through the policy as it did through allow_mcp",
+  OPTS,
+  async () => {
+    // The golden file is the runtime's output for this input before the
+    // change, when the list reached the runtime as the parameter allow_mcp.
+    const golden = JSON.parse(
+      await fs.readFile(
+        path.join(HERE, "fixtures", "poll-mcp-read.golden.json"),
+        "utf8",
+      ),
+    );
+    const reads = [
+      { server: "kit-project", tools: ["get_issue", "list_issues"] },
+      { server: "kit-home", tools: ["search"] },
+    ];
+    const home = path.join(
+      HERE,
+      "..",
+      "..",
+      "plugins",
+      "runtime-claude-code",
+      "home",
+    );
+    const plugin = createPlugin({ homedir: () => home, env: {} });
+    await plugin.init({ config: {} });
+    const r = await plugin.permissions({
+      role: "poll",
+      policy: corePolicy("poll", [], reads),
+      plexus_command: [...PLEXUS_COMMAND],
+      mcp_command: [...MCP_COMMAND],
+      data_dir: "/kit/data",
+      config_dir: "/kit/config",
+      cache_dir: "/kit/cache",
+    });
+    assert.equal(r.ok, true);
+    assert.deepEqual({ launch: r.launch, folder: r.folder }, golden);
   },
 );

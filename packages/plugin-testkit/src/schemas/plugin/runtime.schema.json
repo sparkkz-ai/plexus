@@ -58,11 +58,12 @@
     },
     "folder": {"enum": ["data", "config", "cache"], "default": "data", "description": "The folder a path glob is relative to; cache is cache_dir, Plexus's folder in the OS cache folder"},
     "action": {
-      "description": "Abstract action. shell: a command prefix; mcp: a server name or *; write, read: a path glob relative to folder; read_secret_store: the OS secret store tools",
+      "description": "Abstract action. shell: a command prefix; mcp: * (every server, with except) or one server as the harness names it, with an optional tool; write, read: a path glob relative to folder; read_secret_store: the OS secret store tools",
       "type": "object",
       "oneOf": [
         {"required": ["shell"], "properties": {"shell": {"type": "array", "items": {"type": "string"}, "minItems": 1}}, "additionalProperties": false},
-        {"required": ["mcp"], "properties": {"mcp": {"type": "string"}, "except": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false},
+        {"required": ["mcp"], "properties": {"mcp": {"const": "*"}, "except": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false},
+        {"required": ["mcp"], "properties": {"mcp": {"type": "string", "minLength": 1, "not": {"const": "*"}}, "tool": {"type": "string", "minLength": 1}}, "additionalProperties": false},
         {"required": ["write"], "properties": {"write": {"type": "string", "minLength": 1}, "folder": {"$ref": "#/$defs/folder"}}, "additionalProperties": false},
         {"required": ["read"], "properties": {"read": {"type": "string", "minLength": 1}, "folder": {"$ref": "#/$defs/folder"}}, "additionalProperties": false},
         {"required": ["read_secret_store"], "properties": {"read_secret_store": {"const": true}}, "additionalProperties": false}
@@ -88,10 +89,7 @@
         "mcp_command": {"type": "array", "items": {"type": "string"}, "description": "argv that starts the Plexus MCP server"},
         "data_dir": {"type": "string"},
         "config_dir": {"type": "string"},
-        "cache_dir": {"type": "string", "description": "<OS cache dir>/plexus: scratch/ and the session token cache sessions/"},
-        "allow_mcp": {"type": "array", "description": "Role poll only: MCP read tools the agent-run source declares",
-          "items": {"type": "object", "required": ["server", "tools"], "additionalProperties": false,
-            "properties": {"server": {"type": "string"}, "tools": {"type": "array", "items": {"type": "string"}, "minItems": 1}}}}
+        "cache_dir": {"type": "string", "description": "<OS cache dir>/plexus: scratch/ and the session token cache sessions/"}
       }
     },
     "permissionsResult": {

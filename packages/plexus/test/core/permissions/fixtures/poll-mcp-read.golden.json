@@ -1,0 +1,27 @@
+{
+  "launch": {
+    "files": [
+      {
+        "name": "settings.json",
+        "content": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Read\",\n      \"Glob\",\n      \"Grep\",\n      \"Bash(plexus:*)\",\n      \"mcp__plexus\",\n      \"mcp__plugin_plexus_plexus\",\n      \"mcp__kit-project__get_issue\",\n      \"mcp__kit-project__list_issues\",\n      \"mcp__kit-home__search\"\n    ],\n    \"deny\": [\n      \"Edit(//kit/config/**)\",\n      \"Edit(//kit/data/.git/**)\",\n      \"Edit(//kit/data/.gitignore)\",\n      \"Edit(//kit/data/.plexus/**)\",\n      \"Edit(//kit/data/STATE.md)\",\n      \"Edit(//kit/data/actions/**)\",\n      \"Edit(//kit/data/journal/**)\",\n      \"Edit(//kit/data/jobs/*/job.md)\",\n      \"Edit(//kit/data/jobs/*/charter.md)\",\n      \"Edit(//kit/data/jobs/*/history.md)\",\n      \"Edit(//kit/data/jobs/*/runs/*/brief.md)\",\n      \"Edit(//kit/data/jobs/*/runs/*/report.md)\",\n      \"Edit(//kit/data/jobs/*/runs/*/run.json)\",\n      \"Edit(//kit/data/archive/*/*/job.md)\",\n      \"Edit(//kit/data/archive/*/*/charter.md)\",\n      \"Edit(//kit/data/archive/*/*/history.md)\",\n      \"Edit(//kit/data/archive/*/*/runs/*/brief.md)\",\n      \"Edit(//kit/data/archive/*/*/runs/*/report.md)\",\n      \"Edit(//kit/data/archive/*/*/runs/*/run.json)\",\n      \"Read(//kit/data/.plexus/agent.token)\",\n      \"Read(//kit/cache/sessions/**)\",\n      \"Bash(security find-generic-password:*)\",\n      \"Bash(security find-internet-password:*)\",\n      \"Bash(security dump-keychain:*)\",\n      \"Bash(secret-tool lookup:*)\",\n      \"Bash(cmdkey:*)\",\n      \"Bash(git push:*)\",\n      \"Bash(plexus open:*)\",\n      \"Bash(plexus init:*)\",\n      \"Bash(plexus restore:*)\",\n      \"Bash(plexus uninstall:*)\",\n      \"Bash(plexus start --break-lock:*)\",\n      \"Edit(//**)\"\n    ],\n    \"ask\": []\n  }\n}\n"
+      },
+      {
+        "name": "mcp.json",
+        "content": "{\n  \"mcpServers\": {\n    \"plexus\": {\n      \"command\": \"plexus\",\n      \"args\": [\n        \"mcp\"\n      ]\n    },\n    \"kit-project\": {\n      \"command\": \"kit-project\"\n    },\n    \"kit-home\": {\n      \"command\": \"kit-home\"\n    }\n  }\n}\n"
+      }
+    ],
+    "argv": [
+      "--settings",
+      "{file:settings.json}",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{file:mcp.json}"
+    ]
+  },
+  "folder": [
+    {
+      "path": ".claude/settings.local.json",
+      "content": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Read\",\n      \"Glob\",\n      \"Grep\",\n      \"Bash(plexus:*)\",\n      \"mcp__plexus\",\n      \"mcp__plugin_plexus_plexus\",\n      \"mcp__kit-project__get_issue\",\n      \"mcp__kit-project__list_issues\",\n      \"mcp__kit-home__search\"\n    ],\n    \"deny\": [\n      \"Edit(//kit/config/**)\",\n      \"Edit(//kit/data/.git/**)\",\n      \"Edit(//kit/data/.gitignore)\",\n      \"Edit(//kit/data/.plexus/**)\",\n      \"Edit(//kit/data/STATE.md)\",\n      \"Edit(//kit/data/actions/**)\",\n      \"Edit(//kit/data/journal/**)\",\n      \"Edit(//kit/data/jobs/*/job.md)\",\n      \"Edit(//kit/data/jobs/*/charter.md)\",\n      \"Edit(//kit/data/jobs/*/history.md)\",\n      \"Edit(//kit/data/jobs/*/runs/*/brief.md)\",\n      \"Edit(//kit/data/jobs/*/runs/*/report.md)\",\n      \"Edit(//kit/data/jobs/*/runs/*/run.json)\",\n      \"Edit(//kit/data/archive/*/*/job.md)\",\n      \"Edit(//kit/data/archive/*/*/charter.md)\",\n      \"Edit(//kit/data/archive/*/*/history.md)\",\n      \"Edit(//kit/data/archive/*/*/runs/*/brief.md)\",\n      \"Edit(//kit/data/archive/*/*/runs/*/report.md)\",\n      \"Edit(//kit/data/archive/*/*/runs/*/run.json)\",\n      \"Read(//kit/data/.plexus/agent.token)\",\n      \"Read(//kit/cache/sessions/**)\",\n      \"Bash(security find-generic-password:*)\",\n      \"Bash(security find-internet-password:*)\",\n      \"Bash(security dump-keychain:*)\",\n      \"Bash(secret-tool lookup:*)\",\n      \"Bash(cmdkey:*)\",\n      \"Bash(git push:*)\",\n      \"Bash(plexus open:*)\",\n      \"Bash(plexus init:*)\",\n      \"Bash(plexus restore:*)\",\n      \"Bash(plexus uninstall:*)\",\n      \"Bash(plexus start --break-lock:*)\",\n      \"Edit(//**)\"\n    ],\n    \"ask\": []\n  },\n  \"enableAllProjectMcpServers\": false\n}\n"
+    }
+  ]
+}

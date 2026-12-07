@@ -399,7 +399,7 @@ Names this unit defines that other units use as written here. Names owned by the
 | fail codes `unsupported`, `invalid`, `not_found`, `conflict`, `unauthorized`, `rate_limited`, `unavailable`, `refused`, `internal`; server-only `timeout`, `crashed`, `disabled` | Plugin result codes and their registry mapping (4.3) | here, API spec |
 | plugin states `stopped`, `starting`, `ready`, `failed`, `disabled` | Supervisor states | here, API (`Plugin`), behaviour, UX |
 | `PLEXUS_PLUGIN_ID`, `PLEXUS_PLUGIN_DIR`, `PLEXUS_PROTOCOL` | Plugin environment | here |
-| `.plexus/packages/<id>/`, `.plexus/logs/plugins/<id>.log`, `.plexus/permissions/<runtime id>/<role>/` (for a `poll` run with `allow_mcp`, `<role>/<first 12 hex of sha256 of the allow_mcp JSON>/`), `.plexus/cache/skills/<name>/` | Installed packages, plugin logs, written launch permission files, resolved skills | data spec (folder layout) |
+| `.plexus/packages/<id>/`, `.plexus/logs/plugins/<id>.log`, `.plexus/permissions/<runtime id>/<role>/` (for a `poll` run with `mcp_read`, `<role>/<first 12 hex of sha256 of the JSON of its MCP rules>/`), `.plexus/cache/skills/<name>/` | Installed packages, plugin logs, written launch permission files, resolved skills | data spec (folder layout) |
 | session names `plexus`, `<job>`, `<job>-r<run>`, `review-<short action id>`, `poll-<package>-<source>` | Host display names | host.md, behaviour |
 | renderer exports `tile`, `popup`, `chip(model, ui)`; `ui.h`, `ui.token`, `ui.link`; tokens `--px-<name>`; `ui/tokens.css`, `custom/ui/tokens.css` | Dashboard module contract | dashboard.md, UX |
 | card kind grammar `job:`, `inbox:`, `action:`, `ref:` | Contribution matching | dashboard.md, UX |
