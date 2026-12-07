@@ -1,4 +1,5 @@
 integration-jira:
   base_url: https://tracker.example.com
   me: me@example.com
+  auth: bearer
   projects: [ABC, DEF]

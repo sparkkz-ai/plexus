@@ -56,6 +56,8 @@ const isoSecond = (ms) =>
 const isObject = (v) =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 
+const EMAIL = /^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/;
+
 /** @param {string} reason @param {string} field */
 const invalid = (reason, field) => ({
   ok: false,
@@ -173,20 +175,26 @@ export function createPlugin(deps = {}) {
   let keyText = null;
   let me = "";
 
-  /** `<email>:<api token>` is Jira Cloud (Basic), anything else a Data Center token (Bearer). */
-  const cloud = () => token.includes(":");
+  /** `basic` is Jira Cloud (email and API token); `bearer` is a Data Center personal access token. */
+  let auth = "basic";
+  /** Jira Cloud has `/search/jql` with page tokens; Data Center has `/search` with offsets. */
+  const cloud = () => auth === "basic";
   const now = deps.now ?? Date.now;
   /** The user's own identifiers, lower case, from `config.me` and `/myself`. @type {Set<string>} */
   const identities = new Set();
+
+  /** `<me>:<token>`, or the token unchanged when it already holds `<email>:<token>`. */
+  const authorization = () =>
+    auth === "bearer"
+      ? `Bearer ${token}`
+      : `Basic ${Buffer.from(token.includes(":") ? token : `${me}:${token}`).toString("base64")}`;
 
   /** @param {Ctx} ctx @param {string} path a path under the REST API */
   function request(ctx, path) {
     return ctx.http(`${base}${API_PATH}${path}`, {
       method: "GET",
       headers: {
-        authorization: cloud()
-          ? `Basic ${Buffer.from(token).toString("base64")}`
-          : `Bearer ${token}`,
+        authorization: authorization(),
         accept: "application/json",
       },
     });
@@ -508,6 +516,14 @@ export function createPlugin(deps = {}) {
           )
         : null;
       me = typeof config.me === "string" ? config.me : "";
+      if (
+        config.auth !== undefined &&
+        config.auth !== "basic" &&
+        config.auth !== "bearer"
+      ) {
+        return invalid("auth must be basic or bearer", "/config/auth");
+      }
+      auth = config.auth === "bearer" ? "bearer" : "basic";
       identities.clear();
       if (me) identities.add(me.toLowerCase());
       const secret = params?.secrets?.tracker_token;
@@ -518,6 +534,12 @@ export function createPlugin(deps = {}) {
           code: "unauthorized",
           reason: "the secret tracker_token is not set",
         };
+      }
+      if (auth === "basic" && !token.includes(":") && !EMAIL.test(me)) {
+        return invalid(
+          "me must be an email address when auth is basic (or set auth to bearer)",
+          "/config/me",
+        );
       }
       try {
         const res = await request(ctx, "/myself");

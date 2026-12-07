@@ -257,7 +257,7 @@ A search that is switched off reports nothing, and the inbox keeps what it broug
 
 ## Jira
 
-`integration-jira` is for a Jira-like tracker: it resolves issue refs (so a ticket's title links to its issue), polls for issues assigned to you and for changes to issues tracked by open jobs (assigned, status changed, commented by someone else), and has the action shapes. It is off by default and sending is not complete. A token of the form `<email>:<api token>` is Jira Cloud; any other token is a Data Center personal access token. Its settings are `base_url`, `me`, `projects` and `assigned_query`, and its token is the secret `tracker_token`. Treat it as a starting point for your own tracker plugin (see the [plugin author guide](plugin-author-guide.md)).
+`integration-jira` is for a Jira-like tracker: it resolves issue refs (so a ticket's title links to its issue), polls for issues assigned to you and for changes to issues tracked by open jobs (assigned, status changed, commented by someone else), and has the action shapes. It is off by default and sending is not complete. With `auth: basic` (the default, Jira Cloud) it sends `me`, which must be your email address, and the secret `tracker_token`, your API token, as Basic authentication; a `tracker_token` already in the form `<email>:<api token>` is used unchanged. With `auth: bearer` (Jira Data Center) it sends `tracker_token`, a personal access token, as a Bearer token. Its settings are `base_url`, `me`, `auth`, `projects` and `assigned_query`. Treat it as a starting point for your own tracker plugin (see the [plugin author guide](plugin-author-guide.md)).
 
 ## Useful flags
 
