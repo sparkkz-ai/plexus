@@ -1,3 +1,5 @@
 integration-github:
-  me: octo-me
+  accounts:
+    - { me: octo-me, owners: [example-org], token_secret: github_token }
+    - { me: octo-two, owners: [other-org], token_secret: github_token_2 }
   repos: [example-org/app, example-org/tools]

@@ -11,6 +11,17 @@ secrets:
   - {
       name: github_token,
       description: "Fine-grained token: contents read/write, pull requests read/write, issues read/write, checks read, commit statuses read",
+      required: false,
+    }
+  - {
+      name: github_token_2,
+      description: "Token for a second account in accounts (token_secret: github_token_2). Fine-grained token: contents read/write, pull requests read/write, issues read/write, checks read, commit statuses read",
+      required: false,
+    }
+  - {
+      name: github_token_3,
+      description: "Token for a third account in accounts (token_secret: github_token_3). Fine-grained token: contents read/write, pull requests read/write, issues read/write, checks read, commit statuses read",
+      required: false,
     }
 agent_policy:
   - { action: { shell: [gh, pr, create] }, effect: deny }
