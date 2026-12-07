@@ -17,6 +17,7 @@ import {
   probeHealth as defaultProbeHealth,
 } from "../server/lock.js";
 import {
+  activePluginSources,
   checkConfig,
   checkFormatVersion,
   checkGitUncommitted,
@@ -26,7 +27,6 @@ import {
   checkSize,
   checkStore,
   finding,
-  pluginSources,
   readGit,
   readInstall,
 } from "./checks.js";
@@ -221,7 +221,9 @@ export async function runDoctor(o) {
     const loaded = await loadSettings({
       configDir: o.configDir,
       env: o.env ?? {},
-      packageDefaults: pluginPackageDefaults(await pluginSources(packages)),
+      packageDefaults: pluginPackageDefaults(
+        await activePluginSources(plexus, packages),
+      ),
     });
     c.settings = loaded.settings;
     c.sources = loaded.sources;

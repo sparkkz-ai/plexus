@@ -152,7 +152,7 @@ The config folder is small and is not measured.
 | `agent_mcp` | info | Each `access: write` grant ("`<role>` may call every tool of `<server>` without approval") and each read grant without `allow` ("tools `<server>` adds after its write list is written are allowed"). | — |
 | `config` | error | Effective settings validate, and each `plugins.<id>` value validates against its plugin schema. Output lists each value's layer. | `Edit <layer file>: <key>` |
 | `config` | info | `git_commits` is false. | — |
-| `config` | warn | Keys under `plugins.` for a plugin that is not installed. | `Edit <layer file>: <key>` |
+| `config` | warn | Keys under `plugins.` for a plugin that is neither in an installed package nor in an enabled first-party package. | `Edit <layer file>: <key>` |
 | `format_version` | error | `format_version` equals the CLI's. | `Upgrade Plexus`, or `plexus restart` to migrate |
 | `format_version` | error | `migrations` lists every step up to `format_version`, in order. | none (report a bug) |
 | `format_version` | error | `user_version` equals `format_version`. | `Restore the matching database snapshot from .plexus/backups/` |

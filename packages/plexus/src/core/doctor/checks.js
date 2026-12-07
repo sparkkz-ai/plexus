@@ -21,7 +21,11 @@ import { loadSteps } from "../migrations/index.js";
 import { secretName } from "../packages/validate.js";
 import { validate } from "../schemas/index.js";
 import { secretAccount, USER_TOKEN } from "../secrets/store.js";
-import { installedPackages } from "../server/assembly.js";
+import {
+  activePackages,
+  firstPartyPackages,
+  installedPackages,
+} from "../server/assembly.js";
 import { measureSize, sizeFinding } from "../storage/size.js";
 import { FORMAT_VERSION, stateDbPath } from "../store/state/index.js";
 import { GITIGNORE_LINES } from "../store/write.js";
@@ -518,6 +522,18 @@ export async function pluginSources(packages) {
 }
 
 /**
+ * The plugins of the installed packages and the enabled first-party packages
+ * with their config schemas.
+ * @param {Record<string, any> | undefined} plexus
+ * @param {CheckContext["packages"]} packages
+ */
+export async function activePluginSources(plexus, packages) {
+  return pluginSources(
+    activePackages(await firstPartyPackages(plexus), packages),
+  );
+}
+
+/**
  * The key in a `<layer>: <key> <message>` config error.
  * @param {string} message
  * @param {string} layer
@@ -572,7 +588,7 @@ export async function checkConfig(c, settingsError) {
   const { plugins, findings } = pluginSettings({
     settings: c.settings,
     sources: c.sources,
-    plugins: await pluginSources(c.packages),
+    plugins: await activePluginSources(c.plexus, c.packages),
   });
   for (const p of plugins.values()) {
     if (p.ok || !p.error) continue;
