@@ -23,7 +23,14 @@ const PLAIN = new Set([
   "setup",
 ]);
 /** Routes with one parameter. */
-const WITH_PARAM = new Set(["card", "action", "settings", "proposal", "cmd"]);
+const WITH_PARAM = new Set([
+  "card",
+  "action",
+  "settings",
+  "proposal",
+  "cmd",
+  "mailbox",
+]);
 
 /**
  * @typedef {object} Route

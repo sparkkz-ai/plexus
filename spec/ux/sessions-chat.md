@@ -37,7 +37,7 @@ Route `#/sessions`, with optional filters `?job=<id>`, `?state=live`. Data: `ses
 | State | `state`: `starting`, `live`, `ended`, `lost` | `lost` in `--px-warn` |
 | Host | `host`, the host plugin id | `host_ref` is opaque and is not shown |
 | Started | `started`, and `ended` for ended sessions | |
-| Unread | `unacked`: messages in the session's box (and its role box, for a lease holder) after the acknowledged position | A session with `delivery_overdue` true shows "a message is overdue (not acknowledged for <delivery.overdue_after>)" in `--px-danger` |
+| Unread | `unacked`: messages in the session's box (and its role box, for a lease holder) after the acknowledged position | A session with `delivery_overdue` true shows "a message is overdue (not acknowledged for <delivery.overdue_after>)" in `--px-danger`, followed by the controls Read and Mark read for `session:<id>` (§1.5) |
 | Runs | `run.list`: `job`, `run`, `status` (`planned`, `running`, `done`, `partial`, `failed`, `abandoned`), `tier`, `session`, `created`, `ended`; the report's `result` from `run.show {job, run}` on demand | |
 
 The default filter is `state=live`; "All" shows ended and lost sessions as `session.list` returns them.
@@ -55,6 +55,15 @@ The server wakes a recipient of an unacknowledged message at 1, 5 and 15 minutes
 Coordinator sessions (orchestrator, job orchestrator) have no Release button in v1: ending a coordinator is a host action, and takeover is a lease change made by the new session (`session.takeover`).
 
 The `orchestrator` role row has the button **Start orchestrator** while no live session holds the role (the same button and states as in the chat panel, §2.5).
+
+### 1.5 Reading a mailbox
+
+The overdue line of a session and each `failed_delivery` row of the Needs-you page carry two controls for the mailbox (`session:<id>` or `role:<name>`):
+
+- **Read** opens `#/mailbox/<box>`, a popup (`README.md` §2). It lists `mail.read {box, include_acked: false}` in seq order: for each message the sender, kind, subject, age and body. A body is external content: it is shown as text inside a box headed "External content from <sender>", never as HTML. The popup has Mark read and, with no unread message, reads "No unread messages."
+- **Mark read** calls `mail.ack {box, upto}` with the highest `seq` listed, with no confirm (as "Mark all read" in the chat panel), then toasts "Marked read: <box>". Used on a row or line, it first calls `mail.read {box, include_acked: false}` for that seq. A box with no unread message is not acknowledged. The needs-you item and the overdue line go on the next `board.show` or `session.list`.
+
+The user credential may read and acknowledge any mailbox (`behaviour/mailbox.md`, the box rule).
 
 ### 1.4 States
 
@@ -155,3 +164,4 @@ UX-sessions-chat-12. Given a session that holds the lease, then Start orchestrat
 UX-sessions-chat-13. Given no lease holder, then the Sessions view's `orchestrator` role row offers Start orchestrator.
 UX-sessions-chat-14. Given a session that holds the lease, then the panel offers New orchestrator session: it confirms in plain words, shows the progress texts of §2.5, the stale-state warning when the result has it, and that the new session took over.
 UX-sessions-chat-15. Given a failed replace, then its reason shows and the button stays usable.
+UX-sessions-chat-16. Given a session with `delivery_overdue`, then its line has Read, which opens a popup listing the box's unread messages as text, and Mark read, which calls `mail.ack {box: session:<id>, upto}`; a message body with raw HTML is shown as text.

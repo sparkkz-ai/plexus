@@ -4,6 +4,7 @@
 
 import { openBackup } from "./backup.js";
 import { h } from "./dom.js";
+import { mailboxControls } from "./mailbox.js";
 import {
   groupItems,
   inlineAction,
@@ -56,6 +57,11 @@ function row(item, ctx) {
   /** @type {(Node | string)[]} */
   const controls = [];
   if (target) controls.push(h("a", { href: target }, openLabel(item.kind)));
+  if (item.kind === "failed_delivery" && item.id) {
+    controls.push(
+      ...mailboxControls(ctx, item.id, () => void ctx.board().catch(() => {})),
+    );
+  }
   if (act?.label === "Reply") {
     controls.push(
       h("button", { type: "button", onclick: () => ctx.openChat() }, "Reply"),
