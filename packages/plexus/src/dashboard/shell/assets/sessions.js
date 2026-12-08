@@ -5,6 +5,7 @@
 import { createStartOrchestrator } from "./chat/start-orchestrator.js";
 import { openDialog } from "./dialog.js";
 import { h, shortId } from "./dom.js";
+import { mailboxControls } from "./mailbox.js";
 import {
   canRelease,
   disabledHosts,
@@ -331,7 +332,12 @@ export const sessionsView = {
             h(
               "p",
               { class: "px-sessions-danger" },
-              `⚠ ${shortId(s.id)}: ${overdueText(data.overdueAfter)}`,
+              `⚠ ${shortId(s.id)}: ${overdueText(data.overdueAfter)} `,
+              ...mailboxControls(
+                ctx,
+                `session:${s.id}`,
+                () => void screen.refetch(),
+              ),
             ),
           );
         }

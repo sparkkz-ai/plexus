@@ -26,6 +26,7 @@ const FROM_USER_BOX = new Set(["question", "answer", "notice"]);
  * @property {number} seq
  * @property {string} from
  * @property {string} kind
+ * @property {string | null} [subject]
  * @property {string} body
  * @property {string | null} [job]
  * @property {string | null} [run]

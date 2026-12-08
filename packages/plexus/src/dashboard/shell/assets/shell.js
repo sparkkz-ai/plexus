@@ -17,6 +17,7 @@ import { createHeader } from "./header.js";
 import { inboxView } from "./inbox.js";
 import { globalAction, isTextField, SHORTCUTS } from "./keys.js";
 import { createLive } from "./live.js";
+import { mailboxView } from "./mailbox.js";
 import { needsYouView } from "./needs-you-view.js";
 import { outboxView } from "./outbox.js";
 import { proposalView } from "./proposals.js";
@@ -54,6 +55,7 @@ const views = new Map([
   ["settings", settingsView],
   ["cmd", cmdView],
   ["proposal", proposalView],
+  ["mailbox", mailboxView],
   ["setup", setupView],
 ]);
 const TITLES = /** @type {Record<string, string>} */ ({
@@ -63,6 +65,7 @@ const TITLES = /** @type {Record<string, string>} */ ({
   "needs-you": "Needs you",
   settings: "Settings",
   proposal: "Config proposal",
+  mailbox: "Mailbox",
   cmd: "Command",
   setup: "Setup",
 });

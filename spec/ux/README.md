@@ -42,6 +42,7 @@ The dashboard is one plain web page served by the server at `/`, for any browser
   #/outbox           Outbox list
     #/action/<id>      Approval view, a popup over the current screen
   #/sessions         Sessions and runs
+    #/mailbox/<box>    A mailbox's unread messages, a popup over the current screen
   #/needs-you        Needs-you page: every needs-you item, grouped by kind
   #/settings/<tab>   Settings: policy | plugins | credentials | storage | backup | doctor | board | proposals | appearance
     #/proposal/<id>    Config proposal view, a popup over the current screen
@@ -60,6 +61,7 @@ The dashboard is one plain web page served by the server at `/`, for any browser
 | Outbox | Header tab | `inbox-outbox.md` §2 |
 | Approval view | Outbox row; needs-you item; tray "Open in dashboard"; card popup action row; board Outbox card; link `#/action/<id>` (a popup over the screen it was opened from, over the Board when the link is opened directly); the tray's window mode is a page, not a popup | `inbox-outbox.md` §3 |
 | Sessions | Header tab; popup Sessions section; needs-you item `failed_delivery` | `sessions-chat.md` §1 |
+| Mailbox popup | The Read link of a `failed_delivery` row and of an overdue session line; link `#/mailbox/<box>` (a popup over the screen it was opened from, over the Board when the link is opened directly) | `sessions-chat.md` §1.5 |
 | Needs-you page | Header tab "Needs you"; header flag `⚑ n`; key `n`; link `#/needs-you` | §3.1 |
 | Chat panel | Header "Chat"; key `c`; needs-you item `question` (Reply) | `sessions-chat.md` §2 |
 | Settings | Header gear; needs-you items that point to a tab | `settings.md` §1 |
@@ -130,7 +132,7 @@ The Needs-you page (`#/needs-you`) lists them grouped by kind, in the order belo
 | `failed_send` | An action in state `failed` | error | Action id | Failed sends | "Review and retry": the approval view, which has Retry | — | Retry succeeds, or the action is discarded |
 | `proposal` | A config proposal in state `proposed` | warn | Proposal id | Config proposals | "Review": the proposal view | — | The proposal is applied or rejected |
 | `question` | Messages in the `user` box after its acknowledged position | warn | Message id | Questions | — | "Reply": opens the chat panel | The user acknowledges the box (`sessions-chat.md` §2.2) |
-| `failed_delivery` | A mailbox with a message not acknowledged within `delivery.overdue_after` (one item per mailbox; not the box of an ended session) | error | Mailbox (`session:<id>` or `role:<name>`) | Overdue messages | "Open": the Sessions view | — | The box's cursor covers the message, or its session ends |
+| `failed_delivery` | A mailbox with a message not acknowledged within `delivery.overdue_after` (one item per mailbox; not the box of an ended session) | error | Mailbox (`session:<id>` or `role:<name>`) | Overdue messages | "Open": the Sessions view | "Read": the mailbox popup (`sessions-chat.md` §1.5); "Mark read": `mail.read {box}` then `mail.ack {box, upto}` | The box's cursor covers the message, or its session ends |
 | `plugin` | A plugin failed, or disabled after crashes | error | Plugin id | Plugins | "Open": Settings > Plugins | "Restart" (`plugin.restart`) when the item's `command` is `plugin.restart`, "Enable" (`plugin.enable`) when it is `plugin.enable` | The plugin is `ready` |
 | `backup` | No backup, or the last one older than `backup.warn_after_days` | warn | none | Backup | "Open": Settings > Backup | "Back up now": the Back up now dialog of Settings > Backup (`settings.md` §1.5) | A backup succeeds |
 | `storage` | The data folder above `storage.warn_size_gb` | warn | none | Storage | "Open": Settings > Storage | — | Size under the threshold |
@@ -342,7 +344,7 @@ Every registry command the UI calls, by screen. A command not listed here is not
 | Card popup | `job.show`, `job.move`, `job.setFields`, `job.setSection`, `job.setCharter`, `job.decide`, `ref.get`, `run.show`, `outbox.list`, `reminder.list`, `reminder.add`, `reminder.done`, `mail.send`, `mail.read`, `file.open`, `jobType.list` |
 | Inbox | `inbox.list`, `inbox.show`, `inbox.accept`, `inbox.dismiss`, `inbox.restore`, `job.list`, `job.move`, `mail.send`, `schedule.list` |
 | Outbox, approval view | `outbox.list`, `outbox.show`, `outbox.catalog`, `outbox.edit`, `outbox.submit`, `outbox.discard`, `outbox.approve`, `outbox.reject`, `outbox.retry`, `policy.show`, `event.list`, `session.list` |
-| Needs-you page | `board.show`, `plugin.restart`, `plugin.enable`, `backup.create` |
+| Needs-you page | `board.show`, `plugin.restart`, `plugin.enable`, `backup.create`, `mail.read`, `mail.ack` |
 | Sessions, chat | `session.list`, `session.startOrchestrator`, `run.list`, `run.show`, `session.release`, `host.status`, `mail.read`, `mail.send`, `mail.ack` |
 | Settings | `policy.show`, `policy.set`, `outbox.catalog`, `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.restart`, `plugin.oauthStart`, `plugin.oauthStatus`, `plugin.oauthSignOut`, `schedule.list`, `package.list`, `package.inspect`, `package.add`, `package.remove`, `secret.list`, `secret.set`, `secret.delete`, `storage.report`, `storage.compactHistory`, `backup.create`, `doctor.run`, `config.show`, `config.set`, `custom.list`, `auth.signOut`, `auth.rotate`, `server.restart`, `host.status`, `file.open` |
 | Proposals | `config.listProposals`, `config.applyProposal`, `config.rejectProposal`, `config.show`, `config.set`, `event.list`, `file.open`, `session.list` |
@@ -406,3 +408,4 @@ UX-README-14. Given `prefers-reduced-motion: reduce`, then no animation runs.
 UX-README-15. Given a `hello` frame whose `api` differs from the page's, then the banner "Plexus was updated. [Reload]" shows.
 UX-README-16. Given enabled integrations with idle polls, then Refresh shows "Polling…", runs each poll once with `schedule.run`, ends when they have ended, and toasts the error of a poll that failed.
 UX-README-17. Given `approval`, `proposal`, `question` and `plugin` items, then the Needs-you page shows the groups Approvals, Config proposals, Questions and Plugins in that order; the approval's Review links to `#/action/<id>` and the proposal's to `#/proposal/<id>`; Restart on the plugin row calls `plugin.restart {id}` and the row goes when the item clears; Reply opens the chat panel.
+UX-README-18. Given a `failed_delivery` item, then its row has Read, which opens `#/mailbox/<box>`, and Mark read, which calls `mail.ack {box, upto}` with the highest unread `seq`, toasts "Marked read: <box>" and drops the row on the next `board.show`.

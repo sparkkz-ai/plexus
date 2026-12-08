@@ -10,6 +10,7 @@ import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 const ORCH = "01JQ7Y00000000000000000000";
 const JOBO = "01JQ8A00000000000000000000";
 const WORKER = "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D";
+const BOX = `session:${WORKER}`;
 
 /**
  * A full `Session` as `session.list` returns it.
@@ -129,6 +130,62 @@ test("ux:UX-sessions-chat-02 a role with no live holder is in --px-warn; an over
   );
   await overdue.waitFor();
   assert.equal(await hasColour(overdue, "--px-danger"), true);
+});
+
+test("ux:UX-sessions-chat-16 an overdue session line has Read, which lists the unread messages as text, and Mark read, which calls mail.ack", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const worker = session({
+    job: "node22",
+    run: "4",
+    unacked: 1,
+    delivery_overdue: true,
+  });
+  /** @type {unknown[]} */
+  const acks = [];
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "session.list": sessionList([worker], []),
+        "mail.read": async () => ({
+          items: [
+            {
+              id: "01JQ9M00000000000000000001",
+              box: BOX,
+              seq: 7,
+              from: "server",
+              kind: "notice",
+              subject: "A notice",
+              body: "<img src=x onerror=alert(1)> text",
+              job: null,
+              run: null,
+              created: "2026-01-01T08:02:00Z",
+              acked: false,
+            },
+          ],
+          next_cursor: null,
+        }),
+        "mail.ack": async (/** @type {unknown} */ args) => {
+          acks.push(args);
+          return { box: BOX, cursor: 7 };
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/sessions`);
+  const screen = page.getByTestId("screen");
+  await screen.getByRole("link", { name: "Read" }).click();
+  const popup = page.getByTestId("popup");
+  await popup.getByText("A notice").waitFor();
+  assert.equal(await popup.locator("img").count(), 0);
+  await popup.getByText("<img src=x onerror=alert(1)> text").waitFor();
+  await popup.getByRole("button", { name: "Close" }).click();
+
+  await screen.getByRole("button", { name: "Mark read" }).click();
+  await waitFor(() => acks.length === 1, "mail.ack to be called");
+  assert.deepEqual(acks, [{ box: BOX, upto: 7 }]);
 });
 
 test("ux:UX-sessions-chat-03 Release on a live worker confirms the worktree is kept and calls session.release; coordinators have none", {

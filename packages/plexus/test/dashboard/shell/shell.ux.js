@@ -9,6 +9,7 @@ import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 
 const ACTION_ID = "01JQ9D0000000000000000000A";
 const SESSION_ID = "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D";
+const BOX = `session:${SESSION_ID}`;
 
 /**
  * @typedef {{ kind: string, id: string | null, text: string, command: string | null }} Item
@@ -23,6 +24,28 @@ function boardShow(items, counter) {
   return async () => {
     if (counter) counter.count++;
     return { rev: 1, columns: [], needs_you: items() };
+  };
+}
+
+/**
+ * A full `Message` as `mail.read` returns it.
+ * @param {number} seq
+ * @param {Record<string, unknown>} [fields]
+ */
+function message(seq, fields = {}) {
+  return {
+    id: `01JQ9M00000000000000000${String(seq).padStart(3, "0")}`,
+    box: BOX,
+    seq,
+    from: "server",
+    kind: "notice",
+    subject: `Subject ${seq}`,
+    body: `Body ${seq}`,
+    job: null,
+    run: null,
+    created: "2026-01-01T08:02:00Z",
+    acked: false,
+    ...fields,
   };
 }
 
@@ -356,6 +379,73 @@ test("ux:UX-README-17 the Needs-you page groups items by kind with Open links an
     .getByRole("button", { name: "Reply" })
     .click();
   await page.getByTestId("chat-composer").waitFor();
+});
+
+test("ux:UX-README-18 a failed_delivery row has Read, which lists the unread messages as text, and Mark read, which acknowledges to the highest seq", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @type {Item[]} */
+  let items = [
+    {
+      kind: "failed_delivery",
+      id: BOX,
+      text: `2 unread messages are overdue in ${BOX}.`,
+      command: null,
+    },
+  ];
+  const messages = [
+    message(3, { body: "<b>raw</b> html", from: "session:other" }),
+    message(5),
+  ];
+  /** @type {unknown[]} */
+  const reads = [];
+  /** @type {unknown[]} */
+  const acks = [];
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "board.show": boardShow(() => items),
+        "mail.read": async (/** @type {unknown} */ args) => {
+          reads.push(args);
+          return { items: messages, next_cursor: null };
+        },
+        "mail.ack": async (/** @type {unknown} */ args) => {
+          acks.push(args);
+          items = [];
+          return { box: BOX, cursor: 5 };
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/needs-you`);
+  const row = page.getByTestId("needs-you-failed_delivery");
+  await row.waitFor();
+
+  await row.getByRole("link", { name: "Read" }).click();
+  await page.waitForURL(`${baseUrl}/#/mailbox/${encodeURIComponent(BOX)}`);
+  const popup = page.getByTestId("popup");
+  await popup.getByText("Subject 5").waitFor();
+  assert.deepEqual(reads.at(-1), {
+    box: BOX,
+    include_acked: false,
+    limit: 100,
+  });
+  // The body is text, never markup.
+  assert.equal(await popup.locator("b").count(), 0);
+  await popup.getByText("<b>raw</b> html").waitFor();
+  assert.equal(await popup.getByTestId("external").count(), 2);
+  await popup.getByRole("button", { name: "Close" }).click();
+
+  await row.getByRole("button", { name: "Mark read" }).click();
+  await waitFor(() => acks.length === 1, "mail.ack to be called");
+  assert.deepEqual(acks, [{ box: BOX, upto: 5 }]);
+  await page
+    .locator("[data-toast-text]")
+    .getByText(`Marked read: ${BOX}`)
+    .waitFor();
+  await row.waitFor({ state: "detached" });
 });
 
 test("ux:UX-README-05 loading after 150 ms, empty, error with Try again, and offline with write controls disabled", {
