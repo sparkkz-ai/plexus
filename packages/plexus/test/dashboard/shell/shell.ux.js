@@ -441,7 +441,10 @@ test("ux:UX-README-18 a failed_delivery row has Read, which lists the unread mes
   await row.getByRole("button", { name: "Mark read" }).click();
   await waitFor(() => acks.length === 1, "mail.ack to be called");
   assert.deepEqual(acks, [{ box: BOX, upto: 5 }]);
-  await page.getByTestId("toasts").getByText(`Marked read: ${BOX}`).waitFor();
+  await page
+    .locator("[data-toast-text]")
+    .getByText(`Marked read: ${BOX}`)
+    .waitFor();
   await row.waitFor({ state: "detached" });
 });
 
