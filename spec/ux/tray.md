@@ -58,10 +58,10 @@ The tray does not restart a stopped or crashed server by itself. The user choose
 | Item | Enabled when | Does | Command |
 |---|---|---|---|
 | Status line | never (label) | — | `/health` |
-| Needs you ▸ | Running and items exist | Submenu, one entry per item, at most 10, then "All in dashboard…" | `board.show` |
+| Needs you ▸ | Running and items exist | Submenu, one entry per item, at most 10, then "All in dashboard…", which opens the Needs-you page (`#/needs-you`) | `board.show` |
 | Needs-you entry `approval`, `failed_send` | — | Opens the approval window (§4) | `outbox.show` |
 | Needs-you entry `proposal` | — | Opens the proposal window (§5) | `config.listProposals {id}` |
-| Other needs-you entry | — | Opens the dashboard at the item's route (`README.md` §3.1) | `auth.pairingLink`, then the browser |
+| Other needs-you entry (`failed_delivery`, `question`, `backup`, `storage`, `plugin`) | — | Opens the dashboard's Needs-you page, `#/needs-you` (`README.md` §3.1), where the row has its action. Without window support, `approval`, `failed_send` and `proposal` open their dashboard routes | `auth.pairingLink`, then the browser |
 | Open dashboard | Running | Gets a fresh one-time link and opens it in the default browser | `auth.pairingLink` |
 | Open in app window | Running | Opens, or brings to the front, one tray window that loads the dashboard URL `http://127.0.0.1:<port>/`. It is signed in with the tray's user credential, not a pairing link: the main process adds `Authorization: Bearer <user token>` and `X-Plexus-Client: tray` to the window's requests to that origin (API `http.md` H5), so approvals made in it are recorded `via: tray`. The token never reaches the window's page. A 401 shows the Not signed in state | — |
 | Copy sign-in link | Running | Gets a fresh link, puts it on the clipboard, notifies "Sign-in link copied. It works once, for 60 seconds." | `auth.pairingLink` |

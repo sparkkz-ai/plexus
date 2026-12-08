@@ -352,9 +352,9 @@ test("plan:TR-3-6 a notification's click opens the item: windows for approvals a
   await menu.openItem(item("failed_delivery", "box"));
   await menu.openItem(item("plugin", "gh"));
   assert.deepEqual(opened, [
-    "http://127.0.0.1:1/pair?code=c",
-    "http://127.0.0.1:1/pair?code=c#/sessions",
-    "http://127.0.0.1:1/pair?code=c#/settings/plugins",
+    "http://127.0.0.1:1/pair?code=c#/needs-you",
+    "http://127.0.0.1:1/pair?code=c#/needs-you",
+    "http://127.0.0.1:1/pair?code=c#/needs-you",
   ]);
 });
 
