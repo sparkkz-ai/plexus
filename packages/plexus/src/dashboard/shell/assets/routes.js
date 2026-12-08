@@ -14,7 +14,14 @@ export const SETTINGS_TABS = Object.freeze([
 ]);
 
 /** Routes without a parameter. */
-const PLAIN = new Set(["board", "inbox", "outbox", "sessions", "setup"]);
+const PLAIN = new Set([
+  "board",
+  "inbox",
+  "outbox",
+  "sessions",
+  "needs-you",
+  "setup",
+]);
 /** Routes with one parameter. */
 const WITH_PARAM = new Set(["card", "action", "settings", "proposal", "cmd"]);
 

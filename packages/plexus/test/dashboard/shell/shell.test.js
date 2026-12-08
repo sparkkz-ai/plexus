@@ -8,7 +8,10 @@ import {
   bannerItem,
   dismissKey,
   flagState,
+  groupItems,
+  inlineAction,
   itemRoute,
+  openLabel,
   sortItems,
   today,
 } from "../../../src/dashboard/shell/assets/needs-you.js";
@@ -91,6 +94,7 @@ test("plan:DB-1a-2 parseRoute reads the hash routes of ux/README.md section 2 an
   assert.equal(parseRoute("#/outbox").name, "outbox");
   assert.equal(parseRoute("#/sessions").name, "sessions");
   assert.equal(parseRoute("#/setup").name, "setup");
+  assert.equal(parseRoute("#/needs-you").name, "needs-you");
   assert.deepEqual(parseRoute("#/card/job:node22"), {
     name: "card",
     param: "job:node22",
@@ -132,7 +136,7 @@ test("plan:DB-1a-2 parseRoute reads the hash routes of ux/README.md section 2 an
   }
 });
 
-test("plan:DB-1a-3 needs-you: flag count and severity, drawer order, banner choice and targets", () => {
+test("plan:DB-1a-3 needs-you: flag count and severity, page order and groups, banner choice, targets and inline actions", () => {
   /** @param {string} kind @param {string | null} [id] */
   const item = (kind, id = null) => ({
     kind,
@@ -188,6 +192,53 @@ test("plan:DB-1a-3 needs-you: flag count and severity, drawer order, banner choi
   assert.equal(itemRoute(item("backup")), "#/settings/backup");
   assert.equal(itemRoute(item("storage")), "#/settings/storage");
   assert.equal(itemRoute(item("question", "M")), null);
+
+  // The Needs-you page: groups, link labels and inline actions.
+  /** @param {string} kind @param {string} id @param {string} command */
+  const withCommand = (kind, id, command) => ({ ...item(kind, id), command });
+  const groups = groupItems([
+    withCommand("plugin", "p", "plugin.restart"),
+    item("approval", "A1"),
+    item("proposal", "x"),
+    item("approval", "A2"),
+  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.kind, g.title, g.items.map((i) => i.id)]),
+    [
+      ["approval", "Approvals", ["A1", "A2"]],
+      ["proposal", "Config proposals", ["x"]],
+      ["plugin", "Plugins", ["p"]],
+    ],
+  );
+  assert.deepEqual(groupItems([]), []);
+
+  assert.equal(openLabel("approval"), "Review");
+  assert.equal(openLabel("proposal"), "Review");
+  assert.equal(openLabel("failed_send"), "Review and retry");
+  assert.equal(openLabel("failed_delivery"), "Open");
+
+  assert.deepEqual(inlineAction(item("question", "M")), {
+    label: "Reply",
+    command: null,
+  });
+  assert.deepEqual(inlineAction(withCommand("plugin", "p", "plugin.restart")), {
+    label: "Restart",
+    command: "plugin.restart",
+  });
+  assert.deepEqual(inlineAction(withCommand("plugin", "p", "plugin.enable")), {
+    label: "Enable",
+    command: "plugin.enable",
+  });
+  assert.deepEqual(
+    inlineAction({ ...item("backup"), command: "backup.create" }),
+    {
+      label: "Back up now",
+      command: "backup.create",
+    },
+  );
+  for (const kind of ["approval", "failed_send", "proposal", "storage"]) {
+    assert.equal(inlineAction(item(kind, "i")), null, kind);
+  }
 });
 
 test("plan:DB-1a-4 the SSE parser yields frames across chunk boundaries and skips comments", () => {

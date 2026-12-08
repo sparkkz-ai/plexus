@@ -17,6 +17,7 @@ import { createHeader } from "./header.js";
 import { inboxView } from "./inbox.js";
 import { globalAction, isTextField, SHORTCUTS } from "./keys.js";
 import { createLive } from "./live.js";
+import { needsYouView } from "./needs-you-view.js";
 import { outboxView } from "./outbox.js";
 import { proposalView } from "./proposals.js";
 import { parseRoute } from "./routes.js";
@@ -49,6 +50,7 @@ const views = new Map([
   ["inbox", inboxView],
   ["outbox", outboxView],
   ["sessions", sessionsView],
+  ["needs-you", needsYouView],
   ["settings", settingsView],
   ["cmd", cmdView],
   ["proposal", proposalView],
@@ -58,6 +60,7 @@ const TITLES = /** @type {Record<string, string>} */ ({
   inbox: "Inbox",
   outbox: "Outbox",
   sessions: "Sessions",
+  "needs-you": "Needs you",
   settings: "Settings",
   proposal: "Config proposal",
   cmd: "Command",
@@ -207,6 +210,9 @@ const context = {
   run,
   chatAbout(text) {
     chat?.compose(text);
+  },
+  openChat() {
+    chat?.toggle(true);
   },
   closePopup() {
     if (overlay) location.hash = mainHash;
@@ -424,9 +430,8 @@ function seenApi(value) {
 /**
  * Runs a page-wide shortcut (ux/README.md section 12.1).
  * @param {string | null} action
- * @param {ReturnType<typeof createHeader>} hdr
  */
-function shortcut(action, hdr) {
+function shortcut(action) {
   if (!action) return;
   if (action.startsWith("go:")) {
     location.hash = `#/${action.slice(3)}`;
@@ -435,7 +440,7 @@ function shortcut(action, hdr) {
       document.querySelector("[data-px-filter]")
     )?.focus();
   } else if (action === "needs-you") {
-    hdr.openDrawer();
+    location.hash = "#/needs-you";
   } else if (action === "help") {
     openDialog({
       title: "Keyboard shortcuts",
@@ -465,7 +470,6 @@ function boot() {
   document.body.append(panel.el);
   const hdr = createHeader(top, {
     run: (command) => run(command),
-    chat: () => panel.toggle(true),
     toggleChat: () => panel.toggle(),
     refresh: refreshAndPoll,
   });
@@ -484,8 +488,7 @@ function boot() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (closeTop()) return;
-      if (hdr.drawerOpen()) hdr.closeDrawer();
-      else if (overlay) location.hash = mainHash;
+      if (overlay) location.hash = mainHash;
       else if (panel.isOpen()) panel.toggle(false);
       return;
     }
@@ -499,7 +502,7 @@ function boot() {
     });
     pending = step.pending;
     if (step.action) e.preventDefault();
-    shortcut(step.action, hdr);
+    shortcut(step.action);
   });
 
   render();

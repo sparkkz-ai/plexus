@@ -23,6 +23,7 @@ export { boardView } from "./board.js";
  *   Runs a command and shows a failure as a toast.
  * @property {(text: string) => void} chatAbout Opens the Chat panel with
  *   `text` added to the message box, to ask about a card.
+ * @property {() => void} openChat Opens the Chat panel.
  * @property {() => void} closePopup Closes the open popup and returns to
  *   the screen behind it.
  * @property {(hash: string) => void} replaceHash Replaces the open screen's
