@@ -254,7 +254,7 @@ test("plan:TR-1b-3 Stop asks first and calls server.stop; Restart calls server.r
   assert.equal(h2.starts(), 1);
 });
 
-test("plan:TR-1b-4 Needs you entries: at most 10 then All in dashboard…; approvals and proposals go to their windows, others open the dashboard at the item's route", async (t) => {
+test("plan:TR-1b-4 Needs you entries: at most 10 then All in dashboard…; approvals and proposals go to their windows, others and All in dashboard… open the Needs-you page; without windows approvals and proposals open their routes", async (t) => {
   /** @type {string[]} */
   const windows = [];
   const h = await setup(t, {
@@ -304,7 +304,7 @@ test("plan:TR-1b-4 Needs you entries: at most 10 then All in dashboard…; appro
     "proposal prop_2",
   ]);
   await h.menu.run(sub[10].id ?? "");
-  assert.deepEqual(h.opened, [LINK]);
+  assert.deepEqual(h.opened, [`${LINK}#/needs-you`]);
 
   const h2 = await setup(t);
   await h2.serve({
@@ -318,10 +318,7 @@ test("plan:TR-1b-4 Needs you entries: at most 10 then All in dashboard…; appro
   assert.equal(sub2[1].label, "✕ Plugin failed");
   await h2.menu.run(sub2[1].id ?? "");
   await h2.menu.run(sub2[0].id ?? "");
-  assert.deepEqual(h2.opened, [
-    `${LINK}#/settings/plugins`,
-    `${LINK}#/action/act_1`,
-  ]);
+  assert.deepEqual(h2.opened, [`${LINK}#/needs-you`, `${LINK}#/action/act_1`]);
 });
 
 test("plan:TR-1b-5 /health is called with no credential and no request carries Bearer null", async (t) => {

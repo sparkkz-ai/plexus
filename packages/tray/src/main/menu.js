@@ -10,6 +10,12 @@ import { STATES } from "./states.js";
 /** The Needs you submenu shows at most this many entries (section 3). */
 export const NEEDS_YOU_MAX = 10;
 
+/** The dashboard's Needs-you page (ux/README.md section 3.1). */
+const NEEDS_YOU_ROUTE = "#/needs-you";
+
+/** Kinds that have a tray window and a route of their own in the dashboard. */
+const WINDOW_KINDS = new Set(["approval", "failed_send", "proposal"]);
+
 const STOP_CONFIRM =
   "Stop Plexus? Agent sessions cannot reach it while it is stopped.";
 const COPIED = "Sign-in link copied. It works once, for 60 seconds.";
@@ -179,8 +185,11 @@ export function createMenu(d) {
       d.windows.approval(id);
     } else if (d.windows && item.kind === "proposal") {
       d.windows.proposal(id);
-    } else {
+    } else if (WINDOW_KINDS.has(item.kind)) {
+      // No window support: the item's own dashboard route.
       await openDashboard(itemRoute(item));
+    } else {
+      await openDashboard(NEEDS_YOU_ROUTE);
     }
   };
 
@@ -206,7 +215,7 @@ export function createMenu(d) {
     if (id.startsWith("needs:")) {
       const item = id === "needs:all" ? null : shown[Number(id.slice(6))];
       if (item) await openItem(item);
-      else await openDashboard();
+      else await openDashboard(NEEDS_YOU_ROUTE);
       return;
     }
     switch (id) {
