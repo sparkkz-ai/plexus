@@ -366,8 +366,11 @@ test("ux:UX-README-13 axe-core finds no WCAG 2.2 AA violation on each screen in 
   const { page, baseUrl } = ux;
 
   for (const theme of ["light", "dark"]) {
+    // Reduced motion removes the 120 ms background-color transition on
+    // menu items (shell.css), so axe never samples a mid-transition colour.
     await page.emulateMedia({
       colorScheme: /** @type {"light" | "dark"} */ (theme),
+      reducedMotion: "reduce",
     });
     await page.goto(`${baseUrl}/#/board`);
     await page.evaluate((v) => localStorage.setItem("px.theme", v), theme);
