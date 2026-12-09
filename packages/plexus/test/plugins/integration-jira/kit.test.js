@@ -52,6 +52,7 @@ describe("integration-jira contract kit", () => {
     "I2",
     "I6",
     "I7",
+    "I10",
   ]) {
     test(`kit:${id}`, () => is(id, "pass"));
   }
@@ -73,8 +74,7 @@ describe("integration-jira contract kit", () => {
     is("P6", "skip", "the plugin declares no capability group absent");
   });
 
-  test("IJ-1 I5 and I10 have no input in the skeleton and never pass", () => {
+  test("IJ-1 I5 has no input and never passes", () => {
     is("I5", "skip", "no scenario call reached a 429 fixture");
-    is("I10", "skip", "no actions.send scenario with request");
   });
 });
