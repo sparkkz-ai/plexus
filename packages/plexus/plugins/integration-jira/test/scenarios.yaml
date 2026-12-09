@@ -35,14 +35,27 @@ integration-jira:
         target: { key: ABC-12, to: "In Review" },
         content: "",
       }
-    - {
-        action: issue.edit,
-        target: { key: ABC-12, field: summary },
-        content: "Use Node 22 in CI",
-      }
+    - action: issue.edit
+      target: { key: ABC-12 }
+      content:
+        summary: "Use Node 22 in CI"
+        labels: [ci]
+        fields: { customfield_14038: { id: "10123" } }
     - action: issue.create
       target: { project: ABC, type: Task, parent: ABC-1 }
-      content: "# Pin the Node version\n\nCI should use the version in .nvmrc."
+      content:
+        summary: "Pin the Node version"
+        description: "CI should use the version in `.nvmrc`.\n\n- [ ] CI reads `.nvmrc`"
+        labels: [ci, plexus]
+        assignee: "5b10a2844c20165700ede21g"
+        fields:
+          customfield_13400: "team-example-1"
+          customfield_14038: { id: "10123" }
+    - {
+        action: issue.link,
+        target: { type: Blocks, inward: DEF-3, outward: ABC-12 },
+        content: "",
+      }
   actions.invalid:
     - {
         action: issue.transition,
@@ -56,15 +69,36 @@ integration-jira:
         content: "Hello",
         field: /target/key,
       }
+    - action: issue.edit
+      target: { key: ABC-12 }
+      content: { fields: { customfield_99999: "x" } }
+      field: /content/fields/customfield_99999
+    - action: issue.create
+      target: { project: ABC, type: Saga }
+      content: { summary: "A saga" }
+      field: /target/type
     - {
-        action: issue.edit,
-        target: { key: ABC-12, field: resolution },
-        content: "Fixed",
-        field: /target/field,
-      }
-    - {
-        action: issue.create,
-        target: { project: ABC, type: Saga },
-        content: "# A saga",
+        action: issue.link,
+        target: { type: Duplicates, inward: DEF-3, outward: ABC-12 },
+        content: "",
         field: /target/type,
       }
+    - {
+        action: issue.link,
+        target: { type: Relates, inward: DEF-3, outward: ABC-404 },
+        content: "",
+        field: /target/outward,
+      }
+    - action: comment.add
+      target: { key: ABC-12 }
+      content: { type: doc, version: 1, content: [] }
+      field: /content
+  actions.send:
+    - action: comment.add
+      target: { key: ABC-12 }
+      content: "Rebased on main."
+      request: 49
+    - action: issue.transition
+      target: { key: ABC-12, to: "In Review" }
+      content: "Moving to review."
+      request: 50

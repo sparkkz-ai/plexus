@@ -79,7 +79,7 @@ async function start(t, o = {}) {
     test: { replay_dir: dir },
   };
   const base = createContext(params, { stderr });
-  /** @type {{method: string, url: string, headers: any}[]} */
+  /** @type {{method: string, url: string, headers: any, body?: any}[]} */
   const requests = [];
   const ctx = {
     ...base,
@@ -89,6 +89,9 @@ async function start(t, o = {}) {
         method: String(options.method ?? "GET").toUpperCase(),
         url: String(url),
         headers: options.headers ?? {},
+        ...(options.body === undefined
+          ? {}
+          : { body: JSON.parse(String(options.body)) }),
       });
       return base.http(url, options);
     },
@@ -256,27 +259,34 @@ test("plan:IJ-1-3 refs.get refuses bad refs and maps failures", async (t) => {
   ]);
 });
 
-test("plan:IJ-1-4 actions.list declares the four actions with compiling schemas", async (t) => {
+test("plan:IJ-1-4 actions.list declares the five actions with compiling schemas", async (t) => {
   const { plugin, ctx } = await start(t);
   const r = await plugin.actions.list({}, ctx);
   assert.ok(validate(`${SCHEMA}#/$defs/actionsListResult`, r).ok);
   assert.deepEqual(
     r.actions.map((/** @type {any} */ a) => a.name),
-    ["comment.add", "issue.transition", "issue.edit", "issue.create"],
+    [
+      "comment.add",
+      "issue.transition",
+      "issue.edit",
+      "issue.create",
+      "issue.link",
+    ],
   );
   /** @type {Record<string, (v: unknown) => {ok: boolean}>} */
-  const check = Object.fromEntries(
-    r.actions.map((/** @type {any} */ a) => {
-      assert.equal(a.target_schema.type, "object");
-      assert.equal(a.content_schema, undefined);
-      return [a.name, compileCustomSchema(a.target_schema)];
-    }),
-  );
-  const drafts = [
-    ...SCENARIOS["actions.valid"],
-    ...SCENARIOS["actions.invalid"],
-  ];
-  for (const d of drafts)
+  const check = {};
+  /** @type {Record<string, (v: unknown) => {ok: boolean}>} */
+  const checkContent = {};
+  for (const a of r.actions) {
+    assert.equal(a.target_schema.type, "object");
+    check[a.name] = compileCustomSchema(a.target_schema);
+    checkContent[a.name] = compileCustomSchema(a.content_schema);
+  }
+  for (const d of SCENARIOS["actions.valid"]) {
+    assert.ok(check[d.action](d.target).ok, JSON.stringify(d));
+    assert.ok(checkContent[d.action](d.content).ok, JSON.stringify(d));
+  }
+  for (const d of SCENARIOS["actions.invalid"])
     assert.ok(check[d.action](d.target).ok, JSON.stringify(d));
   /** @type {[string, any][]} */
   const wrong = [
@@ -284,16 +294,39 @@ test("plan:IJ-1-4 actions.list declares the four actions with compiling schemas"
     ["comment.add", { key: "ABC-12", extra: "x" }],
     ["comment.add", { key: 12 }],
     ["issue.transition", { key: "ABC-12" }],
-    ["issue.edit", { key: "ABC-12" }],
+    ["issue.edit", { key: "ABC-12", field: "summary" }],
     ["issue.create", { project: "ABC" }],
     ["issue.create", { type: "Task" }],
     ["issue.create", { project: "ABC", type: "Task", parent: 1 }],
+    ["issue.link", { type: "Blocks", inward: "ABC-1" }],
+    ["issue.link", { type: "Blocks", inward: "ABC-1", outward: "abc" }],
   ];
   for (const [name, target] of wrong) {
     assert.equal(
       check[name](target).ok,
       false,
       `${name} ${JSON.stringify(target)}`,
+    );
+  }
+  /** @type {[string, any][]} */
+  const wrongContent = [
+    ["comment.add", ""],
+    ["comment.add", { type: "doc" }],
+    ["issue.edit", {}],
+    ["issue.edit", { field: "summary" }],
+    ["issue.edit", { labels: ["two words"] }],
+    ["issue.edit", { fields: { summary: "x" } }],
+    ["issue.edit", { fields: { customfield_1: null } }],
+    ["issue.create", { description: "x" }],
+    ["issue.create", { summary: "x", parent: "ABC-1" }],
+    ["issue.create", { summary: "two\nlines" }],
+    ["issue.link", "x"],
+  ];
+  for (const [name, content] of wrongContent) {
+    assert.equal(
+      checkContent[name](content).ok,
+      false,
+      `${name} ${JSON.stringify(content)}`,
     );
   }
 });
@@ -352,7 +385,51 @@ test("plan:IJ-1-5 actions.validate refuses malformed drafts without a request", 
     ],
     [
       { action: "issue.edit", target: { key: "ABC-12" }, content: "" },
-      "/target/field",
+      "/content",
+    ],
+    [
+      { action: "issue.edit", target: { key: "ABC-12" }, content: {} },
+      "/content",
+    ],
+    [
+      {
+        action: "issue.edit",
+        target: { key: "ABC-12" },
+        content: { fields: { Team: "x" } },
+      },
+      "/content/fields/Team",
+    ],
+    [
+      {
+        action: "issue.edit",
+        target: { key: "ABC-12" },
+        content: { labels: ["a b"] },
+      },
+      "/content/labels/0",
+    ],
+    [
+      {
+        action: "issue.create",
+        target: { project: "ABC", type: "Task" },
+        content: { description: "x" },
+      },
+      "/content/summary",
+    ],
+    [
+      {
+        action: "issue.link",
+        target: { type: "Blocks", inward: "ABC-1", outward: "ABC-1" },
+        content: "",
+      },
+      "/target/outward",
+    ],
+    [
+      {
+        action: "issue.link",
+        target: { type: "Blocks", inward: "ABC-1", outward: "ABC-2" },
+        content: "x",
+      },
+      "/content",
     ],
     [
       {
@@ -384,8 +461,11 @@ test("plan:IJ-1-5 actions.validate maps failures of the tracker", async (t) => {
       reply(`${API}/issue/ABC-12/editmeta`, 500),
     ],
   });
-  const v = (/** @type {string} */ action, /** @type {any} */ target) =>
-    plugin.actions.validate({ action, target, content: "x" }, ctx);
+  const v = (
+    /** @type {string} */ action,
+    /** @type {any} */ target,
+    /** @type {any} */ content = "x",
+  ) => plugin.actions.validate({ action, target, content }, ctx);
   assert.equal(
     (await v("comment.add", { key: "ABC-12" })).code,
     "unauthorized",
@@ -393,11 +473,15 @@ test("plan:IJ-1-5 actions.validate maps failures of the tracker", async (t) => {
   const limited = await v("issue.transition", { key: "ABC-12", to: "Done" });
   assert.equal(limited.code, "rate_limited");
   assert.equal(limited.retry_after_s, 9);
-  const project = await v("issue.create", { project: "ABC", type: "Task" });
+  const project = await v(
+    "issue.create",
+    { project: "ABC", type: "Task" },
+    { summary: "x" },
+  );
   assert.equal(project.code, "invalid");
   assert.equal(project.field, "/target/project");
   assert.equal(
-    (await v("issue.edit", { key: "ABC-12", field: "summary" })).code,
+    (await v("issue.edit", { key: "ABC-12" }, { summary: "x" })).code,
     "unavailable",
   );
   assert.equal((await v("comment.add", { key: "ABC-99" })).code, "unavailable");
@@ -430,7 +514,7 @@ test("plan:IJ-1-6 init checks the token once and never fails when offline", asyn
   }
 });
 
-test("plan:IJ-1-7 the plugin declares poll and has no preview or send", async (t) => {
+test("plan:IJ-1-7 the plugin declares poll, preview and send", async (t) => {
   const { plugin } = await start(t);
   assert.deepEqual(plugin.describe, {
     id: "integration-jira",
@@ -447,8 +531,8 @@ test("plan:IJ-1-7 the plugin declares poll and has no preview or send", async (t
     max_concurrency: 2,
   });
   assert.equal(typeof plugin.poll, "function");
-  assert.equal(plugin.actions.preview, undefined);
-  assert.equal(plugin.actions.send, undefined);
+  assert.equal(typeof plugin.actions.preview, "function");
+  assert.equal(typeof plugin.actions.send, "function");
 });
 
 const POLL_SCHEMA = `${SCHEMA}#/$defs/pollResult`;
@@ -815,4 +899,435 @@ test("behaviour:JIRA-POLL-09 poll refuses bad params and maps tracker failures",
     ctx,
   );
   assert.equal(offline.code, "unavailable");
+});
+
+const API3 = "https://tracker.example.com/rest/api/3";
+const CLOUD = { ...CONFIG, auth: "basic" };
+/** A Jira Cloud plugin replaying `interactions` after init. @param {import("node:test").TestContext} t @param {any[]} interactions */
+const cloud = (t, interactions) =>
+  start(t, { config: CLOUD, interactions: [ME, ...interactions] });
+/** @param {string} method @param {string} url @param {number} status @param {any} [body] @param {Record<string, string>} [headers] */
+const answer = (method, url, status, body = null, headers = {}) => ({
+  request: { method, url },
+  response: { status, headers, body },
+});
+const SEND_SCHEMA = `${SCHEMA}#/$defs/sendResult`;
+const PROJECT_ABC = RECORDED.find(
+  (/** @type {any} */ i) => i.request.url === `${API}/project/ABC`,
+);
+const TRANSITIONS = RECORDED.find(
+  (/** @type {any} */ i) => i.request.url === `${API}/issue/ABC-12/transitions`,
+);
+/** The writes a run made. @template {{method: string}} T @param {T[]} requests */
+const writes = (requests) => requests.filter((q) => q.method !== "GET");
+
+test("behaviour:JIRA-SEND-01 comment.add on Jira Cloud posts ADF to API 3", async (t) => {
+  const { plugin, ctx, requests } = await cloud(t, [
+    answer("POST", `${API3}/issue/ABC-12/comment`, 201, { id: "10500" }),
+    answer("POST", `${API3}/issue/ABC-12/comment`, 201, { id: "10501" }),
+  ]);
+  const md = "Rebased on `main`.";
+  const r = await plugin.actions.send(
+    { id: "a1", action: "comment.add", target: { key: "ABC-12" }, content: md },
+    ctx,
+  );
+  assert.deepEqual(r, {
+    ok: true,
+    url: "https://tracker.example.com/browse/ABC-12?focusedCommentId=10500",
+    external_id: "10500",
+  });
+  assert.ok(validate(SEND_SCHEMA, r).ok);
+  const adf = {
+    type: "doc",
+    version: 1,
+    content: [{ type: "paragraph", content: [{ type: "text", text: "Hi" }] }],
+  };
+  const r2 = await plugin.actions.send(
+    {
+      id: "a2",
+      action: "comment.add",
+      target: { key: "ABC-12" },
+      content: adf,
+    },
+    ctx,
+  );
+  assert.equal(r2.external_id, "10501");
+  const [first, second] = writes(requests);
+  assert.deepEqual(first.body, {
+    body: {
+      type: "doc",
+      version: 1,
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Rebased on " },
+            { type: "text", text: "main", marks: [{ type: "code" }] },
+            { type: "text", text: "." },
+          ],
+        },
+      ],
+    },
+  });
+  assert.equal(first.headers["content-type"], "application/json");
+  assert.match(first.headers.authorization, /^Basic /);
+  assert.deepEqual(second.body, { body: adf }, "ADF content is sent unchanged");
+});
+
+test("behaviour:JIRA-SEND-02 issue.create sends the named fields and custom fields by id", async (t) => {
+  const { plugin, ctx, requests } = await cloud(t, [
+    PROJECT_ABC,
+    answer("POST", `${API3}/issue`, 201, { id: "10900", key: "ABC-77" }),
+  ]);
+  const content = {
+    summary: "Pin the Node version",
+    description: "- [ ] CI reads `.nvmrc`",
+    labels: ["ci", "plexus"],
+    assignee: "5b10a2844c20165700ede21g",
+    fields: {
+      customfield_13400: "team-example-1",
+      customfield_14038: { id: "10123" },
+    },
+  };
+  const target = { project: "ABC", type: "Task", parent: "ABC-1" };
+  const r = await plugin.actions.send(
+    { id: "a1", action: "issue.create", target, content },
+    ctx,
+  );
+  assert.deepEqual(r, {
+    ok: true,
+    url: "https://tracker.example.com/browse/ABC-77",
+    external_id: "ABC-77",
+  });
+  const [post] = writes(requests);
+  assert.equal(post.url, `${API3}/issue`);
+  assert.deepEqual(post.body, {
+    fields: {
+      project: { key: "ABC" },
+      issuetype: { id: "10001" },
+      parent: { key: "ABC-1" },
+      summary: "Pin the Node version",
+      description: {
+        type: "doc",
+        version: 1,
+        content: [
+          {
+            type: "taskList",
+            attrs: { localId: "00000000-0000-4000-8000-000000000001" },
+            content: [
+              {
+                type: "taskItem",
+                attrs: {
+                  localId: "00000000-0000-4000-8000-000000000002",
+                  state: "TODO",
+                },
+                content: [
+                  { type: "text", text: "CI reads " },
+                  { type: "text", text: ".nvmrc", marks: [{ type: "code" }] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      labels: ["ci", "plexus"],
+      assignee: { accountId: "5b10a2844c20165700ede21g" },
+      customfield_13400: "team-example-1",
+      customfield_14038: { id: "10123" },
+    },
+  });
+});
+
+test("behaviour:JIRA-SEND-03 issue.edit sets only the fields the content names", async (t) => {
+  const { plugin, ctx, requests } = await cloud(t, [
+    answer("PUT", `${API3}/issue/ABC-12`, 204),
+  ]);
+  const r = await plugin.actions.send(
+    {
+      id: "a1",
+      action: "issue.edit",
+      target: { key: "ABC-12" },
+      content: { parent: "ABC-1", fields: { customfield_14038: { id: "1" } } },
+    },
+    ctx,
+  );
+  assert.deepEqual(r, {
+    ok: true,
+    url: "https://tracker.example.com/browse/ABC-12",
+    external_id: "ABC-12",
+  });
+  assert.deepEqual(writes(requests)[0].body, {
+    fields: { parent: { key: "ABC-1" }, customfield_14038: { id: "1" } },
+  });
+});
+
+test("behaviour:JIRA-SEND-04 issue.transition applies the named transition by id", async (t) => {
+  const { plugin, ctx, requests } = await cloud(t, [
+    TRANSITIONS,
+    answer("POST", `${API3}/issue/ABC-12/transitions`, 204),
+    TRANSITIONS,
+    answer("POST", `${API3}/issue/ABC-12/transitions`, 204),
+    TRANSITIONS,
+  ]);
+  const send = (/** @type {string} */ to, /** @type {string} */ content) =>
+    plugin.actions.send(
+      {
+        id: "a",
+        action: "issue.transition",
+        target: { key: "ABC-12", to },
+        content,
+      },
+      ctx,
+    );
+  assert.equal((await send("In Review", "")).ok, true);
+  assert.equal((await send("In Review", "Ready.")).ok, true);
+  const gone = await send("Done", "");
+  assert.equal(gone.code, "conflict");
+  const [plain, commented, ...rest] = writes(requests);
+  assert.deepEqual(plain.body, { transition: { id: "21" } });
+  assert.deepEqual(commented.body, {
+    transition: { id: "21" },
+    update: {
+      comment: [
+        {
+          add: {
+            body: {
+              type: "doc",
+              version: 1,
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Ready." }],
+                },
+              ],
+            },
+          },
+        },
+      ],
+    },
+  });
+  assert.deepEqual(rest, [], "a transition that is gone sends nothing");
+});
+
+test("behaviour:JIRA-SEND-05 issue.link posts the type and both keys", async (t) => {
+  const { plugin, ctx, requests } = await cloud(t, [
+    answer("POST", `${API3}/issueLink`, 201, null, {
+      location: `${API3}/issueLink/10042`,
+    }),
+  ]);
+  const r = await plugin.actions.send(
+    {
+      id: "a1",
+      action: "issue.link",
+      target: { type: "Blocks", inward: "DEF-3", outward: "ABC-12" },
+      content: "",
+    },
+    ctx,
+  );
+  assert.deepEqual(r, {
+    ok: true,
+    url: "https://tracker.example.com/browse/DEF-3",
+    external_id: "10042",
+  });
+  assert.deepEqual(writes(requests)[0].body, {
+    type: { name: "Blocks" },
+    inwardIssue: { key: "DEF-3" },
+    outwardIssue: { key: "ABC-12" },
+  });
+});
+
+test("behaviour:JIRA-SEND-06 send maps the tracker's failures", async (t) => {
+  const url = `${API3}/issue/ABC-12/comment`;
+  const { plugin, ctx } = await cloud(t, [
+    answer("POST", url, 400, {
+      errorMessages: [],
+      errors: { customfield_14038: "Option id 'x' is not valid" },
+    }),
+    answer("POST", url, 403),
+    answer("POST", url, 409),
+    answer("POST", url, 429, null, { "retry-after": "7" }),
+    answer("POST", url, 503),
+  ]);
+  const send = () =>
+    plugin.actions.send(
+      {
+        id: "a",
+        action: "comment.add",
+        target: { key: "ABC-12" },
+        content: "x",
+      },
+      ctx,
+    );
+  const bad = await send();
+  assert.equal(bad.code, "invalid");
+  assert.match(bad.reason, /customfield_14038: Option id 'x' is not valid/);
+  assert.equal((await send()).code, "unauthorized");
+  assert.equal((await send()).code, "conflict");
+  const limited = await send();
+  assert.equal(limited.code, "rate_limited");
+  assert.equal(limited.retry_after_s, 7);
+  assert.equal((await send()).code, "unavailable");
+  const offline = await send();
+  assert.equal(offline.code, "unavailable");
+  assert.match(offline.reason, /outcome is unknown/);
+  for (const r of [bad, limited, offline])
+    assert.ok(validate(SEND_SCHEMA, r).ok);
+});
+
+test("behaviour:JIRA-SEND-07 Data Center writes text to API 2 and refuses ADF", async (t) => {
+  const { plugin, ctx, requests } = await start(t, {
+    interactions: [
+      ME,
+      PROJECT_ABC,
+      answer("POST", `${API}/issue`, 201, { id: "1", key: "ABC-78" }),
+    ],
+  });
+  const content = {
+    summary: "S",
+    description: "Plain **text**",
+    assignee: "jdoe",
+  };
+  const r = await plugin.actions.send(
+    {
+      id: "a1",
+      action: "issue.create",
+      target: { project: "ABC", type: "Task" },
+      content,
+    },
+    ctx,
+  );
+  assert.equal(r.external_id, "ABC-78");
+  assert.deepEqual(writes(requests)[0].body.fields, {
+    project: { key: "ABC" },
+    issuetype: { id: "10001" },
+    summary: "S",
+    description: "Plain **text**",
+    assignee: { name: "jdoe" },
+  });
+  const adf = { type: "doc", version: 1, content: [] };
+  for (const [action, target, c, field] of [
+    ["comment.add", { key: "ABC-12" }, adf, "/content"],
+    [
+      "issue.edit",
+      { key: "ABC-12" },
+      { description: adf },
+      "/content/description",
+    ],
+  ]) {
+    const v = await plugin.actions.validate(
+      { action, target, content: c },
+      ctx,
+    );
+    assert.equal(v.code, "invalid");
+    assert.equal(v.field, field);
+  }
+});
+
+test("behaviour:JIRA-SEND-08 preview describes each action and only reads", async (t) => {
+  const issue = RECORDED.find(
+    (/** @type {any} */ i) => i.request.url === issueUrl("ABC-12"),
+  );
+  const linkType = RECORDED.find(
+    (/** @type {any} */ i) => i.request.url === `${API}/issueLinkType`,
+  );
+  const { plugin, ctx, requests } = await cloud(t, [issue, issue, linkType]);
+  requests.length = 0;
+  /** @param {string} action @param {any} target @param {any} content */
+  const preview = async (action, target, content) => {
+    const r = await plugin.actions.preview({ action, target, content }, ctx);
+    assert.ok(
+      validate(`${SCHEMA}#/$defs/previewResult`, r).ok,
+      JSON.stringify(r),
+    );
+    return r.preview;
+  };
+  assert.deepEqual(await preview("comment.add", { key: "ABC-12" }, "Hi"), {
+    title: "Comment on ABC-12",
+    target_label: "ABC-12: Use Node 22 in CI",
+    url: "https://tracker.example.com/browse/ABC-12",
+  });
+  const edit = await preview(
+    "issue.edit",
+    { key: "ABC-12" },
+    { labels: ["ci"], fields: { customfield_14038: { id: "10123" } } },
+  );
+  assert.equal(edit.title, "Edit ABC-12: labels, customfield_14038");
+  assert.deepEqual(edit.lines, [
+    "Labels: ci",
+    'customfield_14038: {"id":"10123"}',
+  ]);
+  const create = await preview(
+    "issue.create",
+    { project: "ABC", type: "Task", parent: "ABC-1" },
+    { summary: "Pin Node", description: "a\nb", assignee: "abc" },
+  );
+  assert.deepEqual(create, {
+    title: "Create Task in ABC: Pin Node",
+    target_label: "ABC Task under ABC-1",
+    url: "https://tracker.example.com/browse/ABC-1",
+    lines: [
+      "Summary: Pin Node",
+      "Description: 2 lines of Markdown",
+      "Assignee: abc",
+    ],
+  });
+  const link = await preview(
+    "issue.link",
+    { type: "Blocks", inward: "DEF-3", outward: "ABC-12" },
+    "",
+  );
+  assert.equal(link.title, "Link DEF-3 and ABC-12: Blocks");
+  assert.deepEqual(link.lines, [
+    "Inward issue DEF-3, outward issue ABC-12",
+    'Blocks: inward "is blocked by", outward "blocks"',
+  ]);
+  assert.ok(requests.length > 0);
+  assert.ok(requests.every((q) => q.method === "GET"));
+});
+
+test("behaviour:JIRA-SEND-09 Markdown becomes ADF with task lists kept as task lists", async () => {
+  const { markdownToAdf } = await import(
+    "../../../plugins/integration-jira/src/adf.js"
+  );
+  const text =
+    "## Acceptance Criteria\n\n- [ ] `a` passes\n- [x] b\n\n* [ ] c\n* d\n\n```js\nx()\n```\n\n1. **one** [link](https://example.com)";
+  const doc = markdownToAdf(text);
+  assert.deepEqual(
+    doc,
+    markdownToAdf(text),
+    "the same text gives the same document",
+  );
+  assert.deepEqual(
+    doc.content?.map((/** @type {any} */ n) => n.type),
+    ["heading", "taskList", "bulletList", "codeBlock", "orderedList"],
+  );
+  const [, tasks, mixed, code, ordered] = /** @type {any[]} */ (doc.content);
+  assert.deepEqual(
+    tasks.content.map((/** @type {any} */ i) => i.attrs.state),
+    ["TODO", "DONE"],
+  );
+  assert.deepEqual(tasks.content[0].content[0], {
+    type: "text",
+    text: "a",
+    marks: [{ type: "code" }],
+  });
+  assert.equal(
+    mixed.content[0].content[0].content[0].text,
+    "[ ] c",
+    "a list with a plain item stays a bullet list",
+  );
+  assert.deepEqual(code, {
+    type: "codeBlock",
+    attrs: { language: "js" },
+    content: [{ type: "text", text: "x()" }],
+  });
+  assert.deepEqual(ordered.content[0].content[0].content, [
+    { type: "text", text: "one", marks: [{ type: "strong" }] },
+    { type: "text", text: " " },
+    {
+      type: "text",
+      text: "link",
+      marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+    },
+  ]);
 });

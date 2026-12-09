@@ -143,395 +143,6 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "key": "ABC-12",
-          "fields": {
-            "summary": "Use Node 22 in CI",
-            "status": {
-              "name": "In Review",
-              "statusCategory": {
-                "key": "indeterminate",
-                "name": "In Progress"
-              }
-            },
-            "parent": {
-              "key": "ABC-1",
-              "fields": {
-                "summary": "CI upgrades"
-              }
-            }
-          }
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "key": "ABC-12",
-          "fields": {
-            "summary": "Use Node 22 in CI",
-            "status": {
-              "name": "In Review",
-              "statusCategory": {
-                "key": "indeterminate",
-                "name": "In Progress"
-              }
-            },
-            "parent": {
-              "key": "ABC-1",
-              "fields": {
-                "summary": "CI upgrades"
-              }
-            }
-          }
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-404?fields=summary,status,parent"
-      },
-      "response": {
-        "status": 404,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "errorMessages": [
-            "Issue does not exist or you do not have permission to see it."
-          ],
-          "errors": {}
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "transitions": [
-            {
-              "id": "21",
-              "name": "In Review",
-              "to": {
-                "name": "In Review",
-                "statusCategory": {
-                  "key": "indeterminate",
-                  "name": "In Progress"
-                }
-              }
-            },
-            {
-              "id": "31",
-              "name": "Back to To Do",
-              "to": {
-                "name": "To Do",
-                "statusCategory": {
-                  "key": "new",
-                  "name": "To Do"
-                }
-              }
-            }
-          ]
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/editmeta"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "fields": {
-            "summary": {
-              "name": "Summary",
-              "required": true,
-              "operations": ["set"]
-            },
-            "description": {
-              "name": "Description",
-              "required": false,
-              "operations": ["set"]
-            },
-            "labels": {
-              "name": "Labels",
-              "required": false,
-              "operations": ["add", "set", "remove"]
-            }
-          }
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/project/ABC"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "key": "ABC",
-          "name": "Apps",
-          "issueTypes": [
-            {
-              "id": "10001",
-              "name": "Task"
-            },
-            {
-              "id": "10002",
-              "name": "Bug"
-            },
-            {
-              "id": "10000",
-              "name": "Epic"
-            }
-          ]
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "transitions": [
-            {
-              "id": "21",
-              "name": "In Review",
-              "to": {
-                "name": "In Review",
-                "statusCategory": {
-                  "key": "indeterminate",
-                  "name": "In Progress"
-                }
-              }
-            },
-            {
-              "id": "31",
-              "name": "Back to To Do",
-              "to": {
-                "name": "To Do",
-                "statusCategory": {
-                  "key": "new",
-                  "name": "To Do"
-                }
-              }
-            }
-          ]
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/editmeta"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "fields": {
-            "summary": {
-              "name": "Summary",
-              "required": true,
-              "operations": ["set"]
-            },
-            "description": {
-              "name": "Description",
-              "required": false,
-              "operations": ["set"]
-            },
-            "labels": {
-              "name": "Labels",
-              "required": false,
-              "operations": ["add", "set", "remove"]
-            }
-          }
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/project/ABC"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "key": "ABC",
-          "name": "Apps",
-          "issueTypes": [
-            {
-              "id": "10001",
-              "name": "Task"
-            },
-            {
-              "id": "10002",
-              "name": "Bug"
-            },
-            {
-              "id": "10000",
-              "name": "Epic"
-            }
-          ]
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "transitions": [
-            {
-              "id": "21",
-              "name": "In Review",
-              "to": {
-                "name": "In Review",
-                "statusCategory": {
-                  "key": "indeterminate",
-                  "name": "In Progress"
-                }
-              }
-            },
-            {
-              "id": "31",
-              "name": "Back to To Do",
-              "to": {
-                "name": "To Do",
-                "statusCategory": {
-                  "key": "new",
-                  "name": "To Do"
-                }
-              }
-            }
-          ]
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/editmeta"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "fields": {
-            "summary": {
-              "name": "Summary",
-              "required": true,
-              "operations": ["set"]
-            },
-            "description": {
-              "name": "Description",
-              "required": false,
-              "operations": ["set"]
-            },
-            "labels": {
-              "name": "Labels",
-              "required": false,
-              "operations": ["add", "set", "remove"]
-            }
-          }
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/project/ABC"
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json;charset=UTF-8"
-        },
-        "body": {
-          "key": "ABC",
-          "name": "Apps",
-          "issueTypes": [
-            {
-              "id": "10001",
-              "name": "Task"
-            },
-            {
-              "id": "10002",
-              "name": "Bug"
-            },
-            {
-              "id": "10000",
-              "name": "Epic"
-            }
-          ]
-        }
-      },
-      "delay_ms": 0
-    },
-    {
-      "request": {
-        "method": "GET",
         "url": "https://tracker.example.com/rest/api/2/search?jql=(assignee%20%3D%20currentUser()%20AND%20statusCategory%20!%3D%20Done)%20ORDER%20BY%20updated%20DESC&fields=summary,status,updated&maxResults=100&startAt=0"
       },
       "response": {
@@ -838,6 +449,1331 @@
             }
           ]
         }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-12",
+          "fields": {
+            "summary": "Use Node 22 in CI",
+            "status": {
+              "name": "In Review",
+              "statusCategory": {
+                "key": "indeterminate",
+                "name": "In Progress"
+              }
+            },
+            "parent": {
+              "key": "ABC-1",
+              "fields": {
+                "summary": "CI upgrades"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 10000
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-404?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "errorMessages": [
+            "Issue does not exist or you do not have permission to see it."
+          ],
+          "errors": {}
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-404?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "errorMessages": [
+            "Issue does not exist or you do not have permission to see it."
+          ],
+          "errors": {}
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-404?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "errorMessages": [
+            "Issue does not exist or you do not have permission to see it."
+          ],
+          "errors": {}
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-404?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "errorMessages": [
+            "Issue does not exist or you do not have permission to see it."
+          ],
+          "errors": {}
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/DEF-3?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "DEF-3",
+          "fields": {
+            "summary": "Drop Node 18",
+            "status": {
+              "name": "Done",
+              "statusCategory": {
+                "key": "done",
+                "name": "Done"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/DEF-3?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "DEF-3",
+          "fields": {
+            "summary": "Drop Node 18",
+            "status": {
+              "name": "Done",
+              "statusCategory": {
+                "key": "done",
+                "name": "Done"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/DEF-3?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "DEF-3",
+          "fields": {
+            "summary": "Drop Node 18",
+            "status": {
+              "name": "Done",
+              "statusCategory": {
+                "key": "done",
+                "name": "Done"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/DEF-3?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "DEF-3",
+          "fields": {
+            "summary": "Drop Node 18",
+            "status": {
+              "name": "Done",
+              "statusCategory": {
+                "key": "done",
+                "name": "Done"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-1?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-1",
+          "fields": {
+            "summary": "CI upgrades",
+            "status": {
+              "name": "To Do",
+              "statusCategory": {
+                "key": "new",
+                "name": "To Do"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-1?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-1",
+          "fields": {
+            "summary": "CI upgrades",
+            "status": {
+              "name": "To Do",
+              "statusCategory": {
+                "key": "new",
+                "name": "To Do"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-1?fields=summary,status,parent"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC-1",
+          "fields": {
+            "summary": "CI upgrades",
+            "status": {
+              "name": "To Do",
+              "statusCategory": {
+                "key": "new",
+                "name": "To Do"
+              }
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "transitions": [
+            {
+              "id": "21",
+              "name": "In Review",
+              "to": {
+                "name": "In Review",
+                "statusCategory": {
+                  "key": "indeterminate",
+                  "name": "In Progress"
+                }
+              }
+            },
+            {
+              "id": "31",
+              "name": "Back to To Do",
+              "to": {
+                "name": "To Do",
+                "statusCategory": {
+                  "key": "new",
+                  "name": "To Do"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "transitions": [
+            {
+              "id": "21",
+              "name": "In Review",
+              "to": {
+                "name": "In Review",
+                "statusCategory": {
+                  "key": "indeterminate",
+                  "name": "In Progress"
+                }
+              }
+            },
+            {
+              "id": "31",
+              "name": "Back to To Do",
+              "to": {
+                "name": "To Do",
+                "statusCategory": {
+                  "key": "new",
+                  "name": "To Do"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "transitions": [
+            {
+              "id": "21",
+              "name": "In Review",
+              "to": {
+                "name": "In Review",
+                "statusCategory": {
+                  "key": "indeterminate",
+                  "name": "In Progress"
+                }
+              }
+            },
+            {
+              "id": "31",
+              "name": "Back to To Do",
+              "to": {
+                "name": "To Do",
+                "statusCategory": {
+                  "key": "new",
+                  "name": "To Do"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "transitions": [
+            {
+              "id": "21",
+              "name": "In Review",
+              "to": {
+                "name": "In Review",
+                "statusCategory": {
+                  "key": "indeterminate",
+                  "name": "In Progress"
+                }
+              }
+            },
+            {
+              "id": "31",
+              "name": "Back to To Do",
+              "to": {
+                "name": "To Do",
+                "statusCategory": {
+                  "key": "new",
+                  "name": "To Do"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "transitions": [
+            {
+              "id": "21",
+              "name": "In Review",
+              "to": {
+                "name": "In Review",
+                "statusCategory": {
+                  "key": "indeterminate",
+                  "name": "In Progress"
+                }
+              }
+            },
+            {
+              "id": "31",
+              "name": "Back to To Do",
+              "to": {
+                "name": "To Do",
+                "statusCategory": {
+                  "key": "new",
+                  "name": "To Do"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/editmeta"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "fields": {
+            "summary": {
+              "name": "Summary",
+              "required": true,
+              "operations": ["set"]
+            },
+            "description": {
+              "name": "Description",
+              "required": false,
+              "operations": ["set"]
+            },
+            "labels": {
+              "name": "Labels",
+              "required": false,
+              "operations": ["add", "set", "remove"]
+            },
+            "assignee": {
+              "name": "Assignee",
+              "required": false,
+              "operations": ["set"]
+            },
+            "parent": {
+              "name": "Parent",
+              "required": false,
+              "operations": ["set"]
+            },
+            "customfield_13400": {
+              "name": "Team",
+              "required": false,
+              "operations": ["set"]
+            },
+            "customfield_14038": {
+              "name": "Taxonomy of Demand",
+              "required": false,
+              "operations": ["set"]
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/editmeta"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "fields": {
+            "summary": {
+              "name": "Summary",
+              "required": true,
+              "operations": ["set"]
+            },
+            "description": {
+              "name": "Description",
+              "required": false,
+              "operations": ["set"]
+            },
+            "labels": {
+              "name": "Labels",
+              "required": false,
+              "operations": ["add", "set", "remove"]
+            },
+            "assignee": {
+              "name": "Assignee",
+              "required": false,
+              "operations": ["set"]
+            },
+            "parent": {
+              "name": "Parent",
+              "required": false,
+              "operations": ["set"]
+            },
+            "customfield_13400": {
+              "name": "Team",
+              "required": false,
+              "operations": ["set"]
+            },
+            "customfield_14038": {
+              "name": "Taxonomy of Demand",
+              "required": false,
+              "operations": ["set"]
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/editmeta"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "fields": {
+            "summary": {
+              "name": "Summary",
+              "required": true,
+              "operations": ["set"]
+            },
+            "description": {
+              "name": "Description",
+              "required": false,
+              "operations": ["set"]
+            },
+            "labels": {
+              "name": "Labels",
+              "required": false,
+              "operations": ["add", "set", "remove"]
+            },
+            "assignee": {
+              "name": "Assignee",
+              "required": false,
+              "operations": ["set"]
+            },
+            "parent": {
+              "name": "Parent",
+              "required": false,
+              "operations": ["set"]
+            },
+            "customfield_13400": {
+              "name": "Team",
+              "required": false,
+              "operations": ["set"]
+            },
+            "customfield_14038": {
+              "name": "Taxonomy of Demand",
+              "required": false,
+              "operations": ["set"]
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/editmeta"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "fields": {
+            "summary": {
+              "name": "Summary",
+              "required": true,
+              "operations": ["set"]
+            },
+            "description": {
+              "name": "Description",
+              "required": false,
+              "operations": ["set"]
+            },
+            "labels": {
+              "name": "Labels",
+              "required": false,
+              "operations": ["add", "set", "remove"]
+            },
+            "assignee": {
+              "name": "Assignee",
+              "required": false,
+              "operations": ["set"]
+            },
+            "parent": {
+              "name": "Parent",
+              "required": false,
+              "operations": ["set"]
+            },
+            "customfield_13400": {
+              "name": "Team",
+              "required": false,
+              "operations": ["set"]
+            },
+            "customfield_14038": {
+              "name": "Taxonomy of Demand",
+              "required": false,
+              "operations": ["set"]
+            }
+          }
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/project/ABC"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC",
+          "name": "Apps",
+          "issueTypes": [
+            {
+              "id": "10001",
+              "name": "Task"
+            },
+            {
+              "id": "10002",
+              "name": "Bug"
+            },
+            {
+              "id": "10000",
+              "name": "Epic"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/project/ABC"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC",
+          "name": "Apps",
+          "issueTypes": [
+            {
+              "id": "10001",
+              "name": "Task"
+            },
+            {
+              "id": "10002",
+              "name": "Bug"
+            },
+            {
+              "id": "10000",
+              "name": "Epic"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/project/ABC"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC",
+          "name": "Apps",
+          "issueTypes": [
+            {
+              "id": "10001",
+              "name": "Task"
+            },
+            {
+              "id": "10002",
+              "name": "Bug"
+            },
+            {
+              "id": "10000",
+              "name": "Epic"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/project/ABC"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "key": "ABC",
+          "name": "Apps",
+          "issueTypes": [
+            {
+              "id": "10001",
+              "name": "Task"
+            },
+            {
+              "id": "10002",
+              "name": "Bug"
+            },
+            {
+              "id": "10000",
+              "name": "Epic"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issueLinkType"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "issueLinkTypes": [
+            {
+              "id": "10000",
+              "name": "Blocks",
+              "inward": "is blocked by",
+              "outward": "blocks"
+            },
+            {
+              "id": "10003",
+              "name": "Relates",
+              "inward": "relates to",
+              "outward": "relates to"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issueLinkType"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "issueLinkTypes": [
+            {
+              "id": "10000",
+              "name": "Blocks",
+              "inward": "is blocked by",
+              "outward": "blocks"
+            },
+            {
+              "id": "10003",
+              "name": "Relates",
+              "inward": "relates to",
+              "outward": "relates to"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issueLinkType"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "issueLinkTypes": [
+            {
+              "id": "10000",
+              "name": "Blocks",
+              "inward": "is blocked by",
+              "outward": "blocks"
+            },
+            {
+              "id": "10003",
+              "name": "Relates",
+              "inward": "relates to",
+              "outward": "relates to"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issueLinkType"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "issueLinkTypes": [
+            {
+              "id": "10000",
+              "name": "Blocks",
+              "inward": "is blocked by",
+              "outward": "blocks"
+            },
+            {
+              "id": "10003",
+              "name": "Relates",
+              "inward": "relates to",
+              "outward": "relates to"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issueLinkType"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "issueLinkTypes": [
+            {
+              "id": "10000",
+              "name": "Blocks",
+              "inward": "is blocked by",
+              "outward": "blocks"
+            },
+            {
+              "id": "10003",
+              "name": "Relates",
+              "inward": "relates to",
+              "outward": "relates to"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/issueLinkType"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "issueLinkTypes": [
+            {
+              "id": "10000",
+              "name": "Blocks",
+              "inward": "is blocked by",
+              "outward": "blocks"
+            },
+            {
+              "id": "10003",
+              "name": "Relates",
+              "inward": "relates to",
+              "outward": "relates to"
+            }
+          ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/comment",
+        "body": {
+          "body": "Rebased on main."
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "id": "10500",
+          "body": "Rebased on main."
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12/transitions",
+        "body": {
+          "transition": {
+            "id": "21"
+          },
+          "update": {
+            "comment": [
+              {
+                "add": {
+                  "body": "Moving to review."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {},
+        "body": null
       },
       "delay_ms": 0
     }

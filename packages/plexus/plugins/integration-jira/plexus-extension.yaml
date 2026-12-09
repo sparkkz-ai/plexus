@@ -1,6 +1,6 @@
 id: integration-jira
 version: 0.1.0
-description: A Jira-like issue tracker - refs and actions (skeleton)
+description: A Jira-like issue tracker - refs, poll and actions
 requires: { plexus: ">=0.1.0 <2" }
 plugins:
   - id: integration-jira

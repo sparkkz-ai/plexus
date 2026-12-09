@@ -1,9 +1,11 @@
-// integration-jira (plugin/integration.md 6): refs, poll and the read-only
-// part of actions (list, validate). actions.preview and actions.send are not
-// provided, so the SDK answers them `unsupported` until they are built.
+// integration-jira (plugin/integration.md 6): refs, poll and actions. The
+// actions are in actions.js.
+import { createActions } from "./actions.js";
 
 const SYSTEM = "jira";
 const API_PATH = "/rest/api/2";
+/** Jira Cloud writes take ADF bodies, which only API version 3 accepts. */
+const CLOUD_WRITE_PATH = "/rest/api/3";
 const MAX_REFS = 100;
 const MAX_GET = 50;
 const MAX_TEXT = 100000;
@@ -35,7 +37,6 @@ const STATES = Object.freeze({ indeterminate: "active", done: "closed" });
  * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>}} Ctx
  * @typedef {{code: string} | {retryAfter: number}} Miss
  * @typedef {{body: any, date: string | null} | {miss: Miss, status?: number}} Read
- * @typedef {{name: string, target_schema: any}} ActionDef
  */
 
 /**
@@ -82,30 +83,6 @@ function failed(miss) {
     reason: `a tracker request failed (${miss.code})`,
   };
 }
-
-/**
- * A target schema whose `required` properties are strings.
- * @param {string[]} required @param {string[]} [optional]
- */
-const target = (required, optional = []) => ({
-  type: "object",
-  required,
-  additionalProperties: false,
-  properties: Object.fromEntries(
-    [...required, ...optional].map((k) => [k, { type: "string" }]),
-  ),
-});
-
-/** integration.md 6, actions table. @type {readonly ActionDef[]} */
-const ACTIONS = Object.freeze([
-  { name: "comment.add", target_schema: target(["key"]) },
-  { name: "issue.transition", target_schema: target(["key", "to"]) },
-  { name: "issue.edit", target_schema: target(["key", "field"]) },
-  {
-    name: "issue.create",
-    target_schema: target(["project", "type"], ["parent"]),
-  },
-]);
 
 /**
  * Maps `list` through `fn`, at most `limit` at a time, keeping input order.
@@ -200,6 +177,23 @@ export function createPlugin(deps = {}) {
     });
   }
 
+  /**
+   * A write request with a JSON body: API version 3 on Jira Cloud, 2 on Data
+   * Center.
+   * @param {Ctx} ctx @param {string} method @param {string} path @param {unknown} body
+   */
+  function write(ctx, method, path, body) {
+    return ctx.http(`${base}${cloud() ? CLOUD_WRITE_PATH : API_PATH}${path}`, {
+      method,
+      headers: {
+        authorization: authorization(),
+        accept: "application/json",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
   /** @param {HttpResponse} res @returns {Miss} */
   function failure(res) {
     if (res.status === 429) {
@@ -234,10 +228,6 @@ export function createPlugin(deps = {}) {
     }
   }
 
-  /** @param {Read} r */
-  const missing = (r) =>
-    "miss" in r && "code" in r.miss && r.miss.code === "not_found";
-
   /**
    * One issue as a refInfo without its `ref` (integration.md 2 and 6).
    * @param {Ctx} ctx @param {string} key
@@ -264,69 +254,6 @@ export function createPlugin(deps = {}) {
       info.parent = { system: SYSTEM, kind: "issue", id: parent };
     }
     return { info };
-  }
-
-  /**
-   * The external checks of integration.md 6 for a well-formed draft.
-   * @param {Ctx} ctx @param {string} action @param {Record<string, string>} t
-   */
-  async function check(ctx, action, t) {
-    if (action === "comment.add") {
-      const r = await read(ctx, `/issue/${t.key}?fields=${ISSUE_FIELDS}`);
-      if (missing(r))
-        return invalid(`issue ${t.key} does not exist`, "/target/key");
-      return "miss" in r ? failed(r.miss) : { ok: true };
-    }
-    if (action === "issue.transition") {
-      const r = await read(ctx, `/issue/${t.key}/transitions`);
-      if (missing(r))
-        return invalid(`issue ${t.key} does not exist`, "/target/key");
-      if ("miss" in r) return failed(r.miss);
-      const names = (
-        Array.isArray(r.body?.transitions) ? r.body.transitions : []
-      )
-        .map((/** @type {any} */ x) => x?.name)
-        .filter((/** @type {unknown} */ n) => typeof n === "string");
-      if (!names.includes(t.to)) {
-        return invalid(
-          `"${t.to}" is not an available transition of ${t.key} now; available: ${names.join(", ") || "none"}`,
-          "/target/to",
-        );
-      }
-      return { ok: true };
-    }
-    if (action === "issue.edit") {
-      const r = await read(ctx, `/issue/${t.key}/editmeta`);
-      if (missing(r))
-        return invalid(`issue ${t.key} does not exist`, "/target/key");
-      if ("miss" in r) return failed(r.miss);
-      const fields = isObject(r.body?.fields) ? r.body.fields : {};
-      const editable = Object.entries(fields).some(
-        ([id, meta]) => id === t.field || meta?.name === t.field,
-      );
-      if (!editable) {
-        return invalid(
-          `field "${t.field}" is not editable on ${t.key}`,
-          "/target/field",
-        );
-      }
-      return { ok: true };
-    }
-    const r = await read(ctx, `/project/${t.project}`);
-    if (missing(r)) {
-      return invalid(`project ${t.project} does not exist`, "/target/project");
-    }
-    if ("miss" in r) return failed(r.miss);
-    const types = (
-      Array.isArray(r.body?.issueTypes) ? r.body.issueTypes : []
-    ).map((/** @type {any} */ x) => x?.name);
-    if (!types.includes(t.type)) {
-      return invalid(
-        `project ${t.project} has no issue type "${t.type}"`,
-        "/target/type",
-      );
-    }
-    return { ok: true };
   }
 
   /** @param {any} who */
@@ -771,58 +698,12 @@ export function createPlugin(deps = {}) {
       },
     },
 
-    actions: {
-      /** @param {any} [_params] @param {Ctx} [_ctx] */
-      async list(_params, _ctx) {
-        return { ok: true, actions: structuredClone(ACTIONS) };
-      },
-
-      /**
-       * integration.md 4.2 step 2 and the validate column of section 6.
-       * Reads only; never changes the draft.
-       * @param {any} params @param {Ctx} ctx
-       */
-      async validate(params, ctx) {
-        const def = ACTIONS.find((a) => a.name === params?.action);
-        if (!def)
-          return invalid(
-            "action is not one this integration declares",
-            "/action",
-          );
-        const t = params.target;
-        if (!isObject(t)) return invalid("target must be an object", "/target");
-        if (typeof params.content !== "string") {
-          return invalid("content must be a string", "/content");
-        }
-        const schema = def.target_schema;
-        for (const k of Object.keys(t)) {
-          if (!Object.hasOwn(schema.properties, k)) {
-            return invalid(`target has no property ${k}`, `/target/${k}`);
-          }
-          if (typeof t[k] !== "string") {
-            return invalid(`${k} must be a string`, `/target/${k}`);
-          }
-        }
-        for (const k of schema.required) {
-          if (typeof t[k] !== "string")
-            return invalid(`${k} is required`, `/target/${k}`);
-        }
-        for (const k of ["key", "parent"]) {
-          if (k in t && !KEY.test(t[k])) {
-            return invalid(
-              `${k} must be an issue key like ABC-12`,
-              `/target/${k}`,
-            );
-          }
-        }
-        if ("project" in t && !PROJECT.test(t.project)) {
-          return invalid(
-            "project must be a project key like ABC",
-            "/target/project",
-          );
-        }
-        return check(ctx, def.name, t);
-      },
-    },
+    actions: createActions({
+      read,
+      failed,
+      write,
+      base: () => base,
+      cloud,
+    }),
   };
 }
