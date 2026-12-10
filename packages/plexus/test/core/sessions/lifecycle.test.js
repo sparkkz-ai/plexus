@@ -847,3 +847,99 @@ test(
     );
   },
 );
+
+/**
+ * @param {any} h
+ * @param {string} id
+ * @param {string} by The `drafted_by` actor.
+ */
+function insertDraft(h, id, by) {
+  h.w.state.db
+    .prepare(
+      `INSERT INTO actions (id, integration, action, target, content, summary, state,
+         content_sha256, drafted_by, created_at, updated_at, snapshot_path)
+       VALUES (?, 'github', 'comment', '{}', '"x"', 's', 'draft', ?, ?, 0, 0, ?)`,
+    )
+    .run(id, "0".repeat(64), by, `actions/2026-12/${id}.md`);
+}
+
+/** @param {any} h @param {string} id */
+const actionState = (h, id) =>
+  h.all("SELECT state FROM actions WHERE id = ?", id)[0].state;
+
+const DRAFT_1 = "01JQ9C4RXT2M8B5K7Q3W1Z6Y01";
+const DRAFT_2 = "01JQ9C4RXT2M8B5K7Q3W1Z6Y02";
+
+test(
+  "behaviour:AC-38 releasing a session discards its drafts as the server and notices the job's box",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { orch, session } = await worker(h);
+    insertDraft(h, DRAFT_1, `session:${session.id}`);
+    insertDraft(h, DRAFT_2, `session:${orch.session.id}`);
+
+    await h.ok("session.release", { session: session.id }, orch.token);
+
+    assert.equal(actionState(h, DRAFT_1), "discarded");
+    assert.equal(actionState(h, DRAFT_2), "draft");
+    const log = h.all(
+      "SELECT actor, data FROM actions_log WHERE action_id = ?",
+      DRAFT_1,
+    )[0];
+    assert.equal(log.actor, "server");
+    assert.equal(JSON.parse(log.data).note, "Never submitted");
+    assert.ok(
+      h
+        .events()
+        .some(
+          (e) =>
+            e.type === "action.state" &&
+            e.data.action_id === DRAFT_1 &&
+            e.data.to === "discarded",
+        ),
+    );
+    const notices = box(h, "role:orchestrator").filter(
+      (m) => m.action_id === DRAFT_1,
+    );
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0].kind, "notice");
+    assert.deepEqual(notices[0].data, {
+      state: "discarded",
+      note: "Never submitted",
+    });
+  },
+);
+
+test(
+  "behaviour:AC-39 a done session that exits is reconciled ended and its drafts discarded; a lost session keeps them until it ends",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session, token, run } = await worker(h);
+    insertDraft(h, DRAFT_1, `session:${session.id}`);
+    const reconcile = reconciler(h);
+    h.host.listed = [{ id: "o-1", liveness: "idle" }];
+    await reconcile();
+    await reconcile();
+    assert.equal(h.row(session.id).state, "lost");
+    assert.equal(actionState(h, DRAFT_1), "draft");
+
+    h.w.clock.advance(25 * HOUR);
+    await reconcile();
+    assert.equal(h.row(session.id).state, "ended");
+    assert.equal(h.row(session.id).end_reason, "lost");
+    assert.equal(actionState(h, DRAFT_1), "discarded");
+
+    const second = await worker(h);
+    insertDraft(h, DRAFT_2, `session:${second.session.id}`);
+    await reportAndDone(h, second.run, "done");
+    await h.ok("session.done", {}, second.token);
+    assert.equal(actionState(h, DRAFT_2), "draft");
+    h.host.listed = [{ id: "o-1", liveness: "idle" }];
+    await reconcile();
+    assert.equal(h.row(second.session.id).end_reason, "exited");
+    assert.equal(actionState(h, DRAFT_2), "discarded");
+    assert.ok(token && run);
+  },
+);

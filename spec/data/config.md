@@ -152,6 +152,7 @@ agent_mcp:
 | `backup.warn_after_days` | integer ≥ 1 | 7 | The header and `doctor` warn when the last backup is older, or none exists. |
 | `storage.warn_size_gb` | number > 0 | 2 | Size report warning threshold for the data folder. |
 | `review.decision_timeout_minutes` | integer ≥ 1 | 30 | An action awaiting a reviewer with no decision by then waits for the user instead. |
+| `outbox.draft_ttl_hours` | integer ≥ 1 | 24 | `core:retention` discards a draft older than this (measured from `updated_at`) whose drafting session is not `starting`, `live` or `lost` (behaviour `actions.md`, "Draft clean-up"). |
 | `sessions.start_timeout` | duration | `10m` | A session still `starting` after this is ended. |
 | `sessions.lost_after` | duration | `24h` | A session `lost` for this long is ended; its running run becomes `abandoned`. Measured from `sessions.last_seen_at`, falling back to `started_at`. |
 | `delivery.overdue_after` | duration | `15m` | An unacknowledged message older than this is overdue and shown to the user. |

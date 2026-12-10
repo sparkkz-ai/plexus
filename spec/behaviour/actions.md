@@ -23,7 +23,7 @@ An action is drafted, submitted, approved by whoever the outlet's effective mode
                    +---discard (user)---> discarded
 ```
 
-`sent` and `discarded` are terminal. `awaiting` is `user` or `reviewer` exactly while the action is `submitted`. A transition not drawn is refused `conflict`.
+`sent` and `discarded` are terminal. `awaiting` is `user` or `reviewer` exactly while the action is `submitted`. A transition not drawn is refused `conflict`. The server discards a draft nobody submits (see "Draft clean-up").
 
 ## Commands
 
@@ -132,6 +132,15 @@ The user may approve, reject, edit or discard at any time while the action is `s
 
 Otherwise `forbidden`. The approval records `{by: user, via: chat, words, session}`. When chat approval is off, the coordinator tells the user to approve in the dashboard or tray, where the action already appears in needs-you.
 
+## Draft clean-up
+
+A draft is not user-facing: no dashboard list or count shows one (UX `inbox-outbox.md` §2). `outbox.list` returns drafts to any caller that names `draft` in `state`, and to a caller that gives no `state`. The server discards a draft, actor `server`, `note` "Never submitted", in either case:
+
+- Its drafting session ends (`done` then reconciled, `session.release`, or `lost` for longer than `sessions.lost_after`): in the same transaction that ends the session. A session that is `lost` has not ended and keeps its drafts, because it can return to `live`.
+- It has not changed for longer than `outbox.draft_ttl_hours` (config.md, default 24) and its drafting session is not `starting`, `live` or `lost`. `core:retention` checks this each run. A draft whose `drafted_by` is not a session is discarded by this rule alone.
+
+Each discard records `action.state` and an `actions_log` row, and sends the drafter `notice` below. The discarded action appears in the Closed group like one discarded by hand.
+
 ## Messages to the drafter
 
 The **drafter box** is `session:<drafted_by>` while that session is `starting`, `live` or `lost`; otherwise the role box of the action's job (`role:job_orchestrator:<job>`) if the job has a job orchestrator lease, else `role:orchestrator`.
@@ -142,6 +151,7 @@ The **drafter box** is `session:<drafted_by>` while that session is `starting`, 
 | failed | `{state: failed, error}` |
 | rejected | `{state: rejected, note}` |
 | approved with a `note` | `{state: sending, note}` |
+| discarded by the server (draft clean-up) | `{state: discarded, note: "Never submitted"}` |
 
 The snapshot `actions/<yyyy-mm>/<id>.md` is rewritten after every state change.
 
@@ -198,3 +208,6 @@ AC-34. Given an action `submitted` under `ask`, when a matching rule is added, t
 AC-35. Given an ask outlet with the rule of AC-29 and `require: [plexus_worktree]`, and a `worktrees` row of job `plexus-dev` for branch `iter/x`, when a push of job `plexus-dev` whose target `worktree` resolves to that row's path is submitted, then it is sent with the rule recorded; a push of another job, to another branch, from a removed or unknown worktree, without `worktree`, or of no job is `submitted` with `awaiting: user`.
 AC-36. Given an ask outlet with a rule for the pull request action (`target: {base: [main]}`) with `require: [pushed_by_job]`, when a PR of job `plexus-dev` is submitted before any `sent` push of that job to its `repo` and `head` (none, or one only `submitted`), then it is `submitted`; after such a push is sent, it is sent with the rule recorded, while a PR of another job, another head, another repo or no job is `submitted`. A push rule with the same condition sends a later push to that branch and not a push to another branch.
 AC-37. Given an ask outlet with rules that match a push's action and target but fail on `require`, on `jobs` and on `until`, and rules of another action or target, when the push is submitted, then it is `submitted` and `outbox.show` returns `auto_skipped` with one `{rule, reason}` for each of the first three, in rule order, and none for the others; a sent action, or an outlet without matching rules, has an empty `auto_skipped`.
+AC-38. Given a draft by a live session, when the session is released, then the draft is `discarded` with `actor: server` and note "Never submitted", and the job's box has a `notice` with `data: {state: discarded, note: "Never submitted"}`.
+AC-39. Given a draft by a session, when the session ends by `session.done` and the reconcile, or by `lost_after`, then the draft is `discarded`; given the session is `lost` and not ended, then the draft stays `draft`.
+AC-40. Given a draft older than `outbox.draft_ttl_hours` by an ended session, when `core:retention` runs, then it is `discarded`; given a draft of the same age by a `live` session, or a younger draft, then it stays `draft`.

@@ -217,3 +217,53 @@ test("ux:UX-board-popup-05 a stale label change is rebuilt for the current label
   ]);
   assert.equal(await page.locator("[data-toast].px-toast-error").count(), 0);
 });
+
+test("ux:UX-board-popup-06 the popup's Outbox section asks for submitted, sending and failed actions and lists no draft", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @type {any[]} */
+  const calls = [];
+  const at = new Date("2026-12-01T00:00:00Z").toISOString();
+  const action = (/** @type {string} */ id, /** @type {string} */ state) => ({
+    id,
+    job: "a",
+    integration: "github",
+    action: "comment",
+    state,
+    updated: at,
+  });
+  const all = [
+    action("01JQ9D0000000000000000000A", "draft"),
+    action("01JQ9D0000000000000000000B", "submitted"),
+    action("01JQ9D0000000000000000000C", "failed"),
+  ];
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "outbox.list": (/** @type {any} */ input) => {
+          calls.push(input);
+          return {
+            items: all.filter(
+              (a) => !input.state || input.state.includes(a.state),
+            ),
+            next_cursor: null,
+          };
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", { id: "a", title: "Job a" });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.goto(`${baseUrl}/#/card/job:a`);
+  const popup = page.getByTestId("popup");
+  await popup.getByRole("link", { name: "Review" }).first().waitFor();
+  assert.equal(await popup.getByRole("link", { name: "Review" }).count(), 2);
+  assert.equal(await popup.getByText(/\bdraft\b/).count(), 0);
+  const asked = calls.filter((c) => c.job === "a");
+  assert.ok(asked.length > 0);
+  for (const c of asked) {
+    assert.deepEqual(c.state, ["submitted", "sending", "failed"]);
+  }
+});

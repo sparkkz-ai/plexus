@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveShortId } from "../ids/index.js";
 import { findJob, loadJob, refKey } from "../jobs/read.js";
+import { discardSessionDrafts } from "../outbox/approval.js";
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
 import { abandoned, statusEvent } from "../runs/commands.js";
@@ -136,7 +137,10 @@ async function endSpec(deps, row, reason, actor, removed = null) {
     },
     rows(/** @type {WriteTransaction} */ tx) {
       /** @type {any[]} */
-      const events = [endRows(deps, tx, row, reason, actor)];
+      const events = [
+        endRows(deps, tx, row, reason, actor),
+        ...discardSessionDrafts(tx, row.id),
+      ];
       if (moved) events.push(statusEvent(moved, "running", actor));
       if (removed) {
         tx.db

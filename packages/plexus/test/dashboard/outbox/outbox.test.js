@@ -44,13 +44,7 @@ function action(over) {
 }
 
 test("plan:DB-4-5 the outbox groups hold the states of section 2", () => {
-  assert.deepEqual(GROUPS.open, [
-    "draft",
-    "submitted",
-    "sending",
-    "failed",
-    "rejected",
-  ]);
+  assert.deepEqual(GROUPS.open, ["submitted", "sending", "failed", "rejected"]);
   assert.deepEqual(GROUPS.sent, ["sent"]);
   assert.deepEqual(GROUPS.closed, ["discarded"]);
 });

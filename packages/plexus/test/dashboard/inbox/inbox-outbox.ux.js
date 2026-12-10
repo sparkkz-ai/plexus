@@ -359,11 +359,11 @@ test("ux:UX-inbox-outbox-05 Open, Sent and Closed hold the states of section 2, 
 
   await page.goto(`${baseUrl}/#/outbox`);
   await page.locator("[data-action-row]").first().waitFor({ timeout: 10000 });
-  await waitFor(async () => (await shown()).length === 7, "the Open rows");
+  await waitFor(async () => (await shown()).length === 6, "the Open rows");
+  // The draft 0A is never listed.
   assert.deepEqual(await shown(), [
     id("0B"),
     id("0J"),
-    id("0A"),
     id("0C"),
     id("0D"),
     id("0E"),
@@ -377,7 +377,6 @@ test("ux:UX-inbox-outbox-05 Open, Sent and Closed hold the states of section 2, 
     `#/action/${id("0B")}`,
   );
   assert.deepEqual(stateCalls().at(-1), [
-    "draft",
     "submitted",
     "sending",
     "failed",
@@ -397,4 +396,52 @@ test("ux:UX-inbox-outbox-05 Open, Sent and Closed hold the states of section 2, 
     return ids.length === 1 && ids[0] === id("0H");
   }, "the Closed rows");
   assert.deepEqual(stateCalls().at(-1), ["discarded"]);
+});
+
+test("ux:UX-inbox-outbox-21 the header Outbox count leaves out drafts and no row shows one", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const id = (/** @type {string} */ c) => `01JQ9D000000000000000000${c}`;
+  /** @type {any[]} */
+  let actions = [];
+  const list = recorder();
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "outbox.list": list.wrap((input) => ({
+          items: actions.filter(
+            (a) => !input.state || input.state.includes(a.state),
+          ),
+          next_cursor: null,
+        })),
+      },
+    },
+  });
+  if (!ux) return;
+  const now = ux.h.clock.nowMs();
+  actions = [
+    action(id("0A"), "draft", now - 1 * MIN),
+    action(id("0B"), "submitted", now - 2 * MIN, { awaiting: "user" }),
+    action(id("0C"), "failed", now - 3 * MIN, {
+      error: { code: "rate_limited", reason: "Slow down" },
+    }),
+  ];
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/outbox`);
+  await page.reload();
+  const count = page.locator('.px-count[aria-label="open outbox actions"]');
+  await waitFor(
+    async () => (await count.textContent()) === "(2)",
+    "the header Outbox count",
+  );
+  assert.ok(
+    list.calls.some((c) => c.state?.join() === "submitted,sending,failed"),
+    "the header asks for submitted, sending and failed",
+  );
+  assert.ok(list.calls.every((c) => !c.state?.includes("draft")));
+  await page.locator("[data-action-row]").first().waitFor();
+  const rows = await page
+    .locator("[data-action-row]")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-action-row")));
+  assert.deepEqual(rows, [id("0B"), id("0C")]);
 });

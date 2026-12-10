@@ -28,7 +28,7 @@ import { clockText, timeText } from "./time.js";
 
 /** The `state` argument of each tab. */
 export const GROUPS = Object.freeze({
-  open: ["draft", "submitted", "sending", "failed", "rejected"],
+  open: ["submitted", "sending", "failed", "rejected"],
   sent: ["sent"],
   closed: ["discarded"],
 });
