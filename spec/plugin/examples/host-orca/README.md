@@ -7,7 +7,7 @@ Behaviour: host.md 6. Files: `plexus-extension.yaml`, `config.schema.json`, `fra
 | Method | Orca commands (host.md 6) |
 |---|---|
 | `spawn` | `orca worktree create … --no-parent` (`new_worktree` only), write `folder_files`, `orca orchestration worker-start … --json`, `run-use` when `takeover_of` |
-| `send` | `orca orchestration send --to dispatch:<id>` |
+| `send` | `orca agent show` and `orca agent send --id orca_session_id:<data.chat>` for a chat worker; otherwise, or when Orca refuses a terminal agent, `orca orchestration send --to dispatch:<id>` |
 | `release` | `worker-list`, then `worker-release`, or `worker-abandon` when children must be kept; `orca worktree rm` without `--force` |
 | `list` | `orca orchestration worker-list --json` |
 | `whoami` | `ORCA_AGENT_SESSION_ID`, `ORCA_TERMINAL_HANDLE` |

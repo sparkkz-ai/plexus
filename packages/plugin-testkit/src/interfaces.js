@@ -368,10 +368,21 @@ async function hostTests(ctx, proc, call) {
   for (const { params, c } of spawned) {
     const execs = c.events.filter((e) => e.type === "exec");
     const argv = params.runtime?.argv;
+    // Without argv to match, the launch is the last command given the
+    // spawn's env: a host may run further commands after it (host-orca reads
+    // the new worker's chat id).
+    const names = Object.keys(params.env ?? {});
     const launched =
       caps.runtime_launch === "argv" && Array.isArray(argv)
         ? execs.find((e) => containsRun(e.argv, argv))
-        : execs.at(-1);
+        : ((names.length > 0
+            ? execs.findLast(
+                (e) =>
+                  e.env &&
+                  typeof e.env === "object" &&
+                  names.every((k) => envHas(e.env, k)),
+              )
+            : undefined) ?? execs.at(-1));
     if (!launched) continue;
     launches++;
     const env = launched.env;

@@ -103,7 +103,7 @@ Host and runtime entries:
 | # | Assertion |
 |---|---|
 | H1 | `spawn` with a `folder` placement returns a schema-valid `ref` with `name` equal to the requested name, or the result shape for its declared `spawn` capability |
-| H2 | The launched command (from `exec` fixtures or the fake host log) receives `env` exactly, and no variable with a session-identity prefix that was not in `env` |
+| H2 | The launched command (from `exec` fixtures or the fake host log) receives `env` exactly, and no variable with a session-identity prefix that was not in `env`. With `runtime_launch: argv` the launched command is the one containing `runtime.argv`; otherwise it is the last command whose environment has every name in `env`, else the spawn's last command |
 | H3 | `spawn` with `new_worktree` and an existing branch returns `invalid` |
 | H4 | With `runtime_launch: agent`, `folder_files` are written before the agent starts; an existing file whose hash is not in `replace_if` gives `conflict` and nothing is started |
 | H5 | `send` to an unknown ref returns `not_found`; with `wake: none`, `unsupported` |

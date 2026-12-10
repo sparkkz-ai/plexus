@@ -1,6 +1,7 @@
 // A host plugin built with plexus-plugin-sdk for the H tests. Every host
 // command goes through ctx.exec, so in replay mode it comes from exec.json.
-// `broken` names the one H test the plugin should fail.
+// `broken` names the one H test the plugin should fail; "late" fails none and
+// runs one more command after the launch.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -122,6 +123,7 @@ export function runHost(broken) {
         return { ok: false, code: "unavailable", reason: started.stderr };
       }
       const id = json(started.stdout).id;
+      if (broken === "late") await ctx.exec(["kithost", "show", id]);
       if (p.takeover_of && broken !== "h11") {
         await ctx.exec(["kithost", "route", p.takeover_of.id, id]);
       }
