@@ -1,7 +1,8 @@
 // The title of a card that stands for an external object links to it: a raw
 // inbox item to its `url`, a job to the `url` of its primary ref (or, with
-// none, of the first ref that has one) from `ref.get` (the ref cache or the
-// integration). With no URL the title stays plain text. A click on the link
+// no primary ref, of the first ref that has one) from `ref.get` (the ref
+// cache or the integration). A job with a primary ref never links to another
+// ref: with no URL for the primary the title stays plain text. A click on the link
 // opens the page in a new tab only: not the popup, and not a drag.
 
 import { h } from "../dom.js";
@@ -35,13 +36,25 @@ export function linkRefs(card) {
 }
 
 /**
- * The ref the card's title links to: the first of its refs with a known
- * URL, else the primary (or first) ref.
+ * The refs a title may link to, in order of preference: just the primary
+ * ref when there is one, else all refs.
+ * @param {any} card
+ * @returns {any[]}
+ */
+function candidates(card) {
+  const refs = linkRefs(card);
+  const primary = refs.filter((r) => r.role === "primary");
+  return primary.length > 0 ? primary.slice(0, 1) : refs;
+}
+
+/**
+ * The ref the card's title links to: the primary ref when the job has one,
+ * else the first ref with a known URL, else the first ref.
  * @param {any} card A card model or a job.
  * @returns {any | null}
  */
 export function linkRef(card) {
-  const refs = linkRefs(card);
+  const refs = candidates(card);
   return refs.find((r) => urls.get(keyOf(r))) ?? refs[0] ?? null;
 }
 
@@ -116,7 +129,7 @@ export function markLinked(el, card) {
     if (url) el.replaceChildren(linkNode(title, url));
     return;
   }
-  const refs = linkRefs(card);
+  const refs = candidates(card);
   if (refs.length === 0) return;
   el.setAttribute("data-link", JSON.stringify(refs.map(keyOf)));
   const url = urls.get(keyOf(linkRef(card)));

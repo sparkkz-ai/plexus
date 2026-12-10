@@ -214,7 +214,7 @@ test("plan:UI6-link the title links to the job's primary ref, whatever the type 
   assert.equal(safeUrl(null), null);
 });
 
-test("plan:UI7-link any job type links through its primary ref, else the first ref with a URL", () => {
+test("fix:link-primary the title links to the primary ref only when the job has one; a secondary ref is used only with no primary ref", () => {
   const slack = {
     system: "slack",
     kind: "message",
@@ -230,7 +230,24 @@ test("plan:UI7-link any job type links through its primary ref, else the first r
     { ref: slack, url: null },
     { ref: pr, url: "https://github.com/o/a/pull/4" },
   ]);
-  assert.deepEqual(linkRef(card({ kind: "job:alert", refs: [slack, pr] })), pr);
+  // The primary has no URL and a secondary does: still the primary.
+  assert.deepEqual(
+    linkRef(card({ kind: "job:alert", refs: [slack, pr] })),
+    slack,
+  );
+  // No primary: the first secondary with a URL.
+  const jira = { system: "jira", kind: "issue", id: "FW-9", role: "tracked" };
+  rememberUrls([{ ref: jira, url: "https://x.atlassian.net/browse/FW-9" }]);
+  const other = {
+    system: "slack",
+    kind: "message",
+    id: "C2/3",
+    role: "related",
+  };
+  assert.deepEqual(
+    linkRef(card({ kind: "job:fyi", refs: [other, jira] })),
+    jira,
+  );
 });
 
 test("plan:UI6-files the Files list: job.md, reports (Review report for a review), briefs, notes and registered files, each with a View link only for .md and .txt", () => {
