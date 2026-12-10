@@ -29,6 +29,20 @@
       "argv": [
         "orca",
         "orchestration",
+        "worker-show",
+        "--dispatch",
+        "ctx_9f13a2b4c5d6",
+        "--json",
+        "--full"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatch\": {\n      \"id\": \"ctx_9f13a2b4c5d6\",\n      \"taskId\": \"task_3c1a7e8f9a0b\",\n      \"processIncarnation\": \"structured:6a1f0c2e-3b4d-4e5f-8a6b-7c8d9e0f1a2b\"\n    },\n    \"handedOnTo\": null\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
         "worker-start",
         "--spec-file",
         "-",
@@ -50,6 +64,20 @@
       "exit": 0,
       "stderr": "",
       "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatchId\": \"ctx_7a21b3c4d5e6\",\n    \"taskId\": \"task_8d2e4f6a8b0c\",\n    \"runId\": \"run_77\",\n    \"state\": \"ready\",\n    \"agent\": \"claude\",\n    \"model\": \"haiku\",\n    \"effort\": \"medium\",\n    \"mode\": \"structured\",\n    \"terminal\": \"structworker_c92e1d3f-4a5b-4c6d-9e7f-8091a2b3c4d5\",\n    \"workspace\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/review-7f3a\",\n    \"keptOpen\": true,\n    \"next\": \"Orca wakes you when workers report; end your turn when you're done.\"\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-show",
+        "--dispatch",
+        "ctx_7a21b3c4d5e6",
+        "--json",
+        "--full"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatch\": {\n      \"id\": \"ctx_7a21b3c4d5e6\",\n      \"taskId\": \"task_8d2e4f6a8b0c\",\n      \"processIncarnation\": \"structured:7b2e1d3f-4c5e-4f6a-9b7c-8d9e0f1a2b3c\"\n    },\n    \"handedOnTo\": null\n  }\n}\n"
     },
     {
       "argv": [
@@ -227,6 +255,20 @@
       "exit": 0,
       "stderr": "",
       "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatchId\": \"ctx_c4d5e6f7a8b9\",\n    \"taskId\": \"task_c4d5e6f7a8b9\",\n    \"runId\": \"run_77\",\n    \"state\": \"ready\",\n    \"agent\": \"claude\",\n    \"model\": \"sonnet\",\n    \"effort\": \"medium\",\n    \"mode\": \"structured\",\n    \"terminal\": \"structworker_d3e4f506-1728-4394-a5b6-c7d8e9f0a1b2\",\n    \"workspace\": \"941e7e62-50ef-42bd-bb9a-3bc58fbdd4d4::/w/app-node21\",\n    \"next\": \"Orca wakes you when workers report; end your turn when you're done.\"\n  }\n}\n"
+    },
+    {
+      "argv": [
+        "orca",
+        "orchestration",
+        "worker-show",
+        "--dispatch",
+        "ctx_c4d5e6f7a8b9",
+        "--json",
+        "--full"
+      ],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"dispatch\": {\n      \"id\": \"ctx_c4d5e6f7a8b9\",\n      \"taskId\": \"task_c4d5e6f7a8b9\",\n      \"processIncarnation\": \"structured:8c3f2e4a-5d6f-4a7b-8c8d-9e0f1a2b3c4d\"\n    },\n    \"handedOnTo\": null\n  }\n}\n"
     },
     {
       "argv": [

@@ -1,0 +1,78 @@
+host-kit:
+  spawn:
+    - session: 01KIT00000000000000000000S1
+      role: worker
+      name: kit-worker-1
+      prompt: Do the work.
+      placement: { kind: folder, path: /kit/folder-1 }
+      runtime: { name: kit, agent: kitagent, model: kit-model }
+      env: { PLEXUS_TOKEN: pxa_kit_token_1 }
+      keep_open: false
+    - session: 01KIT00000000000000000000S2
+      role: worker
+      name: kit-worker-2
+      prompt: Do the work with settings.
+      placement: { kind: folder, path: /kit/folder-2 }
+      runtime: { name: kit, agent: kitagent, model: kit-model }
+      folder_files:
+        - {
+            path: .kitagent/settings.json,
+            content: "{\"kit\":true}\n",
+            replace_if: [],
+          }
+      env: { PLEXUS_TOKEN: pxa_kit_token_2 }
+      keep_open: false
+    - session: 01KIT00000000000000000000S3
+      role: worker
+      name: kit-worker-3
+      prompt: Do the work on a branch.
+      placement:
+        {
+          kind: new_worktree,
+          repo: /kit/repo,
+          branch: kit-existing,
+          root: /kit/worktrees,
+        }
+      runtime: { name: kit, agent: kitagent, model: kit-model }
+      env: { PLEXUS_TOKEN: pxa_kit_token_3 }
+      keep_open: false
+      field: /placement/branch
+    - session: 01KIT00000000000000000000S4
+      role: job_orchestrator
+      name: kit-job
+      prompt: Take over the job.
+      placement: { kind: folder, path: /kit/folder-4 }
+      runtime: { name: kit, agent: kitagent, model: kit-model }
+      env: { PLEXUS_TOKEN: pxa_kit_token_4 }
+      keep_open: true
+      takeover_of: { host: kit, id: kit-session-old, name: kit-job }
+      expected_commands:
+        - [
+            kithost,
+            start,
+            --name,
+            kit-job,
+            --cwd,
+            /kit/folder-4,
+            --agent,
+            kitagent,
+            --model,
+            kit-model,
+          ]
+        - [kithost, route, kit-session-old, kit-session-4]
+  release:
+    - ref: { host: kit, id: kit-session-parent, name: kit-parent }
+      children: keep
+      worktree: keep
+    - ref:
+        {
+          host: kit,
+          id: kit-session-wt,
+          name: kit-wt,
+          worktree: /kit/worktrees/kit-wt,
+        }
+      children: stop
+      worktree: remove
+  whoami:
+    - env: { KITHOST_SESSION: kit-session-me }
+      ref: { host: kit, id: kit-session-me, name: kit-me }

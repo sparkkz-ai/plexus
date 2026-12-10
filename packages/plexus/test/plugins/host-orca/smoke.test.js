@@ -662,6 +662,53 @@ describe("HO-2 smoke script against a fake orca", () => {
     },
   );
 
+  test(
+    "plan:CW-1-12 a worker that runs as a chat is woken with agent send, which opens no follow-up dispatch",
+    SLOW,
+    async (t) => {
+      const { home, repo, bin } = await setup(t, {
+        chat: true,
+        followUp: true,
+      });
+      const r = await runSmoke(
+        ["--repo", repo, "--orca", bin, "--timeout", "30"],
+        home,
+      );
+      assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
+      assert.deepEqual(stepsRun(r.stdout), STEPS);
+      assertSafe(home);
+      assert.deepEqual(lines(home, "received.jsonl"), [
+        { to: "orca_session_id:chat-smoke1", body: WAKE_TEXT },
+      ]);
+      assert.deepEqual(lines(home, "followups.jsonl"), []);
+      assert.equal(callsTo(home, "send").length, 1);
+      const released = callsTo(home, "worker-release").map((c) => c.argv);
+      assert.ok(released.some((a) => a.includes("ctx_smoke000001")));
+      assert.deepEqual(await leftovers(repo), clean);
+    },
+  );
+
+  test(
+    "plan:CW-1-13 a chat that agent send refuses as a terminal agent is woken through its dispatch",
+    SLOW,
+    async (t) => {
+      const { home, repo, bin } = await setup(t, {
+        chat: true,
+        terminalAgent: true,
+      });
+      const r = await runSmoke(
+        ["--repo", repo, "--orca", bin, "--timeout", "30"],
+        home,
+      );
+      assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
+      assertSafe(home);
+      const [wake] = lines(home, "received.jsonl");
+      assert.equal(wake.to, "dispatch:ctx_smoke000001");
+      assert.equal(wake.body, WAKE_TEXT);
+      assert.deepEqual(await leftovers(repo), clean);
+    },
+  );
+
   skipOn(
     "win32",
     "plan:HO-2-15 Ctrl-C cleans up before the script exits",

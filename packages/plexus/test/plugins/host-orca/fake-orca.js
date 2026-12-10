@@ -9,7 +9,13 @@
 // done, and the original is handed on: `handedOnTo`, `ownerDispatchId`). A
 // dispatch whose state is succeeded or failed forks the same way; an unsettled
 // one takes the message in place. `worker-release` on a superseded dispatch
-// answers `ownership_transferred` and does nothing.
+// answers `ownership_transferred` and does nothing. {"chat": true} runs new
+// workers as chats, as real Orca does with the Chat setting: `worker-start`
+// answers `mode: structured`, `worker-show --full` and `worker-list` carry the
+// chat's incarnation, and `agent show` and `agent send` take its Orca session
+// id (`agent send` records to received.jsonl and opens no dispatch).
+// {"terminalAgent": true} with it makes `agent send` refuse the chat as a
+// terminal agent, sending nothing.
 // Worktrees are real git worktrees, made with the git on PATH. Like Orca, it
 // refuses `--from` when an ORCA_ variable is set, and it knows no force.
 
@@ -141,6 +147,7 @@ function row(w) {
     resource: {
       originDispatchId: w.origin ?? w.dispatchId,
       ownerDispatchId: w.handedOnTo ?? w.dispatchId,
+      ...(w.chat ? { endpointIncarnation: `structured:${w.chat}` } : {}),
     },
     projection: {
       dispatchId: w.dispatchId,
@@ -156,6 +163,14 @@ function worker(state, id) {
   const w = id ? state.workers[id] : undefined;
   if (!w) fail("dispatch_not_found", `no dispatch ${id}`);
   return w;
+}
+
+/** The newest dispatch of a chat, or undefined. @param {any} state @param {string | undefined} id */
+function chatWorker(state, id) {
+  const chat = (id ?? "").replace(/^orca_session_id:/, "");
+  return Object.values(state.workers).find(
+    (/** @type {any} */ w) => w.chat === chat && !w.handedOnTo,
+  );
 }
 
 const state = load();
@@ -232,6 +247,7 @@ if (a === "worktree" && b === "create") {
     state: "ready",
     released: false,
     exited: false,
+    ...(mode.chat ? { chat: `chat-smoke${state.n}` } : {}),
   };
   save(state);
   const w = state.workers[id];
@@ -240,6 +256,7 @@ if (a === "worktree" && b === "create") {
     taskId: w.taskId,
     runId: w.runId,
     state: "ready",
+    ...(mode.chat ? { mode: "structured" } : {}),
     terminal: w.terminal,
     workspace: w.workspace,
   });
@@ -252,6 +269,31 @@ if (a === "worktree" && b === "create") {
     activity: activity(w),
     terminalState: terminalState(w),
     handedOnTo: w.handedOnTo ?? null,
+    ...(argv.includes("--full") && w.chat
+      ? { dispatch: { processIncarnation: `structured:${w.chat}` } }
+      : {}),
+  });
+} else if (a === "agent" && b === "show") {
+  const w = chatWorker(state, get("--id"));
+  ok({
+    places:
+      w && live(w) && !w.released ? [{ kind: "chat", state: "done" }] : [],
+  });
+} else if (a === "agent" && b === "send") {
+  const w = chatWorker(state, get("--id"));
+  if (!w) fail("agent_not_found", `no chat ${get("--id")}`);
+  if (mode.terminalAgent)
+    fail("agent_terminal_unsupported", "message it with orchestration send");
+  append("received.jsonl", { to: get("--id"), body: get("--text") });
+  w.wakeAt = Date.now();
+  save(state);
+  ok({
+    status: "accepted",
+    receipt: {
+      kind: "chat",
+      requestId: `req_${w.chat}`,
+      delivery: "admitted_submitted",
+    },
   });
 } else if (a === "orchestration" && b === "worker-list") {
   if (mode.hangFirstList && !state.counters.hung) {

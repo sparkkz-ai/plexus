@@ -30,6 +30,10 @@ const SUBJECT = "Plexus";
 const SETTLED = Object.freeze(["succeeded", "failed", "stopped"]);
 // Most `handedOnTo` links followed from one ref before giving up.
 const MAX_HAND_ONS = 10;
+// Orca's prefix on the incarnation of a worker that runs as a chat.
+const CHAT_INCARNATION = "structured:";
+// `agent send` refuses a worker that runs as a terminal (host.md 6).
+const TERMINAL_AGENT = "agent_terminal_unsupported";
 
 /**
  * @typedef {"running" | "idle" | "exited"} Liveness
@@ -152,6 +156,17 @@ export function rowLiveness(row) {
 }
 
 /**
+ * The Orca session id in a worker's incarnation (`structured:<id>`), or
+ * null when the worker does not run as a chat.
+ * @param {unknown} incarnation
+ */
+function chatOf(incarnation) {
+  if (!isText(incarnation) || !incarnation.startsWith(CHAT_INCARNATION))
+    return null;
+  return incarnation.slice(CHAT_INCARNATION.length) || null;
+}
+
+/**
  * Whether a `worker-list --full` row is superseded: Orca handed its terminal
  * on to a follow-up dispatch that owns it now.
  * @param {Record<string, any>} row
@@ -184,6 +199,8 @@ function rowRef(row) {
   if (isText(row.runId)) data.run = row.runId;
   if (isText(row.taskId)) data.task = row.taskId;
   if (isText(row.agentTerminalHandle)) data.handle = row.agentTerminalHandle;
+  const chat = chatOf(row.resource?.endpointIncarnation);
+  if (chat) data.chat = chat;
   return { host: HOST, id, name: id.slice(0, MAX_NAME), data };
 }
 
@@ -691,6 +708,64 @@ export function createPlugin({ env, platform }) {
   }
 
   /**
+   * The Orca session id of a worker that runs as a chat, read from
+   * `worker-show --full` (host.md 6). Null when Orca does not give it; `send`
+   * then wakes the worker through its dispatch.
+   * @param {Ctx} ctx @param {string} id
+   * @returns {Promise<string | null>}
+   */
+  async function chatOfDispatch(ctx, id) {
+    const shown = await orca(ctx, [
+      "orchestration",
+      "worker-show",
+      "--dispatch",
+      id,
+      "--json",
+      "--full",
+    ]);
+    const chat =
+      "result" in shown
+        ? chatOf(shown.result?.dispatch?.processIncarnation)
+        : null;
+    if (!chat)
+      ctx.log?.warn(
+        `Orca gave no chat id for worker ${id}; wakes go to its dispatch`,
+        "result" in shown ? {} : { error: shown.reason },
+      );
+    return chat;
+  }
+
+  /**
+   * Wakes a worker that runs as a chat with `agent send`, which opens no
+   * follow-up dispatch and does not re-arm Orca's idle-turn escalation
+   * (host.md 6). Returns `{fallback: true}` when the dispatch path must be
+   * used instead: `agent show` failed, or Orca refused the chat as a
+   * terminal agent.
+   * @param {Ctx} ctx @param {string} chat @param {string} text
+   * @returns {Promise<{ok: true} | {fallback: true} | Failure>}
+   */
+  async function sendToChat(ctx, chat, text) {
+    const id = `orca_session_id:${chat}`;
+    const shown = await orca(ctx, ["agent", "show", "--id", id, "--json"]);
+    if (!("result" in shown)) return { fallback: true };
+    const places = shown.result?.places;
+    if (Array.isArray(places) && places.length === 0)
+      return failure("not_found", `Orca chat ${id} is closed`);
+    const sent = await orca(ctx, [
+      "agent",
+      "send",
+      "--id",
+      id,
+      "--text",
+      text,
+      "--json",
+    ]);
+    if ("result" in sent) return { ok: true };
+    if (sent.orca === TERMINAL_AGENT) return { fallback: true };
+    return failure(sent.code, sent.reason);
+  }
+
+  /**
    * Ends a worker that has not settled (host.md 6): with `children: keep`
    * and a live child, abandons it (Orca leaves its processes running) and
    * returns `refused` if Orca refuses; otherwise stops and releases it.
@@ -922,6 +997,10 @@ export function createPlugin({ env, platform }) {
       }
       if (isText(r.terminal)) data.handle = r.terminal;
       if (baseUsed) data.base = baseUsed;
+      if (r.mode === "structured") {
+        const chat = await chatOfDispatch(ctx, r.dispatchId);
+        if (chat) data.chat = chat;
+      }
       /** @type {SessionRef} */
       const ref = { host: HOST, id: r.dispatchId, name: params.name };
       if (placement.kind === "new_worktree")
@@ -935,8 +1014,9 @@ export function createPlugin({ env, platform }) {
     },
 
     /**
-     * Wakes a session with one status message (host.md 2.2, 6). An Orca
-     * worker is checked first: `send` to an exited dispatch would reopen it.
+     * Wakes a session with one status message (host.md 2.2, 6). A worker
+     * that runs as a chat is sent the text as a chat message. Otherwise an
+     * Orca worker is checked first: `send` to an exited dispatch would reopen it.
      * A session the user opened is addressed by its Orca handle, and named
      * as the sender too, so Orca does not guess a pane (SCR-065).
      * @param {any} params @param {Ctx} ctx
@@ -960,6 +1040,10 @@ export function createPlugin({ env, platform }) {
         to = data.handle;
         from = data.handle;
       } else {
+        if (isText(data.chat)) {
+          const woke = await sendToChat(ctx, data.chat, params.text);
+          if (!("fallback" in woke)) return woke;
+        }
         const current = await currentDispatch(ctx, ref.id);
         if (!("shown" in current)) return current;
         if (current.shown.liveness === "exited")
