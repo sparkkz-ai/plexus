@@ -128,6 +128,11 @@
       "additionalProperties": false,
       "properties": { "decision_timeout_minutes": { "type": "integer", "minimum": 1 } }
     },
+    "outbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "draft_ttl_hours": { "type": "integer", "minimum": 1 } }
+    },
     "sessions": {
       "type": "object",
       "additionalProperties": false,

@@ -5,7 +5,8 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { loadJobs, refKey } from "../jobs/read.js";
+import { loadJobs, refKey, settingsOf } from "../jobs/read.js";
+import { discardStaleDrafts } from "../outbox/approval.js";
 
 /**
  * @typedef {import("../jobs/read.js").JobsDeps} JobsDeps
@@ -26,6 +27,7 @@ import { loadJobs, refKey } from "../jobs/read.js";
 export const RETENTION_ENTRY = "core:retention";
 const ACTOR = `schedule:${RETENTION_ENTRY}`;
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const RM = { force: true, maxRetries: 3 };
 
 /**
@@ -266,8 +268,17 @@ export async function runRetention(deps, writePath, limits) {
         "DELETE FROM browser_sessions WHERE expires_at <= ?",
         now,
       );
+
+      const stale = discardStaleDrafts(
+        tx,
+        now - (settingsOf(deps).outbox?.draft_ttl_hours ?? 24) * HOUR_MS,
+      );
+      deleted.drafts = stale.filter((e) => e.type === "action.state").length;
       return {
-        events: [{ type: "retention.run", actor: ACTOR, data: { deleted } }],
+        events: [
+          ...stale,
+          { type: "retention.run", actor: ACTOR, data: { deleted } },
+        ],
       };
     },
   });

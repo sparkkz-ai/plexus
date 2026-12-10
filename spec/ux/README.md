@@ -109,7 +109,7 @@ The route `#/cmd/<command>` shows a confirm view:
 | Last updated | The time of the last refetch of the open screen, `hh:mm:ss` | |
 | Tabs | Board, Inbox, Outbox, Sessions, Needs you | The current tab is outlined (`aria-current="page"`) |
 | Inbox count | `inbox.list` with `status: new`, count | Hidden at 0 |
-| Outbox count | `outbox.list` (default states `draft`, `submitted`, `sending`, `failed`), count | Hidden at 0 |
+| Outbox count | `outbox.list {state}` with `submitted`, `sending` and `failed` (never `draft`), count | Hidden at 0 |
 | Needs-you count | `board.show`, `needs_you`, count | Hidden at 0. While `n` > 0 the tab is in `--px-danger` when any item has severity `error`, `--px-warn` otherwise. |
 | Needs-you flag `⚑ n` | `board.show`, `needs_you` | A link to `#/needs-you`. `n` is the number of items. Colour `--px-danger` when any item has severity `error`, `--px-warn` otherwise. Hidden at 0. |
 | Project select | The `project:` labels on the board | Board only; sets the Board's Label filter (`board.md` §1.5). Hidden when no project exists. |

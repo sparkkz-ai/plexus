@@ -195,7 +195,10 @@ async function refreshCounts() {
       .then((r) => h1.count("inbox", r.result.items.length))
       .catch(() => {}),
     api
-      .read("outbox.list", { limit: 500 })
+      .read("outbox.list", {
+        state: ["submitted", "sending", "failed"],
+        limit: 500,
+      })
       .then((r) => h1.count("outbox", r.result.items.length))
       .catch(() => {}),
   ]);

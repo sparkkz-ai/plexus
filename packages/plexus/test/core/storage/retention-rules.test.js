@@ -407,3 +407,99 @@ test(
     assert.equal(deleted.scratch, 0);
   },
 );
+
+/**
+ * @param {JobsHarness} h
+ * @param {{ id: string, by: string, hours: number, state?: string }} o
+ */
+function insertDraft(h, o) {
+  const at = h.w.clock.nowMs() - o.hours * 3_600_000;
+  h.w.state.db
+    .prepare(
+      `INSERT INTO actions (id, integration, action, target, content, summary, state,
+         content_sha256, drafted_by, created_at, updated_at, submitted_at, awaiting, snapshot_path)
+       VALUES (?, 'github', 'comment', '{}', '"x"', 's', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      o.id,
+      o.state ?? "draft",
+      "0".repeat(64),
+      o.by,
+      at,
+      at,
+      o.state === "submitted" ? at : null,
+      o.state === "submitted" ? "user" : null,
+      `actions/2026-12/${o.id}.md`,
+    );
+}
+
+test(
+  "behaviour:AC-40 retention discards a draft older than outbox.draft_ttl_hours whose session is not live, and keeps the others",
+  OPTS,
+  async (t) => {
+    const h = await openJobsHarness(t);
+    insertSession(h, { id: ULID(1) });
+    insertSession(h, { id: ULID(2), state: "live" });
+    insertSession(h, { id: ULID(3), state: "lost" });
+    insertDraft(h, { id: ULID(11), by: `session:${ULID(1)}`, hours: 25 });
+    insertDraft(h, { id: ULID(12), by: `session:${ULID(1)}`, hours: 23 });
+    insertDraft(h, { id: ULID(13), by: `session:${ULID(2)}`, hours: 48 });
+    insertDraft(h, { id: ULID(14), by: `session:${ULID(3)}`, hours: 48 });
+    insertDraft(h, { id: ULID(15), by: "user", hours: 25 });
+    insertDraft(h, {
+      id: ULID(16),
+      by: `session:${ULID(1)}`,
+      hours: 48,
+      state: "submitted",
+    });
+
+    const deleted = await runRetention(h.deps, h.w.wp, LIMITS);
+
+    const state = (/** @type {number} */ n) =>
+      h.w.all("SELECT state FROM actions WHERE id = ?", ULID(n))[0].state;
+    assert.deepEqual([11, 12, 13, 14, 15, 16].map(state), [
+      "discarded",
+      "draft",
+      "draft",
+      "draft",
+      "discarded",
+      "submitted",
+    ]);
+    assert.equal(deleted.drafts, 2);
+    const log = h.w.all(
+      "SELECT actor, to_state, data FROM actions_log WHERE action_id = ?",
+      ULID(11),
+    )[0];
+    assert.equal(log.actor, "server");
+    assert.equal(log.to_state, "discarded");
+    assert.equal(JSON.parse(String(log.data)).note, "Never submitted");
+    const notices = h.w.all(
+      "SELECT mailbox, data FROM messages WHERE action_id = ? AND kind = 'notice'",
+      ULID(11),
+    );
+    assert.equal(notices.length, 1);
+    assert.deepEqual(JSON.parse(String(notices[0].data)), {
+      state: "discarded",
+      note: "Never submitted",
+    });
+  },
+);
+
+test(
+  "behaviour:AC-40 the draft age follows outbox.draft_ttl_hours",
+  OPTS,
+  async (t) => {
+    const h = await openJobsHarness(t);
+    h.settings.outbox = { draft_ttl_hours: 2 };
+    insertSession(h, { id: ULID(1) });
+    insertDraft(h, { id: ULID(11), by: `session:${ULID(1)}`, hours: 3 });
+    insertDraft(h, { id: ULID(12), by: `session:${ULID(1)}`, hours: 1 });
+
+    await runRetention(h.deps, h.w.wp, LIMITS);
+
+    assert.deepEqual(
+      h.w.all("SELECT id, state FROM actions ORDER BY id").map((r) => r.state),
+      ["discarded", "draft"],
+    );
+  },
+);

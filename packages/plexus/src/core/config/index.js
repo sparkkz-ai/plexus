@@ -80,6 +80,7 @@ export const SETTINGS_DEFAULTS = deepFreeze({
   backup: { warn_after_days: 7 },
   storage: { warn_size_gb: 2 },
   review: { decision_timeout_minutes: 30 },
+  outbox: { draft_ttl_hours: 24 },
   sessions: { start_timeout: "10m", lost_after: "24h" },
   delivery: { overdue_after: "15m", renotice_after: "15m", renotice_max: 8 },
   git: { author_name: "Plexus", author_email: "plexus@localhost" },

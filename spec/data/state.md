@@ -167,8 +167,9 @@ The scheduled entry `core:retention` runs daily (config.md, section 4) and delet
 | `sessions` | `ended` longer ago than the limit and not named by a lease | `sessions_days` (90) |
 | `worktrees` | `removed_at` older than the limit | `sessions_days` (90) |
 | `ref_cache` | fetched longer ago than `cache_days` and not referenced by any job | `cache_days` (30) |
+| `actions` in `draft` | not changed for longer than the limit and the drafting session is not `starting`, `live` or `lost`: discarded (actor `server`, reason "Never submitted"), not deleted; counted as `drafts` | `outbox.draft_ttl_hours` in settings (24 hours) |
 | `browser_sessions` | expired | — |
 
-Never deleted by retention: cards, charters, history, notes, work files, briefs, reports, run.json, action snapshots, journal, everything in the config folder, `actions`, `actions_log`, `proposals`, `cursors`, `schedules`, `plugin_state`, `role_leases`, `acks`, `meta`.
+The `actions` row of a draft is discarded, never deleted (behaviour `actions.md`, "Draft clean-up"). Never deleted by retention: cards, charters, history, notes, work files, briefs, reports, run.json, action snapshots, journal, everything in the config folder, `actions`, `actions_log`, `proposals`, `cursors`, `schedules`, `plugin_state`, `role_leases`, `acks`, `meta`.
 
 Deleted database pages are reused by SQLite, not returned to the disk. The entry records `retention.run` with counts.

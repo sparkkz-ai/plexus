@@ -47,7 +47,8 @@ const STATUS_ICONS = {
   parked: "⏸",
   done: "✓",
 };
-const OPEN_ACTIONS = ["draft", "submitted", "sending", "failed"];
+// Drafts are not listed: the server discards one nobody submitted.
+const OPEN_ACTIONS = ["submitted", "sending", "failed"];
 const NOT_RUNNING =
   "The orchestrator is not running. The request will wait in its mailbox.";
 

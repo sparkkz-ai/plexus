@@ -80,11 +80,11 @@ Route `#/outbox`. Data: `outbox.list {state}`.
 
 | Group | `state` argument | Order |
 |---|---|---|
-| Open | `draft`, `submitted`, `sending`, `failed`, `rejected` | Needs-you rows first, then `updated` descending |
+| Open | `submitted`, `sending`, `failed`, `rejected` | Needs-you rows first, then `updated` descending |
 | Sent | `sent` | `updated` descending |
 | Closed | `discarded` | `updated` descending |
 
-Each row shows: short id, integration and action name, `summary`, a one-line target summary (`preview.target_label`, else the target fields joined by spaces), `job`, `state`, the mode fixed at submit (`policy`), and an indicator from §3.4. Empty Open tab: "No outward actions waiting."
+Each row shows: short id, integration and action name, `summary`, a one-line target summary (`preview.target_label`, else the target fields joined by spaces), `job`, `state`, the mode fixed at submit (`policy`), and an indicator from §3.4. Empty Open tab: "No outward actions waiting." No group lists a `draft`: the user sees an action once it is submitted, and the server discards a draft nobody submits (behaviour `actions.md`, "Draft clean-up"), after which it is in Closed.
 
 ## 3. Approval view
 
@@ -212,7 +212,7 @@ UX-inbox-outbox-01. Given an empty New tab, then it reads "Nothing new. Polls la
 UX-inbox-outbox-02. Given an inbox item, then its summary and body are drawn inside the box headed "External content from <source>".
 UX-inbox-outbox-03. Given Dismiss, then `inbox.dismiss` is called with no confirm, and Undo within 6 s calls `inbox.restore`.
 UX-inbox-outbox-04. Given Link to job, then `inbox.accept {id, job}` is called with the picked job.
-UX-inbox-outbox-05. Given actions in every state, then Open, Sent and Closed hold the states of §2, and needs-you rows come first in Open.
+UX-inbox-outbox-05. Given actions in every state, then Open, Sent and Closed hold the states of §2 (no `draft` in any group), and needs-you rows come first in Open.
 UX-inbox-outbox-06. Given a submitted action, then the approval view shows every target field as text, the exact content (after choosing Exact) with line numbers, and the hash as 6 and 4 characters with a Copy button.
 UX-inbox-outbox-07. Given `canonical` whose SHA-256 differs from `content_sha256`, or whose parsed content differs from what is rendered, then the hash line reads "✕ Content could not be verified. Reload." and Approve stays disabled.
 UX-inbox-outbox-08. Given content over 200,000 characters, then Approve stays disabled until "Load all" is used.
@@ -228,3 +228,4 @@ UX-inbox-outbox-17. Given a direct link `#/action/<id>`, then the popup shows ov
 UX-inbox-outbox-18. Given string content with Markdown, raw HTML and an unsafe link, then Rendered shows headings, emphasis, code and lists, shows the HTML as text, links only the `http(s)` URL and wraps long words; given Exact, then the source lines show with line numbers and the hash still verifies.
 UX-inbox-outbox-19. Given JSON content, then Rendered shows each field's key, its string value as Markdown, and any other value as indented JSON.
 UX-inbox-outbox-20. Given a Jira comment whose stored content is an ADF document and whose preview has a title, a label, a URL and `text` with a heading, a list and a link, then the Preview shows the title and the label linked to the URL, Rendered shows the heading, the list items and the link from `text` and no JSON, and Exact shows the stored content.
+UX-inbox-outbox-21. Given a `draft`, a `submitted` and a `failed` action, then the header Outbox count is 2 and asks `outbox.list` for `submitted`, `sending` and `failed`, and no screen row shows the draft.

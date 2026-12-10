@@ -39,7 +39,7 @@ If you keep everything under one parent folder, for example `~/plexus/data`, the
 
 - **Board**: your jobs, with the header controls described below.
 - **Inbox**: raw items brought in by integrations, waiting for you or the orchestrator.
-- **Outbox**: actions agents drafted, waiting for your approval. An action opens as a popup over the page you were on, with its text shown as wrapped Markdown; for a Jira action the text is the comment or description as Jira will show it, under the action, the linked issue and the fields it changes. **Exact** shows the unrendered stored content. Approving, rejecting or discarding closes the popup.
+- **Outbox**: actions agents submitted, waiting for your approval. A draft an agent has not submitted is not listed; the server discards it when the drafting session ends, or after `outbox.draft_ttl_hours` (24 by default) once the session is no longer live, and it then appears under Closed. An action opens as a popup over the page you were on, with its text shown as wrapped Markdown; for a Jira action the text is the comment or description as Jira will show it, under the action, the linked issue and the fields it changes. **Exact** shows the unrendered stored content. Approving, rejecting or discarding closes the popup.
 - **Sessions**: every agent session and who holds the orchestrator role.
 - **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Proposals and Appearance tabs.
 

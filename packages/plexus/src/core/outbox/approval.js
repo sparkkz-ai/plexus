@@ -11,6 +11,9 @@ import { holderOf } from "../sessions/leases/index.js";
  * @typedef {import("../store/state/index.js").WriteTransaction} WriteTransaction
  */
 
+/** The reason on a draft the server discards. */
+const NEVER_SUBMITTED = "Never submitted";
+
 /** Modes from strictest to loosest. */
 const STRICTNESS = ["ask", "review", "auto"];
 
@@ -255,4 +258,82 @@ export function stateEvent(row, from, to, actor, extra = {}) {
       ...extra,
     },
   };
+}
+
+/**
+ * Discards drafts nobody submitted (actions.md "Draft clean-up"): actor
+ * `server`, reason "Never submitted", and a `notice` to the drafter box for
+ * each. Returns the events to append.
+ * @param {WriteTransaction} tx
+ * @param {ActionRow[]} rows Actions in `draft`.
+ */
+export function discardDrafts(tx, rows) {
+  /** @type {import("../events/index.js").EventInput[]} */
+  const events = [];
+  for (const row of rows) {
+    events.push(
+      transition(
+        tx,
+        row,
+        "discarded",
+        "server",
+        { awaiting: null, review_session: null, review_deadline_at: null },
+        { note: NEVER_SUBMITTED },
+      ),
+      noticeDrafter(
+        tx,
+        row,
+        null,
+        "server",
+        { state: "discarded", note: NEVER_SUBMITTED },
+        NEVER_SUBMITTED,
+      ),
+    );
+  }
+  return events;
+}
+
+/**
+ * The drafts of one session, to discard when it ends.
+ * @param {WriteTransaction} tx
+ * @param {string} sessionId
+ */
+export function discardSessionDrafts(tx, sessionId) {
+  return discardDrafts(
+    tx,
+    /** @type {ActionRow[]} */ (
+      /** @type {unknown} */ (
+        tx.db
+          .prepare(
+            "SELECT * FROM actions WHERE state = 'draft' AND drafted_by = ?",
+          )
+          .all(`session:${sessionId}`)
+      )
+    ),
+  );
+}
+
+/**
+ * Drafts older than `cutoff` (ms) whose drafting session is not live: a
+ * session that is `starting`, `live` or `lost` may still submit.
+ * @param {WriteTransaction} tx
+ * @param {number} cutoff
+ */
+export function discardStaleDrafts(tx, cutoff) {
+  return discardDrafts(
+    tx,
+    /** @type {ActionRow[]} */ (
+      /** @type {unknown} */ (
+        tx.db
+          .prepare(
+            `SELECT a.* FROM actions a WHERE a.state = 'draft' AND a.updated_at < ?
+               AND NOT EXISTS (
+                 SELECT 1 FROM sessions s
+                 WHERE a.drafted_by = 'session:' || s.id
+                   AND s.state IN ('starting', 'live', 'lost'))`,
+          )
+          .all(cutoff)
+      )
+    ),
+  );
 }

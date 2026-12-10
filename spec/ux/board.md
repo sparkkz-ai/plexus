@@ -311,7 +311,7 @@ Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list 
 | Waiting on | `waiting_on` | Edited with the status row |
 | Links | `refs`, enriched by `ref.get` (`title`, `state`, `url`); `role` | Open the `url` in a new tab |
 | Files | The job's files (§3.3): `job.md`, each finished run's report and each run's brief, the notes, then the registered files of the card's `Files` section | View and Edit on each row |
-| Outbox | `outbox.list {job}`: actions in `draft`, `submitted`, `sending` or `failed` | Review → `#/action/<id>` |
+| Outbox | `outbox.list {job, state}`: actions in `submitted`, `sending` or `failed` (never `draft`) | Review → `#/action/<id>` |
 | Runs | `Job.runs`: id, status, created, started, ended, tier; `run.show {job, run}` on demand for `brief`, `report` (`result`) and `work` | Brief and Report open as read-only Markdown in the popup; Files lists `work` paths and `attachments` names, each `work` path with Open ↗ (§3.3) |
 | Notes | `notes` (names) | Read → `job.show {id, note}`, shown read-only in the popup; Open ↗ → §3.3 |
 | Sessions | `Job.sessions`: role, run, state, host, started | Link to `#/sessions?job=<id>` |
@@ -404,6 +404,7 @@ UX-board-popup-02. Given the popup's status row, then one button per status chan
 UX-board-popup-03. Given the popup's type select, then it lists the job types and changes the type with `job.setFields`.
 UX-board-popup-04. Given a type change whose `expect_rev` is stale (another writer changed the job after the popup loaded it), then the popup reloads the job and sends the change once more when it still applies; when it no longer applies (the job already has that type), it sends nothing and shows an error toast "Not saved: <id> changed meanwhile and this change no longer applies."
 UX-board-popup-05. Given a label change whose `expect_rev` is stale, then the popup reloads the job, builds the change again from its current labels and sends it once more, without a toast.
+UX-board-popup-06. Given a job with a `draft`, a `submitted` and a `failed` action, then the popup asks `outbox.list {job}` for `submitted`, `sending` and `failed`, and its Outbox section lists two rows and no draft.
 UX-board-triage-01. Given a To triage tile, then it has Create job and Dismiss; Create job opens the Accept form with the job types.
 UX-board-triage-02. Given Dismiss on an inbox tile, then a short optional reason is asked and sent with `inbox.dismiss`, and the toast's Undo calls `inbox.restore`.
 UX-board-triage-03. Given a triaged job in the row Incoming, then it has Dismiss and a Start button: an `fyi` is dismissed without a confirm, a `review` asks first, and Start review sends the orchestrator a request and moves nothing.
