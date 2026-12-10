@@ -659,7 +659,10 @@ test("behaviour:DELEG-1 the orchestrator delegates a job's work to its job orche
     "utf8",
   );
   assert.match(orch, /more than one run gets a job orchestrator/);
-  assert.match(orch, /Do not write the brief, create the run or start the worker/);
+  assert.match(
+    orch,
+    /Do not write the brief, create the run or start the worker/,
+  );
   assert.match(orch, /Do not relay it/);
   assert.match(orch, /start a successor with a handover note on the card/);
   const job = await fs.readFile(
