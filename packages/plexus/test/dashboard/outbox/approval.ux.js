@@ -880,3 +880,72 @@ test("ux:UX-inbox-outbox-19 JSON content shows each string field as Markdown und
     /"path": "a.js"/,
   );
 });
+
+test("ux:UX-inbox-outbox-20 a Jira comment shows the preview's action line, the linked issue and its text as Markdown; Exact shows the stored content", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const o = await openApproval(t);
+  if (!o) return;
+  const stored = JSON.stringify({
+    type: "doc",
+    version: 1,
+    content: [
+      {
+        type: "heading",
+        attrs: { level: 2 },
+        content: [{ type: "text", text: "Initiation" }],
+      },
+    ],
+  });
+  const a = makeAction(id("P5"), o.now, {
+    integration: "jira",
+    action: "comment.add",
+    target: { key: "ABC-12" },
+    content: stored,
+    summary: "Initiation comment",
+    preview: {
+      title: "Comment on ABC-12",
+      target_label: "ABC-12: Use Node 22 in CI",
+      url: "https://tracker.example.com/browse/ABC-12",
+      text: "## Initiation\n\n- Depth: **epic**\n- Stage: design\n\n[the spec](https://example.com/s)",
+    },
+  });
+  o.actions.set(a.id, a);
+  const { page } = o.ux;
+  await openView(o.ux, a.id);
+  assert.equal(
+    await page.locator("[data-preview-title]").textContent(),
+    "Comment on ABC-12",
+  );
+  const issue = page.locator("[data-preview-label] a");
+  assert.equal(await issue.textContent(), "ABC-12: Use Node 22 in CI");
+  assert.equal(
+    await issue.getAttribute("href"),
+    "https://tracker.example.com/browse/ABC-12",
+  );
+  const rendered = page.locator("[data-rendered][data-published]");
+  await rendered.waitFor({ timeout: 10000 });
+  // The chat renderer draws a heading as a bold paragraph.
+  assert.equal(
+    await rendered.locator(".px-md > p > strong").first().textContent(),
+    "Initiation",
+  );
+  assert.equal(await rendered.locator("li").count(), 2);
+  assert.equal(
+    await rendered.locator("a").getAttribute("href"),
+    "https://example.com/s",
+  );
+  assert.doesNotMatch(
+    (await rendered.textContent()) ?? "",
+    /"type"/,
+    "no JSON in the rendered text",
+  );
+
+  await showExact(page);
+  const lines = await page
+    .locator("[data-exact] [data-line]")
+    .evaluateAll((els) => els.map((el) => el.textContent));
+  assert.deepEqual(lines, [stored]);
+  await waitVerified(page);
+  assert.equal(await hashStatus(page), "✓ matches the content shown");
+});

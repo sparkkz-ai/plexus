@@ -1230,7 +1230,18 @@ test("behaviour:JIRA-SEND-08 preview describes each action and only reads", asyn
   const linkType = RECORDED.find(
     (/** @type {any} */ i) => i.request.url === `${API}/issueLinkType`,
   );
-  const { plugin, ctx, requests } = await cloud(t, [issue, issue, linkType]);
+  const def3 = RECORDED.find(
+    (/** @type {any} */ i) => i.request.url === issueUrl("DEF-3"),
+  );
+  const { plugin, ctx, requests } = await cloud(t, [
+    issue,
+    issue,
+    issue,
+    TRANSITIONS,
+    linkType,
+    def3,
+    issue,
+  ]);
   requests.length = 0;
   /** @param {string} action @param {any} target @param {any} content */
   const preview = async (action, target, content) => {
@@ -1245,6 +1256,7 @@ test("behaviour:JIRA-SEND-08 preview describes each action and only reads", asyn
     title: "Comment on ABC-12",
     target_label: "ABC-12: Use Node 22 in CI",
     url: "https://tracker.example.com/browse/ABC-12",
+    text: "Hi",
   });
   const edit = await preview(
     "issue.edit",
@@ -1267,10 +1279,21 @@ test("behaviour:JIRA-SEND-08 preview describes each action and only reads", asyn
     url: "https://tracker.example.com/browse/ABC-1",
     lines: [
       "Summary: Pin Node",
-      "Description: 2 lines of Markdown",
+      "Description: 1 line, shown as the text",
       "Assignee: abc",
     ],
+    text: "a b",
   });
+  const transition = await preview(
+    "issue.transition",
+    { key: "ABC-12", to: "Back to To Do" },
+    "Not *yet*.",
+  );
+  assert.deepEqual(transition.lines, [
+    'Status: In Review → To Do (transition "Back to To Do")',
+    "With a comment, shown as the text",
+  ]);
+  assert.equal(transition.text, "Not *yet*.");
   const link = await preview(
     "issue.link",
     { type: "Blocks", inward: "DEF-3", outward: "ABC-12" },
@@ -1278,7 +1301,8 @@ test("behaviour:JIRA-SEND-08 preview describes each action and only reads", asyn
   );
   assert.equal(link.title, "Link DEF-3 and ABC-12: Blocks");
   assert.deepEqual(link.lines, [
-    "Inward issue DEF-3, outward issue ABC-12",
+    "Inward issue DEF-3: Drop Node 18",
+    "Outward issue ABC-12: Use Node 22 in CI",
     'Blocks: inward "is blocked by", outward "blocks"',
   ]);
   assert.ok(requests.length > 0);
@@ -1330,4 +1354,196 @@ test("behaviour:JIRA-SEND-09 Markdown becomes ADF with task lists kept as task l
       marks: [{ type: "link", attrs: { href: "https://example.com" } }],
     },
   ]);
+});
+
+/** The ADF document of the bankfeeds-style comment: a heading, a list and a link. */
+const ADF_DOC = {
+  type: "doc",
+  version: 1,
+  content: [
+    {
+      type: "heading",
+      attrs: { level: 2 },
+      content: [{ type: "text", text: "Initiation" }],
+    },
+    {
+      type: "bulletList",
+      content: [
+        {
+          type: "listItem",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "Depth: " },
+                { type: "text", text: "epic", marks: [{ type: "strong" }] },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: "paragraph",
+      content: [
+        {
+          type: "text",
+          text: "the spec",
+          marks: [{ type: "link", attrs: { href: "https://example.com/s" } }],
+        },
+      ],
+    },
+  ],
+};
+
+test("behaviour:JIRA-SEND-10 a string holding an ADF document is sent as that document", async (t) => {
+  const { plugin, ctx, requests } = await cloud(t, [
+    answer("POST", `${API3}/issue/ABC-12/comment`, 201, { id: "10600" }),
+    PROJECT_ABC,
+    answer("POST", `${API3}/issue`, 201, { id: "10901", key: "ABC-79" }),
+  ]);
+  // As an agent passes it through `outbox.draft --content`: JSON text.
+  const asText = JSON.stringify(ADF_DOC, null, 2);
+  const r = await plugin.actions.send(
+    {
+      id: "a1",
+      action: "comment.add",
+      target: { key: "ABC-12" },
+      content: asText,
+    },
+    ctx,
+  );
+  assert.equal(r.external_id, "10600");
+  const c = await plugin.actions.send(
+    {
+      id: "a2",
+      action: "issue.create",
+      target: { project: "ABC", type: "Task" },
+      content: { summary: "S", description: ` ${JSON.stringify(ADF_DOC)}` },
+    },
+    ctx,
+  );
+  assert.equal(c.external_id, "ABC-79");
+  const [comment, issue] = writes(requests);
+  assert.deepEqual(comment.body, { body: ADF_DOC }, "not the JSON as text");
+  assert.deepEqual(issue.body.fields.description, ADF_DOC);
+
+  for (const [content, field] of [
+    [JSON.stringify({ ...ADF_DOC, version: 2 }), "/content/version"],
+    [JSON.stringify({ type: "doc", version: 1 }), "/content/content"],
+  ]) {
+    const v = await plugin.actions.validate(
+      { action: "comment.add", target: { key: "ABC-12" }, content },
+      ctx,
+    );
+    assert.equal(v.code, "invalid", content);
+    assert.equal(v.field, field);
+    assert.match(v.reason, /holds an ADF document/);
+  }
+  assert.equal(writes(requests).length, 2, "a bad document sends nothing");
+});
+
+test("behaviour:JIRA-SEND-11 Markdown that is not an ADF document is converted, and JSON that is not a doc stays text", async (t) => {
+  const { plugin, ctx, requests } = await cloud(t, [
+    answer("POST", `${API3}/issue/ABC-12/comment`, 201, { id: "1" }),
+    answer("POST", `${API3}/issue/ABC-12/comment`, 201, { id: "2" }),
+  ]);
+  const md =
+    "## Initiation\n\n- Depth: **epic**\n\n[the spec](https://example.com/s)";
+  const notDoc = '{"type": "note", "text": "kept"}';
+  for (const content of [md, notDoc]) {
+    const r = await plugin.actions.send(
+      { id: "a", action: "comment.add", target: { key: "ABC-12" }, content },
+      ctx,
+    );
+    assert.equal(r.ok, true);
+  }
+  const [converted, text] = writes(requests);
+  assert.deepEqual(converted.body, { body: ADF_DOC });
+  assert.deepEqual(text.body.body.content[0].content[0], {
+    type: "text",
+    text: notDoc,
+  });
+});
+
+test("behaviour:JIRA-SEND-12 the preview text is the comment as Markdown, for Markdown and for an ADF string", async (t) => {
+  const issue = RECORDED.find(
+    (/** @type {any} */ i) => i.request.url === issueUrl("ABC-12"),
+  );
+  const { plugin, ctx } = await cloud(t, [issue, issue, issue]);
+  const expected =
+    "## Initiation\n\n- Depth: **epic**\n\n[the spec](https://example.com/s)";
+  for (const content of [
+    expected,
+    JSON.stringify(ADF_DOC),
+    /** @type {any} */ (ADF_DOC),
+  ]) {
+    const r = await plugin.actions.preview(
+      { action: "comment.add", target: { key: "ABC-12" }, content },
+      ctx,
+    );
+    assert.ok(validate(`${SCHEMA}#/$defs/previewResult`, r).ok);
+    assert.equal(r.preview.title, "Comment on ABC-12");
+    assert.equal(r.preview.text, expected, typeof content);
+  }
+});
+
+test("behaviour:JIRA-SEND-13 ADF becomes readable Markdown", async () => {
+  const { adfToMarkdown, markdownToAdf } = await import(
+    "../../../plugins/integration-jira/src/adf.js"
+  );
+  const text =
+    "# T\n\n- [ ] `a` passes\n- [x] b\n\n1. one\n2. two\n   - nested\n\n> quoted\n\n```js\nx()\n```\n\n---\n\nA *b* ~~c~~ 2 \\* 3";
+  assert.equal(adfToMarkdown(markdownToAdf(text)), text);
+  assert.equal(
+    adfToMarkdown({
+      type: "doc",
+      version: 1,
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "mention", attrs: { id: "x", text: "@Ann" } },
+            { type: "text", text: " see " },
+            { type: "inlineCard", attrs: { url: "https://example.com/i" } },
+          ],
+        },
+        { type: "mediaSingle", content: [{ type: "media", attrs: {} }] },
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableHeader",
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [{ type: "text", text: "k" }],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableCell",
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [{ type: "text", text: "v" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+    "@Ann see <https://example.com/i>\n\n[media]\n\n| k |\n| --- |\n| v |",
+  );
 });

@@ -215,3 +215,157 @@ export function markdownToAdf(text) {
 
   return { type: "doc", version: 1, content: blocks(0, null).nodes };
 }
+
+/** Characters that would start Markdown syntax in plain text. */
+const ESCAPE = /([\\`*_[\]<>])/g;
+
+/**
+ * An ADF document as Markdown, for the approver to read (plugin/integration.md
+ * 6, preview). Nodes Markdown has no form for show their text; a node with no
+ * text shows as `[<type>]`.
+ * @param {Node} doc @returns {string}
+ */
+export function adfToMarkdown(doc) {
+  /** @param {Node[] | undefined} nodes @returns {string} */
+  function inline(nodes) {
+    let out = "";
+    for (const n of nodes ?? []) {
+      if (n.type === "text") {
+        const marks = n.marks ?? [];
+        const code = marks.some((m) => m.type === "code");
+        let s = code
+          ? `\`${String(n.text ?? "")}\``
+          : String(n.text ?? "").replace(ESCAPE, "\\$1");
+        for (const m of marks) {
+          if (m.type === "strong") s = `**${s}**`;
+          else if (m.type === "em") s = `*${s}*`;
+          else if (m.type === "strike") s = `~~${s}~~`;
+        }
+        const link = marks.find((m) => m.type === "link");
+        if (link) s = `[${s}](${String(link.attrs?.href ?? "")})`;
+        out += s;
+      } else if (n.type === "hardBreak") {
+        out += "  \n";
+      } else if (n.type === "mention") {
+        out += String(n.attrs?.text ?? `@${n.attrs?.id ?? ""}`);
+      } else if (n.type === "emoji") {
+        out += String(n.attrs?.text ?? n.attrs?.shortName ?? "");
+      } else if (n.type === "inlineCard") {
+        const url = String(n.attrs?.url ?? "");
+        out += url ? `<${url}>` : "[inlineCard]";
+      } else if (n.type === "date") {
+        const ts = Number(n.attrs?.timestamp);
+        out += Number.isFinite(ts)
+          ? new Date(ts).toISOString().slice(0, 10)
+          : "[date]";
+      } else if (n.type === "status") {
+        out += `[${String(n.attrs?.text ?? "")}]`;
+      } else if (n.content) {
+        out += inline(n.content);
+      } else {
+        out += `[${n.type}]`;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Block nodes as Markdown lines, without the trailing blank line. In a
+   * list item (`tight`) a nested list follows its text without one.
+   * @param {Node[] | undefined} nodes @param {boolean} [tight]
+   * @returns {string[]}
+   */
+  function blocks(nodes, tight = false) {
+    /** @type {string[]} */
+    const out = [];
+    for (const n of nodes ?? []) {
+      if (out.length && !(tight && /List$/.test(n.type))) out.push("");
+      out.push(...block(n));
+    }
+    return out;
+  }
+
+  /** @param {string[]} lines @param {string} first @param {string} rest */
+  const indent = (lines, first, rest) =>
+    lines.map((l, i) => (i === 0 ? first : l ? rest : "") + l);
+
+  /** @param {Node} n @returns {string[]} */
+  function block(n) {
+    switch (n.type) {
+      case "paragraph":
+        return inline(n.content).split("\n");
+      case "heading": {
+        const level = Math.min(Math.max(Number(n.attrs?.level) || 1, 1), 6);
+        return [`${"#".repeat(level)} ${inline(n.content)}`];
+      }
+      case "codeBlock": {
+        const lang = String(n.attrs?.language ?? "");
+        const code = (n.content ?? []).map((t) => t.text ?? "").join("");
+        const fence = code.includes("```") ? "~~~" : "```";
+        return [`${fence}${lang}`, ...code.split("\n"), fence];
+      }
+      case "rule":
+        return ["---"];
+      case "blockquote":
+      case "panel":
+        return blocks(n.content).map((l) => (l ? `> ${l}` : ">"));
+      case "bulletList":
+        return items(n.content, () => "- ");
+      case "orderedList": {
+        const start = Number(n.attrs?.order ?? 1) || 1;
+        return items(n.content, (i) => `${start + i}. `);
+      }
+      case "taskList":
+        return (n.content ?? []).flatMap((item) =>
+          item.type === "taskItem"
+            ? indent(
+                [inline(item.content)],
+                item.attrs?.state === "DONE" ? "- [x] " : "- [ ] ",
+                "      ",
+              )
+            : indent(block(item), "  ", "  "),
+        );
+      case "table":
+        return table(n);
+      case "mediaSingle":
+      case "mediaGroup":
+      case "media":
+        return ["[media]"];
+      default: {
+        if (n.content) {
+          const isBlock = n.content.some((c) => c.type !== "text");
+          return isBlock ? blocks(n.content) : [inline(n.content)];
+        }
+        return [n.text ?? `[${n.type}]`];
+      }
+    }
+  }
+
+  /** @param {Node[] | undefined} list @param {(i: number) => string} marker */
+  function items(list, marker) {
+    return (list ?? []).flatMap((item, i) => {
+      const m = marker(i);
+      return indent(blocks(item.content, true), m, " ".repeat(m.length));
+    });
+  }
+
+  /** @param {Node} n */
+  function table(n) {
+    const rows = (n.content ?? []).map((r) =>
+      (r.content ?? []).map((cell) =>
+        blocks(cell.content).join(" ").replaceAll("|", "\\|"),
+      ),
+    );
+    if (!rows.length) return ["[table]"];
+    const width = Math.max(...rows.map((r) => r.length));
+    const line = (/** @type {string[]} */ r) =>
+      `| ${Array.from({ length: width }, (_, i) => r[i] ?? "").join(" | ")} |`;
+    return [
+      line(rows[0]),
+      `|${" --- |".repeat(width)}`,
+      ...rows.slice(1).map(line),
+    ];
+  }
+
+  return blocks(doc.content).join("\n");
+}

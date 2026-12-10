@@ -2,8 +2,9 @@
 // validate, preview and send for comment.add, issue.transition, issue.edit,
 // issue.create and issue.link. Jira Cloud (`auth: basic`) writes through
 // /rest/api/3, which takes ADF; Data Center (`auth: bearer`) has only
-// /rest/api/2, which takes text.
-import { markdownToAdf } from "./adf.js";
+// /rest/api/2, which takes text. A body string that holds an ADF document
+// (JSON with `type: "doc"`) is that document, not text.
+import { adfToMarkdown, markdownToAdf } from "./adf.js";
 
 const KEY = "^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$";
 const PROJECT = "^[A-Z][A-Z0-9]{1,9}$";
@@ -11,6 +12,8 @@ const CUSTOM = "^customfield_[0-9]+$";
 const MAX_TEXT = 65536;
 const MAX_LINE = 400;
 const MAX_REASON = 300;
+/** The longest preview `text`; longer text is cut with a note. */
+const MAX_PREVIEW_TEXT = 65536;
 /** The query of refs.get, so validate and preview reuse its reads. */
 const ISSUE = "?fields=summary,status,parent";
 const ISSUE_KEY = { type: "string", pattern: KEY };
@@ -226,6 +229,27 @@ function schemaError(schema, value, at) {
 /** @param {unknown} v */
 const isAdf = (v) => isObject(v);
 
+/**
+ * The ADF document a body string holds, or undefined for text. A string is
+ * a document when it parses as a JSON object whose `type` is `doc`.
+ * @param {unknown} v
+ */
+function adfInString(v) {
+  if (typeof v !== "string" || !/^\s*\{/.test(v)) return undefined;
+  try {
+    const parsed = JSON.parse(v);
+    return isObject(parsed) && parsed.type === "doc" ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A body with an ADF document in a string read as that document. @param {unknown} v */
+const asBody = (v) => adfInString(v) ?? v;
+
+/** Comment bodies are the content itself; issue fields hold a description. @param {string} name */
+const fielded = (name) => name === "issue.edit" || name === "issue.create";
+
 /** The first line of a value, cut for a preview line. @param {unknown} v */
 const shown = (v) => {
   const s = typeof v === "string" ? v : JSON.stringify(v);
@@ -306,11 +330,33 @@ export function createActions({ read, failed, write, base, cloud }) {
       schemaError(def.target_schema, params.target, "/target") ??
       schemaError(def.content_schema, params.content, "/content");
     if (e) return { failed: invalid(e.reason, e.field) };
+    const withDescription = fielded(def.name);
+    const raw = withDescription
+      ? params.content.description
+      : def.name === "issue.link"
+        ? undefined
+        : params.content;
+    const at = withDescription ? "/content/description" : "/content";
+    const inString = adfInString(raw);
+    if (inString) {
+      const bad = schemaError(ADF, inString, at);
+      if (bad) {
+        return {
+          failed: invalid(
+            `${bad.reason} (the string holds an ADF document)`,
+            bad.field,
+          ),
+        };
+      }
+    }
+    const content = !inString
+      ? params.content
+      : withDescription
+        ? { ...params.content, description: inString }
+        : inString;
     if (!cloud()) {
-      const c = params.content;
-      // Comment bodies are the content itself; issue fields hold a description.
-      const fielded = def.name === "issue.edit" || def.name === "issue.create";
-      const adfAt = !fielded
+      const c = content;
+      const adfAt = !withDescription
         ? isAdf(c)
           ? ""
           : null
@@ -326,12 +372,28 @@ export function createActions({ read, failed, write, base, cloud }) {
         };
       }
     }
-    return { name: def.name, target: params.target, content: params.content };
+    return { name: def.name, target: params.target, content };
   }
 
   /** A comment or description body in the format the API takes. @param {unknown} v */
   const body = (v) =>
-    !cloud() ? v : typeof v === "string" ? markdownToAdf(v) : v;
+    !cloud() ? v : typeof v === "string" ? markdownToAdf(v) : asBody(v);
+
+  /**
+   * The text a body will read as once sent, as Markdown: an ADF document,
+   * or Markdown sent as ADF, converted back; text on Data Center unchanged.
+   * @param {unknown} v
+   */
+  function bodyText(v) {
+    const sent = body(v);
+    const text =
+      typeof sent === "string"
+        ? sent
+        : adfToMarkdown(/** @type {any} */ (sent));
+    return text.length > MAX_PREVIEW_TEXT
+      ? `${text.slice(0, MAX_PREVIEW_TEXT - 40)}\n\n(cut: the text is longer)`
+      : text;
+  }
 
   /**
    * The Jira `fields` object for content of issue.create or issue.edit.
@@ -358,12 +420,9 @@ export function createActions({ read, failed, write, base, cloud }) {
     for (const k of NAMED) {
       if (c[k] === undefined) continue;
       if (k === "description") {
-        const d = c.description;
-        const n = typeof d === "string" ? d.split(/\r?\n/).length : null;
+        const n = bodyText(c.description).split("\n").length;
         lines.push(
-          n === null
-            ? "Description: ADF document"
-            : `Description: ${n} lines of Markdown`,
+          `Description: ${n} ${n === 1 ? "line" : "lines"}, shown as the text`,
         );
       } else if (k === "labels") {
         lines.push(`Labels: ${c.labels.join(", ") || "none"}`);
@@ -377,12 +436,22 @@ export function createActions({ read, failed, write, base, cloud }) {
     return lines.map((l) => l.slice(0, MAX_LINE));
   }
 
-  /** @param {Ctx} ctx @param {string} key the issue key and summary for a label */
-  async function label(ctx, key) {
+  /**
+   * The issue's `<key>: <summary>` label and status name, read for a preview.
+   * @param {Ctx} ctx @param {string} key
+   */
+  async function issueInfo(ctx, key) {
     const r = await read(ctx, `/issue/${key}${ISSUE}`);
-    const summary = "body" in r ? String(r.body?.fields?.summary ?? "") : "";
-    return (summary ? `${key}: ${summary}` : key).slice(0, 300);
+    const fields = "body" in r ? r.body?.fields : undefined;
+    const summary = String(fields?.summary ?? "");
+    return {
+      label: (summary ? `${key}: ${summary}` : key).slice(0, 300),
+      status: String(fields?.status?.name ?? ""),
+    };
   }
+
+  /** @param {Ctx} ctx @param {string} key the issue key and summary for a label */
+  const label = async (ctx, key) => (await issueInfo(ctx, key)).label;
 
   /** The link types the tracker knows. @param {Ctx} ctx */
   async function linkTypes(ctx) {
@@ -494,20 +563,36 @@ export function createActions({ read, failed, write, base, cloud }) {
 
   /** @type {Record<string, (ctx: Ctx, t: Record<string, any>, content: any) => Promise<Record<string, any>>>} */
   const previews = {
-    async "comment.add"(ctx, t) {
+    async "comment.add"(ctx, t, c) {
       return {
         title: `Comment on ${t.key}`,
         target_label: await label(ctx, t.key),
         url: browse(t.key),
+        text: bodyText(c),
       };
     },
 
     async "issue.transition"(ctx, t, c) {
+      const info = await issueInfo(ctx, t.key);
+      const r = await read(ctx, `/issue/${t.key}/transitions`);
+      const found = (
+        "body" in r && Array.isArray(r.body?.transitions)
+          ? r.body.transitions
+          : []
+      ).find((/** @type {any} */ x) => x?.name === t.to);
+      const to = String(found?.to?.name ?? "");
       return {
         title: `Transition ${t.key}: ${t.to}`.slice(0, 200),
-        target_label: await label(ctx, t.key),
+        target_label: info.label,
         url: browse(t.key),
-        lines: [c === "" ? "No comment" : "With a comment"],
+        lines: [
+          `Status: ${info.status || "unknown"} → ${to || "unknown"} (transition "${t.to}")`.slice(
+            0,
+            MAX_LINE,
+          ),
+          c === "" ? "No comment" : "With a comment, shown as the text",
+        ],
+        ...(c === "" ? {} : { text: bodyText(c) }),
       };
     },
 
@@ -521,6 +606,9 @@ export function createActions({ read, failed, write, base, cloud }) {
         target_label: await label(ctx, t.key),
         url: browse(t.key),
         lines: fieldLines(c),
+        ...(c.description === undefined
+          ? {}
+          : { text: bodyText(c.description) }),
       };
     },
 
@@ -534,6 +622,9 @@ export function createActions({ read, failed, write, base, cloud }) {
           ),
         url: browse(t.parent ?? t.project),
         lines: fieldLines(c),
+        ...(c.description === undefined
+          ? {}
+          : { text: bodyText(c.description) }),
       };
     },
 
@@ -541,12 +632,15 @@ export function createActions({ read, failed, write, base, cloud }) {
       const lt = await linkTypes(ctx);
       if ("failed" in lt) return lt;
       const type = lt.types.find((/** @type {any} */ x) => x.name === t.type);
+      const inward = await label(ctx, t.inward);
+      const outward = await label(ctx, t.outward);
       return {
         title: `Link ${t.inward} and ${t.outward}: ${t.type}`.slice(0, 200),
         target_label: `${t.inward}, ${t.outward}`,
         url: browse(t.inward),
         lines: [
-          `Inward issue ${t.inward}, outward issue ${t.outward}`,
+          `Inward issue ${inward}`.slice(0, MAX_LINE),
+          `Outward issue ${outward}`.slice(0, MAX_LINE),
           `${t.type}: inward "${String(type?.inward ?? "")}", outward "${String(type?.outward ?? "")}"`.slice(
             0,
             MAX_LINE,
