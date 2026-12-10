@@ -652,3 +652,28 @@ test("plan:UI6-status the jobs skill tells agents to keep the Status and Next li
   assert.match(text, /`job\.setSection <id> Status /);
   assert.match(text, /`job\.setSection <id> Next /);
 });
+
+test("behaviour:DELEG-1 the orchestrator delegates a job's work to its job orchestrator, and the Orca coordinator fragment bars a finished-dispatch report", async () => {
+  const orch = await fs.readFile(
+    path.join(CONTENT, "roles", "orchestrator.md"),
+    "utf8",
+  );
+  assert.match(orch, /more than one run gets a job orchestrator/);
+  assert.match(
+    orch,
+    /Do not write the brief, create the run or start the worker/,
+  );
+  assert.match(orch, /Do not relay it/);
+  assert.match(orch, /start a successor with a handover note on the card/);
+  const job = await fs.readFile(
+    path.join(CONTENT, "roles", "job_orchestrator.md"),
+    "utf8",
+  );
+  assert.match(job, /You own the job's charter, card, briefs, runs, workers/);
+  assert.match(job, /Speak to the user in your own session/);
+  const frag = await fs.readFile(
+    path.join(PLUGINS, "host-orca", "fragments", "coordinator.md"),
+    "utf8",
+  );
+  assert.match(frag, /no Orca `worker_done` and no `orchestration reply`/);
+});

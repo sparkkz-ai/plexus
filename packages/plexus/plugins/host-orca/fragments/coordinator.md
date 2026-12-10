@@ -8,4 +8,5 @@ roles: [orchestrator, job_orchestrator]
 - Do not poll with `orca orchestration check` or a sleep loop. End your turn; Orca wakes you.
 - Release sessions with `session.release`, never with `orca orchestration worker-release` or `worker-stop`.
 - If Plexus started you on Orca, first run `plexus session register --role job_orchestrator` from your own shell: Orca does not pass your Plexus token.
+- A job orchestrator that a host dispatch started must not report the dispatch finished while it serves the job: no Orca `worker_done` and no `orchestration reply`. Orca then stops listing the session and Plexus marks it lost.
 - Registering by hand: run `plexus session register` from this session's own shell, so Orca's session variables reach it. Later `plexus` commands and Plexus MCP tools find the cached token by the same variables. Do not prefix commands with `PLEXUS_TOKEN=…`.
