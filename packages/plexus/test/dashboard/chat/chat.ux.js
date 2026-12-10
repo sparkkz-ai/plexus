@@ -217,6 +217,69 @@ test("ux:UX-sessions-chat-08 agent text with raw HTML is shown as text, not rend
   );
 });
 
+test("ux:UX-sessions-chat-17 New messages shows only when a message arrives while the list is scrolled up; at the bottom the message scrolls into view; scrolling down or clicking hides it", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @param {number} n */
+  const note = (n) =>
+    message({
+      id: `01JQB${String(n).padStart(21, "0")}`,
+      kind: "notice",
+      seq: n,
+      body: `Notice number ${n}\n\n\n\n\nend of ${n}`,
+      job: null,
+      run: null,
+    });
+  const items = Array.from({ length: 30 }, (_, i) => note(i + 1));
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "mail.read": userBox(items),
+        "mail.ack": async () => ({ acked: true }),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page } = ux;
+  const panel = await openChat(page);
+  const newer = panel.getByRole("button", { name: "New messages ↓" });
+  const log = panel.locator(".px-chat-log");
+  await panel.getByText("Notice number 30").waitFor();
+  const atBottom = () =>
+    log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 8);
+  await waitFor(async () => await atBottom(), "the list to be at the bottom");
+  const refresh = async () =>
+    panel.getByRole("button", { name: "Mark all read" }).click();
+
+  items.push(note(31));
+  await refresh();
+  await panel.getByText("Notice number 31").waitFor();
+  assert.equal(await newer.isVisible(), false, "at the bottom: no button");
+  assert.equal(await atBottom(), true, "at the bottom: new message in view");
+
+  await log.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  items.push(note(32));
+  await refresh();
+  await panel.getByText("Notice number 32").waitFor({ state: "attached" });
+  await newer.waitFor();
+  await log.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await newer.waitFor({ state: "hidden" });
+
+  await log.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  items.push(note(33));
+  await refresh();
+  await newer.waitFor();
+  await newer.click();
+  await newer.waitFor({ state: "hidden" });
+  assert.equal(await atBottom(), true);
+});
+
 test("ux:UX-sessions-chat-09 with no orchestrator lease holder the header says messages wait and Send stays enabled", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {

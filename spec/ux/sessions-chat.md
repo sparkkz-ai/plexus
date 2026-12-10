@@ -104,7 +104,7 @@ A side panel (`README.md` §4), toggled by the header Chat button or `c`. The us
 - Messages from agents are rendered as Markdown with raw HTML disabled. A `job:<id>` or `action:<id>` reference in a message is linked to its popup or approval view.
 - A `question` message shows as a boxed item with the asking session, job and run. Reply opens a text box; Send calls `mail.send {to: session:<id>, kind: answer, reply_to: <message id>, body}`, then `mail.ack {box: user, upto: <that message's seq>}`.
 - Acknowledgement is one position per box. The needs-you item `question` stands for the messages in the `user` box after that position. "Mark all read" calls `mail.ack {box: user, upto: <last seq>}`. Opening the panel acknowledges nothing, so a question stays in needs-you until it is answered or marked read.
-- New messages arrive through the live feed. If the panel is scrolled to the bottom, it stays at the bottom; otherwise it shows "New messages ↓".
+- New messages arrive through the live feed. If the panel is scrolled to the bottom when a message arrives, it stays at the bottom and the button is not shown. If it is scrolled up, it shows "New messages ↓". The button hides when the user scrolls to the bottom or clicks it.
 - The draft text is kept per browser in `localStorage` (`px.chat.draft`) until sent.
 - When the host plugin's `wake` capability is `none` (`host.status`), the panel header shows "Read on the orchestrator's next turn".
 
@@ -165,3 +165,4 @@ UX-sessions-chat-13. Given no lease holder, then the Sessions view's `orchestrat
 UX-sessions-chat-14. Given a session that holds the lease, then the panel offers New orchestrator session: it confirms in plain words, shows the progress texts of §2.5, the stale-state warning when the result has it, and that the new session took over.
 UX-sessions-chat-15. Given a failed replace, then its reason shows and the button stays usable.
 UX-sessions-chat-16. Given a session with `delivery_overdue`, then its line has Read, which opens a popup listing the box's unread messages as text, and Mark read, which calls `mail.ack {box: session:<id>, upto}`; a message body with raw HTML is shown as text.
+UX-sessions-chat-17. Given a message arriving while the list is scrolled to the bottom, then it scrolls into view and "New messages ↓" is not shown; given one arriving while the list is scrolled up, then the button shows, and it hides when the user scrolls to the bottom or clicks it.

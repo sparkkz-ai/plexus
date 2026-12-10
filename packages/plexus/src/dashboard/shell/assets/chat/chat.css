@@ -93,6 +93,11 @@
   display: block;
   margin: 4px auto;
 }
+/* `display: block` above would otherwise show a button that has `hidden`. */
+.px-chat-earlier[hidden],
+.px-chat-newer[hidden] {
+  display: none;
+}
 .px-chat-composer {
   padding: 8px 12px;
   border-top: 1px solid var(--px-line);
