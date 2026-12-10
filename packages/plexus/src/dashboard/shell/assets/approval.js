@@ -643,21 +643,39 @@ export const approvalView = {
         a.preview &&
           h(
             "div",
-            { class: "px-preview" },
+            { class: "px-preview", "data-preview": "" },
+            a.preview.title &&
+              h(
+                "p",
+                { "data-preview-title": "" },
+                h("strong", {}, String(a.preview.title)),
+              ),
             a.preview.target_label &&
-              h("p", {}, `Preview: ${a.preview.target_label}`),
+              h(
+                "p",
+                { "data-preview-label": "" },
+                "Preview: ",
+                a.preview.url
+                  ? safeLink(a.preview.url, String(a.preview.target_label))
+                  : String(a.preview.target_label),
+              ),
             (a.preview.lines ?? []).map((/** @type {string} */ l) =>
               h("p", {}, String(l)),
             ),
             (a.preview.warnings ?? []).map((/** @type {string} */ w) =>
               h("p", { class: "px-warn" }, String(w)),
             ),
-            a.preview.url && h("p", {}, safeLink(a.preview.url)),
+            a.preview.url &&
+              !a.preview.target_label &&
+              h("p", {}, safeLink(a.preview.url)),
           ),
       );
 
       const shown = partial ? text.slice(0, LONG_CONTENT) : text;
       const rendered = contentMode === "rendered";
+      /** The integration's reading of what the action publishes (`preview.text`). */
+      const published =
+        typeof a.preview?.text === "string" && !partial ? a.preview.text : null;
       /** @param {"rendered" | "exact"} mode @param {string} label */
       const modeButton = (mode, label) =>
         h(
@@ -696,13 +714,28 @@ export const approvalView = {
             },
             `Load all ${text.length} characters`,
           ),
-        rendered
+        rendered && published !== null
           ? h(
               "div",
-              { class: "px-rendered", "data-rendered": "" },
-              renderedContent(partial ? shown : a.content, shown),
+              {
+                class: "px-rendered",
+                "data-rendered": "",
+                "data-published": "",
+              },
+              h(
+                "p",
+                { class: "px-muted" },
+                `As ${a.integration} will show it, from the integration's preview. Exact shows the stored content.`,
+              ),
+              renderMarkdown(published),
             )
-          : h("div", { class: "px-exact-scroll" }, exactBlock(shown)),
+          : rendered
+            ? h(
+                "div",
+                { class: "px-rendered", "data-rendered": "" },
+                renderedContent(partial ? shown : a.content, shown),
+              )
+            : h("div", { class: "px-exact-scroll" }, exactBlock(shown)),
       );
 
       const hashLine = h(

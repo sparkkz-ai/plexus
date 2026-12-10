@@ -43,7 +43,7 @@ function wrapPreview(id, preview) {
   const w = (v) => (typeof v === "string" ? wrapExternal(id, v) : v);
   /** @type {Record<string, any>} */
   const out = { ...preview };
-  for (const key of ["title", "target_label"]) {
+  for (const key of ["title", "target_label", "text"]) {
     if (key in out) out[key] = w(out[key]);
   }
   for (const key of ["lines", "warnings"]) {

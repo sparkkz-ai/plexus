@@ -168,6 +168,7 @@
                 "target_label": {"type": "string", "maxLength": 300},
                 "url": {"type": "string", "format": "uri"},
                 "lines": {"type": "array", "maxItems": 200, "items": {"type": "string", "maxLength": 400}},
+                "text": {"type": "string", "maxLength": 65536, "description": "The text the action will publish, as Markdown, when it differs from the stored content's form (for example an ADF document)."},
                 "warnings": {"type": "array", "items": {"type": "string", "maxLength": 300}}
               }
             }
