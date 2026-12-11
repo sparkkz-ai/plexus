@@ -1197,6 +1197,32 @@
     "acked": {
      "type": "boolean",
      "description": "Derived: seq is at or below the box's acknowledged position."
+    },
+    "resolution": {
+     "anyOf": [
+      {
+       "enum": [
+        "answered",
+        "dismissed",
+        "withdrawn"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "For a question: how it was closed, from the first message whose reply_to is its id; null while none has."
+    },
+    "resolved_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "For a question: the from of that message."
     }
    },
    "required": [
@@ -1215,7 +1241,9 @@
     "reply_to",
     "created",
     "acked",
-    "resolved_at"
+    "resolved_at",
+    "resolution",
+    "resolved_by"
    ]
   },
   "InboxItem": {
@@ -2693,6 +2721,7 @@
          "enum": [
           "approval",
           "question",
+          "permission",
           "failed_delivery",
           "failed_send",
           "backup",
@@ -6045,6 +6074,47 @@
      },
      "reply_to": {
       "$ref": "#/$defs/IdIn"
+     },
+     "about": {
+      "type": "object",
+      "description": "Only on a question to user: what the question is about. A permission prompt of a worker's host.",
+      "additionalProperties": false,
+      "properties": {
+       "kind": {
+        "enum": [
+         "permission"
+        ]
+       },
+       "session": {
+        "$ref": "#/$defs/Ulid",
+        "description": "The session whose prompt it is."
+       },
+       "host": {
+        "type": "string",
+        "maxLength": 100
+       },
+       "dispatch": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "The host's id of the session's dispatch."
+       },
+       "prompt": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "The host's id of the prompt."
+       },
+       "command": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000,
+        "description": "What the session asks to run."
+       }
+      },
+      "required": [
+       "kind",
+       "session",
+       "command"
+      ]
      }
     },
     "required": [
@@ -6059,7 +6129,7 @@
    "errors": [
     {
      "code": "not_found",
-     "when": "The session, job or reply_to message does not exist"
+     "when": "The session, job or reply_to message, or the session in about, does not exist"
     },
     {
      "code": "conflict",
@@ -6071,7 +6141,7 @@
     },
     {
      "code": "invalid",
-     "when": "kind is answer and reply_to is missing"
+     "when": "kind is answer and reply_to is missing, or about is given on anything but a question to user"
     }
    ],
    "idempotent": "no",
@@ -6080,7 +6150,7 @@
     "body"
    ],
    "since": "1.0.0",
-   "notes": "from is set by the server. A message to a role box waits there when no session holds the lease. An answer whose reply_to is a request sets that request's resolved_at, which clears its job's pending count. Only the user sends chat. The orchestrator replies to the user with answer (reply_to the chat or question) or notice.",
+   "notes": "from is set by the server. A message to a role box waits there when no session holds the lease. An answer whose reply_to is a request sets that request's resolved_at, which clears its job's pending count. Only the user sends chat. The orchestrator replies to the user with answer (reply_to the chat or question) or notice. about on a question to user makes it a permission item in needs-you; it is kept in data.about.",
    "example": {
     "input": {
      "to": "role:orchestrator",
@@ -6253,6 +6323,149 @@
    "callers": [
     "agent",
     "user"
+   ]
+  },
+  {
+   "name": "mail.dismiss",
+   "group": "mail",
+   "cli": "mail dismiss",
+   "positional": [
+    "id"
+   ],
+   "summary": "Close an open question to the user without answering it, telling the asker.",
+   "effect": "user",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/IdIn"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "Told to the asker."
+     },
+     "decision": {
+      "enum": [
+       "deny"
+      ],
+      "description": "Only on a permission: the user denies the prompt."
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "result": {
+    "$ref": "#/$defs/Message"
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The message does not exist"
+    },
+    {
+     "code": "invalid",
+     "when": "The message is not a question in the user box, or decision is deny and it is not a permission"
+    },
+    {
+     "code": "conflict",
+     "when": "The question is already closed"
+    }
+   ],
+   "idempotent": "no",
+   "paginated": false,
+   "text_args": [
+    "note"
+   ],
+   "since": "1.0.0",
+   "notes": "Writes an answer with reply_to = id and data.resolution dismissed to the asker box (the asker's session box while it is starting, live or lost, else the job orchestrator's box when its lease is held, else role:orchestrator). With decision deny, data also has decision deny and the question's about.",
+   "example": {
+    "input": {
+     "id": "3W1Z6Y0D",
+     "note": "Not needed any more"
+    },
+    "output": "(Message, kind answer)"
+   },
+   "callers": [
+    "user"
+   ]
+  },
+  {
+   "name": "mail.withdraw",
+   "group": "mail",
+   "cli": "mail withdraw",
+   "positional": [
+    "id"
+   ],
+   "summary": "Close an open question this session asked, telling the user why.",
+   "effect": "local",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/IdIn"
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "id",
+     "reason"
+    ]
+   },
+   "result": {
+    "$ref": "#/$defs/Message"
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The message does not exist"
+    },
+    {
+     "code": "invalid",
+     "when": "The message is not a question in the user box"
+    },
+    {
+     "code": "conflict",
+     "when": "The question is already closed"
+    },
+    {
+     "code": "forbidden",
+     "when": "The caller is neither the session that sent the question nor the holder of the role lease that session held"
+    }
+   ],
+   "idempotent": "no",
+   "paginated": false,
+   "text_args": [
+    "reason"
+   ],
+   "since": "1.0.0",
+   "notes": "Writes a notice to user with reply_to = id, data.resolution withdrawn and body = reason. An orchestrator withdraws a permission item when the host reports the prompt answered.",
+   "example": {
+    "input": {
+     "id": "3W1Z6Y0D",
+     "reason": "Answered in Orca"
+    },
+    "output": "(Message, kind notice)"
+   },
+   "callers": [
+    "agent"
    ]
   },
   {
