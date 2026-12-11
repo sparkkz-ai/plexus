@@ -163,6 +163,58 @@ const inCache = (h, rel) =>
     () => false,
   );
 
+/**
+ * @param {JobsHarness} h
+ * @param {{ id: string, box: string, kind: string, days: number, replyTo?: string }} o
+ */
+function insertMessage(h, o) {
+  return Number(
+    h.w.state.db
+      .prepare(
+        `INSERT INTO messages (id, mailbox, kind, from_actor, body, reply_to, created_at)
+         VALUES (?, ?, ?, 'user', 'x', ?, ?)`,
+      )
+      .run(o.id, o.box, o.kind, o.replyTo ?? null, ago(h, o.days))
+      .lastInsertRowid,
+  );
+}
+
+test(
+  "behaviour:MB-20 retention keeps an old acknowledged answer while the question it closes is unacknowledged, and deletes it after",
+  OPTS,
+  async (t) => {
+    const h = await openJobsHarness(t);
+    const box = "session:01JQ9C4RXT2M8B5K7Q3W1Z6Y99";
+    const q = insertMessage(h, {
+      id: ULID(1),
+      box: "user",
+      kind: "question",
+      days: 200,
+    });
+    const a = insertMessage(h, {
+      id: ULID(2),
+      box,
+      kind: "answer",
+      days: 200,
+      replyTo: ULID(1),
+    });
+    const ack = h.w.state.db.prepare(
+      "INSERT INTO acks (mailbox, acked_seq) VALUES (?, ?) ON CONFLICT (mailbox) DO UPDATE SET acked_seq = excluded.acked_seq",
+    );
+    ack.run(box, a);
+
+    await runRetention(h.deps, h.w.wp, LIMITS);
+    assert.deepEqual(ids(h, "SELECT id FROM messages ORDER BY id"), [
+      ULID(1),
+      ULID(2),
+    ]);
+
+    ack.run("user", q);
+    await runRetention(h.deps, h.w.wp, LIMITS);
+    assert.deepEqual(ids(h, "SELECT id FROM messages ORDER BY id"), []);
+  },
+);
+
 test(
   "plan:FU-20-1 retention keeps intake items that are new and in the set, or changed within the limit",
   OPTS,

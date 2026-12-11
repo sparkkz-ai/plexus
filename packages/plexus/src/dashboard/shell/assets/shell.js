@@ -217,8 +217,9 @@ const context = {
   chatAbout(text) {
     chat?.compose(text);
   },
-  openChat() {
-    chat?.toggle(true);
+  openChat(question) {
+    if (question) void chat?.openQuestion(question);
+    else chat?.toggle(true);
   },
   closePopup() {
     if (overlay) location.hash = mainHash;

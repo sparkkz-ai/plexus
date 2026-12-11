@@ -1,8 +1,11 @@
 // The orchestrator chat panel (ux/sessions-chat.md section 2): a side panel
 // toggled by the header Chat button or `c`. The user's `chat` messages are
 // in the box `role:orchestrator`; replies, questions and notices are in the
-// box `user`. Opening the panel acknowledges nothing.
+// box `user`. Opening the panel acknowledges nothing. A question closes by
+// its own reply, dismissal or withdrawal, not by the box's cursor moving.
 
+import { confirmDialog } from "../board/labels.js";
+import { openDismiss } from "../dismiss.js";
 import { h, shortId } from "../dom.js";
 import { createScreen } from "../screen.js";
 import { clockText } from "../time.js";
@@ -10,15 +13,19 @@ import {
   CHAT_BOX,
   counterText,
   DRAFT_KEY,
+  dismissAllText,
   holderText,
   isSendKey,
   lastSeq,
   MAX_CHARS,
   mergeMessages,
   OPEN_KEY,
+  openQuestions,
   replyArgs,
+  resolutionText,
   sendArgs,
   statusText,
+  subjectOf,
   USER_BOX,
 } from "./chat-data.js";
 import { renderMarkdown } from "./markdown.js";
@@ -83,6 +90,10 @@ export function createChat({ api, run }) {
   let last = null;
   /** @type {Map<string, string>} Open reply boxes: message id to text. */
   const replies = new Map();
+  /** @type {Map<string, Message>} Questions fetched by id, past the loaded pages. */
+  const fetched = new Map();
+  /** @type {string | null} A question whose reply box to focus once drawn. */
+  let focusId = null;
 
   const holder = h("span", { class: "px-chat-holder" });
   const starter = createStartOrchestrator({
@@ -231,10 +242,12 @@ export function createChat({ api, run }) {
         .catch(() => null),
     ]);
     const overdue = config?.result.values?.["delivery.overdue_after"]?.value;
+    const loaded = new Set(user.items.map((m) => m.id));
+    const more = [...fetched.values()].filter((m) => !loaded.has(m.id));
     return {
       rev: Math.max(orch.rev, user.rev, leases.rev),
       result: {
-        messages: mergeMessages(orch.items, user.items),
+        messages: mergeMessages(orch.items, [...more, ...user.items]),
         userSeq: lastSeq(user.items),
         leases: leases.result.items,
         wakeNone: host?.result.capabilities?.wake === "none",
@@ -251,30 +264,70 @@ export function createChat({ api, run }) {
       : m.from;
     const item = h(
       "div",
-      { class: "px-chat-question", "data-testid": "chat-question" },
+      {
+        class: "px-chat-question",
+        "data-testid": "chat-question",
+        "data-id": m.id,
+      },
       h("p", { class: "px-chat-meta" }, `Question from ${from}${where}`),
       renderMarkdown(m.body),
     );
+    const resolved = resolutionText(m, last?.result.messages ?? []);
+    if (resolved) {
+      item.append(
+        h(
+          "p",
+          { class: "px-chat-meta", "data-testid": "chat-resolution" },
+          resolved,
+        ),
+      );
+      return item;
+    }
     if (m.acked || !m.from.startsWith("session:")) return item;
+    const dismiss = h(
+      "button",
+      {
+        type: "button",
+        "data-px-write": "",
+        onclick: () =>
+          openDismiss(run, {
+            id: m.id,
+            subject: subjectOf(m),
+            done: () => void refresh(),
+          }),
+      },
+      "Dismiss",
+    );
     if (!replies.has(m.id)) {
       item.append(
         h(
-          "button",
-          {
-            type: "button",
-            "data-px-write": "",
-            onclick: () => {
-              replies.set(m.id, "");
-              screen.apply(/** @type {any} */ (last));
+          "div",
+          { class: "px-chat-actions" },
+          h(
+            "button",
+            {
+              type: "button",
+              "data-px-write": "",
+              onclick: () => {
+                replies.set(m.id, "");
+                focusId = m.id;
+                screen.apply(/** @type {any} */ (last));
+                focusReply();
+              },
             },
-          },
-          "Reply…",
+            "Reply…",
+          ),
+          dismiss,
         ),
       );
       return item;
     }
     const text = /** @type {HTMLTextAreaElement} */ (
-      h("textarea", { "aria-label": "Reply", maxlength: MAX_CHARS, rows: 2 })
+      h("textarea", {
+        "aria-label": `Re: ${subjectOf(m)}`,
+        maxlength: MAX_CHARS,
+        rows: 2,
+      })
     );
     text.value = replies.get(m.id) ?? "";
     text.addEventListener("input", () => replies.set(m.id, text.value));
@@ -283,7 +336,6 @@ export function createChat({ api, run }) {
       const sent = await run("mail.send", replyArgs(m, text.value));
       if (sent === undefined) return;
       replies.delete(m.id);
-      await run("mail.ack", { box: USER_BOX, upto: m.seq });
       void refresh();
     };
     text.addEventListener("keydown", (e) => {
@@ -294,17 +346,75 @@ export function createChat({ api, run }) {
     item.append(
       text,
       h(
-        "button",
-        {
-          type: "button",
-          class: "px-primary",
-          "data-px-write": "",
-          onclick: () => void answer(),
-        },
-        "Send",
+        "div",
+        { class: "px-chat-actions" },
+        dismiss,
+        h(
+          "button",
+          {
+            type: "button",
+            class: "px-primary",
+            "data-px-write": "",
+            onclick: () => void answer(),
+          },
+          "Send",
+        ),
       ),
     );
     return item;
+  }
+
+  /** Scrolls to the question in `focusId` and focuses its reply box. */
+  function focusReply() {
+    if (!focusId) return;
+    const item = list.querySelector(`[data-id="${CSS.escape(focusId)}"]`);
+    if (!item) return;
+    focusId = null;
+    item.scrollIntoView({ block: "nearest" });
+    /** @type {HTMLTextAreaElement | null} */ (
+      item.querySelector("textarea")
+    )?.focus();
+  }
+
+  /**
+   * Opens the panel at a question with its reply box open. A question past
+   * the loaded pages is fetched from the unacknowledged part of the box.
+   * @param {string} id
+   */
+  async function openQuestion(id) {
+    toggle(true, false);
+    await refresh();
+    /** @param {Message[]} ms */
+    const at = (ms) => ms.findIndex((m) => m.id === id);
+    if (last && at(last.result.messages) < 0) {
+      /** @type {string | null} */
+      let cursor = null;
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const reply = await api.read("mail.read", {
+          box: USER_BOX,
+          limit: PAGE,
+          ...(cursor ? { cursor } : {}),
+        });
+        const found = reply.result.items.find(
+          (/** @type {Message} */ m) => m.id === id,
+        );
+        if (found) {
+          fetched.set(id, found);
+          break;
+        }
+        cursor = reply.result.next_cursor;
+        if (!cursor) break;
+      }
+      await refresh();
+    }
+    const messages = last?.result.messages ?? [];
+    const index = at(messages);
+    if (index < 0) return;
+    shown = Math.max(shown, messages.length - index);
+    if (!replies.has(id)) replies.set(id, "");
+    focusId = id;
+    screen.apply(/** @type {any} */ (last));
+    focusReply();
   }
 
   /** The header line, drawn even when there are no messages. @param {any} result */
@@ -421,6 +531,17 @@ export function createChat({ api, run }) {
   async function markAllRead() {
     const upto = last?.result.userSeq;
     if (typeof upto !== "number") return;
+    const open = openQuestions(last?.result.messages ?? []);
+    const ask = dismissAllText(open);
+    if (ask) {
+      if (!(await confirmDialog(ask, "Dismiss and mark read"))) return;
+      for (const m of open) {
+        if ((await run("mail.dismiss", { id: m.id })) === undefined) {
+          void refresh();
+          return;
+        }
+      }
+    }
     await run("mail.ack", { box: USER_BOX, upto });
     void refresh();
   }
@@ -456,6 +577,7 @@ export function createChat({ api, run }) {
       box.focus();
       box.setSelectionRange(box.value.length, box.value.length);
     },
+    openQuestion,
     isOpen: () => open,
     /** Opens the panel if it was open when the page was last used. */
     restore() {

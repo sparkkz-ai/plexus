@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveShortId } from "../ids/index.js";
 import { findJob, loadJob, refKey } from "../jobs/read.js";
+import { withdrawSessionPermissions } from "../mail/questions.js";
 import { discardSessionDrafts } from "../outbox/approval.js";
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
@@ -97,8 +98,9 @@ export function message(tx, m) {
 
 /**
  * The write that ends a session: `ended` with `reason`, leases freed (the
- * token is refused from then on), a worker run still `running` abandoned, and
- * a removed worktree's `removed_at`.
+ * token is refused from then on), a worker run still `running` abandoned,
+ * its drafts discarded, its open permission items withdrawn, and a removed
+ * worktree's `removed_at`.
  * @param {Deps} deps
  * @param {Record<string, any>} row
  * @param {string} reason
@@ -140,6 +142,7 @@ async function endSpec(deps, row, reason, actor, removed = null) {
       const events = [
         endRows(deps, tx, row, reason, actor),
         ...discardSessionDrafts(tx, row.id),
+        ...withdrawSessionPermissions(tx, row.id),
       ];
       if (moved) events.push(statusEvent(moved, "running", actor));
       if (removed) {

@@ -32,6 +32,10 @@ const FROM_USER_BOX = new Set(["question", "answer", "notice"]);
  * @property {string | null} [run]
  * @property {string} created
  * @property {boolean} acked
+ * @property {string | null} [reply_to]
+ * @property {string | null} [resolution] For a question: `answered`,
+ *   `dismissed`, `withdrawn` or null while open.
+ * @property {string | null} [resolved_by]
  */
 
 /**
@@ -110,6 +114,59 @@ export function counterText(length) {
  */
 export function isSendKey(e) {
   return e.key === "Enter" && (e.ctrlKey || e.metaKey);
+}
+
+/**
+ * The questions still open: not acknowledged and not resolved.
+ * @param {Message[]} messages
+ */
+export function openQuestions(messages) {
+  return messages.filter(
+    (m) => m.kind === "question" && !m.acked && !m.resolution,
+  );
+}
+
+/**
+ * The confirm before Mark all read dismisses open questions, or null when
+ * none is open.
+ * @param {Message[]} open
+ */
+export function dismissAllText(open) {
+  if (open.length === 0) return null;
+  const askers = new Set(open.map((m) => m.from)).size;
+  const qs =
+    open.length === 1 ? "1 open question" : `${open.length} open questions`;
+  const told =
+    askers === 1 ? "1 asker will be told" : `${askers} askers will be told`;
+  return `Dismiss ${qs}? ${told}.`;
+}
+
+/**
+ * The line a resolved question shows instead of Reply, or null.
+ * @param {Message} question
+ * @param {Message[]} messages The panel's messages, for a withdrawal's reason.
+ */
+export function resolutionText(question, messages) {
+  const by = question.resolved_by === "user" ? "you" : question.resolved_by;
+  switch (question.resolution) {
+    case "answered":
+      return `Answered by ${by}`;
+    case "dismissed":
+      return `Dismissed by ${by}`;
+    case "withdrawn": {
+      const notice = messages.find(
+        (m) => m.kind === "notice" && m.reply_to === question.id,
+      );
+      return notice ? `Withdrawn: ${notice.body}` : "Withdrawn";
+    }
+    default:
+      return null;
+  }
+}
+
+/** A question's subject, else the first line of its body. @param {Message} m */
+export function subjectOf(m) {
+  return m.subject || m.body.split("\n", 1)[0].trim();
 }
 
 /**

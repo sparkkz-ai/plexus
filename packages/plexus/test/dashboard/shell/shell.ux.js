@@ -381,6 +381,84 @@ test("ux:UX-README-17 the Needs-you page groups items by kind with Open links an
   await page.getByTestId("chat-composer").waitFor();
 });
 
+test("ux:UX-README-19 question and permission rows have Dismiss, which asks for a note and calls mail.dismiss; a permission row has Deny…, which calls it with decision deny; the row goes when the item clears", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const PERMISSION_ID = "01JQ9P0000000000000000000P";
+  /** @type {Item[]} */
+  let items = [
+    {
+      kind: "question",
+      id: SESSION_ID,
+      text: "Which branch?",
+      command: "mail.send",
+    },
+    {
+      kind: "permission",
+      id: PERMISSION_ID,
+      text: "Permission needed: node22-3: npm ci",
+      command: "mail.dismiss",
+    },
+  ];
+  /** @type {unknown[]} */
+  const dismissed = [];
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "board.show": boardShow(() => items),
+        "mail.dismiss": async (/** @type {any} */ args) => {
+          dismissed.push(args);
+          items = items.filter((i) => i.id !== args.id);
+          return message(1, {
+            kind: "answer",
+            from: "user",
+            reply_to: args.id,
+          });
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/needs-you`);
+  const screen = page.getByTestId("screen");
+  await screen.locator('[data-state="ready"]').waitFor();
+  assert.deepEqual(
+    await screen.getByRole("heading", { level: 2 }).allInnerTexts(),
+    ["Questions (1)", "Permissions (1)"],
+  );
+
+  const question = page.getByTestId("needs-you-question");
+  assert.equal(
+    await question.getByRole("button", { name: "Deny…" }).count(),
+    0,
+  );
+  await question.getByRole("button", { name: "Dismiss" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("textbox", { name: "Tell the session why (optional)" })
+    .fill("Sorted already");
+  await dialog.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await page
+    .getByTestId("toasts")
+    .locator("[data-toast-text]", { hasText: "Dismissed: Which branch?" })
+    .waitFor();
+  await question.waitFor({ state: "detached" });
+
+  const perm = page.getByTestId("needs-you-permission");
+  await perm.getByRole("button", { name: "Reply" }).waitFor();
+  await perm.getByRole("button", { name: "Deny…" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Deny", exact: true })
+    .click();
+  await perm.waitFor({ state: "detached" });
+  assert.deepEqual(dismissed, [
+    { id: SESSION_ID, note: "Sorted already" },
+    { id: PERMISSION_ID, decision: "deny" },
+  ]);
+});
+
 test("ux:UX-README-18 a failed_delivery row has Read, which lists the unread messages as text, and Mark read, which acknowledges to the highest seq", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {

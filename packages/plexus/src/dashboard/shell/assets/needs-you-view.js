@@ -3,6 +3,7 @@
 // target and the kind's inline action.
 
 import { openBackup } from "./backup.js";
+import { openDismiss } from "./dismiss.js";
 import { h } from "./dom.js";
 import { mailboxControls } from "./mailbox.js";
 import {
@@ -62,10 +63,40 @@ function row(item, ctx) {
       ...mailboxControls(ctx, item.id, () => void ctx.board().catch(() => {})),
     );
   }
-  if (act?.label === "Reply") {
+  if (act?.label === "Reply" && item.id) {
+    const id = item.id;
+    const done = () => void ctx.board().catch(() => {});
     controls.push(
-      h("button", { type: "button", onclick: () => ctx.openChat() }, "Reply"),
+      h("button", { type: "button", onclick: () => ctx.openChat(id) }, "Reply"),
+      h(
+        "button",
+        {
+          type: "button",
+          "data-px-write": "",
+          onclick: () => openDismiss(ctx.run, { id, subject: item.text, done }),
+        },
+        "Dismiss",
+      ),
     );
+    if (item.kind === "permission") {
+      controls.push(
+        h(
+          "button",
+          {
+            type: "button",
+            "data-px-write": "",
+            onclick: () =>
+              openDismiss(ctx.run, {
+                id,
+                subject: item.text,
+                deny: true,
+                done,
+              }),
+          },
+          "Deny…",
+        ),
+      );
+    }
   } else if (act?.command === "backup.create") {
     controls.push(
       writeButton(act.label, () => openBackup(ctx, () => void ctx.board())),

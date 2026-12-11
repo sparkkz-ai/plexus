@@ -15,6 +15,7 @@ const ORDER = [
   "failed_send",
   "proposal",
   "question",
+  "permission",
   "failed_delivery",
   "plugin",
   "backup",
@@ -79,7 +80,8 @@ export function today(date) {
 }
 
 /**
- * The hash an item opens, or null for a `question` (the chat panel).
+ * The hash an item opens, or null for a `question` or `permission` (the
+ * chat panel).
  * @param {NeedsYouItem} item
  * @returns {string | null}
  */
@@ -110,6 +112,7 @@ const TITLES = /** @type {Record<string, string>} */ ({
   failed_send: "Failed sends",
   proposal: "Config proposals",
   question: "Questions",
+  permission: "Permissions",
   failed_delivery: "Overdue messages",
   plugin: "Plugins",
   backup: "Backup",
@@ -149,7 +152,8 @@ export function openLabel(kind) {
 }
 
 /**
- * The inline action of an item, or null: Reply for a question, Restart or
+ * The inline action of an item, or null: Reply for a question or a
+ * permission (the page adds Dismiss, and Deny… on a permission), Restart or
  * Enable for a plugin (its `command`), Back up now for a backup.
  * @param {NeedsYouItem} item
  * @returns {{ label: string, command: string | null } | null}
@@ -157,6 +161,7 @@ export function openLabel(kind) {
 export function inlineAction(item) {
   switch (item.kind) {
     case "question":
+    case "permission":
       return { label: "Reply", command: null };
     case "plugin":
       if (item.command === "plugin.restart") {

@@ -1,4 +1,5 @@
-// Mailboxes (SE-3a): `mail.send`, `mail.read`, `mail.ack` (api
+// Mailboxes (SE-3a): `mail.send`, `mail.read`, `mail.ack`, and the closing of
+// questions to the user, `mail.dismiss` and `mail.withdraw` (api
 // `commands/mail.md`; behaviour `mailbox.md`; data `state.md` messages and
 // acks). Deliveries and wake-ups are SE-3b's.
 
@@ -7,7 +8,14 @@ import { findJob } from "../jobs/read.js";
 import { CommandError } from "../registry/errors.js";
 import { encodeCursor } from "../registry/paging.js";
 import { isoWithOffset } from "../render/time.js";
-import { canReadBox } from "../sessions/leases/index.js";
+import { canReadBox, holderOf, leaseKey } from "../sessions/leases/index.js";
+import {
+  insertWithdrawal,
+  isOpen,
+  permissionOf,
+  resolutionOf,
+  senderBox,
+} from "./questions.js";
 
 /**
  * @typedef {import("../jobs/read.js").JobsDeps} MailDeps
@@ -21,6 +29,8 @@ export const MAIL_COMMANDS = Object.freeze([
   "mail.send",
   "mail.read",
   "mail.ack",
+  "mail.dismiss",
+  "mail.withdraw",
 ]);
 
 /** Kinds only the user sends. */
@@ -40,6 +50,13 @@ const ackedSeq = (db, box) =>
     )?.acked_seq ?? 0,
   );
 
+/** @param {unknown} v */
+function oneLine(v) {
+  return String(v ?? "")
+    .split("\n", 1)[0]
+    .trim();
+}
+
 /**
  * Wraps a message body so it cannot close its envelope (API README 4.4).
  * @param {string} id
@@ -52,10 +69,11 @@ function wrap(id, text) {
 
 /**
  * The registry `Message` of a row.
+ * @param {Db} db
  * @param {Record<string, any>} row
  * @param {{ acked: number, timezone: string, wrapped: boolean }} o
  */
-function toMessage(row, o) {
+function toMessage(db, row, o) {
   const from = String(row.from_actor);
   const external = o.wrapped && from !== "user" && from !== "server";
   return {
@@ -78,6 +96,7 @@ function toMessage(row, o) {
       row.resolved_at === null || row.resolved_at === undefined
         ? null
         : isoWithOffset(Number(row.resolved_at), o.timezone),
+    ...resolutionOf(db, row),
   };
 }
 
@@ -145,6 +164,13 @@ function mailSend(deps) {
       });
     }
     const to = String(args.to);
+    if (args.about && (args.kind !== "question" || to !== "user")) {
+      throw new CommandError(
+        "invalid",
+        "about is allowed only on a question to user.",
+        { errors: [{ path: "/about", message: "only on a question to user" }] },
+      );
+    }
     const roleJob = "role:job_orchestrator:";
     if (to.startsWith(roleJob)) await needJob(deps, to.slice(roleJob.length));
     if (args.job) await needJob(deps, args.job);
@@ -187,11 +213,22 @@ function mailSend(deps) {
         const action = args.action
           ? (findId(db, "actions", args.action) ?? args.action)
           : null;
+        if (
+          args.about &&
+          !db
+            .prepare("SELECT 1 FROM sessions WHERE id = ?")
+            .get(args.about.session)
+        ) {
+          throw new CommandError(
+            "not_found",
+            `Session ${args.about.session} does not exist.`,
+          );
+        }
         const id = tx.nextId();
         const seq = db
           .prepare(
-            `INSERT INTO messages (id, mailbox, kind, from_actor, job, run, action_id, subject, body, reply_to, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO messages (id, mailbox, kind, from_actor, job, run, action_id, subject, body, data, reply_to, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             id,
@@ -203,6 +240,7 @@ function mailSend(deps) {
             action,
             args.subject ?? null,
             args.body,
+            JSON.stringify(args.about ? { about: args.about } : {}),
             replyTo,
             tx.nowMs,
           ).lastInsertRowid;
@@ -216,7 +254,7 @@ function mailSend(deps) {
           db.prepare("SELECT * FROM messages WHERE seq = ?").get(seq)
         );
         return {
-          result: toMessage(row, {
+          result: toMessage(db, row, {
             acked: ackedSeq(db, to),
             timezone,
             wrapped: false,
@@ -257,7 +295,7 @@ function mailRead(deps) {
         .all(box, after, page.limit + 1)
     );
     const items = rows.slice(0, page.limit).map((row) =>
-      toMessage(row, {
+      toMessage(db, row, {
         acked,
         timezone: tz(deps),
         wrapped: ctx.caller.credential !== "user",
@@ -325,7 +363,168 @@ function mailAck(deps) {
 }
 
 /**
- * The handlers of `mail.send`, `mail.read` and `mail.ack`.
+ * The open question a dismissal or withdrawal names, or the error.
+ * @param {Db} db
+ * @param {string} input
+ */
+function openQuestion(db, input) {
+  const id = findId(db, "messages", input);
+  const row = /** @type {any} */ (
+    id ? db.prepare("SELECT * FROM messages WHERE id = ?").get(id) : undefined
+  );
+  if (!row)
+    throw new CommandError("not_found", `Message ${input} does not exist.`);
+  if (row.kind !== "question" || row.mailbox !== "user") {
+    throw new CommandError(
+      "invalid",
+      `Message ${row.id} is not a question to the user.`,
+      { errors: [{ path: "/id", message: "must be a question to user" }] },
+    );
+  }
+  if (!isOpen(db, row.id)) {
+    throw new CommandError(
+      "conflict",
+      `Question ${row.id} is already closed.`,
+      resolutionOf(db, row),
+    );
+  }
+  return row;
+}
+
+/** The deny body (mailbox.md "Questions to the user"). */
+const DENIED =
+  "The user denied the permission prompt. Relay it with orca orchestration deny.";
+
+/**
+ * @param {MailDeps} deps
+ * @returns {Handler}
+ */
+function mailDismiss(deps) {
+  return (args, ctx) => {
+    const timezone = tz(deps);
+    return ctx.write({
+      rows(tx) {
+        const db = tx.db;
+        const q = openQuestion(db, args.id);
+        const about = permissionOf(q);
+        if (args.decision === "deny" && !about) {
+          throw new CommandError(
+            "invalid",
+            `Question ${q.id} is not a permission; only a permission can be denied.`,
+            {
+              errors: [{ path: "/decision", message: "only on a permission" }],
+            },
+          );
+        }
+        const note = args.note ? ` Note: ${args.note}` : "";
+        const subject = q.subject ?? oneLine(q.body);
+        const body =
+          args.decision === "deny"
+            ? `${DENIED}${note}`
+            : `The user dismissed your question "${subject}" without answering.${note}`;
+        /** @type {Record<string, unknown>} */
+        const data = { resolution: "dismissed" };
+        if (args.decision === "deny")
+          Object.assign(data, { decision: "deny", about });
+        const to = senderBox(db, String(q.from_actor), q.job ?? null);
+        const id = tx.nextId();
+        const seq = db
+          .prepare(
+            `INSERT INTO messages (id, mailbox, kind, from_actor, job, run, subject, body, data, reply_to, created_at)
+             VALUES (?, ?, 'answer', 'user', ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            id,
+            to,
+            q.job ?? null,
+            q.run ?? null,
+            q.subject ? `Re: ${q.subject}`.slice(0, 200) : null,
+            body,
+            JSON.stringify(data),
+            q.id,
+            tx.nowMs,
+          ).lastInsertRowid;
+        const row = /** @type {any} */ (
+          db.prepare("SELECT * FROM messages WHERE seq = ?").get(seq)
+        );
+        return {
+          result: toMessage(db, row, {
+            acked: ackedSeq(db, to),
+            timezone,
+            wrapped: false,
+          }),
+          events: [
+            {
+              type: "message.created",
+              actor: /** @type {string} */ (ctx.actor),
+              job: q.job ?? null,
+              data: { message_id: id, mailbox: to, kind: "answer" },
+            },
+          ],
+        };
+      },
+    });
+  };
+}
+
+/**
+ * @param {MailDeps} deps
+ * @returns {Handler}
+ */
+function mailWithdraw(deps) {
+  return (args, ctx) => {
+    const caller = ctx.caller.session;
+    const timezone = tz(deps);
+    return ctx.write({
+      rows(tx) {
+        const db = tx.db;
+        const q = openQuestion(db, args.id);
+        const from = String(q.from_actor);
+        const asker = from.startsWith("session:")
+          ? /** @type {any} */ (
+              db
+                .prepare("SELECT role, job FROM sessions WHERE id = ?")
+                .get(from.slice("session:".length))
+            )
+          : undefined;
+        const key = asker ? leaseKey(asker.role, asker.job) : null;
+        const allowed =
+          caller !== undefined &&
+          (from === `session:${caller}` ||
+            (key !== null && holderOf(db, key) === caller));
+        if (!allowed) {
+          throw new CommandError(
+            "forbidden",
+            `Only the session that asked question ${q.id}, or the holder of its role lease, may withdraw it.`,
+          );
+        }
+        const actor = /** @type {string} */ (ctx.actor);
+        const made = insertWithdrawal(
+          tx,
+          q,
+          `session:${caller}`,
+          actor,
+          args.reason,
+        );
+        const row = /** @type {any} */ (
+          db.prepare("SELECT * FROM messages WHERE seq = ?").get(made.seq)
+        );
+        return {
+          result: toMessage(db, row, {
+            acked: ackedSeq(db, "user"),
+            timezone,
+            wrapped: false,
+          }),
+          events: [made.event],
+        };
+      },
+    });
+  };
+}
+
+/**
+ * The handlers of `mail.send`, `mail.read`, `mail.ack`, `mail.dismiss` and
+ * `mail.withdraw`.
  * @param {MailDeps} deps
  * @returns {Record<string, Handler>}
  */
@@ -334,5 +533,7 @@ export function createMailCommands(deps) {
     "mail.send": mailSend(deps),
     "mail.read": mailRead(deps),
     "mail.ack": mailAck(deps),
+    "mail.dismiss": mailDismiss(deps),
+    "mail.withdraw": mailWithdraw(deps),
   };
 }

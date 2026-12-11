@@ -215,7 +215,9 @@ export async function runRetention(deps, writePath, limits) {
 
       const mail = `SELECT m.id FROM messages m JOIN acks a ON a.mailbox = m.mailbox
         WHERE m.seq <= a.acked_seq AND m.created_at < ?
-          AND NOT (m.kind = 'request' AND m.resolved_at IS NULL)`;
+          AND NOT (m.kind = 'request' AND m.resolved_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM messages q LEFT JOIN acks qa ON qa.mailbox = q.mailbox
+            WHERE q.id = m.reply_to AND q.kind = 'question' AND q.seq > COALESCE(qa.acked_seq, 0))`;
       const mailCut = before(limits.mail_days);
       del(`DELETE FROM deliveries WHERE message_id IN (${mail})`, mailCut);
       deleted.messages = del(

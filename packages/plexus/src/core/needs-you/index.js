@@ -4,6 +4,7 @@
 
 import { settingsOf } from "../jobs/read.js";
 import { overdueBoxes, overdueMs, renoticeNote } from "../mail/overdue.js";
+import { openQuestions, permissionOf } from "../mail/questions.js";
 
 /**
  * @typedef {object} NeedsYou
@@ -80,14 +81,24 @@ export function deriveNeedsYou(deps, actions, backup, storage) {
       });
     }
   }
-  const acked = /** @type {any} */ (
-    db.prepare("SELECT acked_seq FROM acks WHERE mailbox = 'user'").get()
-  );
-  for (const m of db
-    .prepare(
-      "SELECT id, subject, body FROM messages WHERE mailbox = 'user' AND kind = 'question' AND seq > ? ORDER BY seq",
-    )
-    .all(Number(acked?.acked_seq ?? 0))) {
+  /** @type {NeedsYou[]} */
+  const permissions = [];
+  for (const m of openQuestions(db)) {
+    const about = permissionOf(m);
+    if (about) {
+      const s = /** @type {any} */ (
+        db.prepare("SELECT name FROM sessions WHERE id = ?").get(about.session)
+      );
+      permissions.push({
+        kind: "permission",
+        id: String(m.id),
+        text: oneLine(
+          `Permission needed: ${s?.name ?? about.session}: ${about.command}`,
+        ),
+        command: "mail.dismiss",
+      });
+      continue;
+    }
     items.push({
       kind: "question",
       id: String(m.id),
@@ -95,6 +106,7 @@ export function deriveNeedsYou(deps, actions, backup, storage) {
       command: "mail.send",
     });
   }
+  items.push(...permissions);
   for (const o of overdueBoxes(
     db,
     deps.clock.nowMs(),

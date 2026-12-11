@@ -26,6 +26,11 @@ const KINDS = {
   failed_send: { title: "Send failed", button: "Review" },
   proposal: { title: "Config proposal", button: "Review" },
   question: { title: "Question", button: "Open", limit: QUESTION_CHARS },
+  permission: {
+    title: "Permission needed",
+    button: "Open",
+    limit: QUESTION_CHARS,
+  },
   failed_delivery: { title: "A message was not delivered", button: "Open" },
   plugin: { title: "Plugin failed", button: "Open" },
 };

@@ -2,6 +2,7 @@
 // effective mode, who may decide, the approval record, and the notice to
 // the drafter box.
 
+import { senderBox } from "../mail/questions.js";
 import { CommandError } from "../registry/errors.js";
 import { holderOf } from "../sessions/leases/index.js";
 
@@ -151,23 +152,7 @@ export function approvalOf(row, caller, at, note) {
  * @param {ActionRow} row
  */
 function drafterBox(db, row) {
-  if (row.drafted_by.startsWith("session:")) {
-    const s = /** @type {any} */ (
-      db
-        .prepare("SELECT state FROM sessions WHERE id = ?")
-        .get(row.drafted_by.slice("session:".length))
-    );
-    if (s && ["starting", "live", "lost"].includes(s.state)) {
-      return row.drafted_by;
-    }
-  }
-  if (row.job !== null) {
-    const lease = db
-      .prepare("SELECT 1 FROM role_leases WHERE role = ?")
-      .get(`job_orchestrator:${row.job}`);
-    if (lease) return `role:job_orchestrator:${row.job}`;
-  }
-  return "role:orchestrator";
+  return senderBox(db, row.drafted_by, row.job);
 }
 
 /**
