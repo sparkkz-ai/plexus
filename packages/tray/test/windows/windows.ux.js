@@ -725,17 +725,15 @@ test(
 );
 
 test(
-  "plan:TR-3-14 Tab order in the proposal window is the diffs, Open in dashboard, Reject, Apply",
+  "plan:TR-3-14 Tab order in the proposal window is the file blocks, Open in dashboard, Reject, Apply",
   OPTS,
   async (t) => {
     const o = await openTray(t);
     if (!o) return;
     const page = await pageOf(o.windows.proposal(PROPOSAL.id));
     await page.getByRole("button", { name: "Apply", exact: true }).waitFor();
-    const names = await tabOrder(
-      page,
-      `[data-proposal="${PROPOSAL.id}"] pre, [data-proposal="${PROPOSAL.id}"]`,
-    );
+    // From the view's start: its Rendered text is a `pre` too, so the start is the section.
+    const names = await tabOrder(page, `[data-proposal="${PROPOSAL.id}"]`);
     assert.ok(
       inOrder(names, ["Open in dashboard", "Reject…", "Apply"]),
       names.join(" | "),

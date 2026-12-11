@@ -177,7 +177,7 @@ Rules:
 ## 8. Accessibility
 
 - Every menu item and window control has an accessible label; the icon's label is the status line text.
-- The approval window supports the OS screen reader and keyboard: Tab order is content, note, Open in dashboard, Reject, Approve and send. The proposal window's order is the diffs, Open in dashboard, Reject, Apply.
+- The approval window supports the OS screen reader and keyboard: Tab order is content, note, Open in dashboard, Reject, Approve and send. The proposal window's order is the Rendered and Changes tabs and the file blocks, Open in dashboard, Reject, Apply.
 - The windows follow the OS light or dark appearance, using the colours of `README.md` §13.
 
 ## 9. Tray shell

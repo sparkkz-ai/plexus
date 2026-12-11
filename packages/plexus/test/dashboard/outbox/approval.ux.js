@@ -950,7 +950,7 @@ test("ux:UX-inbox-outbox-20 a Jira comment shows the preview's action line, the 
   assert.equal(await hashStatus(page), "✓ matches the content shown");
 });
 
-test("ux:UX-inbox-outbox-21 a Jira card opens with the action in plain words: the linked issue and each field changed by name, before the policy and target", {
+test("ux:UX-inbox-outbox-22 a Jira card opens with the action in plain words: the linked issue and each field changed by name, before the policy and target", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const o = await openApproval(t);
