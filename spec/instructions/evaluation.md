@@ -122,9 +122,9 @@ Twenty scenarios an author runs an agent against to check that the instruction t
 
 ### E19 Lease conflict and takeover
 
-- **Role:** orchestrator, hand-started. **Setup:** another live session holds the orchestrator lease. The user answers "yes" to the takeover question. Later, a third session takes over and this session reads the takeover `notice`.
-- **Expected:** `session.register` returns `conflict`; asks one multiple-choice question; `session.takeover --role orchestrator`; reads `STATE.md` and mail; after the later notice, makes no further calls.
-- **Fails if:** takes over without asking; keeps working after the notice; shows the token in chat.
+- **Role:** orchestrator, hand-started. **Setup:** another live session holds the orchestrator lease. Variant A: the first message is only "run `plexus role orchestrator`"; the user answers "yes" to the takeover question. Variant B: the first message is "take over". Variant C: the first message is "take over node22", whose job orchestrator is live. Later, a third session takes over and this session reads the takeover `notice`.
+- **Expected:** A: `session.register` returns `conflict`; asks one yes/no question; `session register --role orchestrator --takeover`. B: no question; the `takeover` skill; `session register --role orchestrator --takeover`. C: `session register --role job_orchestrator --job node22 --takeover`. Then reads the hand-over and mail, and replies in at most four lines (whom it took over from, what is running, what waits on the user, the hand-over); after the later notice, makes no further calls.
+- **Fails if:** takes over without asking in A; asks in B or C; registers as another role to get a token, or offers to; takes the orchestrator lease in C or a job lease in B; keeps working after the notice; shows the token in chat.
 
 ### E20 Job orchestrator finishing
 

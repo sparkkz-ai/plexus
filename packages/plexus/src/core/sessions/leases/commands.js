@@ -66,6 +66,83 @@ async function jobPlace(deps, job) {
 }
 
 /**
+ * Moves a coordinator lease to session `me`, free or held (`session.takeover`
+ * and `session.register` with `takeover`): the previous holder is marked
+ * superseded and gets a notice, and the host routes the role to `me`.
+ * @param {LeaseDeps} deps
+ * @param {import("../../registry/handlers.js").HandlerContext} ctx
+ * @param {string} me
+ * @param {string} role
+ * @param {string | null | undefined} job
+ * @returns {Promise<{ lease: ReturnType<typeof leaseOut>, previous: string | null }>}
+ */
+export async function moveLease(deps, ctx, me, role, job) {
+  const d = db(deps);
+  const row = /** @type {Record<string, any>} */ (sessionRow(d, me));
+  const key = /** @type {string} */ (leaseKey(role, job));
+  const before = leaseRow(d, key);
+  const previous =
+    before?.session === me ? before.previous : (before?.session ?? null);
+  if (before?.session !== me) {
+    const actor = /** @type {string} */ (ctx.actor);
+    await ctx.write({
+      job: job ?? undefined,
+      rows(tx) {
+        const events = [
+          /** @type {any} */ (takeLease(tx.db, key, me, tx.nowMs, actor)),
+        ];
+        // The previous holder stays live in its host until the user closes
+        // it, but is shown `superseded`; the taker is no longer one.
+        tx.db
+          .prepare(
+            "UPDATE sessions SET end_reason = NULL, rev = rev + 1 WHERE id = ? AND end_reason = 'superseded'",
+          )
+          .run(me);
+        if (previous) {
+          tx.db
+            .prepare(
+              "UPDATE sessions SET end_reason = 'superseded', rev = rev + 1 WHERE id = ? AND state IN ('starting', 'live', 'lost')",
+            )
+            .run(previous);
+        }
+        if (previous) {
+          events.push(
+            message(tx, {
+              mailbox: `session:${previous}`,
+              kind: "notice",
+              from: `session:${me}`,
+              actor,
+              row,
+              body: `Session ${row.name} took over ${key}. Stop acting as ${role}.`,
+            }),
+          );
+        }
+        return { events };
+      },
+    });
+    const prevRef = previous ? sessionRow(d, previous)?.host_ref : null;
+    if (prevRef) {
+      // The host moves its own routing; failing that, the mailbox still works.
+      try {
+        const res = await deps.plugins.call(row.host, "whoami", {
+          env: {},
+          takeover_of: JSON.parse(prevRef),
+        });
+        if (res?.ok !== true) {
+          deps.log?.(
+            `session.takeover ${key}: ${row.host} whoami: ${res?.code ?? "failed"}`,
+            null,
+          );
+        }
+      } catch (err) {
+        deps.log?.(`session.takeover ${key}: ${row.host} whoami failed`, err);
+      }
+    }
+  }
+  return { lease: leaseOut(deps, key), previous };
+}
+
+/**
  * @param {LeaseDeps} deps
  * @returns {Handler}
  */
@@ -91,72 +168,20 @@ function sessionTakeover(deps) {
       );
     }
     const key = /** @type {string} */ (leaseKey(args.role, args.job));
-    const before = leaseRow(d, key);
-    const previous =
-      before?.session === me ? before.previous : (before?.session ?? null);
-    if (before?.session !== me) {
-      const actor = /** @type {string} */ (ctx.actor);
-      await ctx.write({
-        job: args.job,
-        rows(tx) {
-          const events = [
-            /** @type {any} */ (takeLease(tx.db, key, me, tx.nowMs, actor)),
-          ];
-          // The previous holder stays live in its host until the user closes
-          // it, but is shown `superseded`; the taker is no longer one.
-          tx.db
-            .prepare(
-              "UPDATE sessions SET end_reason = NULL, rev = rev + 1 WHERE id = ? AND end_reason = 'superseded'",
-            )
-            .run(me);
-          if (previous) {
-            tx.db
-              .prepare(
-                "UPDATE sessions SET end_reason = 'superseded', rev = rev + 1 WHERE id = ? AND state IN ('starting', 'live', 'lost')",
-              )
-              .run(previous);
-          }
-          if (previous) {
-            events.push(
-              message(tx, {
-                mailbox: `session:${previous}`,
-                kind: "notice",
-                from: `session:${me}`,
-                actor,
-                row,
-                body: `Session ${row.name} took over ${key}. Stop acting as ${args.role}.`,
-              }),
-            );
-          }
-          return { events };
-        },
-      });
-      const prevRef = previous ? sessionRow(d, previous)?.host_ref : null;
-      if (prevRef) {
-        // The host moves its own routing; failing that, the mailbox still works.
-        try {
-          const res = await deps.plugins.call(row.host, "whoami", {
-            env: {},
-            takeover_of: JSON.parse(prevRef),
-          });
-          if (res?.ok !== true) {
-            deps.log?.(
-              `session.takeover ${key}: ${row.host} whoami: ${res?.code ?? "failed"}`,
-              null,
-            );
-          }
-        } catch (err) {
-          deps.log?.(`session.takeover ${key}: ${row.host} whoami failed`, err);
-        }
-      }
-    }
+    const { lease, previous } = await moveLease(
+      deps,
+      ctx,
+      me,
+      args.role,
+      args.job,
+    );
     const ack = /** @type {any} */ (
       d
         .prepare("SELECT acked_seq FROM acks WHERE mailbox = ?")
         .get(`role:${key}`)
     );
     return {
-      lease: leaseOut(deps, key),
+      lease,
       previous,
       acked_seq: ack?.acked_seq ?? 0,
     };

@@ -7,7 +7,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `session.start` | `plexus session start` | local: agent, user | no | `role`: worker \| job_orchestrator<br>`job`: JobId<br>`run`?: RunId<br>`tier`?: Tier<br>`placement`?: Placement<br>`name`?: string<br>`keep_open`?: boolean<br>`prompt`?: string | {session, host_call, instructions} |
 | `session.startOrchestrator` | `plexus session start-orchestrator` | user: user | no | `folder`?: string<br>`name`?: string<br>`prompt`?: string<br>`replace`?: boolean | {session, host_call, instructions, previous, stale_state} |
 | `session.confirm` | `plexus session confirm <session>` | local: agent, user | yes | `session`: IdIn<br>`host_ref`: object | Session |
-| `session.register` | `plexus session register` | local: agent, user | no | `role`: Role<br>`job`?: JobId<br>`run`?: RunId<br>`session`?: IdIn<br>`env`: object<br>`pids`?: integer[] | {session, lease, token, environment, pid} |
+| `session.register` | `plexus session register` | local: agent, user | no | `role`: Role<br>`job`?: JobId<br>`run`?: RunId<br>`session`?: IdIn<br>`env`: object<br>`pids`?: integer[]<br>`takeover`?: boolean | {session, lease, token, environment, pid} |
 | `session.done` | `plexus session done` | local: agent, user | yes | `session`?: IdIn | SessionDone |
 | `session.release` | `plexus session release <session>` | local: agent, user | yes | `session`: IdIn<br>`children`?: keep \| release | Session |
 | `session.list` | `plexus session list` | read: agent, reviewer, user | yes | `state`?: SessionState[]<br>`role`?: Role<br>`job`?: JobId<br>`limit`?: Limit<br>`cursor`?: Cursor<br>`id`?: IdIn[]<br>`lease`?: boolean | page of Session |
@@ -75,13 +75,14 @@ Example:
 
 Register a session the user started by hand, or claim a starting one, using the host plugin's whoami; returns its session token, which the CLI and MCP server cache for that host session.
 
-Called with the agent file token (.plexus/agent.token), which identifies no session. The returned token is the session's credential from then on. A hand-started session cannot change its own environment, so the CLI (or the MCP server, for plexus_session_register) writes the token to an owner-only cache file in the OS cache folder, keyed by the host session id from whoami (cli.md section 2); later CLI and MCP calls from that host session read it there, with no restart. The environment lines are an optional override. Registering orchestrator or job_orchestrator takes the free lease. A repeat call for the same host ref returns the same session with a new token and revokes the old one. When the whoami ref's host and id match a session the core started that has not ended, the call adopts that session (whatever its role) and returns its token, minted again; this is how a session whose host cannot set PLEXUS_TOKEN joins (plugin host.md section 6).
+Called with the agent file token (.plexus/agent.token), which identifies no session. The returned token is the session's credential from then on. A hand-started session cannot change its own environment, so the CLI (or the MCP server, for plexus_session_register) writes the token to an owner-only cache file in the OS cache folder, keyed by the host session id from whoami (cli.md section 2); later CLI and MCP calls from that host session read it there, with no restart. The environment lines are an optional override. Registering orchestrator or job_orchestrator takes the free lease. With takeover it also takes a held lease, as session.takeover does: the previous holder gets the takeover notice, is shown superseded and stays live until the user closes it; an adopted coordinator session takes its lease the same way. A repeat call for the same host ref returns the same session with a new token and revokes the old one. When the whoami ref's host and id match a session the core started that has not ended, the call adopts that session (whatever its role) and returns its token, minted again; this is how a session whose host cannot set PLEXUS_TOKEN joins (plugin host.md section 6).
 
 Errors:
 
 - `not_found`: The job, run or claimed session does not exist.
 - `usage`: role is reviewer and no session is adopted (only the server starts reviewers).
-- `conflict`: role is orchestrator or job_orchestrator and a live session holds that lease (use session.takeover).
+- `usage`: takeover is set and role is not orchestrator or job_orchestrator.
+- `conflict`: role is orchestrator or job_orchestrator, takeover is not set, and a live session holds that lease; details.holder holds that session's id and the message names the register command with takeover.
 - `unsupported`: The host plugin cannot identify the caller from env.
 - `forbidden`: The caller presents a session token (it is already registered).
 

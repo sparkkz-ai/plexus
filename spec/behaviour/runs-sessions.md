@@ -77,20 +77,20 @@ With `replace: true` and a live lease holder:
 
 1. A `request` mail from the user asks the holder (its session box, with a wake at once) to write `STATE.md` with `state.set` and to answer.
 2. The call waits up to 90 s for the answer or a `state.changed` event; after that it goes on with `stale_state: true` in the result.
-3. It starts a new orchestrator that does not take the lease when it goes live: a session that goes live beside another live holder never takes the lease itself. Its first turn tells it to register, call `session.takeover {role: orchestrator}` without asking the user, read `STATE.md`, its mail and `board.show`.
+3. It starts a new orchestrator that does not take the lease when it goes live: a session that goes live beside another live holder never takes the lease itself. Its first turn tells it, without asking the user, to register with `takeover` (`plexus session register --role orchestrator --takeover`), which moves the lease to it as `session.takeover` does, then read `STATE.md`, its mail and `board.show`.
 4. The result carries `previous` (the holder) and `stale_state`. The old session gets the usual takeover notice, is shown `superseded` and is not released.
 
 While a replacement exists (an orchestrator created after the holder's lease, holding none), or another replace call is in flight, the call returns it.
 
 ### session.register
 
-For a session started outside the server, such as the orchestrator the user opens. `session.register {role, job?, run?, session?, env, pids?}`, effect local, called with the agent file token.
+For a session started outside the server, such as the orchestrator the user opens. `session.register {role, job?, run?, session?, env, pids?, takeover?}`, effect local, called with the agent file token.
 
 1. The CLI (or MCP server) fills `env` with only the variables named in the host plugin's `whoami_env`, and `pids` with its ancestor process ids. The server calls `whoami(env, pids)` → `host_ref` and, for a host that identifies by process, `pid`. Not identified: `unsupported`.
 2. A non-ended session whose recorded `host_ref` has the same `host` and `id` exists: adopt it. Return it with a new token, revoking the old one; its recorded `host_ref`, role and lease are unchanged. This is also how a session the server or a coordinator started joins when its host cannot set `PLEXUS_TOKEN` (plugin spec, `host.md` section 6), whatever its role, `reviewer` included.
 3. `session` names a `starting` session from a `spawn: user` start: it becomes `live` with that `host_ref`.
 4. Otherwise insert the session `live` with `report_to: user`.
-5. For role `orchestrator` or `job_orchestrator`, take the lease if free; if a `live` session holds it, refuse `conflict` (use `session.takeover`).
+5. For role `orchestrator` or `job_orchestrator`, take the lease if free. If a `live` session holds it and `takeover` is not set, refuse `conflict`: nothing is registered, `details.holder` names the holder and the message gives the register command with `--takeover`. With `takeover` the session is registered and takes the lease as `session.takeover` does (Role leases below), so a hand-started successor needs one call. An adopted coordinator (step 2) with `takeover` takes its lease the same way. `takeover` with any other role is `usage`.
 
 The result holds the session id, its token (auth.md) and `pid`. The caller writes the token to the session token cache, keyed by the host session id (API `cli.md` section 2). Later CLI and MCP calls from that host session find the entry by the `whoami_env` values or by `pid` and act as the session, with no restart and no environment change. The CLI deletes the entry after `session.done`.
 
@@ -139,8 +139,8 @@ Lease keys: `orchestrator` and `job_orchestrator:<job-id>`. Each lease has one r
 
 | Command | Caller | Rule |
 |---|---|---|
-| `session.register` | a hand-started coordinator | Takes the free lease (above). |
-| `session.startOrchestrator` | the user | The new session takes the free `orchestrator` lease when it goes live. With `replace` and a live holder it does not; it takes the lease itself with `session.takeover` (above). |
+| `session.register` | a hand-started coordinator | Takes the free lease (above); with `takeover`, also a held one, as `session.takeover`. |
+| `session.startOrchestrator` | the user | The new session takes the free `orchestrator` lease when it goes live. With `replace` and a live holder it does not; it takes the lease itself when it registers with `takeover` (above). |
 | `session.start {role: job_orchestrator}` | a coordinator or the user | The new session takes `job_orchestrator:<job>` when it becomes live, and the job's charter is created if absent. |
 | `session.takeover {role, job?}` | a session of that role (`orchestrator`, or `job_orchestrator` of that job) presenting its session token | Takes the lease whether free or held. The previous holder gets a `notice` with `session` set. The server calls the host plugin's `whoami` with `takeover_of` = the previous holder, so the host routes wake-ups to the caller. Taking a lease the caller holds changes nothing. |
 
@@ -213,3 +213,5 @@ RS-26. Given a worktree that a `live` session records, then the sweep removes no
 RS-27. Given a merged worktree that is dirty (W3), then the sweep removes nothing.
 RS-28. Given a live worker with a report and two unacknowledged messages in its own box, when it calls `session.done`, then the call succeeds and the result has a `warning` naming 2 unread messages; after `mail.ack` to the last of them, another `session.done` result has no `warning`.
 RS-29. Given a worker whose own box is empty or fully acknowledged, when it calls `session.done`, then the result has no `warning`.
+RS-30. Given a live orchestrator O holding the lease, when a hand-started session registers `{role: orchestrator}`, then it is refused `conflict` with `details.holder` O, a message naming `--takeover`, and no session; when it registers again with `takeover: true`, then it gets a token and holds the lease, O is `superseded` and has the takeover `notice`, and the new token can call `session.takeover`, `mail.read --box role:orchestrator` and `state.set`.
+RS-31. Given a live job orchestrator J holding `job_orchestrator:<job>`, when a hand-started session registers `{role: job_orchestrator, job, takeover: true}`, then it holds that lease, J is `superseded` and has the takeover `notice`; `takeover` with role `worker` is refused `usage`.

@@ -86,7 +86,7 @@ Roles and templates are found by path (`roles/<role>.md`, `templates/<name>.md`)
 - `inbox` carries the triage rules (IT13): decide whether the user needs the item, a plain-text title and Summary (never raw Slack markup), a type from `jobType.list`, and what accepting does and does not start.
 - `jobs` carries the card parts that only commands write: the Summary lines `Status` and `Next`, and the `Files` section (`job.addFile`, `job.removeFile`).
 - `runs` carries the placement rule (omit `--placement` for a run that changes no code; never place a session in the coordinator's own folder or another Plexus's), the release rule (release only after the report; a worker that cannot report goes to the user) and the late report of an abandoned run.
-- `takeover` has `disable-model-invocation: true`: only the user starts it (`/takeover`). It runs `plexus role orchestrator`, registers, calls `session.takeover --role orchestrator` without asking, reads `STATE.md`, both mailboxes and `board.show`, and reports in one line.
+- `takeover` runs when the user types `/takeover` or asks a session in their own words to take over ("take over", "take over <job>"); its description forbids starting it otherwise. It picks the orchestrator or the named job's job orchestrator, runs `plexus role <role>`, registers and takes the lease in one call with `plexus session register --role <role> [--job <job>] --takeover` without asking, reads the hand-over (`STATE.md` or the charter's Current state), both mailboxes and, as orchestrator, `board.show`, and replies in at most four lines: whom it took over from, what is running, what waits on the user, the hand-over. It never registers as another role to get a token.
 
 ### 2.6 Core job types
 

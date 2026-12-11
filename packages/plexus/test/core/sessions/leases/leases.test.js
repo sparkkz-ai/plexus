@@ -415,3 +415,133 @@ test(
     assert.deepEqual(states, { [a.session.id]: "live", [b.id]: "superseded" });
   },
 );
+
+test(
+  "behaviour:RS-30 a hand-started orchestrator registers with takeover while the lease is held: one call gives it a token and the lease",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const old = await h.orchestrator({ FAKE_SESSION: "o-1" });
+    const oldRef = JSON.parse(h.row(old.session.id).host_ref);
+    h.knows({ FAKE_SESSION: "o-2" }, "o-2");
+    const before = h.rows().length;
+
+    const plain = await h.call(
+      "session.register",
+      { role: "orchestrator", env: { FAKE_SESSION: "o-2" } },
+      h.tokens.file,
+    );
+    refused(plain, "conflict");
+    assert.equal(plain.error.details.holder, old.session.id);
+    assert.match(
+      plain.error.message,
+      /plexus session register --role orchestrator --takeover/,
+    );
+    assert.equal(h.rows().length, before, "a refused register adds no session");
+
+    const reg = await h.ok(
+      "session.register",
+      { role: "orchestrator", env: { FAKE_SESSION: "o-2" }, takeover: true },
+      h.tokens.file,
+    );
+    assert.equal(reg.session.state, "live");
+    assert.equal(reg.lease.role, "orchestrator");
+    assert.equal(reg.lease.session, reg.session.id);
+    assert.deepEqual(leaseRow(h, "orchestrator"), {
+      role: "orchestrator",
+      session: reg.session.id,
+      previous: old.session.id,
+    });
+    assert.equal(h.row(old.session.id).state, "live");
+    assert.equal(h.row(old.session.id).end_reason, "superseded");
+    const notices = h.all(
+      "SELECT kind, body FROM messages WHERE mailbox = ?",
+      `session:${old.session.id}`,
+    );
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0].kind, "notice");
+    assert.match(notices[0].body, /took over orchestrator/);
+    assert.deepEqual(h.plugins.params("whoami").at(-1).takeover_of, oldRef);
+
+    // The token is a coordinator's: takeover is a no-op, the role box and
+    // STATE.md are its own now.
+    const again = await h.ok(
+      "session.takeover",
+      { role: "orchestrator" },
+      reg.token,
+    );
+    assert.equal(again.lease.session, reg.session.id);
+    assert.equal(again.previous, old.session.id);
+    await h.ok("mail.read", { box: "role:orchestrator" }, reg.token);
+    await h.ok("state.set", { text: "# Hand-over\n" }, reg.token);
+    refused(
+      await h.call("mail.read", { box: "role:orchestrator" }, old.token),
+      "forbidden",
+    );
+  },
+);
+
+test(
+  "behaviour:RS-31 a hand-started job orchestrator registers with takeover while job_orchestrator:node22 is held; takeover with role worker is usage",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const a = await jobOrchestrator(h);
+    h.knows({ FAKE_SESSION: "j-2" }, "j-2");
+
+    const plain = await h.call(
+      "session.register",
+      {
+        role: "job_orchestrator",
+        job: "node22",
+        env: { FAKE_SESSION: "j-2" },
+      },
+      h.tokens.file,
+    );
+    refused(plain, "conflict");
+    assert.equal(plain.error.details.holder, a.id);
+    assert.match(
+      plain.error.message,
+      /--role job_orchestrator --job node22 --takeover/,
+    );
+
+    const reg = await h.ok(
+      "session.register",
+      {
+        role: "job_orchestrator",
+        job: "node22",
+        env: { FAKE_SESSION: "j-2" },
+        takeover: true,
+      },
+      h.tokens.file,
+    );
+    assert.equal(reg.lease.role, "job_orchestrator:node22");
+    assert.equal(reg.lease.session, reg.session.id);
+    assert.equal(h.row(a.id).end_reason, "superseded");
+    const notices = h.all(
+      "SELECT kind FROM messages WHERE mailbox = ?",
+      `session:${a.id}`,
+    );
+    assert.deepEqual(
+      notices.map((n) => n.kind),
+      ["notice"],
+    );
+    await h.ok("mail.read", { box: "role:job_orchestrator:node22" }, reg.token);
+
+    h.knows({ FAKE_SESSION: "w-9" }, "w-9");
+    refused(
+      await h.call(
+        "session.register",
+        {
+          role: "worker",
+          job: "node22",
+          run: await h.plannedRun(),
+          env: { FAKE_SESSION: "w-9" },
+          takeover: true,
+        },
+        h.tokens.file,
+      ),
+      "usage",
+    );
+  },
+);
