@@ -549,7 +549,7 @@ test("plan:CT-1-eval the evaluation set holds the twenty scenarios of evaluation
   }
 });
 
-test("plan:OR1-skill the core layer exposes the takeover skill, which only the user can invoke and which takes over without asking", async () => {
+test("plan:OR1-skill the core layer exposes the takeover skill, which runs on the user's own request and registers with takeover without asking", async () => {
   const core = await loadLayer(CONTENT);
   const resolution = resolveLayers([core]);
   assert.deepEqual(
@@ -559,11 +559,17 @@ test("plan:OR1-skill the core layer exposes the takeover skill, which only the u
   const skill = resolution.skills.get("takeover");
   assert.ok(skill, "the takeover skill is resolved");
   assert.match(skill.text, /^name: takeover$/m);
-  assert.match(skill.text, /^disable-model-invocation: true$/m);
+  // Free text such as "take over" must reach the skill, so the model may
+  // load it; its description limits that to the user's own request.
+  assert.doesNotMatch(skill.text, /^disable-model-invocation:/m);
+  assert.match(skill.text, /^description: .*"take over"/m);
+  assert.match(skill.text, /^description: .*Never start it on your own/m);
   for (const step of [
     "plexus role orchestrator",
-    "plexus session register --role orchestrator",
+    "plexus session register --role orchestrator --takeover",
+    "plexus session register --role job_orchestrator --job <job> --takeover",
     "session.takeover --role orchestrator",
+    "Never register as another role",
     "STATE.md",
     "board.show",
   ]) {

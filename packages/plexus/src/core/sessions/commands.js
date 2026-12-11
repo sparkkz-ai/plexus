@@ -22,7 +22,8 @@ import {
   runPlace,
 } from "../runs/records.js";
 import { parseDuration } from "../scheduler/index.js";
-import { liveHolder, takeLease } from "./leases/leases.js";
+import { moveLease } from "./leases/commands.js";
+import { leaseKey, liveHolder, takeLease } from "./leases/leases.js";
 import { leaseOf, sessionView } from "./view.js";
 
 /**
@@ -67,7 +68,7 @@ const ORCHESTRATOR_PROMPT =
 
 /** The first turn of a replacement the user has already approved. */
 const TAKEOVER_PROMPT =
-  "The user has already approved taking over from the current orchestrator: do not ask them. Run `plexus role orchestrator` and follow it. Register with `plexus session register --role orchestrator`. Then call `plexus session takeover --role orchestrator` (also when registration succeeded: it moves the role to you and tells the old session to stop). Read `STATE.md`, the previous orchestrator's hand-over, read your mail with `plexus mail read`, and call `plexus board show`. You are a long-lived session: after that, stay available for the next message; do not report yourself done.";
+  "The user has already approved taking over from the current orchestrator: do not ask them. Run `plexus role orchestrator` and follow it. Register and take over in one step with `plexus session register --role orchestrator --takeover`: it moves the role to you and tells the old session to stop. Read `STATE.md`, the previous orchestrator's hand-over, read your mail with `plexus mail read`, and call `plexus board show`. You are a long-lived session: after that, stay available for the next message; do not report yourself done.";
 
 /**
  * Where this server's data is. An agent may also see the folder of another
@@ -1109,6 +1110,16 @@ function sessionRegister(deps) {
     if (args.role === "poll") {
       throw new CommandError("usage", "Only the server starts poll sessions.");
     }
+    if (
+      args.takeover === true &&
+      args.role !== "orchestrator" &&
+      args.role !== "job_orchestrator"
+    ) {
+      throw new CommandError(
+        "usage",
+        "takeover applies to orchestrator and job_orchestrator only.",
+      );
+    }
     if (args.job) await jobPlace(deps, args.job);
     if (args.run) await runOf(deps, args.job, args.run);
     const claimed = args.session ? sessionId(deps, args.session) : null;
@@ -1150,7 +1161,13 @@ function sessionRegister(deps) {
         .get(String(ref.host), String(ref.id))
     );
     if (known && known.state !== "starting") {
-      return adopt(deps, ctx, known, pid);
+      const res = await adopt(deps, ctx, known, pid);
+      if (args.takeover === true && leaseKey(known.role, known.job)) {
+        res.lease = (
+          await moveLease(deps, ctx, known.id, known.role, known.job)
+        ).lease;
+      }
+      return res;
     }
     if (!known) registerUsage(args);
     const token = mintToken(PREFIX.agent, deps.randomBytes);
@@ -1183,10 +1200,12 @@ function sessionRegister(deps) {
           : null;
     if (lease) {
       const holder = liveHolder(d, lease);
-      if (holder && holder !== target?.id) {
+      if (holder && holder !== target?.id && args.takeover !== true) {
+        const jobFlag = lease === "orchestrator" ? "" : ` --job ${job}`;
         throw new CommandError(
           "conflict",
-          `A live session holds ${lease}; use session.takeover.`,
+          `A live session holds ${lease}. To take it over, register with takeover: plexus session register --role ${role}${jobFlag} --takeover`,
+          { holder },
         );
       }
     }
@@ -1247,7 +1266,9 @@ function sessionRegister(deps) {
         },
       });
     }
-    if (lease) {
+    if (lease && args.takeover === true) {
+      await moveLease(deps, ctx, id, role, job);
+    } else if (lease) {
       await ctx.write({
         actor,
         job: job ?? undefined,

@@ -107,7 +107,7 @@ Each test is written to be one `node:test` case against a temporary data folder 
 | SM1 | `session.start` worker for a run in `planned`, host `spawn: cli` | Session `live`; run `running`; `parent` = caller session. |
 | SM2 | `session.start` worker for a run in `done` | `conflict`. |
 | SM3 | `session.done` by a worker whose run has no report | `conflict`; after `run.report`, it succeeds and the parent box has one `worker_done`. |
-| SM4 | `session.register` orchestrator while another live session holds the lease | `conflict`; `session.takeover` then moves the lease and returns `acked_seq`. |
+| SM4 | `session.register` orchestrator while another live session holds the lease | `conflict` with `details.holder`, and no session is registered; with `takeover: true` the call registers the session and moves the lease (behaviour RS-30). |
 | SM5 | `mail.ack upto: 5` then `upto: 3` | `acked_seq` stays 5; messages 1 to 5 have `acked: true`. |
 | SM6 | Session S `mail.read` of another session's box | 403. |
 | SM7 | An `answer` with `reply_to` a request | The request's `resolved_at` is set; its job's `pending` drops by 1. |

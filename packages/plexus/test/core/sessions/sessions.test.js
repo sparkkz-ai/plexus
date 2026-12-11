@@ -290,14 +290,14 @@ test(
     assert.equal(held.lease.session, held.session.id);
     assert.equal(held.session.lease, "orchestrator");
     h.knows({ FAKE_SESSION: "o-2" }, "o-2");
-    refused(
-      await h.call(
-        "session.register",
-        { role: "orchestrator", env: { FAKE_SESSION: "o-2" } },
-        h.tokens.file,
-      ),
-      "conflict",
+    const res = await h.call(
+      "session.register",
+      { role: "orchestrator", env: { FAKE_SESSION: "o-2" } },
+      h.tokens.file,
     );
+    refused(res, "conflict");
+    assert.equal(res.error.details.holder, held.session.id);
+    assert.equal(h.rows().length, 1, "no session is registered");
     const leases = h.all("SELECT role, session FROM role_leases");
     assert.deepEqual(leases, [
       { role: "orchestrator", session: held.session.id },

@@ -208,15 +208,20 @@ test(
     assert.equal(h.row(old.session.id).state, "live");
     const [spawn] = h.plugins.params("spawn");
     assert.match(spawn.prompt, /already approved/);
-    assert.match(spawn.prompt, /session takeover --role orchestrator/);
+    assert.match(
+      spawn.prompt,
+      /session register --role orchestrator --takeover/,
+    );
     assert.match(spawn.prompt, /STATE\.md/);
     assert.match(spawn.prompt, /board show/);
     h.knows({ WHO: "new" }, `h-${s.id}`);
     const reg = await h.ok(
       "session.register",
-      { role: "orchestrator", env: { WHO: "new" } },
+      { role: "orchestrator", env: { WHO: "new" }, takeover: true },
       h.tokens.file,
     );
+    assert.equal(reg.session.id, s.id, "the started session is adopted");
+    assert.equal(reg.lease?.session, s.id, "register with takeover took it");
     const took = await h.ok(
       "session.takeover",
       { role: "orchestrator" },
