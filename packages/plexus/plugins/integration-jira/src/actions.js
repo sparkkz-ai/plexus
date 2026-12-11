@@ -54,6 +54,13 @@ const FIELD_PROPERTIES = {
     additionalProperties: { not: { type: "null" } },
   },
 };
+/** The `schema.custom` of a Team field in editmeta and in the field list. */
+const TEAM_FIELD =
+  "com.atlassian.jira.plugin.system.customfieldtypes:atlassian-team";
+
+/** @param {any} meta A field's editmeta or field-list entry. */
+const isTeam = (meta) => meta?.schema?.custom === TEAM_FIELD;
+
 /** Display order of the named fields in a preview and in editmeta checks. */
 const NAMED = ["summary", "description", "parent", "labels", "assignee"];
 
@@ -443,8 +450,9 @@ export function createActions({ read, failed, write, base, cloud }) {
    * field list) has them, and its id otherwise.
    * @param {Record<string, any>} c @param {Record<string, any>} meta
    * @param {Record<string, string>} [labels] Issue labels by key, for parent.
+   * @param {Record<string, string>} [words] Ready-made values by field id (teams).
    */
-  function fieldLines(c, meta, labels = {}) {
+  function fieldLines(c, meta, labels = {}, words = {}) {
     /** @type {string[]} */
     const lines = [];
     for (const k of NAMED) {
@@ -463,7 +471,9 @@ export function createActions({ read, failed, write, base, cloud }) {
       }
     }
     for (const [id, v] of Object.entries(c.fields ?? {})) {
-      lines.push(`${fieldName(id, meta)}: ${readable(v, meta[id])}`);
+      lines.push(
+        `${fieldName(id, meta)}: ${words[id] ?? readable(v, meta[id])}`,
+      );
     }
     return lines.map((l) => l.slice(0, MAX_LINE));
   }
@@ -490,12 +500,64 @@ export function createActions({ read, failed, write, base, cloud }) {
    */
   async function fieldList(ctx) {
     const r = await read(ctx, "/field");
-    /** @type {Record<string, {name: string}>} */
+    /** @type {Record<string, {name: string, schema?: any}>} */
     const out = {};
     for (const x of "body" in r && Array.isArray(r.body) ? r.body : []) {
       if (typeof x?.id === "string" && typeof x?.name === "string") {
-        out[x.id] = { name: x.name };
+        out[x.id] = { name: x.name, ...(x.schema ? { schema: x.schema } : {}) };
       }
+    }
+    return out;
+  }
+
+  /**
+   * The name of the team with id `team` in field `id`, from the first issue
+   * that has it: Jira has no read that resolves a team id on its own with
+   * this plugin's credentials. Empty when no issue has the team or the read
+   * fails.
+   * @param {Ctx} ctx @param {string} id @param {string} team
+   */
+  async function teamName(ctx, id, team) {
+    const n = /^customfield_(\d+)$/.exec(id)?.[1];
+    if (!n) return "";
+    const q = `jql=${encodeURIComponent(`cf[${n}] = "${team.replace(/["\\]/g, "")}"`)}&fields=${id}&maxResults=1`;
+    const r = await read(ctx, cloud() ? `/search/jql?${q}` : `/search?${q}`);
+    const found = "body" in r ? r.body?.issues?.[0]?.fields?.[id] : undefined;
+    return typeof found?.name === "string" ? found.name : "";
+  }
+
+  /**
+   * Team fields in `c.fields` by id as preview text: the team's name, and
+   * for an edit `from <current> to <new>`. A value whose name cannot be read
+   * is left out, so the line shows the id.
+   * @param {Ctx} ctx @param {Record<string, any>} c @param {Record<string, any>} meta
+   * @param {string} [key] The issue being edited.
+   */
+  async function teamWords(ctx, c, meta, key) {
+    /** @type {Record<string, string>} */
+    const out = {};
+    const ids = Object.keys(c.fields ?? {}).filter(
+      (id) => isTeam(meta[id]) && typeof c.fields[id] === "string",
+    );
+    if (ids.length === 0) return out;
+    /** @type {any} */
+    let current;
+    if (key) {
+      const r = await read(ctx, `/issue/${key}?fields=${ids.join(",")}`);
+      current = "body" in r ? r.body?.fields : undefined;
+    }
+    for (const id of ids) {
+      const now = current?.[id];
+      const was = typeof now?.name === "string" ? now.name : "";
+      const to =
+        now?.id === c.fields[id] && was
+          ? was
+          : await teamName(ctx, id, c.fields[id]);
+      if (!to) continue;
+      out[id] =
+        current === undefined || now?.id === c.fields[id]
+          ? to
+          : `from ${was || (now ? now.id : "none")} to ${to}`;
     }
     return out;
   }
@@ -675,7 +737,12 @@ export function createActions({ read, failed, write, base, cloud }) {
         title: `Edit ${t.key}: ${names.join(", ")}`.slice(0, 200),
         target_label: await label(ctx, t.key),
         url: browse(t.key),
-        lines: fieldLines(c, meta, parent),
+        lines: fieldLines(
+          c,
+          meta,
+          parent,
+          await teamWords(ctx, c, meta, t.key),
+        ),
         ...(c.description === undefined
           ? {}
           : { text: bodyText(c.description) }),
@@ -698,7 +765,7 @@ export function createActions({ read, failed, write, base, cloud }) {
           `Project: ${t.project}`,
           `Issue type: ${t.type}`,
           ...(parent === null ? [] : [`Parent: ${parent}`]),
-          ...fieldLines(c, meta),
+          ...fieldLines(c, meta, {}, await teamWords(ctx, c, meta)),
         ].map((l) => l.slice(0, MAX_LINE)),
         ...(c.description === undefined
           ? {}

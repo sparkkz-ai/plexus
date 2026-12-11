@@ -1338,6 +1338,143 @@ test("behaviour:JIRA-SEND-08 preview describes each action and only reads", asyn
   assert.ok(requests.every((q) => q.method === "GET"));
 });
 
+test("behaviour:JIRA-SEND-08b preview shows a Team by its name, found by schema", async (t) => {
+  const TEAM_SCHEMA = {
+    type: "team",
+    custom: "com.atlassian.jira.plugin.system.customfieldtypes:atlassian-team",
+  };
+  const meta = structuredClone(EDITMETA_NAMED);
+  // Another field id, so detection cannot depend on customfield_13400.
+  meta.response.body.fields.customfield_15500 = {
+    name: "Squad",
+    required: false,
+    operations: ["set"],
+    schema: TEAM_SCHEMA,
+  };
+  const abc12 = RECORDED.find(
+    (/** @type {any} */ i) => i.request.url === issueUrl("ABC-12"),
+  );
+  const field = (/** @type {string} */ id) => encodeURIComponent(id);
+  const current = answer(
+    "GET",
+    `${API}/issue/ABC-12?fields=customfield_15500`,
+    200,
+    {
+      fields: {
+        customfield_15500: {
+          id: "team-old",
+          name: "Cerberus",
+          title: "Cerberus",
+        },
+      },
+    },
+  );
+  const search = (
+    /** @type {string} */ team,
+    /** @type {number} */ status,
+    /** @type {any} */ body,
+  ) =>
+    answer(
+      "GET",
+      `${API}/search/jql?jql=${field(`cf[15500] = "${team}"`)}&fields=customfield_15500&maxResults=1`,
+      status,
+      body,
+    );
+  const found = (/** @type {string} */ id, /** @type {string} */ name) => ({
+    issues: [{ key: "ABC-9", fields: { customfield_15500: { id, name } } }],
+  });
+  const { plugin, ctx, requests } = await cloud(t, [
+    abc12, // the label of the edited issue
+    meta,
+    current,
+    search("team-new", 200, found("team-new", "Falcon")),
+    abc12,
+    meta,
+    current, // new id equals the current one: no search
+    abc12,
+    meta,
+    current,
+    search("team-new", 500, {}), // the lookup fails
+    abc12,
+    meta,
+    answer("GET", `${API}/issue/ABC-12?fields=customfield_15500`, 500, {}),
+    search("team-new", 200, found("team-new", "Falcon")),
+  ]);
+  requests.length = 0;
+  /** @param {string} team */
+  const lines = async (team) =>
+    (
+      await plugin.actions.preview(
+        {
+          action: "issue.edit",
+          target: { key: "ABC-12" },
+          content: { fields: { customfield_15500: team } },
+        },
+        ctx,
+      )
+    ).preview.lines;
+  assert.deepEqual(await lines("team-new"), ["Squad: from Cerberus to Falcon"]);
+  assert.deepEqual(await lines("team-old"), ["Squad: Cerberus"]);
+  assert.deepEqual(
+    await lines("team-new"),
+    ["Squad: team-new"],
+    "the id when the team's name cannot be read",
+  );
+  assert.deepEqual(
+    await lines("team-new"),
+    ["Squad: Falcon"],
+    "no current value when the issue read fails",
+  );
+  assert.ok(requests.every((q) => q.method === "GET"));
+});
+
+test("behaviour:JIRA-SEND-08c issue.create resolves a Team name, and keeps the id without a match", async (t) => {
+  const list = answer("GET", `${API}/field`, 200, [
+    { id: "summary", name: "Summary", custom: false },
+    {
+      id: "customfield_13400",
+      name: "Team",
+      custom: true,
+      schema: {
+        type: "team",
+        custom:
+          "com.atlassian.jira.plugin.system.customfieldtypes:atlassian-team",
+      },
+    },
+  ]);
+  const search = (/** @type {any} */ body) =>
+    answer(
+      "GET",
+      `${API}/search/jql?jql=${encodeURIComponent('cf[13400] = "team-new"')}&fields=customfield_13400&maxResults=1`,
+      200,
+      body,
+    );
+  const { plugin, ctx } = await cloud(t, [
+    list,
+    search({
+      issues: [
+        { fields: { customfield_13400: { id: "team-new", name: "Falcon" } } },
+      ],
+    }),
+    list,
+    search({ issues: [] }),
+  ]);
+  /** @param {string} team */
+  const lines = async (team) =>
+    (
+      await plugin.actions.preview(
+        {
+          action: "issue.create",
+          target: { project: "ABC", type: "Task" },
+          content: { summary: "S", fields: { customfield_13400: team } },
+        },
+        ctx,
+      )
+    ).preview.lines;
+  assert.deepEqual((await lines("team-new")).slice(-1), ["Team: Falcon"]);
+  assert.deepEqual((await lines("team-new")).slice(-1), ["Team: team-new"]);
+});
+
 test("behaviour:JIRA-SEND-09 Markdown becomes ADF with task lists kept as task lists", async () => {
   const { markdownToAdf } = await import(
     "../../../plugins/integration-jira/src/adf.js"
