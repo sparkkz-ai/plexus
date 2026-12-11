@@ -9,6 +9,6 @@ plexus open     # open the dashboard
 plexus doctor   # check the installation
 ```
 
-Needs Node 22.13 or later and git 2.40 or later. The package ships six first-party plugins in `plugins/`: `host-orca`, `host-claude-code`, `runtime-claude-code`, `integration-github`, `integration-jira` (a skeleton) and `integration-slack`.
+Needs Node 22.13 or later and git 2.40 or later. The package ships seven first-party plugins in `plugins/`: `host-orca`, `host-claude-code`, `runtime-claude-code`, `integration-github`, `integration-jira`, `integration-confluence` and `integration-slack`.
 
 Documentation: the [user guide](https://github.com/sparkkz-ai/plexus/blob/main/docs/user-guide.md), the [operations guide](https://github.com/sparkkz-ai/plexus/blob/main/docs/operations-guide.md), the [plugin author guide](https://github.com/sparkkz-ai/plexus/blob/main/docs/plugin-author-guide.md) and the [specification](https://github.com/sparkkz-ai/plexus/blob/main/spec/README.md). Licensed under Apache-2.0.

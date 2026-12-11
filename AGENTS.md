@@ -16,7 +16,7 @@ The build is past its 124 planned items and in the **iteration phase**: real use
 |---|---|
 | `spec/` | The specification set. Start at `spec/README.md`. `spec/api/registry.json` is the command registry |
 | `spec/plan/` | The original build plan: `README.md`, `items.md`, `execution.md`, `build-brief.md` |
-| `packages/plexus/` | Main package: `bin/plexus.js`, `src/core/<module>/`, `src/front/{cli,mcp,http}/`, `src/dashboard/`, `content/` (instruction text, copy of `spec/instructions/core`), `migrations/`, `plugins/<plugin-id>/` (`host-orca`, `host-claude-code`, `runtime-claude-code`, `integration-github`, `integration-jira`, `integration-slack`), `test/` |
+| `packages/plexus/` | Main package: `bin/plexus.js`, `src/core/<module>/`, `src/front/{cli,mcp,http}/`, `src/dashboard/`, `content/` (instruction text, copy of `spec/instructions/core`), `migrations/`, `plugins/<plugin-id>/` (`host-orca`, `host-claude-code`, `runtime-claude-code`, `integration-github`, `integration-jira`, `integration-confluence`, `integration-slack`), `test/` |
 | `packages/plugin-sdk/` | `plexus-plugin-sdk`: `serve(impl)` and the protocol module |
 | `packages/plugin-testkit/` | Contract test kit and the fake plugins |
 | `packages/tray/` | Electron tray app (`launchd/` holds the macOS agent installer); not published to npm |

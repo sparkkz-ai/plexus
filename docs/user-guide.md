@@ -312,6 +312,22 @@ The actions an agent can draft are `pr.create`, `comment`, `review`, `push`, `pr
 
 `integration-jira` is for a Jira-like tracker: it resolves issue refs (so a ticket's title links to its issue), polls for issues assigned to you and for changes to issues tracked by open jobs (assigned, status changed, commented by someone else), and sends five outbox actions once you approve them: `comment.add`, `issue.transition`, `issue.edit`, `issue.create` and `issue.link`. Comments and descriptions are Markdown or an ADF document, given as an object or as a JSON string (a string that parses as `{"type": "doc", ...}` is sent as the document, not as text); on Jira Cloud Markdown is converted to ADF, so `- [ ]` checklists stay checklists. `issue.create` and `issue.edit` take a summary, description, labels, an assignee account id and custom fields by id (for example `{"customfield_14038": {"id": "10123"}}`). It is off by default. With `auth: basic` (the default, Jira Cloud) it sends `me`, which must be your email address, and the secret `tracker_token`, your API token, as Basic authentication; a `tracker_token` already in the form `<email>:<api token>` is used unchanged. With `auth: bearer` (Jira Data Center) it sends `tracker_token`, a personal access token, as a Bearer token. Its settings are `base_url`, `me`, `auth`, `projects` and `assigned_query`. Treat it as a starting point for your own tracker plugin (see the [plugin author guide](plugin-author-guide.md)).
 
+## Confluence
+
+`integration-confluence` publishes Confluence Cloud pages once you approve them: `page.create` (target `{space, parent?}`: a space key and, optionally, the id of the parent page) and `page.update` (target `{id}`: the page id). The content of both is `{title, body, labels?}`, with the body in Markdown. Plexus converts the body to Confluence's own format, keeping headings, bold and italic, lists, checklists, links, code and tables; images and attachments are not supported. Labels are added to the page; an update never removes one. `page.update` replaces the page's title and body: it is refused if someone has changed the page since the draft, and writes the next version. `page.create` is refused when the space already has a page with that title.
+
+The approval card names the space, the parent page (linked), the title and, for an update, the page's current title and version, and shows the page text as Markdown. Tables, panels and other Confluence features may not look exactly as they will on the page; you can edit or delete a page in Confluence afterwards.
+
+It is off by default. It uses the same API token as `integration-jira`, the secret `tracker_token` (set it with `plexus secret set tracker_token` if Jira does not already have it). Its own settings are `base_url`, your Atlassian site without `/wiki`, and `me`, your Atlassian email. To turn it on, add it to `plugins:` in `plexus.yaml` and set the two settings in `config/settings.yaml`:
+
+```yaml
+# config/settings.yaml
+plugins:
+  integration-confluence:
+    base_url: https://example.atlassian.net
+    me: you@example.com
+```
+
 ## Useful flags
 
 - `--json` prints the full result as one line of JSON.

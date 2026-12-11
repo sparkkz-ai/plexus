@@ -1,0 +1,43 @@
+integration-confluence:
+  actions.valid:
+    - action: page.create
+      target: { space: ENG, parent: "65601" }
+      content:
+        title: "Payments PRD"
+        body: "# Payments PRD\n\n**Status:** draft, *for review*\n\n- Scope\n- Risks\n\nSee [the ERD](https://wiki.example.com/wiki/spaces/ENG/pages/65777)."
+        labels: [prd, payments]
+    - action: page.create
+      target: { space: ENG }
+      content:
+        { title: "Payments PRD", body: "A page at the top of the space." }
+    - action: page.update
+      target: { id: "65777" }
+      content:
+        title: "Payments ERD v2"
+        body: "## Changes\n\n| Field | Meaning |\n|---|---|\n| `status` | The feed state |"
+        labels: [erd]
+  actions.invalid:
+    - action: page.create
+      target: { space: NOPE }
+      content: { title: "Payments PRD", body: "Text" }
+      field: /target/space
+    - action: page.create
+      target: { space: ENG, parent: "99999" }
+      content: { title: "Payments PRD", body: "Text" }
+      field: /target/parent
+    - action: page.create
+      target: { space: ENG, parent: "70001" }
+      content: { title: "Payments PRD", body: "Text" }
+      field: /target/parent
+    - action: page.create
+      target: { space: ENG }
+      content: { title: "Design docs", body: "Text" }
+      field: /content/title
+    - action: page.update
+      target: { id: "99999" }
+      content: { title: "Payments ERD", body: "Text" }
+      field: /target/id
+    - action: page.update
+      target: { id: "65777" }
+      content: { title: "Payments ERD" }
+      field: /content/body

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["base_url", "me"],
+  "additionalProperties": false,
+  "properties": {
+    "base_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "The Atlassian site, without /wiki",
+      "examples": ["https://example.atlassian.net"]
+    },
+    "me": {
+      "type": "string",
+      "description": "The Atlassian account's email; sent with tracker_token as Basic auth"
+    }
+  }
+}

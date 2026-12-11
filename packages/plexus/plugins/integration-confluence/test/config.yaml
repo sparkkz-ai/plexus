@@ -1,0 +1,3 @@
+integration-confluence:
+  base_url: https://wiki.example.com
+  me: me@example.com
