@@ -1,7 +1,9 @@
 // The tray icon: the letters PX with a status dot on each side. The left dot
-// is the server (green running, amber starting, grey stopped, red failed); the
-// right dot is "needs you" (dim when nothing waits, orange when something
-// does). It is drawn in code as a plain RGBA bitmap and encoded as PNG, with
+// is the server (green running, amber starting, red failed, an empty outline
+// when stopped); the right dot is "needs you" (an empty outline when nothing
+// waits, a large orange disc when something does). An off indicator is a thin
+// outline in the letter colour at low opacity, so it recedes; an on indicator
+// is a larger, bright, filled disc. It is drawn in code as a plain RGBA bitmap and encoded as PNG, with
 // no asset files and no dependency.
 //
 // macOS template images are single-colour, so the dots could not keep their
@@ -20,20 +22,22 @@ const SERVER_COLOURS = {
   dark: {
     running: [40, 235, 90],
     starting: [255, 176, 0],
-    stopped: [142, 142, 147],
+    stopped: [255, 255, 255],
     failed: [255, 72, 60],
   },
   light: {
     running: [36, 138, 61],
     starting: [201, 120, 0],
-    stopped: [110, 110, 115],
+    stopped: [28, 28, 30],
     failed: [215, 0, 21],
   },
 };
 const NEEDS_COLOUR = { dark: [255, 150, 0], light: [226, 105, 0] };
 const LETTERS = { dark: [255, 255, 255], light: [28, 28, 30] };
-/** Opacity of the right dot when nothing needs the user. */
-const DIM = 0.35;
+/** Opacity of an off indicator's outline. */
+const OFF_ALPHA = 0.22;
+/** Outline width of an off indicator, in layout units. */
+const OFF_STROKE = 1;
 
 /** @param {import("./main/states.js").TrayState} state @param {number} count */
 export function iconState(state, count) {
@@ -82,7 +86,8 @@ const LAYOUTS = {
     w: 34,
     h: 18,
     stroke: 1.9,
-    r: 3.6,
+    r: 4.4,
+    rOff: 3,
     dots: [
       [4.6, 9],
       [29.4, 9],
@@ -96,14 +101,15 @@ const LAYOUTS = {
     w: 16,
     h: 16,
     stroke: 1.5,
-    r: 2.8,
+    r: 3.6,
+    rOff: 2.6,
     dots: [
-      [4, 3.2],
-      [12, 3.2],
+      [4, 3.8],
+      [12, 3.8],
     ],
     glyphs: [
-      { g: P, x: 1.5, y: 7, w: 5.5, h: 8 },
-      { g: X, x: 8.5, y: 7, w: 6, h: 8 },
+      { g: P, x: 1.5, y: 8.2, w: 5.5, h: 7.4 },
+      { g: X, x: 8.5, y: 8.2, w: 6, h: 7.4 },
     ],
   },
 };
@@ -139,17 +145,28 @@ export function renderIconPixels(s, o) {
   const shapes = [];
   const server = SERVER_COLOURS[theme][s.server];
   const needs = NEEDS_COLOUR[theme];
-  /** @type {[number[], number, number[]][]} */
+  /** @type {[number[], boolean, number[]][]} */
   const dotSpecs = [
-    [lay.dots[0], 1, server],
-    [lay.dots[1], s.needsYou ? 1 : DIM, s.needsYou ? needs : letters],
+    [lay.dots[0], s.server !== "stopped", server],
+    [lay.dots[1], s.needsYou, needs],
   ];
-  for (const [c, a, rgb] of dotSpecs) {
-    shapes.push({
-      rgb,
-      a,
-      test: (x, y) => Math.hypot(x - c[0], y - c[1]) <= lay.r,
-    });
+  for (const [c, on, rgb] of dotSpecs) {
+    shapes.push(
+      on
+        ? {
+            rgb,
+            a: 1,
+            test: (x, y) => Math.hypot(x - c[0], y - c[1]) <= lay.r,
+          }
+        : {
+            rgb: letters,
+            a: OFF_ALPHA,
+            test: (x, y) => {
+              const d = Math.hypot(x - c[0], y - c[1]);
+              return d <= lay.rOff && d >= lay.rOff - OFF_STROKE;
+            },
+          },
+    );
   }
   for (const { g, x: gx, y: gy, w, h } of lay.glyphs) {
     const strokes = g.map((line) =>
