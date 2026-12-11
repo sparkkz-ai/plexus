@@ -36,6 +36,8 @@ const FROM_USER_BOX = new Set(["question", "answer", "notice"]);
  * @property {string | null} [resolution] For a question: `answered`,
  *   `dismissed`, `withdrawn` or null while open.
  * @property {string | null} [resolved_by]
+ * @property {Record<string, any>} [data] Structured content by kind; a
+ *   permission question has `about`.
  */
 
 /**

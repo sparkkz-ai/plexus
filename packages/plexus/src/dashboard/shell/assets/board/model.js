@@ -2,7 +2,9 @@
 // titles, the filters and the hash, the filters the page applies itself,
 // the inbox and outbox columns' cards, and label changes.
 
-import { needsYou, targetText } from "../outbox.js";
+import { mailboxRoute } from "../mailbox.js";
+import { itemRoute, severity } from "../needs-you.js";
+import { targetText } from "../outbox.js";
 
 /**
  * @typedef {{ q: string, label: string, type: string, needs: boolean, pending: boolean }} Filters
@@ -74,7 +76,7 @@ export function boardArgs(f) {
  * The columns with the filters the page applies: Needs you and Pending on
  * every card, and text, label and type on the inbox, which `board.show`
  * does not return.
- * @template {{ id: string, cards: any[] }} C
+ * @template {{ id: string, kind?: string, cards: any[] }} C
  * @param {C[]} columns
  * @param {Filters} f
  * @returns {C[]}
@@ -95,9 +97,13 @@ export function shownColumns(columns, f) {
         .includes(text));
   return columns.map((col) => ({
     ...col,
-    cards: col.cards.filter(
-      (c) => keep(c) && (!["inbox", "outbox"].includes(col.id) || keepInbox(c)),
-    ),
+    // The For your attention row is never filtered away.
+    cards:
+      col.kind === "attention"
+        ? col.cards
+        : col.cards.filter(
+            (c) => keep(c) && (col.id !== "inbox" || keepInbox(c)),
+          ),
   }));
 }
 
@@ -151,26 +157,225 @@ export function inboxCards(items, reminders, nowMs) {
   return [...due, ...fresh];
 }
 
+/** The needs-you kinds of the Outbox section. */
+const OUTBOX_KINDS = ["approval", "failed_send"];
+/** The needs-you kinds of the Needs you section, in order. */
+const NEEDS_KINDS = [
+  "permission",
+  "question",
+  "proposal",
+  "failed_delivery",
+  "plugin",
+  "backup",
+  "storage",
+];
+
+/** The id of the For your attention row and of its two columns. */
+export const ATTENTION_ROW = "attention";
+export const OUTBOX_COLUMN = "outbox";
+export const NEEDS_COLUMN = "needs-you";
+
 /**
- * The Outbox row's cards: the outward actions that wait for the user, and
- * the failed ones, newest first.
- * @param {any[]} items `outbox.list` items.
- * @returns {Card[]}
+ * What identifies a needs-you item: its kind and id, as the server's alerts
+ * use (`core/needs-you/index.js` `itemKey`).
+ * @param {{ kind: string, id: string | null }} item
  */
-export function outboxCards(items) {
-  return items
-    .filter((a) => needsYou(a) || a.state === "failed")
-    .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
-    .map((a) => ({
-      ...baseCard(a.updated),
-      kind: `action:${a.integration}`,
-      id: `action:${a.id}`,
-      title: a.summary,
-      tile: [`${a.integration} ${a.action}`, targetText(a)]
-        .filter(Boolean)
-        .join(" · "),
-      attention: a.state === "failed" ? "Failed" : "Needs you",
-    }));
+export const attentionKey = (item) => `${item.kind}:${item.id ?? ""}`;
+
+/**
+ * @param {string} text `Permission needed: <worker>: <command>`
+ * @returns {{ worker: string, command: string }}
+ */
+function permissionText(text) {
+  const m = /^Permission needed: (.*?): (.*)$/s.exec(text);
+  return m
+    ? { worker: m[1], command: m[2] }
+    : { worker: "A worker", command: text };
+}
+
+/**
+ * The route an item's tile opens.
+ * @param {{ kind: string, id: string | null }} item
+ */
+export function attentionRoute(item) {
+  const id = encodeURIComponent(item.id ?? "").replace(/%3A/gi, ":");
+  switch (item.kind) {
+    case "question":
+    case "permission":
+      return `#/attention/${id}`;
+    case "failed_delivery":
+      return mailboxRoute(item.id ?? "");
+    default:
+      return itemRoute(/** @type {any} */ (item)) ?? "#/board";
+  }
+}
+
+/**
+ * The For your attention row's cards, from `board.show` `needs_you` (section
+ * 1.2): the Outbox section's approvals and failed sends in the server's
+ * order, oldest first, and the Needs you section's other kinds in the order
+ * of `NEEDS_KINDS`. An action's tile adds the target and the job of its
+ * `outbox.list` row, and the footer counts the actions in review and sending.
+ * @param {{ kind: string, id: string | null, text: string, command?: string | null }[]} needs `needs_you`.
+ * @param {{ actions: any[], messages: Map<string, any>, nowIso: string }} details
+ *   `outbox.list` rows; question messages by id.
+ * @returns {{ outbox: Card[], needs: Card[] }}
+ */
+export function attentionCards(needs, { actions, messages, nowIso }) {
+  const byAction = new Map(actions.map((a) => [a.id, a]));
+  /** @param {any} item @returns {Card} */
+  const base = (item) => ({
+    ...baseCard(nowIso),
+    key: attentionKey(item),
+    item,
+    severity: severity(item.kind),
+    title: item.text,
+  });
+  /** @param {any} item @param {string} label @returns {Card} */
+  const action = (item, label) => {
+    const a = byAction.get(item.id);
+    return {
+      ...base(item),
+      kind: a ? `action:${a.integration}` : "action",
+      id: `action:${item.id}`,
+      title: a?.summary ?? item.text,
+      attention: label,
+      updated: a?.updated ?? nowIso,
+      tile: a
+        ? [
+            `${a.integration} ${a.action}`,
+            targetText(a),
+            a.job ?? "",
+            a.policy ? `policy ${a.policy}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "",
+    };
+  };
+  const outbox = needs
+    .filter((i) => OUTBOX_KINDS.includes(i.kind))
+    .map((i) => {
+      if (i.kind === "failed_send") {
+        const a = byAction.get(i.id);
+        return action(i, `Failed: ${a?.error?.code ?? "send failed"}`);
+      }
+      return action(
+        i,
+        byAction.get(i.id)?.policy === "review"
+          ? "The reviewer did not decide"
+          : "Approve",
+      );
+    });
+  const rank = (/** @type {string} */ kind) => NEEDS_KINDS.indexOf(kind);
+  const others = needs
+    .filter((i) => NEEDS_KINDS.includes(i.kind))
+    .map((item, at) => ({ item, at }))
+    .sort((a, b) => rank(a.item.kind) - rank(b.item.kind) || a.at - b.at)
+    .map(({ item }) => item);
+  const needsCards = others.map((item) => {
+    const card = base(item);
+    const m = item.id ? messages.get(item.id) : undefined;
+    const from = m ? [m.from, m.job].filter(Boolean).join(" · ") : "";
+    switch (item.kind) {
+      case "permission": {
+        const p = permissionText(item.text);
+        return {
+          ...card,
+          kind: "attention:permission",
+          id: `permission:${item.id}`,
+          attention: "Permission needed",
+          title: `${p.worker} wants to run:`,
+          tile: p.command,
+          mono: true,
+        };
+      }
+      case "question":
+        return {
+          ...card,
+          kind: "attention:question",
+          id: `question:${item.id}`,
+          attention: "Question",
+          title: m?.subject || item.text,
+          tile: from,
+          updated: m?.created ?? nowIso,
+        };
+      case "proposal":
+        return {
+          ...card,
+          kind: "attention:proposal",
+          id: `proposal:${item.id}`,
+          attention: "Config proposal",
+          title: item.text.replace(/^Review proposal /, ""),
+        };
+      case "failed_delivery":
+        return {
+          ...card,
+          kind: "attention:failed_delivery",
+          id: `mailbox:${item.id}`,
+          attention: "Overdue messages",
+          title: item.id ?? "",
+          tile: item.text,
+        };
+      case "plugin":
+        return {
+          ...card,
+          kind: "attention:plugin",
+          id: `plugin:${item.id}`,
+          attention: "Plugin",
+          title: item.text,
+        };
+      default:
+        return {
+          ...card,
+          kind: `attention:${item.kind}`,
+          id: item.kind,
+          attention: item.kind === "backup" ? "Backup" : "Storage",
+          title: item.text,
+        };
+    }
+  });
+  return { outbox, needs: needsCards };
+}
+
+/**
+ * The counts under the Outbox section: actions the reviewer is reading and
+ * actions being sent. Submitted actions awaiting the user are tiles, not
+ * counted.
+ * @param {any[]} actions `outbox.list` rows.
+ * @returns {{ review: number, sending: number }}
+ */
+export function outboxFooter(actions) {
+  return {
+    review: actions.filter(
+      (a) => a.state === "submitted" && a.awaiting === "reviewer",
+    ).length,
+    sending: actions.filter((a) => a.state === "sending").length,
+  };
+}
+
+/**
+ * The row's open state after a draw. It opens when an item key appears that
+ * the last draw did not have, closes when there are no items, and else
+ * stays as the user left it. The first draw opens it when there are items.
+ * @param {{ open: boolean, seen: Set<string> | null }} prev
+ * @param {string[]} keys The keys of the items now.
+ * @returns {{ open: boolean, seen: Set<string> }}
+ */
+export function attentionState(prev, keys) {
+  const seen = new Set(keys);
+  if (keys.length === 0) return { open: false, seen };
+  if (prev.seen === null) return { open: true, seen };
+  const fresh = keys.some(
+    (k) => !(/** @type {Set<string>} */ (prev.seen).has(k)),
+  );
+  return { open: fresh ? true : prev.open, seen };
+}
+
+/** The bar's state: `error`, `warn` or `idle`. @param {Card[]} cards */
+export function attentionSeverity(cards) {
+  if (cards.length === 0) return "idle";
+  return cards.some((c) => c.severity === "error") ? "error" : "warn";
 }
 
 /**
@@ -215,9 +420,6 @@ export function labelChange(labels, label) {
   };
 }
 
-/** Id of the row the page adds for the Outbox. */
-export const OUTBOX_ROW = "outbox";
-
 /**
  * The rows of a `board.show` result, or rows made from its status and work
  * columns when it has none (a server without `rows`): Incoming (the work
@@ -257,27 +459,38 @@ function rowsOf(result) {
  * last). A section's `kind` is `section`.
  * @param {Record<string, any> | undefined} result A `board.show` result.
  * @param {Card[]} inbox Cards of `inboxCards`.
- * @param {Card[]} outbox Cards of `outboxCards`.
- * @returns {(Column & { row: string, rowTitle: string, rowCollapsed: boolean, newJob?: boolean })[]}
+ * @param {{ outbox: Card[], needs: Card[] }} attention Cards of `attentionCards`.
+ * @param {{ review: number, sending: number, error?: string | null }} [footer]
+ *   The Outbox section's footer.
+ * @returns {(Column & { row: string, rowTitle: string, rowCollapsed: boolean, newJob?: boolean, footer?: { review: number, sending: number, error?: string | null } })[]}
  */
-export function layoutColumns(result, inbox, outbox) {
+export function layoutColumns(result, inbox, attention, footer) {
   const rows = rowsOf(result).filter((r) => r.sections.length > 0);
   /** @type {any[]} */
   const out = [];
-  const outboxAt = rows.findIndex((/** @type {any} */ r) => r.id === "done");
-  const outboxColumn = {
-    id: "outbox",
-    title: "Outbox",
-    kind: "outbox",
-    row: OUTBOX_ROW,
-    rowTitle: "Outbox",
-    rowCollapsed: false,
-    cards: outbox,
-  };
+  const total = attention.outbox.length + attention.needs.length;
+  const attentionColumn = (
+    /** @type {string} */ id,
+    /** @type {string} */ title,
+    /** @type {Card[]} */ cards,
+  ) => ({
+    id,
+    title,
+    kind: "attention",
+    row: ATTENTION_ROW,
+    rowTitle: "For your attention",
+    rowCollapsed: total === 0,
+    cards,
+  });
+  out.push(
+    {
+      ...attentionColumn(OUTBOX_COLUMN, "Outbox", attention.outbox),
+      ...(footer ? { footer } : {}),
+    },
+    attentionColumn(NEEDS_COLUMN, "Needs you", attention.needs),
+  );
   let newJob = true;
   rows.forEach((/** @type {any} */ row, /** @type {number} */ index) => {
-    if (index === (outboxAt >= 0 ? outboxAt : rows.length))
-      out.push(outboxColumn);
     if (index === 0) {
       out.push({
         id: "inbox",
@@ -311,7 +524,6 @@ export function layoutColumns(result, inbox, outbox) {
       });
     }
   });
-  if (outboxAt < 0 || rows.length === 0) out.push(outboxColumn);
   return out;
 }
 

@@ -1,4 +1,4 @@
-// The outbox (ux/inbox-outbox.md section 2): the list at `#/outbox` with its
+// The Outbox history (ux/inbox-outbox.md section 2): the list at `#/outbox` with its
 // Open, Sent and Closed tabs. Each row links to the approval view
 // (`#/action/<id>`), which the approval item builds.
 
@@ -101,7 +101,7 @@ const EMPTY = /** @type {Record<string, string>} */ ({
 
 /** @type {View} */
 export const outboxView = {
-  title: "Outbox",
+  title: "Outbox history",
   mount(el, _route, ctx) {
     /** @type {keyof typeof GROUPS} */
     let group = "open";
@@ -123,8 +123,13 @@ export const outboxView = {
     el.append(
       h(
         "section",
-        { class: "px-list", "aria-label": "Outbox" },
-        h("div", { class: "px-list-head" }, h("h1", {}, "Outbox"), tabs.el),
+        { class: "px-list", "aria-label": "Outbox history" },
+        h(
+          "div",
+          { class: "px-list-head" },
+          h("h1", {}, "Outbox history"),
+          tabs.el,
+        ),
         body,
       ),
     );

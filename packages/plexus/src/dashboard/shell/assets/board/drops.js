@@ -19,7 +19,7 @@ import { stepTarget } from "../moves.js";
 export const RULE_TEXT =
   "This column is filled by a rule; edit the card to match it";
 export const INBOX_TEXT = "Only new items and due reminders show in the Inbox";
-const OUTBOX_TEXT = "The Outbox row shows actions waiting for you";
+const ATTENTION_TEXT = "The For your attention row shows what waits for you";
 const NOT_MATCHED = "The card does not match this column's rule";
 const UNPLACED_TEXT =
   "These jobs match no section; edit the card or the board rows";
@@ -126,7 +126,7 @@ function typeFor(card, type, to, match, columns) {
  */
 function landing(card, to, work, columns) {
   if (to.id === "inbox") return { refused: INBOX_TEXT };
-  if (to.id === "outbox") return { refused: OUTBOX_TEXT };
+  if (to.kind === "attention") return { refused: ATTENTION_TEXT };
   if (to.id === "unplaced") return { refused: UNPLACED_TEXT };
   if (to.kind === "section") {
     const match = to.match ?? {};

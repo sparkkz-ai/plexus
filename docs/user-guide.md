@@ -35,11 +35,11 @@ If you keep everything under one parent folder, for example `~/plexus/data`, the
 
 ## The dashboard
 
-`plexus open` opens it. The header has four screens, and Settings behind the gear:
+`plexus open` opens it. The header has three screens, and Settings behind the gear:
 
-- **Board**: your jobs, with the header controls described below.
+- **Board**: what waits for you at the top, then your jobs, with the header controls described below.
 - **Inbox**: raw items brought in by integrations, waiting for you or the orchestrator.
-- **Outbox**: actions agents submitted, waiting for your approval. A draft an agent has not submitted is not listed; the server discards it when the drafting session ends, or after `outbox.draft_ttl_hours` (24 by default) once the session is no longer live, and it then appears under Closed. An action opens as a popup over the page you were on, with its text shown as wrapped Markdown; for a Jira action the text is the comment or description as Jira will show it, under the action, the linked issue and the fields it changes. **Exact** shows the unrendered stored content. Approving, rejecting or discarding closes the popup.
+- **Outbox history** (`#/outbox`, linked from the board's For your attention bar, or `g o`): actions agents submitted, waiting for your approval, sent and closed. A draft an agent has not submitted is not listed; the server discards it when the drafting session ends, or after `outbox.draft_ttl_hours` (24 by default) once the session is no longer live, and it then appears under Closed. An action opens as a popup over the page you were on, with its text shown as wrapped Markdown; for a Jira action the text is the comment or description as Jira will show it, under the action, the linked issue and the fields it changes. **Exact** shows the unrendered stored content. Approving, rejecting or discarding closes the popup.
 - **Sessions**: every agent session and who holds the orchestrator role.
 - **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Proposals and Appearance tabs.
 
@@ -47,17 +47,19 @@ Header controls: **Refresh** (reloads the board and also runs every enabled inte
 
 ### The board
 
+The first row, **For your attention**, is always there. Its **Outbox** section has a tile for each action waiting for your approval and each failed send; under it, a footer counts the actions a reviewer is reading and those being sent, and links to the Outbox history. Its **Needs you** section has a tile for each permission prompt, question, config proposal, overdue mailbox, failed plugin, and backup or storage warning. Reply, Dismiss… and Deny… are on the tile; a question or permission also opens a popup with the full text. While anything waits, the whole bar is highlighted (red when something failed), also when you have collapsed the row, so you see it at a glance. It opens by itself when a new item arrives and collapses when the last one is gone. The `⚑` flag in the header and the `n` key jump to it.
+
 The board is drawn as **rows**, and each row holds **sections**:
 
 | Row | Sections | A job is here when |
 |---|---|---|
+| For your attention | Outbox, Needs you | not jobs: see below |
 | Incoming | FYI, Alerts, Reviews | status `todo` and type `fyi`, `alert` or `review` |
 | In progress | Tickets, Tasks | status `active`, type `ticket` (Tickets) or any other (Tasks) |
 | To do | To do, Pending | `todo` (To do) or `waiting` (Pending) |
-| Outbox | one lane | actions waiting for you, and failed ones |
 | Done / Parked | Done, Parked | collapsed by default |
 
-A job goes in the first section that matches it, so it is never shown twice. A job no section matches shows under **Other** in the last row, so nothing is hidden. Each row can be collapsed; the choice is remembered in your browser. To change the layout, set `board.rows` in `config/settings.yaml` (the Settings > Board tab still edits the older `board.columns` list, which rows do not use).
+A job goes in the first section that matches it, so it is never shown twice. A job no section matches shows under **Other** in the last row, so nothing is hidden. Each row can be collapsed; the choice is remembered in your browser (the For your attention row is the exception, below). To change the layout, set `board.rows` in `config/settings.yaml` (the Settings > Board tab still edits the older `board.columns` list, which rows do not use).
 
 Raw inbox items and due reminders show as a **To triage** strip across the top of the Incoming row, only while there are some.
 

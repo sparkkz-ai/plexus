@@ -91,7 +91,11 @@ function coreTile(card, nowMs) {
           "span",
           { class: "px-tile-flags" },
           rows.attention
-            ? h("span", { class: "px-tile-attention" }, `⚑ ${rows.attention}`)
+            ? h(
+                "span",
+                { class: "px-tile-attention" },
+                `${card.severity === "error" ? "✕" : "⚑"} ${rows.attention}`,
+              )
             : null,
           rows.pending
             ? h("span", { class: "px-tile-pending" }, "⧗ Pending")
@@ -116,7 +120,13 @@ function coreTile(card, nowMs) {
       rows.age ? h("span", { class: "px-tile-age" }, rows.age) : null,
       rows.mark ? h("span", { "aria-label": card.outcome }, rows.mark) : null,
     ),
-    rows.text ? h("span", { class: "px-tile-text" }, rows.text) : null,
+    rows.text
+      ? h(
+          "span",
+          { class: card.mono ? "px-tile-text px-tile-mono" : "px-tile-text" },
+          rows.text,
+        )
+      : null,
   ].filter((x) => x !== null);
 }
 

@@ -58,10 +58,10 @@ The tray does not restart a stopped or crashed server by itself. The user choose
 | Item | Enabled when | Does | Command |
 |---|---|---|---|
 | Status line | never (label) | — | `/health` |
-| Needs you ▸ | Running and items exist | Submenu, one entry per item, at most 10, then "All in dashboard…", which opens the Needs-you page (`#/needs-you`) | `board.show` |
+| Needs you ▸ | Running and items exist | Submenu, one entry per item, at most 10, then "All in dashboard…", which opens the Board with the For your attention row expanded (`#/needs-you`, which redirects to `#/board?attention=1`) | `board.show` |
 | Needs-you entry `approval`, `failed_send` | — | Opens the approval window (§4) | `outbox.show` |
 | Needs-you entry `proposal` | — | Opens the proposal window (§5) | `config.listProposals {id}` |
-| Other needs-you entry (`failed_delivery`, `question`, `permission`, `backup`, `storage`, `plugin`) | — | Opens the dashboard's Needs-you page, `#/needs-you` (`README.md` §3.1), where the row has its action. Without window support, `approval`, `failed_send` and `proposal` open their dashboard routes | `auth.pairingLink`, then the browser |
+| Other needs-you entry (`failed_delivery`, `question`, `permission`, `backup`, `storage`, `plugin`) | — | Opens the dashboard's For your attention row, `#/needs-you` (`README.md` §3.1), which redirects to `#/board?attention=1`, where the tile has its action. Without window support, `approval`, `failed_send` and `proposal` open their dashboard routes | `auth.pairingLink`, then the browser |
 | Open dashboard | Running | Gets a fresh one-time link and opens it in the default browser | `auth.pairingLink` |
 | Open in app window | Running | Opens, or brings to the front, one tray window that loads the dashboard URL `http://127.0.0.1:<port>/`. It is signed in with the tray's user credential, not a pairing link: the main process adds `Authorization: Bearer <user token>` and `X-Plexus-Client: tray` to the window's requests to that origin (API `http.md` H5), so approvals made in it are recorded `via: tray`. The token never reaches the window's page. A 401 shows the Not signed in state | — |
 | Copy sign-in link | Running | Gets a fresh link, puts it on the clipboard, notifies "Sign-in link copied. It works once, for 60 seconds." | `auth.pairingLink` |
@@ -155,7 +155,7 @@ A small window that shows one config proposal and applies or rejects it. It uses
 | `failed_send` | "Send failed" | Summary and `<code>: <reason>` | Review | Opens the approval window |
 | `proposal` | "Config proposal" | Summary and the count of protected files | Review | Opens the proposal window |
 | `question` | "Question from <role> on <job>" | First 120 characters | Open | Opens the dashboard chat panel |
-| `permission` | "Permission needed" | First 120 characters | Open | Opens the dashboard's Needs-you page, where the row has Reply, Dismiss and Deny… |
+| `permission` | "Permission needed" | First 120 characters | Open | Opens the dashboard's For your attention row, where the tile has Reply, Dismiss… and Deny… |
 | `failed_delivery` | "A message was not delivered" | Kind and recipient | Open | Dashboard Sessions view |
 | `plugin` | "Plugin failed" | Plugin id and reason | Open | Dashboard Settings > Plugins |
 | `backup`, `storage` | — | — | — | Not notified; shown in the Needs you submenu and header only |

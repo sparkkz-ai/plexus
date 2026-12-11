@@ -176,7 +176,7 @@ test("ux:UX-README-01 an unknown route shows the Board with a toast; a missing c
   await popup.waitFor({ state: "hidden" });
 });
 
-test("ux:UX-README-02 the needs-you flag and tab count items in --px-danger when one is an error, and hide the count at 0", {
+test("ux:UX-README-02 the needs-you flag counts items in --px-danger when one is an error, opens the For your attention row, and hides at 0; the header has no Outbox or Needs you tab", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   /** @type {Item[]} */
@@ -198,7 +198,7 @@ test("ux:UX-README-02 the needs-you flag and tab count items in --px-danger when
     server: { handlers: { "board.show": boardShow(() => items) } },
   });
   if (!ux) return;
-  const { page } = ux;
+  const { page, baseUrl } = ux;
   await page.reload();
 
   const flag = page.getByTestId("needs-you-flag");
@@ -214,38 +214,90 @@ test("ux:UX-README-02 the needs-you flag and tab count items in --px-danger when
   });
   assert.equal(colours.got, colours.want);
 
-  const tab = page.getByTestId("needs-you-tab");
-  assert.equal(String(await tab.textContent()).trim(), "Needs you(2)");
-  const tabColours = await tab.evaluate((el) => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--px-danger)";
-    document.body.append(probe);
-    const want = getComputedStyle(probe).color;
-    probe.remove();
-    return { got: getComputedStyle(el).color, want };
-  });
-  assert.equal(tabColours.got, tabColours.want);
-
-  assert.equal(await flag.getAttribute("href"), "#/needs-you");
-  await flag.click();
-  await page.waitForURL(/#\/needs-you$/);
-  const screen = page.getByTestId("screen");
-  await screen.locator('[data-state="ready"]').waitFor();
-  assert.deepEqual(await screen.getByRole("listitem").allInnerTexts(), [
-    "Approve the comment\nReview",
-    "integration-fake failed\nOpen",
+  assert.deepEqual(await page.locator(".px-tabs a").allInnerTexts(), [
+    "Board",
+    "Inbox",
+    "Sessions",
   ]);
-  assert.equal(await tab.getAttribute("aria-current"), "page");
+  assert.equal(await page.getByTestId("needs-you-tab").count(), 0);
+
+  assert.equal(await flag.getAttribute("href"), "#/board?attention=1");
+  await flag.click();
+  await page.waitForURL(`${baseUrl}/#/board`);
+  const bar = page.getByTestId("attention-bar");
+  assert.equal(await bar.getAttribute("data-state"), "error");
+  assert.deepEqual(
+    await page
+      .locator('[data-group="attention"] [data-card]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-card"))),
+    [`action:${ACTION_ID}`, "plugin:integration-fake"],
+  );
+  assert.equal(
+    await bar.getByRole("button").getAttribute("aria-expanded"),
+    "true",
+  );
 
   items = [];
   await page.reload();
-  await screen.locator('[data-state="empty"]').waitFor();
-  assert.match(String(await screen.textContent()), /Nothing needs you\./);
+  await bar.getByText("Nothing needs you").waitFor();
   assert.equal(await flag.isVisible(), false);
-  assert.equal(String(await tab.textContent()).trim(), "Needs you");
 });
 
-test("ux:UX-README-03 backup and storage items show one banner, for storage; dismissing it keeps both on the Needs-you page", {
+test("ux:UX-README-20 the n key and #/needs-you open the Board with the For your attention row expanded and scrolled into view", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @type {Item[]} */
+  const items = [
+    {
+      kind: "approval",
+      id: ACTION_ID,
+      text: "Approve the comment",
+      command: null,
+    },
+  ];
+  const ux = await openPairedPage(t, {
+    server: { handlers: { "board.show": boardShow(() => items) } },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/sessions`);
+  await page.getByTestId("needs-you-flag").waitFor();
+
+  await page.locator("body").focus();
+  await page.keyboard.press("n");
+  await page.waitForURL(`${baseUrl}/#/board`);
+  const toggle = page.getByTestId("attention-bar").getByRole("button");
+  await toggle.waitFor();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+
+  // A tray link or bookmark to #/needs-you ends on the same place, with a
+  // collapsed row opened.
+  await toggle.click();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  await page.goto(`${baseUrl}/#/sessions`);
+  await page.evaluate(() => {
+    location.hash = "#/needs-you";
+  });
+  await page.waitForURL(`${baseUrl}/#/board`);
+  await page.getByTestId("attention-bar").waitFor();
+  await waitFor(
+    async () =>
+      (await page
+        .getByTestId("attention-bar")
+        .getByRole("button")
+        .getAttribute("aria-expanded")) === "true",
+    "the row opens",
+  );
+  assert.equal(
+    await page.locator("html").evaluate(() => location.hash),
+    "#/board",
+  );
+  // The Outbox history stays at #/outbox, named so.
+  await page.goto(`${baseUrl}/#/outbox`);
+  await page.getByRole("heading", { name: "Outbox history" }).waitFor();
+});
+
+test("ux:UX-README-03 backup and storage items show one banner, for storage; dismissing it keeps both in the For your attention row", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const items = () => [
@@ -291,15 +343,17 @@ test("ux:UX-README-03 backup and storage items show one banner, for storage; dis
   assert.equal(await banner.count(), 0);
 
   await page.getByTestId("needs-you-flag").click();
-  const screen = page.getByTestId("screen");
-  await screen.locator('[data-state="ready"]').waitFor();
-  assert.deepEqual(await screen.getByRole("listitem").allInnerTexts(), [
-    "No backup yet.\nOpen\nBack up now",
-    "The data folder is over 5 GB.\nOpen",
-  ]);
+  const backup = page.getByTestId("attention-backup");
+  await backup.waitFor();
+  assert.match(String(await backup.textContent()), /No backup yet\./);
+  await backup.getByRole("button", { name: "Back up now" }).waitFor();
+  assert.match(
+    String(await page.getByTestId("attention-storage").textContent()),
+    /The data folder is over 5 GB\./,
+  );
 });
 
-test("ux:UX-README-17 the Needs-you page groups items by kind with Open links and inline actions; Restart runs plugin.restart and Reply opens the chat", {
+test("ux:UX-README-17 the For your attention row groups items into Outbox and Needs you with Review links and inline actions; Restart runs plugin.restart and Reply opens the chat", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   /** @type {Item[]} */
@@ -345,43 +399,55 @@ test("ux:UX-README-17 the Needs-you page groups items by kind with Open links an
   });
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/needs-you`);
-  const screen = page.getByTestId("screen");
-  await screen.locator('[data-state="ready"]').waitFor();
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.getByTestId("attention-approval").waitFor();
 
   assert.deepEqual(
-    await screen.getByRole("heading", { level: 2 }).allInnerTexts(),
-    ["Approvals (1)", "Config proposals (1)", "Questions (1)", "Plugins (1)"],
+    await page
+      .locator('[data-column="outbox"] h2, [data-column="needs-you"] h2')
+      .evaluateAll((els) =>
+        els.map((el) => String(el.textContent).replace(/\s+/g, " ").trim()),
+      ),
+    ["Outbox 1", "Needs you 3"],
   );
-  const approval = page.getByTestId("needs-you-approval");
+  assert.deepEqual(
+    await page
+      .locator('[data-column="needs-you"] [data-card]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-card"))),
+    [`question:${SESSION_ID}`, "proposal:p1", "plugin:integration-fake"],
+  );
   assert.equal(
-    await approval.getByRole("link", { name: "Review" }).getAttribute("href"),
+    await page
+      .getByTestId("attention-approval")
+      .getByRole("link", { name: "Review" })
+      .getAttribute("href"),
     `#/action/${ACTION_ID}`,
   );
   assert.equal(
     await page
-      .getByTestId("needs-you-proposal")
+      .getByTestId("attention-proposal")
       .getByRole("link", { name: "Review" })
       .getAttribute("href"),
     "#/proposal/p1",
   );
 
   await page
-    .getByTestId("needs-you-plugin")
+    .getByTestId("attention-plugin")
     .getByRole("button", { name: "Restart" })
     .click();
   await waitFor(() => restarts.length === 1, "plugin.restart");
   assert.deepEqual(restarts, [{ id: "integration-fake" }]);
-  await page.getByTestId("needs-you-plugin").waitFor({ state: "detached" });
+  await page.getByTestId("attention-plugin").waitFor({ state: "detached" });
 
   await page
-    .getByTestId("needs-you-question")
+    .getByTestId("attention-question")
     .getByRole("button", { name: "Reply" })
     .click();
   await page.getByTestId("chat-composer").waitFor();
 });
 
-test("ux:UX-README-19 question and permission rows have Dismiss, which asks for a note and calls mail.dismiss; a permission row has Deny…, which calls it with decision deny; the row goes when the item clears", {
+test("ux:UX-README-19 question and permission tiles have Dismiss…, which asks for a note and calls mail.dismiss; a permission row has Deny…, which calls it with decision deny; the tile goes when the item clears", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const PERMISSION_ID = "01JQ9P0000000000000000000P";
@@ -420,20 +486,20 @@ test("ux:UX-README-19 question and permission rows have Dismiss, which asks for 
   });
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/needs-you`);
-  const screen = page.getByTestId("screen");
-  await screen.locator('[data-state="ready"]').waitFor();
+  await page.goto(`${baseUrl}/#/board`);
+  const question = page.getByTestId("attention-question");
+  await question.waitFor();
   assert.deepEqual(
-    await screen.getByRole("heading", { level: 2 }).allInnerTexts(),
-    ["Questions (1)", "Permissions (1)"],
+    await page
+      .locator('[data-column="needs-you"] [data-card]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-card"))),
+    [`permission:${PERMISSION_ID}`, `question:${SESSION_ID}`],
   );
-
-  const question = page.getByTestId("needs-you-question");
   assert.equal(
     await question.getByRole("button", { name: "Deny…" }).count(),
     0,
   );
-  await question.getByRole("button", { name: "Dismiss" }).click();
+  await question.getByRole("button", { name: "Dismiss…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog
     .getByRole("textbox", { name: "Tell the session why (optional)" })
@@ -445,7 +511,7 @@ test("ux:UX-README-19 question and permission rows have Dismiss, which asks for 
     .waitFor();
   await question.waitFor({ state: "detached" });
 
-  const perm = page.getByTestId("needs-you-permission");
+  const perm = page.getByTestId("attention-permission");
   await perm.getByRole("button", { name: "Reply" }).waitFor();
   await perm.getByRole("button", { name: "Deny…" }).click();
   await page
@@ -459,7 +525,7 @@ test("ux:UX-README-19 question and permission rows have Dismiss, which asks for 
   ]);
 });
 
-test("ux:UX-README-18 a failed_delivery row has Read, which lists the unread messages as text, and Mark read, which acknowledges to the highest seq", {
+test("ux:UX-README-18 a failed_delivery tile has Read, which lists the unread messages as text, and Mark read, which acknowledges to the highest seq", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   /** @type {Item[]} */
@@ -497,8 +563,8 @@ test("ux:UX-README-18 a failed_delivery row has Read, which lists the unread mes
   });
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/needs-you`);
-  const row = page.getByTestId("needs-you-failed_delivery");
+  await page.goto(`${baseUrl}/#/board`);
+  const row = page.getByTestId("attention-failed_delivery");
   await row.waitFor();
 
   await row.getByRole("link", { name: "Read" }).click();
@@ -579,9 +645,11 @@ test("ux:UX-README-05 loading after 150 ms, empty, error with Try again, and off
   release.open();
   await expectText(
     page,
-    '[data-testid="screen"] [data-state="empty"]',
+    '[data-testid="screen"] .px-empty',
     "No jobs yet. Create one with + in To do, or accept an item from the inbox.",
   );
+  // The For your attention row is drawn on an empty board, with the backup item.
+  await page.getByTestId("attention-backup").waitFor();
 
   // Error, then Try again.
   mode = "error";
@@ -593,7 +661,7 @@ test("ux:UX-README-05 loading after 150 ms, empty, error with Try again, and off
   assert.match(String(await error.textContent()), /unavailable/);
   mode = "ok";
   await error.getByRole("button", { name: "Try again" }).click();
-  await screen.locator('[data-state="empty"]').waitFor();
+  await screen.locator(".px-empty").waitFor();
 
   // Offline: the stream and /health fail for 30 s.
   await page.route("**/api/events", (route) =>
@@ -619,7 +687,7 @@ test("ux:UX-README-05 loading after 150 ms, empty, error with Try again, and off
     );
   }
   // The last data stays.
-  await screen.locator('[data-state="empty"]').waitFor();
+  await screen.locator(".px-empty").waitFor();
 });
 
 test("ux:UX-README-07 each error code shows its toast; a 401 goes to /signin", {

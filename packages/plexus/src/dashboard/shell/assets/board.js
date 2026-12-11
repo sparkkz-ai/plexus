@@ -5,11 +5,17 @@
 // `job.move` fails (`moves.js`, `keys.js`, `write.js`, `dialog.js`).
 
 import { announce } from "./announce.js";
+import { attentionControls, readQuestions } from "./attention.js";
 import { askOutcome, askWaiting } from "./board/ask.js";
 import { boardMenu, dropHint, dropReason, planDrop } from "./board/drops.js";
 import { labelEditor } from "./board/labels.js";
 import { closeMenu, showMenu } from "./board/menu.js";
 import {
+  ATTENTION_ROW,
+  attentionCards,
+  attentionRoute,
+  attentionSeverity,
+  attentionState,
   boardArgs,
   boardLabels,
   filterHash,
@@ -18,7 +24,7 @@ import {
   integrationHealth,
   layoutColumns,
   orchestratedJobs,
-  outboxCards,
+  outboxFooter,
   readFilters,
   shownColumns,
 } from "./board/model.js";
@@ -113,8 +119,22 @@ export const boardView = {
     let health = [];
     /** @type {Set<string>} */
     let orchestrated = new Set();
+    /** `outbox.list` rows of the actions that are open, for tile fields and the footer. */
     /** @type {any[]} */
-    let outbox = [];
+    let actions = [];
+    /** The message of a failed `outbox.list`, shown in the Outbox footer. */
+    /** @type {string | null} */
+    let actionsError = null;
+    /** @type {Map<string, any>} */
+    let questions = new Map();
+    /** The For your attention row: open, and the item keys of the last draw. */
+    let attention = {
+      open: false,
+      /** @type {Set<string> | null} */
+      seen: /** @type {Set<string> | null} */ (null),
+    };
+    /** Open the row and scroll to it after the next draw (`#/board?attention=1`). */
+    let focusRow = route.query.attention === "1";
 
     const switcher = h("nav", {
       class: "px-switcher",
@@ -136,8 +156,8 @@ export const boardView = {
     const serverFiltered = () => Object.keys(boardArgs(filters)).length > 0;
 
     /**
-     * A `board.show` reply with the Inbox column in front and the Outbox
-     * column at the end, whether or not it had them already.
+     * A `board.show` reply with the For your attention row first and the
+     * Inbox column at the top of the first row, whether or not it had them.
      * @param {Reply} reply
      * @returns {Reply}
      */
@@ -145,15 +165,39 @@ export const boardView = {
       ...reply,
       result: {
         ...reply.result,
-        layout: layoutColumns(reply.result, inbox, outboxCards(outbox)),
+        layout: layoutColumns(
+          reply.result,
+          inbox,
+          attentionCards(reply.result?.needs_you ?? [], {
+            actions,
+            messages: questions,
+            nowIso: new Date().toISOString(),
+          }),
+          actionsError
+            ? { review: 0, sending: 0, error: actionsError }
+            : outboxFooter(actions),
+        ),
       },
     });
 
-    async function loadOutbox() {
-      outbox = await ctx.api
-        .read("outbox.list", { state: ["submitted", "failed"], limit: 500 })
-        .then((r) => r.result.items)
-        .catch(() => []);
+    /**
+     * The action rows the tiles and the footer use. A failure is kept and
+     * shown in the Outbox footer; the tiles come from `needs_you` and stay.
+     */
+    async function loadActions() {
+      try {
+        const r = await ctx.api.read("outbox.list", {
+          state: ["submitted", "sending", "failed"],
+          limit: 500,
+        });
+        actions = r.result.items;
+        actionsError = null;
+      } catch (err) {
+        actions = [];
+        actionsError = err instanceof Error ? err.message : String(err);
+      }
+      // The asker and job of a question tile; the tile reads without them.
+      questions = await readQuestions(ctx.api).catch(() => new Map());
     }
 
     async function loadInbox() {
@@ -202,7 +246,7 @@ export const boardView = {
           ? ctx.api.read("board.show", boardArgs(filters))
           : ctx.board(),
         loadInbox(),
-        loadOutbox(),
+        loadActions(),
         loadWork(),
         loadHealth(),
       ]);
@@ -590,6 +634,8 @@ export const boardView = {
           "data-orchestrated": orchestrated.has(slug(String(c.id))) ? "" : null,
           "data-pending": c.pending ? "" : null,
           "data-attention": c.attention ? "" : null,
+          "data-severity": c.severity ?? null,
+          "data-testid": c.item ? `attention-${c.item.kind}` : null,
           draggable:
             narrow() || offline() || !/^(job|inbox):/.test(c.id)
               ? "false"
@@ -620,9 +666,11 @@ export const boardView = {
             type: "button",
             class: "px-tile",
             onclick: () => {
-              location.hash = String(c.id).startsWith("action:")
-                ? `#/action/${encodeURIComponent(String(c.id).slice(7))}`
-                : `#/card/${encodeURIComponent(c.id).replace(/%3A/gi, ":")}`;
+              location.hash = c.item
+                ? attentionRoute(c.item)
+                : String(c.id).startsWith("action:")
+                  ? `#/action/${encodeURIComponent(String(c.id).slice(7))}`
+                  : `#/card/${encodeURIComponent(c.id).replace(/%3A/gi, ":")}`;
             },
           },
           ...tileContent(c, Date.now()),
@@ -644,6 +692,17 @@ export const boardView = {
               "⋯",
             ),
         triageRow(ctx, c, col, afterTriage),
+        c.item
+          ? h(
+              "div",
+              { class: "px-tile-actions" },
+              attentionControls(
+                c.item,
+                ctx,
+                () => void ctx.board().catch(() => {}),
+              ),
+            )
+          : null,
       );
       return li;
     };
@@ -741,12 +800,35 @@ export const boardView = {
               col.id === "outbox" ? "Nothing waiting" : "Nothing here",
             )
           : null,
+        /** @type {any} */ (col).footer
+          ? attentionFooter(/** @type {any} */ (col).footer)
+          : null,
       );
     };
+
+    /** @param {{ review: number, sending: number, error?: string }} f */
+    const attentionFooter = (f) =>
+      f.error
+        ? h(
+            "p",
+            {
+              class: "px-attention-foot px-attention-error",
+              role: "alert",
+              "data-testid": "outbox-footer",
+            },
+            `Could not read the outbox actions: ${f.error}`,
+          )
+        : h(
+            "p",
+            { class: "px-attention-foot", "data-testid": "outbox-footer" },
+            `◔ ${f.review} in review · ◌ ${f.sending} sending · `,
+            h("a", { href: "#/outbox" }, "Outbox history"),
+          );
 
     /** @param {{ id: string, title: string, collapsed: boolean, columns: Column[], cards: number }} g
      * @param {number} index */
     const group = (g, index) => {
+      if (g.id === ATTENTION_ROW) return attentionGroup(g);
       const inner = h(
         "div",
         { class: "px-group-body", id: `px-group-${g.id}` },
@@ -785,13 +867,6 @@ export const boardView = {
           "header",
           { class: "px-group-head" },
           toggle,
-          g.id === "outbox"
-            ? h(
-                "a",
-                { class: "px-group-link", href: "#/outbox" },
-                "Open the Outbox",
-              )
-            : null,
           index === 0 && health.length > 0
             ? h(
                 "span",
@@ -818,9 +893,76 @@ export const boardView = {
       );
     };
 
+    /**
+     * The For your attention row (board.md section 1.2): a bar that is the
+     * only part shown while the row is collapsed, filled when anything
+     * waits, and the Outbox and Needs you sections under it.
+     * @param {{ id: string, title: string, columns: Column[], cards: number }} g
+     */
+    function attentionGroup(g) {
+      const state = attentionSeverity(g.columns.flatMap((c) => c.cards));
+      const inner = h(
+        "div",
+        { class: "px-group-body", id: `px-group-${g.id}` },
+        g.cards > 0 ? g.columns.map(column) : [],
+      );
+      inner.hidden = !attention.open;
+      const toggle = h(
+        "button",
+        {
+          type: "button",
+          class: "px-group-toggle",
+          "aria-expanded": String(attention.open),
+          "aria-controls": inner.id,
+          onclick: () => {
+            if (g.cards === 0) return;
+            attention = { ...attention, open: inner.hidden };
+            inner.hidden = !attention.open;
+            toggle.setAttribute("aria-expanded", String(attention.open));
+          },
+        },
+        h("span", { class: "px-chevron", "aria-hidden": "true" }),
+        h("span", { class: "px-group-title" }, "⚑ For your attention"),
+        g.cards > 0
+          ? h("span", { class: "px-group-count" }, String(g.cards))
+          : h("span", { class: "px-group-count" }, "· Nothing needs you"),
+      );
+      return h(
+        "section",
+        {
+          class: "px-group px-attention",
+          "data-group": g.id,
+          "aria-label": "For your attention",
+        },
+        h(
+          "header",
+          {
+            class: "px-group-head px-attention-bar",
+            "data-state": state,
+            "data-testid": "attention-bar",
+          },
+          toggle,
+          h(
+            "a",
+            { class: "px-group-link", href: "#/outbox" },
+            "Outbox history",
+          ),
+        ),
+        inner,
+      );
+    }
+
+    /** @returns {Column[]} The columns the phone switcher lists. */
+    const switchable = () =>
+      columns().filter(
+        (c) =>
+          c.kind !== "attention" ||
+          columns().some((x) => x.kind === "attention" && x.cards.length > 0),
+      );
+
     function renderSwitcher() {
       switcher.replaceChildren(
-        ...columns().map((col) =>
+        ...switchable().map((col) =>
           h(
             "button",
             {
@@ -840,19 +982,34 @@ export const boardView = {
     const screen = ctx.screen({
       container: body,
       load,
-      isEmpty: (r) =>
-        !serverFiltered() &&
-        !filters.needs &&
-        !filters.pending &&
-        !hasCards(r.layout ?? []),
-      emptyText: EMPTY_BOARD,
+      // The For your attention row is drawn even on an empty board.
       render: (r) => {
         /** @type {Column[]} */
         const cols = shownColumns(r.layout ?? [], filters);
         noteIncoming(r.layout ?? []);
+        const keys = cols
+          .filter((c) => c.kind === "attention")
+          .flatMap((c) =>
+            c.cards.map((/** @type {any} */ card) => String(card.key)),
+          );
+        attention = attentionState(attention, keys);
+        if (focusRow) {
+          focusRow = false;
+          attention = { ...attention, open: keys.length > 0 };
+          ctx.replaceHash("#/board");
+          queueMicrotask(() =>
+            body
+              .querySelector('[data-group="attention"]')
+              ?.scrollIntoView?.({ block: "start" }),
+          );
+        }
         if (!cols.some((c) => c.id === current)) {
           current =
-            (cols.find((c) => c.cards.length > 0) ?? cols[0])?.id ?? null;
+            (
+              cols.find((c) => c.cards.length > 0) ??
+              cols.find((c) => c.kind !== "attention") ??
+              cols[0]
+            )?.id ?? null;
         }
         queueMicrotask(() => {
           void hydrateLinks(body, async (refs) => {
@@ -870,7 +1027,24 @@ export const boardView = {
             focusTile(focusId);
           }
         });
-        return groupColumns(cols).map((g, i) => group(g, i));
+        const groups = groupColumns(cols);
+        const empty =
+          !serverFiltered() &&
+          !filters.needs &&
+          !filters.pending &&
+          !hasCards(cols.filter((c) => c.kind !== "attention"));
+        if (empty) {
+          return [
+            ...groups
+              .filter((g) => g.id === ATTENTION_ROW)
+              .map((g) => group(g, 0)),
+            h("p", { class: "px-empty" }, EMPTY_BOARD),
+          ];
+        }
+        // The health strip belongs to the first row after the attention row.
+        return groups.map((g, i) =>
+          group(g, g.id === ATTENTION_ROW ? i : i - 1),
+        );
       },
     });
     /** @param {Reply} reply */
@@ -917,8 +1091,12 @@ export const boardView = {
             if (last && !dragging) screen.apply(last);
           });
         }
-        if (events.some((e) => e.type === "action.state")) {
-          void loadOutbox().then(() => {
+        if (
+          events.some(
+            (e) => e.type === "action.state" || e.type.startsWith("message."),
+          )
+        ) {
+          void loadActions().then(() => {
             if (last && !dragging) screen.apply(withInbox(last));
           });
         }

@@ -18,6 +18,11 @@
   --px-danger: #b3261e;
   --px-info: #1f5fbf;
   --px-focus: #1f5fbf;
+  /* The For your attention bar while anything waits (ux/board.md 1.2). */
+  --px-attn-bg: #f2c14e;
+  --px-attn-ink: #1d1d1b;
+  --px-attn-error-bg: var(--px-danger);
+  --px-attn-error-ink: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -36,6 +41,10 @@
     --px-danger: #f49ea5;
     --px-info: #88c0d0;
     --px-focus: #88c0d0;
+    --px-attn-bg: #ebcb8b;
+    --px-attn-ink: #2e3440;
+    --px-attn-error-bg: var(--px-danger);
+    --px-attn-error-ink: #2e3440;
   }
 }
 :root[data-theme="dark"] {
@@ -54,4 +63,8 @@
   --px-danger: #f49ea5;
   --px-info: #88c0d0;
   --px-focus: #88c0d0;
+  --px-attn-bg: #ebcb8b;
+  --px-attn-ink: #2e3440;
+  --px-attn-error-bg: var(--px-danger);
+  --px-attn-error-ink: #2e3440;
 }

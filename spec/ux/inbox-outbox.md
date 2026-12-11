@@ -60,12 +60,12 @@ Item text (`summary`, `body`) is drawn inside a bordered box headed "External co
 
 The list's row has Create job…, Dismiss and a `⋯` link to the detail.
 
-## 2. Outbox
+## 2. Outbox history
 
-Route `#/outbox`. Data: `outbox.list {state}`.
+Route `#/outbox`, titled "Outbox history". It is not a header tab: the For your attention row of the Board (`board.md` §1.2.1) holds what waits for the user and links here from its bar and the Outbox footer; `g o` also opens it. Data: `outbox.list {state}`.
 
 ```
-┌ Outbox   [Open 3] [Sent] [Closed]                                           ┐
+┌ Outbox history   [Open 3] [Sent] [Closed]                                   ┐
 ├─────────────────────────────────────────────────────────────────────────────┤
 │ 3W1Z6Y0D  github pr.create   Open the PR for the Node 22 upgrade            │
 │         example-org/app  feature/node22 → main   node22   submitted · ask   │
@@ -212,7 +212,7 @@ UX-inbox-outbox-01. Given an empty New tab, then it reads "Nothing new. Polls la
 UX-inbox-outbox-02. Given an inbox item, then its summary and body are drawn inside the box headed "External content from <source>".
 UX-inbox-outbox-03. Given Dismiss, then `inbox.dismiss` is called with no confirm, and Undo within 6 s calls `inbox.restore`.
 UX-inbox-outbox-04. Given Link to job, then `inbox.accept {id, job}` is called with the picked job.
-UX-inbox-outbox-05. Given actions in every state, then Open, Sent and Closed hold the states of §2 (no `draft` in any group), and needs-you rows come first in Open.
+UX-inbox-outbox-05. Given actions in every state, then Open, Sent and Closed of the Outbox history hold the states of §2 (no `draft` in any group), and needs-you rows come first in Open.
 UX-inbox-outbox-06. Given a submitted action, then the approval view shows every target field as text, the exact content (after choosing Exact) with line numbers, and the hash as 6 and 4 characters with a Copy button.
 UX-inbox-outbox-07. Given `canonical` whose SHA-256 differs from `content_sha256`, or whose parsed content differs from what is rendered, then the hash line reads "✕ Content could not be verified. Reload." and Approve stays disabled.
 UX-inbox-outbox-08. Given content over 200,000 characters, then Approve stays disabled until "Load all" is used.
@@ -223,9 +223,9 @@ UX-inbox-outbox-12. Given Edit and Save on a `submitted` action, then the view w
 UX-inbox-outbox-13. Given an outlet with `chat_approval: true`, then the policy part says chat approval is on; given an approval `via: chat`, then the words are quoted with "These words were reported by an agent; Plexus did not see you type them."
 UX-inbox-outbox-14. Given each mode indicator situation of §3.4, then the row and the view show its text.
 UX-inbox-outbox-15. Given "Save and send" under an `auto` mode, then a confirm "This outlet sends without approval. Send now?" shows first.
-UX-inbox-outbox-16. Given Review on a row of the Outbox list, then the approval view opens as a popup over the list with its heading as the popup title, and closing it returns to `#/outbox`.
+UX-inbox-outbox-16. Given Review on a row of the Outbox history, then the approval view opens as a popup over the list with its heading as the popup title, and closing it returns to `#/outbox`.
 UX-inbox-outbox-17. Given a direct link `#/action/<id>`, then the popup shows over the Board; given Discard confirmed, then the popup closes and the hash is `#/board`.
 UX-inbox-outbox-18. Given string content with Markdown, raw HTML and an unsafe link, then Rendered shows headings, emphasis, code and lists, shows the HTML as text, links only the `http(s)` URL and wraps long words; given Exact, then the source lines show with line numbers and the hash still verifies.
 UX-inbox-outbox-19. Given JSON content, then Rendered shows each field's key, its string value as Markdown, and any other value as indented JSON.
 UX-inbox-outbox-20. Given a Jira comment whose stored content is an ADF document and whose preview has a title, a label, a URL and `text` with a heading, a list and a link, then the Preview shows the title and the label linked to the URL, Rendered shows the heading, the list items and the link from `text` and no JSON, and Exact shows the stored content.
-UX-inbox-outbox-21. Given a `draft`, a `submitted` and a `failed` action, then the header Outbox count is 2 and asks `outbox.list` for `submitted`, `sending` and `failed`, and no screen row shows the draft.
+UX-inbox-outbox-21. Given a `draft`, a `submitted` and a `failed` action, then the For your attention row's `outbox.list` read asks for `submitted`, `sending` and `failed`, the Outbox history's Open group lists the `submitted` and `failed` actions only, and no screen row shows the draft.

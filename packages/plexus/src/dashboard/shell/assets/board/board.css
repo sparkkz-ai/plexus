@@ -294,3 +294,76 @@
   border-color: var(--px-accent);
   color: var(--px-accent);
 }
+
+/* The For your attention row (ux/board.md section 1.2). The bar is the part
+   that shows when the row is collapsed; it is filled while anything waits. */
+.px-attention-bar {
+  border: 1px solid transparent;
+}
+.px-attention-bar[data-state="warn"] {
+  background: var(--px-attn-bg);
+  color: var(--px-attn-ink);
+  font-weight: 600;
+}
+.px-attention-bar[data-state="error"] {
+  background: var(--px-attn-error-bg);
+  color: var(--px-attn-error-ink);
+  font-weight: 600;
+}
+.px-attention-bar[data-state="warn"] *,
+.px-attention-bar[data-state="error"] *,
+.px-attention-bar[data-state="warn"] .px-chevron::before,
+.px-attention-bar[data-state="error"] .px-chevron::before {
+  color: inherit;
+}
+.px-attention-bar .px-group-link {
+  text-decoration: underline;
+}
+.px-tile-actions > button,
+.px-tile-actions > a {
+  display: inline-flex;
+  align-items: center;
+  font: inherit;
+  font-size: 12px;
+  color: var(--px-ink);
+  background: var(--px-card);
+  border: 1px solid var(--px-line);
+  border-radius: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.px-attention-foot {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--px-muted);
+}
+.px-attention-error {
+  color: var(--px-danger);
+}
+.px-tile-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.px-attention-command {
+  margin: 6px 0;
+  padding: 6px 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--px-surface);
+  border-radius: 6px;
+}
+.px-column li[data-attention][data-severity="error"] {
+  border-left-color: var(--px-danger);
+}
+@media (max-width: 639px) {
+  .px-attention .px-group-head {
+    display: flex;
+  }
+  .px-attention .px-group-body[hidden] {
+    display: none;
+  }
+}

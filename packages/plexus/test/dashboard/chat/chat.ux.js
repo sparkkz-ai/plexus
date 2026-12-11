@@ -328,7 +328,7 @@ test("ux:UX-sessions-chat-19 Mark all read dismisses the open questions after a 
   assert.deepEqual(calls, ["dismiss Q1", "dismiss Q2", "dismiss Q3", "ack 6"]);
 });
 
-test("ux:UX-sessions-chat-20 Reply on a Needs-you question opens the chat at that question with its reply box focused, fetching it when it is past the loaded pages", {
+test("ux:UX-sessions-chat-20 Reply on a For your attention question tile opens the chat at that question with its reply box focused, fetching it when it is past the loaded pages", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const question = message({ seq: 1207, subject: "Pin the image?" });
@@ -356,9 +356,10 @@ test("ux:UX-sessions-chat-20 Reply on a Needs-you question opens the chat at tha
   });
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/needs-you`);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`${baseUrl}/#/board`);
   await page
-    .getByTestId("needs-you-question")
+    .getByTestId("attention-question")
     .getByRole("button", { name: "Reply" })
     .click();
   const box = page

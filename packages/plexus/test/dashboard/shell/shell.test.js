@@ -95,6 +95,13 @@ test("plan:DB-1a-2 parseRoute reads the hash routes of ux/README.md section 2 an
   assert.equal(parseRoute("#/sessions").name, "sessions");
   assert.equal(parseRoute("#/setup").name, "setup");
   assert.equal(parseRoute("#/needs-you").name, "needs-you");
+  assert.deepEqual(parseRoute("#/attention/01JQ9D0000000000000000000A"), {
+    name: "attention",
+    param: "01JQ9D0000000000000000000A",
+    query: {},
+    unknown: false,
+  });
+  assert.equal(parseRoute("#/board?attention=1").query.attention, "1");
   assert.deepEqual(parseRoute("#/card/job:node22"), {
     name: "card",
     param: "job:node22",

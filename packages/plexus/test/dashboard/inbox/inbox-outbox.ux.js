@@ -398,7 +398,7 @@ test("ux:UX-inbox-outbox-05 Open, Sent and Closed hold the states of section 2, 
   assert.deepEqual(stateCalls().at(-1), ["discarded"]);
 });
 
-test("ux:UX-inbox-outbox-21 the header Outbox count leaves out drafts and no row shows one", {
+test("ux:UX-inbox-outbox-21 the For your attention row reads submitted, sending and failed actions, never drafts, and no row of the Outbox history shows one", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const id = (/** @type {string} */ c) => `01JQ9D000000000000000000${c}`;
@@ -427,17 +427,15 @@ test("ux:UX-inbox-outbox-21 the header Outbox count leaves out drafts and no row
     }),
   ];
   const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/outbox`);
+  await page.goto(`${baseUrl}/#/board`);
   await page.reload();
-  const count = page.locator('.px-count[aria-label="open outbox actions"]');
   await waitFor(
-    async () => (await count.textContent()) === "(2)",
-    "the header Outbox count",
+    () =>
+      list.calls.some((c) => c.state?.join() === "submitted,sending,failed"),
+    "the For your attention row asks for submitted, sending and failed",
   );
-  assert.ok(
-    list.calls.some((c) => c.state?.join() === "submitted,sending,failed"),
-    "the header asks for submitted, sending and failed",
-  );
+  assert.equal(await page.locator(".px-tabs a").count(), 3, "no Outbox tab");
+  await page.goto(`${baseUrl}/#/outbox`);
   assert.ok(list.calls.every((c) => !c.state?.includes("draft")));
   await page.locator("[data-action-row]").first().waitFor();
   const rows = await page

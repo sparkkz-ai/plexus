@@ -2,7 +2,8 @@
 // "Untrusted text"). It builds DOM nodes and sets all text as text, so raw
 // HTML is shown as typed and never parsed. It covers paragraphs, headings,
 // lists, fenced code, `code`, **strong**, *em*, http(s) and mailto links, and
-// links `job:<id>` and `action:<id>` to the card popup and approval view.
+// links `job:<id>`, `action:<id>` and `question:<id>` to the card popup, approval view
+// and attention popup.
 
 import { h } from "../dom.js";
 
@@ -19,7 +20,7 @@ const BULLET = /^\s*[-*+]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
 const HEADING = /^#{1,6}\s+(.*)$/;
 const INLINE =
-  /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\(([^)\s]+)\)|\b(job:[a-z0-9][a-z0-9-]{0,62})|\b(action:[0-9A-HJKMNP-TV-Z]{26})/g;
+  /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\(([^)\s]+)\)|\b(job:[a-z0-9][a-z0-9-]{0,62})|\b(action:[0-9A-HJKMNP-TV-Z]{26})|\b(question:[0-9A-HJKMNP-TV-Z]{26})/g;
 const SAFE_URL = /^(?:https?:|mailto:)/i;
 
 /**
@@ -103,7 +104,7 @@ export function parseInline(text) {
     const index = /** @type {number} */ (match.index);
     addText(text.slice(at, index));
     at = index + match[0].length;
-    const [all, code, strong, em, label, url, job, action] = match;
+    const [all, code, strong, em, label, url, job, action, question] = match;
     if (code !== undefined) out.push({ type: "code", text: code });
     else if (strong !== undefined) out.push({ type: "strong", text: strong });
     else if (em !== undefined) out.push({ type: "em", text: em });
@@ -113,9 +114,12 @@ export function parseInline(text) {
       else addText(all);
     } else if (job !== undefined) {
       out.push({ type: "ref", text: job, href: `#/card/${job}` });
-    } else {
+    } else if (action !== undefined) {
       const id = action.slice("action:".length);
       out.push({ type: "ref", text: action, href: `#/action/${id}` });
+    } else {
+      const id = question.slice("question:".length);
+      out.push({ type: "ref", text: question, href: `#/attention/${id}` });
     }
   }
   addText(text.slice(at));

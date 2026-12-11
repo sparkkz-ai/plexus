@@ -5,6 +5,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  attentionCards,
+  attentionRoute,
+  attentionSeverity,
+  attentionState,
   boardArgs,
   boardLabels,
   filterHash,
@@ -15,7 +19,7 @@ import {
   labelChange,
   layoutColumns,
   orchestratedJobs,
-  outboxCards,
+  outboxFooter,
   projectOf,
   readFilters,
   shownColumns,
@@ -262,7 +266,9 @@ test("plan:DB-2a-6 labels: the project name, the board's labels, and adding a se
   assert.equal(labelChange(["ci"], "  "), null);
 });
 
-test("ui:layoutColumns tags each section with its row, puts the To triage strip first and the Outbox before the done row", () => {
+const NO_ATTENTION = { outbox: [], needs: [] };
+
+test("ui:layoutColumns tags each section with its row, puts the For your attention row first and the To triage strip at the top of the first board row", () => {
   const section = (/** @type {string} */ id, /** @type {number} */ n) => ({
     id,
     title: id,
@@ -291,18 +297,25 @@ test("ui:layoutColumns tags each section with its row, puts the To triage strip 
       },
     ],
   };
-  const cols = layoutColumns(result, [card("raw")], [card("act")]);
+  const cols = layoutColumns(
+    result,
+    [card("raw")],
+    { outbox: [card("act")], needs: [] },
+    { review: 1, sending: 2 },
+  );
   assert.deepEqual(
     cols.map((c) => [c.row, c.id, c.kind]),
     [
+      ["attention", "outbox", "attention"],
+      ["attention", "needs-you", "attention"],
       ["incoming", "inbox", "inbox"],
       ["incoming", "fyi", "section"],
       ["incoming", "alert", "section"],
       ["todo", "todo", "section"],
-      ["outbox", "outbox", "outbox"],
       ["done", "done", "section"],
     ],
   );
+  assert.deepEqual(cols[0].footer, { review: 1, sending: 2 });
   assert.deepEqual(
     cols.filter((c) => c.newJob).map((c) => c.id),
     ["todo"],
@@ -312,16 +325,18 @@ test("ui:layoutColumns tags each section with its row, puts the To triage strip 
   assert.deepEqual(
     groups.map((g) => [g.id, g.collapsed, g.columns.map((c) => c.id), g.cards]),
     [
+      ["attention", false, ["outbox", "needs-you"], 1],
       ["incoming", false, ["inbox", "fyi", "alert"], 1 + 1 + 2],
       ["todo", false, ["todo"], 3],
-      ["outbox", false, ["outbox"], 1],
       ["done", true, ["done"], 4],
     ],
   );
   assert.deepEqual(
-    layoutColumns({ rows: result.rows.slice(0, 1) }, [], []).map((c) => c.id),
-    ["inbox", "fyi", "alert", "outbox"],
-    "without a done row the Outbox is last",
+    layoutColumns({ rows: result.rows.slice(0, 1) }, [], NO_ATTENTION).map(
+      (c) => c.id,
+    ),
+    ["outbox", "needs-you", "inbox", "fyi", "alert"],
+    "the row is first even on a board without a done row",
   );
 });
 
@@ -384,30 +399,176 @@ test("ui:only live job orchestrator sessions mark their jobs", () => {
   assert.deepEqual([...set], ["a"]);
 });
 
-test("ui:outboxCards keeps the actions that wait for the user and the failed ones, newest first", () => {
-  const action = (/** @type {string} */ id, /** @type {any} */ extra) => ({
-    id,
-    integration: "jira",
-    action: "comment",
-    target: { key: "BF-1" },
-    summary: `Summary ${id}`,
+/** @param {string} kind @param {string | null} id @param {string} [text] */
+const need = (kind, id, text = `${kind} item`) => ({
+  kind,
+  id,
+  text,
+  command: null,
+});
+
+test("ui:attentionCards puts approvals and failed sends in Outbox and the other kinds in Needs you, in order, with action fields from outbox.list", () => {
+  const action = {
+    id: "A1",
+    integration: "github",
+    action: "push",
+    target: { repo: "example-org/app" },
+    job: "plexus-dev",
+    policy: "review",
+    summary: "Push iter/x",
     state: "submitted",
     awaiting: "user",
     preview: null,
-    updated: `2027-03-03T10:0${id}:00Z`,
-    ...extra,
-  });
-  const cards = outboxCards([
-    action("1", {}),
-    action("2", { state: "failed", awaiting: null }),
-    action("3", { awaiting: "reviewer" }),
-    action("4", { state: "sent", awaiting: null }),
-  ]);
-  assert.deepEqual(
-    cards.map((c) => [c.id, c.attention, c.tile]),
+    updated: "2027-03-03T10:00:00Z",
+  };
+  const failed = {
+    ...action,
+    id: "F1",
+    state: "failed",
+    awaiting: null,
+    policy: null,
+    error: { code: "http_error", reason: "boom" },
+  };
+  const cards = attentionCards(
     [
-      ["action:2", "Failed", "jira comment · BF-1"],
-      ["action:1", "Needs you", "jira comment · BF-1"],
+      need("storage", null),
+      need("question", "Q1", "Which branch?"),
+      need("approval", "A1", "Approve github push: Push iter/x"),
+      need("failed_send", "F1"),
+      need("proposal", "P1", "Review proposal p-1: reason"),
+      need(
+        "permission",
+        "M1",
+        "Permission needed: plexus-dev-60: gh run view 1",
+      ),
+      need("approval", "A2"),
+      need("plugin", "jira"),
+      need("failed_delivery", "role:orchestrator"),
+      need("backup", null),
+    ],
+    {
+      actions: [action, failed],
+      messages: new Map([
+        [
+          "Q1",
+          {
+            id: "Q1",
+            from: "session:S1",
+            job: "plexus-dev",
+            subject: "Branch?",
+            created: "2027-03-03T09:00:00Z",
+          },
+        ],
+      ]),
+      nowIso: "2027-03-03T12:00:00Z",
+    },
+  );
+  assert.deepEqual(
+    cards.outbox.map((c) => [c.id, c.attention, c.title]),
+    [
+      ["action:A1", "The reviewer did not decide", "Push iter/x"],
+      ["action:F1", "Failed: http_error", "Push iter/x"],
+      ["action:A2", "Approve", "approval item"],
+    ],
+    "the server's order within the section",
+  );
+  assert.equal(
+    cards.outbox[0].tile,
+    "github push · example-org/app · plexus-dev · policy review",
+  );
+  assert.deepEqual(
+    cards.needs.map((c) => [c.id, c.attention]),
+    [
+      ["permission:M1", "Permission needed"],
+      ["question:Q1", "Question"],
+      ["proposal:P1", "Config proposal"],
+      ["mailbox:role:orchestrator", "Overdue messages"],
+      ["plugin:jira", "Plugin"],
+      ["backup", "Backup"],
+      ["storage", "Storage"],
     ],
   );
+  const [permission, question, proposal] = cards.needs;
+  assert.equal(permission.title, "plexus-dev-60 wants to run:");
+  assert.equal(permission.tile, "gh run view 1");
+  assert.equal(permission.mono, true);
+  assert.equal(question.title, "Branch?");
+  assert.equal(question.tile, "session:S1 · plexus-dev");
+  assert.equal(proposal.title, "p-1: reason");
+  assert.equal(cards.needs[3].severity, "error");
+  assert.equal(question.severity, "warn");
+});
+
+test("ui:attentionCards draws tiles without outbox.list rows", () => {
+  const cards = attentionCards(
+    [
+      need("approval", "A1", "Approve github push: Push"),
+      need("failed_send", "F1"),
+    ],
+    { actions: [], messages: new Map(), nowIso: "2027-03-03T12:00:00Z" },
+  );
+  assert.deepEqual(
+    cards.outbox.map((c) => [c.id, c.attention, c.tile]),
+    [
+      ["action:A1", "Approve", ""],
+      ["action:F1", "Failed: send failed", ""],
+    ],
+  );
+});
+
+test("ui:outboxFooter counts the actions in review and sending, not those waiting for the user", () => {
+  const a = (
+    /** @type {string} */ state,
+    /** @type {string | null} */ awaiting,
+  ) => ({ state, awaiting });
+  assert.deepEqual(
+    outboxFooter([
+      a("submitted", "user"),
+      a("submitted", "reviewer"),
+      a("submitted", "reviewer"),
+      a("sending", null),
+      a("failed", null),
+    ]),
+    { review: 2, sending: 1 },
+  );
+});
+
+test("ui:attentionState opens on a new item key, closes with the last item and keeps a manual choice otherwise", () => {
+  let st = attentionState({ open: false, seen: null }, []);
+  assert.equal(st.open, false, "empty: collapsed");
+  st = attentionState(st, ["question:Q1"]);
+  assert.equal(st.open, true, "a new key opens");
+  st = attentionState({ ...st, open: false }, ["question:Q1"]);
+  assert.equal(st.open, false, "the same keys keep the user's collapse");
+  st = attentionState(st, ["question:Q1", "approval:A1"]);
+  assert.equal(st.open, true, "another key opens it again");
+  st = attentionState(st, ["approval:A1"]);
+  assert.equal(st.open, true, "an item going away does not change it");
+  st = attentionState(st, []);
+  assert.equal(st.open, false, "the last item going collapses it");
+  st = attentionState(st, ["approval:A1"]);
+  assert.equal(st.open, true, "a key seen before the row emptied is new again");
+  assert.equal(attentionState({ open: false, seen: null }, ["x:1"]).open, true);
+});
+
+test("ui:attentionSeverity is error when any card is an error, else warn, idle when empty", () => {
+  assert.equal(attentionSeverity([]), "idle");
+  assert.equal(attentionSeverity([{ severity: "warn" }]), "warn");
+  assert.equal(
+    attentionSeverity([{ severity: "warn" }, { severity: "error" }]),
+    "error",
+  );
+});
+
+test("ui:attentionRoute opens each kind's own popup or view", () => {
+  assert.equal(attentionRoute(need("approval", "A1")), "#/action/A1");
+  assert.equal(attentionRoute(need("failed_send", "A1")), "#/action/A1");
+  assert.equal(attentionRoute(need("question", "Q1")), "#/attention/Q1");
+  assert.equal(attentionRoute(need("permission", "Q1")), "#/attention/Q1");
+  assert.equal(attentionRoute(need("proposal", "p-1")), "#/proposal/p-1");
+  assert.equal(
+    attentionRoute(need("failed_delivery", "role:orchestrator")),
+    "#/mailbox/role%3Aorchestrator",
+  );
+  assert.equal(attentionRoute(need("plugin", "jira")), "#/settings/plugins");
 });
