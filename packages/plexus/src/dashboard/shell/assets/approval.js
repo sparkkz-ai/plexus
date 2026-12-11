@@ -640,36 +640,47 @@ export const approvalView = {
             ),
           ),
         ),
-        a.preview &&
-          h(
-            "div",
-            { class: "px-preview", "data-preview": "" },
-            a.preview.title &&
-              h(
-                "p",
-                { "data-preview-title": "" },
-                h("strong", {}, String(a.preview.title)),
-              ),
-            a.preview.target_label &&
-              h(
-                "p",
-                { "data-preview-label": "" },
-                "Preview: ",
-                a.preview.url
-                  ? safeLink(a.preview.url, String(a.preview.target_label))
-                  : String(a.preview.target_label),
-              ),
-            (a.preview.lines ?? []).map((/** @type {string} */ l) =>
-              h("p", {}, String(l)),
-            ),
-            (a.preview.warnings ?? []).map((/** @type {string} */ w) =>
-              h("p", { class: "px-warn" }, String(w)),
-            ),
-            a.preview.url &&
-              !a.preview.target_label &&
-              h("p", {}, safeLink(a.preview.url)),
-          ),
       );
+
+      /** The integration's preview in plain words, first after the header. */
+      const summaryPart =
+        a.preview &&
+        h(
+          "section",
+          {
+            class: "px-part px-preview",
+            "data-preview": "",
+            "aria-label": "Summary",
+          },
+          a.preview.title &&
+            h(
+              "p",
+              { "data-preview-title": "" },
+              h("strong", {}, String(a.preview.title)),
+            ),
+          a.preview.target_label &&
+            h(
+              "p",
+              { "data-preview-label": "" },
+              a.preview.url
+                ? safeLink(a.preview.url, String(a.preview.target_label))
+                : String(a.preview.target_label),
+            ),
+          (a.preview.lines ?? []).length > 0 &&
+            h(
+              "ul",
+              { class: "px-preview-lines", "data-preview-lines": "" },
+              a.preview.lines.map((/** @type {string} */ l) =>
+                h("li", {}, String(l)),
+              ),
+            ),
+          (a.preview.warnings ?? []).map((/** @type {string} */ w) =>
+            h("p", { class: "px-warn" }, String(w)),
+          ),
+          a.preview.url &&
+            !a.preview.target_label &&
+            h("p", {}, safeLink(a.preview.url)),
+        );
 
       const shown = partial ? text.slice(0, LONG_CONTENT) : text;
       const rendered = contentMode === "rendered";
@@ -932,6 +943,7 @@ export const approvalView = {
           ),
           message &&
             h("p", { class: "px-warn", "data-approval-message": "" }, message),
+          summaryPart,
           indicatorPart,
           policyPart,
           targetPart,

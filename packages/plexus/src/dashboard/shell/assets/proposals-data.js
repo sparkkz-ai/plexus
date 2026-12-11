@@ -187,3 +187,111 @@ export function conflictMessage(details) {
 export function gitCommands(commit) {
   return [`git show ${commit}`, `git revert ${commit}`];
 }
+
+/**
+ * The proposed file as far as its diff shows it: the new side of each hunk.
+ * `whole` is true for a new file, whose one hunk is the whole file; a
+ * changed file's diff holds only the changed lines and three around each.
+ * @param {string} diff
+ * @returns {{ parts: string[], whole: boolean }}
+ */
+export function proposedText(diff) {
+  /** @type {string[][]} */
+  const parts = [];
+  let whole = false;
+  for (const r of diffRows(diff)) {
+    if (r.kind === "hunk") {
+      if (parts.length === 0) whole = /^@@ -0,0 /.test(r.text);
+      parts.push([]);
+    } else if (r.kind !== "del") {
+      parts.at(-1)?.push(r.text);
+    }
+  }
+  return {
+    parts: parts.map((p) => p.join("\n")),
+    whole: whole && parts.length === 1,
+  };
+}
+
+/**
+ * Front matter and body of a Markdown file; `front` is null without one.
+ * @param {string} text
+ */
+export function splitFrontMatter(text) {
+  const m = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text);
+  return m
+    ? { front: m[1], body: text.slice(m[0].length) }
+    : { front: null, body: text };
+}
+
+/**
+ * The roles a fragment's front matter names, `roles: [a, b]` or a list.
+ * @param {string | null} front
+ * @returns {string[]}
+ */
+export function frontRoles(front) {
+  if (!front) return [];
+  const inline = /^roles:\s*\[([^\]]*)\]\s*$/m.exec(front);
+  if (inline) {
+    return inline[1]
+      .split(",")
+      .map((s) => s.trim().replace(/^["']|["']$/g, ""))
+      .filter(Boolean);
+  }
+  const block = /^roles:\s*\n((?:[ \t]*-[^\n]*(?:\n|$))+)/m.exec(front);
+  if (!block) return [];
+  return block[1]
+    .split("\n")
+    .map((l) =>
+      l
+        .replace(/^[ \t]*-\s*/, "")
+        .trim()
+        .replace(/^["']|["']$/g, ""),
+    )
+    .filter(Boolean);
+}
+
+/**
+ * What a config file is, in plain words, from its path (data spec, config
+ * folder layout).
+ * @param {string} path
+ */
+export function fileKind(path) {
+  /** @type {[RegExp, (m: RegExpExecArray) => string][]} */
+  const kinds = [
+    [/^plexus\.yaml$/, () => "Main configuration (plexus.yaml)"],
+    [/^config\/settings\.yaml$/, () => "Settings"],
+    [/^config\/profile\.md$/, () => "Your profile"],
+    [/^custom\/ui\/tokens\.css$/, () => "Dashboard colours"],
+    [/^custom\/skills\/([^/]+)\/SKILL\.md$/, (m) => `Skill ${m[1]}`],
+    [/^custom\/fragments\/([^/]+)\.md$/, (m) => `Role fragment ${m[1]}`],
+    [
+      /^custom\/overlays\/([^/]+?)s\/([^/]+)\.md$/,
+      (m) => `Overlay of ${m[1]} ${m[2]}`,
+    ],
+    [/^custom\/job-types\/([^/]+)\.yaml$/, (m) => `Job type ${m[1]}`],
+  ];
+  for (const [re, name] of kinds) {
+    const m = re.exec(path);
+    if (m) return name(m);
+  }
+  return path;
+}
+
+/**
+ * One plain line per file for the top of the proposal view: what the file
+ * is, the roles a fragment applies to, and whether it is new or changed.
+ * @param {Pick<ProposalFile, "path" | "change" | "diff">} f
+ */
+export function fileSummary(f) {
+  const roles = /^custom\/fragments\//.test(f.path)
+    ? frontRoles(splitFrontMatter(proposedText(f.diff).parts[0] ?? "").front)
+    : [];
+  const forRoles = roles.length
+    ? `, for ${roles.length === 1 ? "role" : "roles"} ${roles.join(", ")}`
+    : "";
+  return `${fileKind(f.path)}${forRoles}: ${f.change === "add" ? "new file" : "changed"}`;
+}
+
+/** Whether a file reads as Markdown in the Rendered tab. @param {string} path */
+export const isMarkdown = (path) => /\.md$/i.test(path);

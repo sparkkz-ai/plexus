@@ -308,6 +308,9 @@ test("ux:UX-proposals-03 plexus.yaml is the first file block, marked protected w
   const view = page.locator(`[data-proposal="${fake.f.prot.id}"]`);
   const blocks = view.locator("[data-file]");
   await blocks.first().waitFor();
+  // The view opens on Rendered (UX-proposals-12); the diffs are under Changes.
+  await view.getByRole("tab", { name: "Changes" }).click();
+  await view.locator("[data-diff-line]").first().waitFor();
   assert.deepEqual(
     await blocks.evaluateAll((els) =>
       els.map((e) => e.getAttribute("data-file")),
@@ -642,4 +645,117 @@ test("ux:UX-proposals-11 a direct link opens the popup over the Board, and Rejec
   await dialog.getByRole("button", { name: "Reject", exact: true }).click();
   await popup.waitFor({ state: "detached", timeout: 10000 });
   assert.equal(await page.evaluate(() => location.hash), "#/board");
+});
+
+const LONG_LINE = `The worker reads the brief, ${"keeps the card current and ".repeat(12)}reports.`;
+
+const FRAGMENT_FILE = {
+  path: "custom/fragments/sdlc-on-plexus.md",
+  change: "add",
+  sha256: "4".repeat(64),
+  base_sha256: null,
+  diff: [
+    "--- /dev/null",
+    "+++ b/custom/fragments/sdlc-on-plexus.md",
+    "@@ -0,0 +1,9 @@",
+    "+---",
+    "+roles: [worker, job_orchestrator]",
+    "+---",
+    "+## Where stages run",
+    "+",
+    "+- Research goes to workers.",
+    "+- See [the guide](https://example.com/guide).",
+    "+",
+    `+${LONG_LINE}`,
+    "",
+  ].join("\n"),
+};
+
+test("ux:UX-proposals-12 the view opens on Rendered with the reason and files in plain words; Changes shows the diff wrapped", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = proposalServer();
+  const p = proposal("G", {
+    name: "sdlc-on-plexus",
+    reason: "Add the bankfeeds-sdlc on Plexus fragment",
+    files: [FRAGMENT_FILE, YAML_FILE],
+    tier: "protected",
+  });
+  fake.items.push(p);
+  const ux = await open(t, fake);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.setViewportSize({ width: 640, height: 640 });
+  await page.goto(`${baseUrl}/#/proposal/${p.id}?window=1`);
+  const view = page.locator(`[data-proposal="${p.id}"]`);
+  await view.locator("[data-file]").first().waitFor();
+
+  // The reason and each file in plain words, at the top.
+  assert.equal(await text(view.locator("h1")), p.reason);
+  assert.deepEqual(
+    await view
+      .locator("[data-proposal-summary] li")
+      .evaluateAll((els) => els.map((e) => e.textContent)),
+    [
+      "Main configuration (plexus.yaml): changed",
+      "Role fragment sdlc-on-plexus, for roles worker, job_orchestrator: new file",
+    ],
+  );
+
+  // Rendered: the fragment as it will read, with its front matter as text.
+  const rendered = view.getByRole("tab", { name: "Rendered" });
+  assert.equal(await rendered.getAttribute("aria-selected"), "true");
+  const fragment = view.locator(`[data-file="${FRAGMENT_FILE.path}"]`);
+  const md = fragment.locator("[data-proposed] .px-md");
+  await md.waitFor();
+  assert.equal(
+    await md.locator("strong", { hasText: "Where stages run" }).count(),
+    1,
+  );
+  assert.deepEqual(
+    await md.locator("li").evaluateAll((els) => els.map((e) => e.textContent)),
+    ["Research goes to workers.", "See the guide."],
+  );
+  assert.equal(
+    await md.locator("a", { hasText: "the guide" }).getAttribute("href"),
+    "https://example.com/guide",
+  );
+  assert.match(
+    await text(fragment.locator("[data-proposed] pre")),
+    /roles: \[worker, job_orchestrator\]/,
+  );
+  assert.equal(await fragment.locator("[data-diff-line]").count(), 0);
+  // A changed file shows only its changed parts and says so.
+  const yaml = view.locator('[data-file="plexus.yaml"] [data-proposed]');
+  assert.match(await text(yaml), /Only the changed parts/);
+  assert.match(await text(yaml), /mode: auto/);
+  assert.doesNotMatch(await text(yaml), /mode: ask/);
+
+  // Changes: the diff, its long line wrapped inside the window.
+  await view.getByRole("tab", { name: "Changes" }).click();
+  const long = fragment.locator("[data-diff-line]", { hasText: "reports." });
+  await long.waitFor();
+  const box = await long.evaluate((el) => {
+    const text = /** @type {HTMLElement} */ (el.querySelector(".px-diff-text"));
+    return {
+      lineHeight: parseFloat(getComputedStyle(text).lineHeight) || 16,
+      height: text.getBoundingClientRect().height,
+      right: el.getBoundingClientRect().right,
+      scroll: document.scrollingElement?.scrollWidth ?? 0,
+      width: document.documentElement.clientWidth,
+    };
+  });
+  assert.ok(
+    box.height > box.lineHeight * 1.5,
+    `wrapped: ${JSON.stringify(box)}`,
+  );
+  assert.ok(
+    box.right <= box.width,
+    `inside the window: ${JSON.stringify(box)}`,
+  );
+  assert.ok(
+    box.scroll <= box.width,
+    `no sideways scroll: ${JSON.stringify(box)}`,
+  );
+  assert.equal(await fragment.locator("[data-proposed]").count(), 0);
 });

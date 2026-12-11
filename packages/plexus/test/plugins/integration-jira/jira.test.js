@@ -1223,6 +1223,19 @@ test("behaviour:JIRA-SEND-07 Data Center writes text to API 2 and refuses ADF", 
   }
 });
 
+/** ABC-12's editmeta with the option values of Taxonomy of Demand. */
+const EDITMETA_NAMED = (() => {
+  const recorded = RECORDED.find(
+    (/** @type {any} */ i) => i.request.url === `${API}/issue/ABC-12/editmeta`,
+  );
+  const copy = structuredClone(recorded);
+  copy.response.body.fields.customfield_14038.allowedValues = [
+    { id: "10122", value: "Keep the lights on" },
+    { id: "10123", value: "Feature work" },
+  ];
+  return copy;
+})();
+
 test("behaviour:JIRA-SEND-08 preview describes each action and only reads", async (t) => {
   const issue = RECORDED.find(
     (/** @type {any} */ i) => i.request.url === issueUrl("ABC-12"),
@@ -1233,9 +1246,14 @@ test("behaviour:JIRA-SEND-08 preview describes each action and only reads", asyn
   const def3 = RECORDED.find(
     (/** @type {any} */ i) => i.request.url === issueUrl("DEF-3"),
   );
+  const abc1 = RECORDED.find(
+    (/** @type {any} */ i) => i.request.url === issueUrl("ABC-1"),
+  );
   const { plugin, ctx, requests } = await cloud(t, [
     issue,
+    EDITMETA_NAMED,
     issue,
+    abc1,
     issue,
     TRANSITIONS,
     linkType,
@@ -1261,12 +1279,20 @@ test("behaviour:JIRA-SEND-08 preview describes each action and only reads", asyn
   const edit = await preview(
     "issue.edit",
     { key: "ABC-12" },
-    { labels: ["ci"], fields: { customfield_14038: { id: "10123" } } },
+    {
+      labels: ["ci"],
+      fields: {
+        customfield_14038: { id: "10123" },
+        customfield_13400: "3f2a-team",
+      },
+    },
   );
-  assert.equal(edit.title, "Edit ABC-12: labels, customfield_14038");
+  // Custom fields by name, an option by its value (editmeta), a team id as it is.
+  assert.equal(edit.title, "Edit ABC-12: labels, Taxonomy of Demand, Team");
   assert.deepEqual(edit.lines, [
     "Labels: ci",
-    'customfield_14038: {"id":"10123"}',
+    "Taxonomy of Demand: Feature work",
+    "Team: 3f2a-team",
   ]);
   const create = await preview(
     "issue.create",
@@ -1278,6 +1304,9 @@ test("behaviour:JIRA-SEND-08 preview describes each action and only reads", asyn
     target_label: "ABC Task under ABC-1",
     url: "https://tracker.example.com/browse/ABC-1",
     lines: [
+      "Project: ABC",
+      "Issue type: Task",
+      "Parent: ABC-1: CI upgrades",
       "Summary: Pin Node",
       "Description: 1 line, shown as the text",
       "Assignee: abc",

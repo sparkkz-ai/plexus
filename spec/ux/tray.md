@@ -60,7 +60,7 @@ The tray does not restart a stopped or crashed server by itself. The user choose
 | Status line | never (label) | — | `/health` |
 | Needs you ▸ | Running and items exist | Submenu, one entry per item, at most 10, then "All in dashboard…", which opens the Board with the For your attention row expanded (`#/needs-you`, which redirects to `#/board?attention=1`) | `board.show` |
 | Needs-you entry `approval`, `failed_send` | — | Opens the approval window (§4) | `outbox.show` |
-| Needs-you entry `proposal` | — | Opens the proposal window (§5) | `config.listProposals {id}` |
+| Needs-you entry `proposal` | — | Opens the proposal window (§5), or, while the app window is open, the proposal as a popup in it (§5) | `config.listProposals {id}` |
 | Other needs-you entry (`failed_delivery`, `question`, `permission`, `backup`, `storage`, `plugin`) | — | Opens the dashboard's For your attention row, `#/needs-you` (`README.md` §3.1), which redirects to `#/board?attention=1`, where the tile has its action. Without window support, `approval`, `failed_send` and `proposal` open their dashboard routes | `auth.pairingLink`, then the browser |
 | Open dashboard | Running | Gets a fresh one-time link and opens it in the default browser | `auth.pairingLink` |
 | Open in app window | Running | Opens, or brings to the front, one tray window that loads the dashboard URL `http://127.0.0.1:<port>/`. It is signed in with the tray's user credential, not a pairing link: the main process adds `Authorization: Bearer <user token>` and `X-Plexus-Client: tray` to the window's requests to that origin (API `http.md` H5), so approvals made in it are recorded `via: tray`. The token never reaches the window's page. A 401 shows the Not signed in state | — |
@@ -100,41 +100,46 @@ A small window that shows one action and approves or rejects it with one click. 
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-- Size 560 × 640 px, resizable, minimum 420 × 480. Content scrolls inside its block.
+- Size 560 × 640 px, resizable, minimum 420 × 480, centred on the display the pointer is on (the one the menu or notification was used on); when the display cannot be read, the OS places it. Content scrolls inside its block.
 - Approve and send is disabled until the hash check of `inbox-outbox.md` §3.3 passes. It is not the default button: Enter does not approve. Focus starts on the content block.
 - Approve calls `outbox.approve {id, content_sha256, note?}`; Reject asks for a note and calls `outbox.reject {id, note}`. On success the window closes and a notification confirms "Sent: <summary>" when the send finishes, or "Send failed: <reason>" when it fails.
 - If the action leaves `submitted` while the window is open (approved elsewhere, edited, rejected by the reviewer, discarded), the window replaces its buttons with the new state and "Changed elsewhere. [Open in dashboard]".
 - A `conflict` result reloads the window with "The content changed. Review it again."
 - Content over 200,000 characters is not shown in the window: it shows "This action is too long to review here." with Open in dashboard only.
 - Edit and Discard are not offered in the tray; Open in dashboard opens the approval view, where they are.
+- Open in dashboard shows the route in the app window (§3, Open in app window): an open app window changes its hash, so the view opens as a popup over the screen it shows, and is brought to the front; without one, the app window opens at the route. The approval or proposal window that handed it over then closes. The tray cannot reach a dashboard open in a browser.
 - A `failed` action opens the window in its failed state: the error and Open in dashboard. Retry is in the dashboard.
 
 ## 5. Proposal window
 
-A small window that shows one config proposal and applies or rejects it. It uses `config.listProposals {id}` and follows the proposal view (`proposals.md` §2).
+A small window that shows one config proposal and applies or rejects it. It uses `config.listProposals {id}` and follows the proposal view (`proposals.md` §2): the reason, the files changed in plain words, and the Rendered and Changes tabs. While the app window (§3) is open, the tray opens no proposal window: it shows `#/proposal/<id>` in the app window, as a popup over the screen it shows, and brings it to the front (a proposal window already open for that proposal closes).
 
 ```
 ┌ Config proposal ────────────────────────────────────────────────┐
 │ Add a release-notes skill                                       │
 │ release-notes-skill · ASK · job node22 · run 3                  │
-├ custom/skills/release-notes/SKILL.md · add · custom ────────────┤
-│  1 + ---                                                ▲       │
-│  2 + name: release-notes                                ▼       │
+│  • Main configuration (plexus.yaml): changed                    │
+│  • Skill release-notes: new file                                │
+│ [Rendered] [Changes]                                            │
 ├ plexus.yaml · modify · protected ───────────────────────────────┤
 │ Always needs your approval.                                     │
 │ 14 -     mode: ask                                              │
 │ 14 +     mode: auto                                             │
+├ custom/skills/release-notes/SKILL.md · add · custom ────────────┤
+│  1 + ---                                                ▲       │
+│  2 + name: release-notes                                ▼       │
 ├─────────────────────────────────────────────────────────────────┤
 │ SHA-256 9d2f6a…6a49                                             │
 │ [Open in dashboard]                    [Reject…]  [Apply]       │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-- Size 640 × 640 px, resizable, minimum 480 × 480. Each file's diff scrolls inside its block.
-- Apply is not the default button: Enter does not apply. Focus starts on the first diff. For a proposal with a protected file, Apply opens the confirm of `proposals.md` §2.1.
+- Size 640 × 640 px, resizable, minimum 480 × 480, centred on the display the pointer is on, as in §4. Long diff lines wrap; each file's block scrolls only up and down.
+- Apply is not the default button: Enter does not apply. Focus starts on the first file block. For a proposal with a protected file, Apply opens the confirm of `proposals.md` §2.1.
 - Apply calls `config.applyProposal {id, confirm: sha256}`; Reject asks for a note and calls `config.rejectProposal {id, note}`. On success the window closes and a notification confirms "Applied: <summary>" or "Rejected: <summary>".
 - If the proposal leaves `proposed` while the window is open, or a `conflict` comes back, the window shows the new state or the `conflict` text of `proposals.md` §2.1, with Open in dashboard.
 - Diffs over 200,000 characters in total are not shown in the window: it shows "This proposal is too long to review here." with Open in dashboard only.
+- Open in dashboard works as in §4.
 
 ## 6. Stop, crash and start
 
@@ -216,3 +221,4 @@ UX-tray-14. Given a quit by the menu, a signal, Electron's `before-quit` or a sy
 UX-tray-15. Given a quit request that did not come from the menu or a system shutdown, then the tray exits with code 75; given the menu Quit or a system shutdown, then it exits 0.
 UX-tray-16. Given the launchd template, then it runs the app's own executable, restarts on a non-zero exit only, and throttles the restart to 30 seconds.
 UX-tray-17. Given each server state, the needs-you flag and the theme, then the icon is a distinct image: the left dot follows the server (green, amber, grey, red), the right dot is dim or orange, sizes and PNG are right at 1x, 2x and 3x, and macOS always uses the light-on-dark icon.
+UX-tray-18. Given no app window, then a proposal opens in its own window centred on the pointer's display, and its Open in dashboard opens the app window at `#/proposal/<id>` and closes the proposal window; given the app window open, then a proposal opens as a popup in it with no new window, and an approval window's Open in dashboard navigates that same app window.

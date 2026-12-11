@@ -5,6 +5,7 @@
 
 import { ApiError } from "./api.js";
 import { shortHash } from "./approval-data.js";
+import { renderMarkdown } from "./chat/markdown.js";
 import { registerCommandPreview } from "./cmd.js";
 import { openDialog } from "./dialog.js";
 import { h, shortId } from "./dom.js";
@@ -14,12 +15,16 @@ import {
   conflictMessage,
   diffRows,
   EMPTY_PROPOSED,
+  fileSummary,
   gitCommands,
+  isMarkdown,
   isProtected,
   orderFiles,
   PROTECTED_NOTES,
   proposedPath,
+  proposedText,
   sortProposals,
+  splitFrontMatter,
   tierBadge,
   tierLine,
 } from "./proposals-data.js";
@@ -37,6 +42,7 @@ import {
  * @typedef {import("./proposals-data.js").Proposal} Proposal
  * @typedef {import("./proposals-data.js").ProposalFile} ProposalFile
  * @typedef {import("./views.js").ViewContext} ViewContext
+ * @typedef {"rendered" | "changes"} ProposalTab
  */
 
 const ALL_STATES = ["proposed", "applied", "rejected"];
@@ -280,12 +286,73 @@ export const proposalsTab = {
 };
 
 /**
- * A file block: heading, protected note, links and the diff as text.
+ * The diff of one file as text rows, wrapped.
+ * @param {ProposalFile} f
+ */
+function diffBlock(f) {
+  return h(
+    "div",
+    { class: "px-diff", "data-diff": "" },
+    diffRows(f.diff).map((r) =>
+      h(
+        "div",
+        { class: `px-diff-line px-diff-${r.kind}`, "data-diff-line": "" },
+        h("span", { class: "px-diff-no" }, r.no ?? ""),
+        h("span", { class: "px-diff-marker" }, r.marker),
+        h("span", { class: "px-diff-text" }, r.text),
+      ),
+    ),
+  );
+}
+
+/**
+ * One part of the proposed file as it will read: Markdown rendered, with its
+ * front matter as text; any other file as wrapped text.
+ * @param {string} path @param {string} text
+ */
+function renderedPart(path, text) {
+  if (!isMarkdown(path)) return h("pre", { class: "px-proposed-text" }, text);
+  const { front, body } = splitFrontMatter(text);
+  return h(
+    "div",
+    {},
+    front !== null && h("pre", { class: "px-proposed-text" }, front),
+    renderMarkdown(body),
+  );
+}
+
+/**
+ * The proposed file as it will read; for a changed file, only the parts
+ * its diff shows.
+ * @param {ProposalFile} f
+ */
+function renderedBlock(f) {
+  const { parts, whole } = proposedText(f.diff);
+  return h(
+    "div",
+    { class: "px-proposed", "data-proposed": "" },
+    !whole &&
+      h(
+        "p",
+        { class: "px-muted" },
+        "Only the changed parts, with three lines around each. Open the proposed file to read it whole.",
+      ),
+    parts.flatMap((part, i) => [
+      i > 0 && h("p", { class: "px-muted", "aria-hidden": "true" }, "…"),
+      renderedPart(f.path, part),
+    ]),
+  );
+}
+
+/**
+ * A file block: heading, protected note, links, and the proposed file as it
+ * will read (Rendered) or the diff as text (Changes).
  * @param {Proposal} p
  * @param {ProposalFile} f
  * @param {ViewContext} ctx
+ * @param {ProposalTab} tab
  */
-function fileBlock(p, f, ctx) {
+function fileBlock(p, f, ctx, tab) {
   const prot = isProtected(f.path);
   /** @param {string} label @param {Record<string, string>} args */
   const open = (label, args) =>
@@ -320,30 +387,21 @@ function fileBlock(p, f, ctx) {
       " ",
       open("Open proposed file ↗", { path: proposedPath(p, f.path) }),
     ),
-    h(
-      "div",
-      { class: "px-diff" },
-      diffRows(f.diff).map((r) =>
-        h(
-          "div",
-          { class: `px-diff-line px-diff-${r.kind}`, "data-diff-line": "" },
-          h("span", { class: "px-diff-no" }, r.no ?? ""),
-          h("span", { class: "px-diff-marker" }, r.marker),
-          h("span", { class: "px-diff-text" }, r.text),
-        ),
-      ),
-    ),
+    tab === "rendered" ? renderedBlock(f) : diffBlock(f),
   );
 }
 
 /**
  * The header and the file blocks of a proposal, shared by the view and the
- * command link preview.
+ * command link preview. With `onTab`, Rendered and Changes tabs switch the
+ * file blocks between the proposed text and the diff.
  * @param {Proposal} p
  * @param {ViewContext} ctx
- * @param {boolean} [popup] The heading titles the popup.
+ * @param {{ popup?: boolean, tab?: ProposalTab, onTab?: (tab: ProposalTab) => void }} [o]
+ *   `popup`: the heading titles the popup.
  */
-function proposalParts(p, ctx, popup = false) {
+function proposalParts(p, ctx, o = {}) {
+  const tab = o.tab ?? "changes";
   const meta = [
     p.name,
     p.state,
@@ -351,15 +409,43 @@ function proposalParts(p, ctx, popup = false) {
     `job ${p.job}`,
     p.run !== null ? `run ${p.run}` : null,
   ].filter(Boolean);
+  const files = orderFiles(p.files);
+  /** @param {ProposalTab} key @param {string} label */
+  const tabButton = (key, label) =>
+    h(
+      "button",
+      {
+        type: "button",
+        role: "tab",
+        "data-proposal-tab": key,
+        "aria-selected": String(tab === key),
+        onclick: () => {
+          if (key !== tab) o.onTab?.(key);
+        },
+      },
+      label,
+    );
   return [
-    h("h1", { id: popup ? "px-popup-title" : undefined }, p.reason),
+    h("h1", { id: o.popup ? "px-popup-title" : undefined }, p.reason),
     h("p", { class: "px-muted" }, meta.join(" · "), " · ", ...sessionLink(p)),
     h(
       "p",
       { class: p.tier === "protected" ? "px-warn-text" : "" },
       tierLine(p),
     ),
-    ...orderFiles(p.files).map((f) => fileBlock(p, f, ctx)),
+    h(
+      "ul",
+      { class: "px-proposal-summary", "data-proposal-summary": "" },
+      files.map((f) => h("li", {}, fileSummary(f))),
+    ),
+    o.onTab &&
+      h(
+        "div",
+        { class: "px-list-tabs", role: "tablist", "aria-label": "Show" },
+        tabButton("rendered", "Rendered"),
+        tabButton("changes", "Changes"),
+      ),
+    ...files.map((f) => fileBlock(p, f, ctx, tab)),
     h(
       "p",
       { class: "px-hash" },
@@ -368,7 +454,7 @@ function proposalParts(p, ctx, popup = false) {
       " covers every proposed file ",
       copyButton(p.sha256),
     ),
-  ];
+  ].filter(Boolean);
 }
 
 /**
@@ -404,6 +490,10 @@ export const proposalView = {
     const leave = () => (win ? closeWindow() : ctx.closePopup());
     const body = h("div");
     const message = h("div", { role: "alert", class: "px-proposal-message" });
+    /** @type {ProposalTab} */
+    let tab = "rendered";
+    /** @type {import("./api.js").Reply | null} */
+    let last = null;
     el.append(
       h(
         "section",
@@ -610,12 +700,20 @@ export const proposalView = {
               ),
           )
           .catch(() => []);
-        return { result: { p, events }, rev };
+        last = { result: { p, events }, rev };
+        return last;
       },
       render: ({ p, events }) => [
         ...(win && tooLong(p)
           ? [h("h1", {}, p.reason)]
-          : proposalParts(p, ctx, !win)),
+          : proposalParts(p, ctx, {
+              popup: !win,
+              tab,
+              onTab: (next) => {
+                tab = next;
+                if (last) screen.apply(last);
+              },
+            })),
         message,
         ...decision(p),
         h("h2", {}, "History"),

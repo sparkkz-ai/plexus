@@ -90,9 +90,10 @@ function header(headers, name) {
 
 test("plan:TR-2-1 every window is sandboxed with context isolation, no Node integration, no preload and no webview, at the section 4 and 5 sizes", async (t) => {
   const h = await setup(t);
-  h.windows.app();
+  // The proposal first: while the app window is open it shows proposals itself (UX-tray-18).
   h.windows.approval(ACTION);
   h.windows.proposal(PROPOSAL);
+  h.windows.app();
   assert.equal(h.host.windows.length, 3);
   for (const win of h.host.windows) {
     const web = win.options.webPreferences;
@@ -108,7 +109,7 @@ test("plan:TR-2-1 every window is sandboxed with context isolation, no Node inte
     assert.equal(web.partition, PARTITION);
     assert.ok(!PARTITION.startsWith("persist:"), "an in-memory session");
   }
-  const [, approval, proposal] = h.host.windows;
+  const [approval, proposal] = h.host.windows;
   assert.deepEqual(
     [
       approval.options.width,
@@ -376,12 +377,14 @@ test("plan:TR-2-8 the menu's Open in app window and Needs you entries open the t
     assert.ok(entry.id);
     await menu.run(entry.id);
   }
+  // The approval gets its window; the proposal opens in the open app window (UX-tray-18).
   assert.deepEqual(
     h.host.windows.slice(1).map((w) => w.loaded[0]),
-    [
-      `${h.origin}/#/action/${ACTION}?window=1`,
-      `${h.origin}/#/proposal/${PROPOSAL}?window=1`,
-    ],
+    [`${h.origin}/#/action/${ACTION}?window=1`],
+  );
+  assert.equal(
+    h.host.windows[0].loaded.at(-1),
+    `${h.origin}/#/proposal/${PROPOSAL}`,
   );
 
   await h.server.stop();
@@ -438,4 +441,50 @@ test("plan:TR-2-10 nothing the main process hands a window holds the token", asy
   });
   assert.ok(!handed.includes(TOKEN));
   assert.ok(!h.logs.join("\n").includes(TOKEN));
+});
+
+test("ux:UX-tray-18 a proposal opens as a popup in the open app window; Open in dashboard navigates the app window; new windows open on the pointer's display", async (t) => {
+  const h = await setup(t);
+  // No app window: the proposal window, centred on the pointer's display.
+  h.host.area = { x: 1920, y: 0, width: 2560, height: 1400 };
+  const p = /** @type {any} */ (h.windows.proposal(PROPOSAL));
+  assert.deepEqual(
+    [p.options.x, p.options.y, p.options.width, p.options.height],
+    [1920 + (2560 - 640) / 2, (1400 - 640) / 2, 640, 640],
+  );
+  assert.deepEqual(p.loaded, [`${h.origin}/#/proposal/${PROPOSAL}?window=1`]);
+
+  // Open in dashboard opens the app window at the route and closes the proposal window.
+  assert.deepEqual(p.open(`${h.origin}/#/proposal/${PROPOSAL}`), {
+    action: "deny",
+  });
+  await waitFor(() => p.isDestroyed(), "proposal window closed");
+  const app = h.host.windows[1];
+  assert.deepEqual(app.loaded, [`${h.origin}/#/proposal/${PROPOSAL}`]);
+
+  // With the app window open, a proposal is a popup in it: no new window.
+  const before = h.host.windows.length;
+  const focused = app.focused;
+  assert.equal(h.windows.proposal("01JQ9D0000000000000000000Z"), app);
+  assert.equal(h.host.windows.length, before);
+  assert.equal(
+    app.loaded.at(-1),
+    `${h.origin}/#/proposal/01JQ9D0000000000000000000Z`,
+  );
+  assert.ok(app.focused > focused);
+
+  // Open in dashboard from an approval window navigates the same app window.
+  const a = /** @type {any} */ (h.windows.approval(ACTION));
+  a.open(`${h.origin}/#/action/${ACTION}`);
+  await waitFor(() => a.isDestroyed(), "approval window closed");
+  assert.equal(h.host.windows.length, before + 1);
+  assert.equal(app.loaded.at(-1), `${h.origin}/#/action/${ACTION}`);
+
+  // A display that cannot be read leaves the position to the OS.
+  h.host.area = null;
+  const b = /** @type {any} */ (
+    h.windows.approval("01JQ9D0000000000000000000Y")
+  );
+  assert.equal(b.options.x, undefined);
+  assert.equal(b.options.width, 560);
 });

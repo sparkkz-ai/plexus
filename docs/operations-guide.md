@@ -48,6 +48,8 @@ The plist names the Node binary by absolute path. If Node is upgraded and that p
 
 The tray is an optional Electron menu bar app that shows Plexus's status and what needs you, and opens the dashboard. Its menu: the status line, Needs you, Open dashboard, Open in app window, Copy sign-in link, Start / Stop / Restart Plexus, Open log and Quit tray app. It reads the user token from the OS secret store to make dashboard links.
 
+- **Approval and proposal windows.** A Needs you entry or a notification's Review opens a small window on the display the pointer is on. While Open in app window's window is open, a config proposal opens as a popup in it instead. A small window's Open in dashboard shows the item in that app window (opening it if needed) and closes the small window; the tray cannot steer a dashboard open in a browser.
+
 - **Exit codes.** The tray exits `0` only for the menu's Quit or a system shutdown. Any other request to quit (macOS has been seen to terminate menu bar apps with no crash report) ends it with exit code `75`.
 - **`exit.log`.** Every start and every way it ended is appended to `exit.log` in the tray's folder (macOS `~/Library/Caches/plexus/tray`, Windows `%LOCALAPPDATA%\plexus\tray`, Linux `~/.cache/plexus/tray`). Read it first when the icon disappears.
 - **launchd agent `plexus.tray`.** Restarts the tray after any non-zero exit (at most every 30 seconds) and leaves it quit after the menu Quit. Install and remove steps are in [`packages/tray/README.md`](../packages/tray/README.md).

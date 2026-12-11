@@ -47,19 +47,22 @@ Route `#/proposal/<id>`. It opens as a popup over the screen it was opened from 
 ┌ Add a release-notes skill                                                   [×] ┐
 │ release-notes-skill · proposed · PROTECTED · job node22 · run 3 · session 01JQ8M│
 │ Always needs your approval: this proposal changes plexus.yaml.                  │
-├ custom/skills/release-notes/SKILL.md ──────────────────────── add ──────────────┤
-│ Open proposed file ↗                                                            │
-│  1 + ---                                                                        │
-│  2 + name: release-notes                                                        │
-│  3 + description: Draft release notes from merged pull requests.                │
-│  … + …                                                                          │
+│  • Main configuration (plexus.yaml): changed                                    │
+│  • Skill release-notes: new file                                                │
+│ [Rendered] [Changes]                                                            │
 ├ plexus.yaml ─────────────────────────────────── modify · protected ─────────────┤
 │ Send policy, plugins, packages, approval or retention settings.                 │
 │ Open current file ↗   Open proposed file ↗                                      │
-│  12   send_policy:                                                              │
-│  13     github:                                                                 │
-│  14 -     mode: ask                                                             │
-│  14 +     mode: auto                                                            │
+│ Only the changed parts, with three lines around each. Open the proposed file …  │
+│ send_policy:                                                                    │
+│   github:                                                                       │
+│     mode: auto                                                                  │
+├ custom/skills/release-notes/SKILL.md ──────────────────────── add ──────────────┤
+│ Open proposed file ↗                                                            │
+│ name: release-notes                                                             │
+│ description: Draft release notes from merged pull requests.                     │
+│ Release notes                                                                   │
+│ Draft the notes from the pull requests merged since the last tag. …             │
 ├─────────────────────────────────────────────────────────────────────────────────┤
 │ SHA-256 9d2f6a…6a49  covers every proposed file                                 │
 │ [Apply]   [Reject…]                                                              │
@@ -70,9 +73,12 @@ Route `#/proposal/<id>`. It opens as a popup over the screen it was opened from 
 
 | Part | Data | Rule |
 |---|---|---|
-| Header | `reason`, `name`, `state`, `tier`, `job`, `run`, `proposed_by` | The tier line reads: protected "Always needs your approval"; custom with `proposals.custom: ask` "Needs your approval"; applied by policy "Applied by policy: custom proposals are set to auto" |
+| Header | `reason`, `name`, `state`, `tier`, `job`, `run`, `proposed_by` | The reason is the title. The tier line reads: protected "Always needs your approval"; custom with `proposals.custom: ask` "Needs your approval"; applied by policy "Applied by policy: custom proposals are set to auto" |
+| Files changed | Each `files[]`: `path`, `change`, and for a fragment the `roles` of its proposed front matter | A list under the header, one line per file in file block order, in plain words: what the file is ("Main configuration (plexus.yaml)", "Settings", "Your profile", "Dashboard colours", "Skill <name>", "Role fragment <name>", "Overlay of <kind> <name>", "Job type <name>", else the path), ", for role(s) <roles>" for a fragment whose front matter names them, then ": new file" or ": changed" |
+| Tabs | — | Rendered (the default) and Changes switch every file block between the proposed text and the diff. Not in the `config.applyProposal` command preview, which shows the diff |
 | File block | Each `files[]`: `path`, `change` (`add` or `modify`), `diff` | Files in the order the server returns them; `plexus.yaml` and `custom/ui/tokens.css` first, marked `protected`. A block's heading repeats `change` as text. |
-| Diff | `diff`, a unified diff against the config file now | Monospace, line numbers, `+` and `-` markers as text as well as colour (`--px-ok`, `--px-danger`). A new file is all additions. The diff is text, never rendered as Markdown or HTML. |
+| Rendered | The new side of `diff` (context and added lines) | A Markdown file (`.md`) as Markdown, with the renderer of `inbox-outbox.md` §3.3, its front matter first as monospace text; any other file as monospace text. Lines wrap. A new file's diff is the whole file. For a changed file the diff holds only the changed lines and three around each: each hunk shows as one part, parts are separated by "…", and the line "Only the changed parts, with three lines around each. Open the proposed file to read it whole." comes first |
+| Diff (Changes) | `diff`, a unified diff against the config file now | Monospace, line numbers, `+` and `-` markers as text as well as colour (`--px-ok`, `--px-danger`). Long lines wrap inside the block, so nothing scrolls sideways; the path in the block heading wraps too. A new file is all additions. The diff is text, never rendered as Markdown or HTML. |
 | Protected note | Fixed text per file | `plexus.yaml`: "Send policy, plugins, packages, approval or retention settings."; `custom/ui/tokens.css`: "Dashboard colours used in this page." |
 | Links | `file.open {path, folder: config}` for a file that exists; `file.open {path}` for the proposed file in `jobs/<job>/runs/<run>/work/proposals/<name>/`, or `jobs/<job>/notes/proposals/<name>/` when `run` is null | The links open the files in the user's editor. The proposed files are in the agent workspace; the server recorded their hashes, so an edit to one makes Apply fail with `conflict`. |
 | Hash | `sha256` | Shown as the first 6 and last 4 characters; full value in `title` and a Copy button. It covers each proposed file's hash and the hash of the file it replaces. The page cannot recompute it; it sends the value it fetched. |
@@ -127,3 +133,4 @@ UX-proposals-08. Given offline, then Apply and Reject are disabled; no key appli
 UX-proposals-09. Given a contributed renderer for an `action:*` kind, then the proposal view is still drawn by the core.
 UX-proposals-10. Given a proposal link on the proposals list, then the view opens as a popup over the list with the reason as the popup title, and closing it returns to `#/settings/proposals`.
 UX-proposals-11. Given a direct link `#/proposal/<id>`, then the popup shows over the Board; given Reject confirmed, then the popup closes and the hash is `#/board`.
+UX-proposals-12. Given a proposal that adds a fragment with roles, a heading, a list, a link and a line longer than the window, and changes `plexus.yaml`, in a 640 px wide window, then the reason is the title, the files-changed list names each file in plain words with the fragment's roles, Rendered (selected) shows the fragment as Markdown with its front matter as text and the `plexus.yaml` part with its "Only the changed parts" line, and Changes shows the diff with the long line wrapped and no sideways scroll.
