@@ -6447,7 +6447,7 @@
     },
     {
      "code": "forbidden",
-     "when": "The caller is neither the session that sent the question nor the holder of the role lease that session held"
+     "when": "The caller is neither the session that sent the question nor the holder of the role lease that session held (the user is refused too)"
     }
    ],
    "idempotent": "no",
@@ -6465,7 +6465,8 @@
     "output": "(Message, kind notice)"
    },
    "callers": [
-    "agent"
+    "agent",
+    "user"
    ]
   },
   {

@@ -126,20 +126,37 @@ test("ux:UX-sessions-chat-06 a sent message shows waiting until its seq is ackno
   assert.equal(await sent.getByText("◌ waiting").count(), 0);
 });
 
-test("ux:UX-sessions-chat-07 replying to a question answers with reply_to and acknowledges the user box to it; opening acknowledges nothing", {
+test("ux:UX-sessions-chat-07 replying to a question answers it with reply_to and acknowledges nothing, so an earlier question stays open; opening acknowledges nothing", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   /** @type {any[]} */
   const sends = [];
   /** @type {any[]} */
   const acks = [];
-  const question = message({ seq: 7 });
+  const EARLIER = "01JQA0000000000000000000Q1";
+  const earlier = message({
+    id: EARLIER,
+    seq: 6,
+    subject: "Which branch?",
+    body: "Main or next?",
+    created: "2026-01-01T10:40:00Z",
+  });
+  /** @type {any} */
+  let question = message({ seq: 7 });
   const ux = await openPairedPage(t, {
     server: {
       handlers: {
-        "mail.read": userBox([question]),
+        "mail.read": async (/** @type {any} */ args) => ({
+          items: args.box === "user" ? [earlier, question] : [],
+          next_cursor: null,
+        }),
         "mail.send": async (/** @type {any} */ args) => {
           sends.push(args);
+          question = {
+            ...question,
+            resolution: "answered",
+            resolved_by: "user",
+          };
           return message({
             id: "01JQA3000000000000000000AA",
             box: `session:${WORKER}`,
@@ -160,7 +177,7 @@ test("ux:UX-sessions-chat-07 replying to a question answers with reply_to and ac
   if (!ux) return;
   const { page } = ux;
   const panel = await openChat(page);
-  const item = panel.getByTestId("chat-question");
+  const item = panel.locator(`[data-id="${QUESTION}"]`);
   await item
     .getByText("Should the runner image pin 22.4 or track 22.x?")
     .waitFor();
@@ -169,9 +186,11 @@ test("ux:UX-sessions-chat-07 replying to a question answers with reply_to and ac
   assert.equal(acks.length, 0, "opening the panel acknowledges nothing");
 
   await item.getByRole("button", { name: "Reply…" }).click();
-  await item.getByRole("textbox", { name: "Reply" }).fill("Track 22.x");
+  await item
+    .getByRole("textbox", { name: "Re: Should the runner image" })
+    .fill("Track 22.x");
   await item.getByRole("button", { name: "Send", exact: true }).click();
-  await waitFor(() => acks.length === 1, "mail.ack to be called");
+  await item.getByText("Answered by you").waitFor();
   assert.deepEqual(sends, [
     {
       to: `session:${WORKER}`,
@@ -180,7 +199,177 @@ test("ux:UX-sessions-chat-07 replying to a question answers with reply_to and ac
       body: "Track 22.x",
     },
   ]);
-  assert.deepEqual(acks, [{ box: "user", upto: 7 }]);
+  assert.deepEqual(acks, [], "a reply acknowledges nothing");
+  await panel
+    .locator(`[data-id="${EARLIER}"]`)
+    .getByRole("button", { name: "Reply…" })
+    .waitFor();
+});
+
+test("ux:UX-sessions-chat-18 Dismiss on a question asks for a note and calls mail.dismiss; resolved questions show their resolution instead of Reply", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @type {any[]} */
+  const dismissed = [];
+  const WITHDRAWN = "01JQA0000000000000000000Q2";
+  /** @type {any} */
+  let question = message({ seq: 7, subject: "Pin the image?" });
+  const withdrawn = message({
+    id: WITHDRAWN,
+    seq: 5,
+    body: "Allow npm ci?",
+    created: "2026-01-01T10:30:00Z",
+    resolution: "withdrawn",
+    resolved_by: `session:${WORKER}`,
+  });
+  const notice = message({
+    id: NOTICE,
+    seq: 6,
+    kind: "notice",
+    body: "Answered in Orca",
+    reply_to: WITHDRAWN,
+    created: "2026-01-01T10:31:00Z",
+  });
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "mail.read": async (/** @type {any} */ args) => ({
+          items: args.box === "user" ? [withdrawn, notice, question] : [],
+          next_cursor: null,
+        }),
+        "mail.dismiss": async (/** @type {any} */ args) => {
+          dismissed.push(args);
+          question = {
+            ...question,
+            resolution: "dismissed",
+            resolved_by: "user",
+          };
+          return message({ kind: "answer", from: "user", reply_to: args.id });
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page } = ux;
+  const panel = await openChat(page);
+  const old = panel.locator(`[data-id="${WITHDRAWN}"]`);
+  await old.getByText("Withdrawn: Answered in Orca").waitFor();
+  assert.equal(await old.getByRole("button").count(), 0);
+
+  const item = panel.locator(`[data-id="${QUESTION}"]`);
+  await item.getByRole("button", { name: "Dismiss" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("textbox", { name: "Tell the session why (optional)" })
+    .fill("Not needed");
+  await dialog.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await page
+    .getByTestId("toasts")
+    .locator("[data-toast-text]", { hasText: "Dismissed: Pin the image?" })
+    .waitFor();
+  await item.getByText("Dismissed by you").waitFor();
+  assert.deepEqual(dismissed, [{ id: QUESTION, note: "Not needed" }]);
+});
+
+test("ux:UX-sessions-chat-19 Mark all read dismisses the open questions after a confirm naming how many askers are told, then acknowledges the box", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /** @type {string[]} */
+  const calls = [];
+  const OTHER = "01JQ8M4RXT2M8B5K7Q3W1Z6Y0E";
+  const items = [
+    message({ id: "01JQA0000000000000000000Q1", seq: 3 }),
+    message({ id: "01JQA0000000000000000000Q2", seq: 4 }),
+    message({
+      id: "01JQA0000000000000000000Q3",
+      seq: 5,
+      from: `session:${OTHER}`,
+    }),
+    message({
+      id: "01JQA0000000000000000000Q4",
+      seq: 6,
+      resolution: "answered",
+      resolved_by: "user",
+    }),
+  ];
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "mail.read": userBox(items),
+        "mail.dismiss": async (/** @type {any} */ args) => {
+          calls.push(`dismiss ${args.id.slice(-2)}`);
+          return message({ kind: "answer", from: "user", reply_to: args.id });
+        },
+        "mail.ack": async (/** @type {any} */ args) => {
+          calls.push(`ack ${args.upto}`);
+          return { box: "user", acked_seq: args.upto };
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page } = ux;
+  const panel = await openChat(page);
+  await panel.locator('[data-id="01JQA0000000000000000000Q3"]').waitFor();
+  await panel.getByRole("button", { name: "Mark all read" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByText("Dismiss 3 open questions? 2 askers will be told.")
+    .waitFor();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  assert.deepEqual(calls, [], "Cancel changes nothing");
+
+  await panel.getByRole("button", { name: "Mark all read" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Dismiss and mark read" })
+    .click();
+  await waitFor(() => calls.length === 4, "three dismissals and the ack");
+  assert.deepEqual(calls, ["dismiss Q1", "dismiss Q2", "dismiss Q3", "ack 6"]);
+});
+
+test("ux:UX-sessions-chat-20 Reply on a Needs-you question opens the chat at that question with its reply box focused, fetching it when it is past the loaded pages", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const question = message({ seq: 1207, subject: "Pin the image?" });
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "board.show": async () => ({
+          rev: 1,
+          columns: [],
+          needs_you: [
+            {
+              kind: "question",
+              id: QUESTION,
+              text: "Pin the image?",
+              command: "mail.send",
+            },
+          ],
+        }),
+        "mail.read": async (/** @type {any} */ args) => ({
+          items: args.box === "user" && !args.include_acked ? [question] : [],
+          next_cursor: null,
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/needs-you`);
+  await page
+    .getByTestId("needs-you-question")
+    .getByRole("button", { name: "Reply" })
+    .click();
+  const box = page
+    .getByTestId("chat-panel")
+    .locator(`[data-id="${QUESTION}"]`)
+    .getByRole("textbox", { name: "Re: Pin the image?" });
+  await box.waitFor();
+  await waitFor(
+    async () => await box.evaluate((el) => el === document.activeElement),
+    "the reply box to have focus",
+  );
 });
 
 test("ux:UX-sessions-chat-08 agent text with raw HTML is shown as text, not rendered", {

@@ -8,7 +8,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `mail.read` | `plexus mail read` | read: agent, reviewer, user | yes | `box`?: Address<br>`include_acked`?: boolean<br>`limit`?: Limit<br>`cursor`?: Cursor | page of Message |
 | `mail.ack` | `plexus mail ack` | local: agent, user | yes | `box`?: Address<br>`upto`: integer | {box, acked_seq} |
 | `mail.dismiss` | `plexus mail dismiss <id>` | user: user | no | `id`: IdIn<br>`note`?: string<br>`decision`?: deny | Message |
-| `mail.withdraw` | `plexus mail withdraw <id>` | local: agent | no | `id`: IdIn<br>`reason`: string | Message |
+| `mail.withdraw` | `plexus mail withdraw <id>` | local: agent, user | no | `id`: IdIn<br>`reason`: string | Message |
 
 ## mail.send
 
@@ -91,7 +91,7 @@ Errors:
 - `not_found`: The message does not exist.
 - `invalid`: The message is not a question in the user box.
 - `conflict`: The question is already closed.
-- `forbidden`: The caller is neither the session that sent the question nor the holder of the role lease that session held.
+- `forbidden`: The caller is neither the session that sent the question nor the holder of the role lease that session held (the user is refused too).
 
 Example:
 

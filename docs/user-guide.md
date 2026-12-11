@@ -145,6 +145,8 @@ Name each server as Claude Code lists it (`claude mcp list`). `access: read` all
 
 Every session, every role and you have a mailbox. Chat is mail from you to `role:orchestrator`; it waits there while no session holds the role. A host wakes a live recipient when mail arrives. Mail that stays unacknowledged is **re-noticed**: after the first wake-ups (at once, then 1, 5 and 15 minutes) a live recipient gets one short reminder every 15 minutes, up to 8 times, naming how many messages wait and in which box. Tune it with `delivery.renotice_after` (`0` turns it off) and `delivery.renotice_max` in `config/settings.yaml`. A message past its last reminder shows as overdue under Needs you and in `plexus doctor`.
 
+A question a session asks you stays under Needs you until it is closed on its own: you answer it (Reply in the Chat panel), you dismiss it (Dismiss, with an optional note the session reads), or the session withdraws it (`plexus mail withdraw <id> --reason "..."`). Answering one question no longer clears the others. **Mark all read** in the Chat panel dismisses every open question after a confirm that says how many sessions will be told. A worker's Orca permission prompt, relayed by its orchestrator, shows as a **Permission** item: allow it in Orca, or press **Deny…** to have the orchestrator deny it; the item also closes when the worker ends.
+
 ```sh
 plexus mail read --box role:orchestrator
 plexus mail ack --box role:orchestrator --upto 12

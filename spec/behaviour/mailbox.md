@@ -27,15 +27,42 @@ Any other sender is refused `forbidden`. An `answer` must carry `reply_to`. An `
 
 News the server sends about an entity is a `notice` with the entity field set: `action` for action news (actions.md), `session` for session news (runs-sessions.md), `data.items` for new inbox items (intake.md), `data.proposal` for a proposal decision (proposals.md).
 
+## Questions to the user
+
+A `question` in the `user` box is **open** while both hold:
+
+1. no message has `reply_to` equal to its id, and
+2. its `seq` is above the `user` box's cursor.
+
+Rule 2 keeps a question acknowledged by cursor closed. Rule 1 is how each question closes on its own; acknowledging the box is no longer needed to close it.
+
+A question to `user` may carry `about: {kind: "permission", session, host?, dispatch?, prompt?, command}`, stored as the message's `data.about`. It is then a host permission prompt of `session` (for example an Orca Allow/Deny prompt relayed by the orchestrator), and needs-you shows it as kind `permission` (needs-you.md). `about` on any other kind, or on a question to another box, is refused `invalid`; an `about` whose `session` does not exist is refused `not_found`.
+
+| Who | How | Message written |
+|---|---|---|
+| The user replies | `mail.send {to: <asker box>, kind: answer, reply_to: id, body}` | That answer |
+| The user dismisses | `mail.dismiss {id, note?}` | `answer` to the asker box, from `user`, `reply_to: id`, `data: {resolution: "dismissed"}`, body `The user dismissed your question "<subject>" without answering.`, followed by ` Note: <note>` when a note is given. The subject is the question's `subject`, else the first line of its body |
+| The user denies a permission | `mail.dismiss {id, decision: deny, note?}` | As dismissed, with `data: {resolution: "dismissed", decision: "deny", about}` and body `The user denied the permission prompt. Relay it with orca orchestration deny.`, followed by ` Note: <note>` when given |
+| The asking session | `mail.withdraw {id, reason}` | `notice` to `user`, from the caller, `reply_to: id`, `data: {resolution: "withdrawn"}`, body `reason` |
+| The server | The session named in `about` ends (`session.release`, or reconciliation ending it; not `lost`) | For each open question whose `about` names that session: a `notice` to `user` from `server`, `reply_to: id`, `data: {resolution: "withdrawn"}`, body `The worker session ended.`, in the transaction that ends the session |
+
+The **asker box** is the rule of actions.md "Messages to the drafter", applied to the question's `from` and `job`: `session:<id>` while that session is `starting`, `live` or `lost`; else `role:job_orchestrator:<job>` when that lease is held; else `role:orchestrator`. A dismissal therefore reaches someone after the asker ended.
+
+`mail.withdraw` is allowed to the session that sent the question, and to the session that now holds the role lease the sender's role names (`orchestrator`, or `job_orchestrator:<job>` for a job orchestrator). Any other caller is refused `forbidden`. `mail.dismiss` and `mail.withdraw` on a message that is not a question in the `user` box are refused `invalid`, and on a question that is no longer open, `conflict`.
+
+`mail.read` returns on a question `resolution` (`answered`, `dismissed`, `withdrawn`, or null while no message replies to it) and `resolved_by` (the `from` of the first message that replies to it). Both are null on other kinds. A reply that is not a dismissal or withdrawal counts as `answered`.
+
 When `mail.read` returns a message to the agent or reviewer credential and its `from` is not `user` or `server`, its `body` is wrapped as the API specification states (README section 4.4).
 
 ## Commands
 
 | Command | Effect | Rule |
 |---|---|---|
-| `mail.send {to, kind, subject?, body, job?, run?, action?, reply_to?}` | local | `to` must be a valid address. A `session:<id>` address must name a session that is `starting` or `live`; otherwise `conflict`. A role address is valid with or without a holder. |
+| `mail.send {to, kind, subject?, body, job?, run?, action?, reply_to?, about?}` | local | `to` must be a valid address. A `session:<id>` address must name a session that is `starting` or `live`; otherwise `conflict`. A role address is valid with or without a holder. `about` only on a question to `user` ("Questions to the user"). |
 | `mail.read {box?, include_acked?}` | read | Default box: the caller's session box for an agent, `user` for the user. Returns messages after the cursor unless `include_acked`. An agent reading a box other than its own session box or a role box whose lease it holds is refused `forbidden`. Reading never acknowledges. |
 | `mail.ack {box?, upto}` | local | Cursor becomes `max(cursor, upto)`. `upto` above the box's highest `seq`: `invalid`. Same box rule as `mail.read`. |
+| `mail.dismiss {id, note?, decision?}` | user | Closes an open question to the user without an answer and tells the asker ("Questions to the user"). |
+| `mail.withdraw {id, reason}` | local | Closes an open question the caller's session asked, or one asked by the session whose role lease the caller now holds, and tells the user why. The user is refused `forbidden`. |
 
 The user acknowledges the `user` box the same way, by cursor. Needs-you items are not messages and are never acknowledged (needs-you.md).
 
@@ -93,3 +120,7 @@ MB-13. Given a `request` message, when an `answer` with that `reply_to` is sent,
 MB-14. Given `mail.send` to an ended session, then it is refused `conflict`.
 MB-15. Given an `answer` without `reply_to`, then it is refused `invalid`.
 MB-16. Given a message unacknowledged for 15 minutes in a session's box, when that session ends, then `board.show` has no `failed_delivery` item for the box, the `overdue` count in `/health` `deliveries` and the doctor `delivery` check no longer count it, and `mail.read` on the box still returns the message.
+MB-17. Given `mail.send` with `about` on a `notice`, or on a `question` to a box other than `user`, then it is refused `invalid`; given an `about` whose `session` does not exist, then it is refused `not_found`.
+MB-18. Given four questions to `user`, one left open, one answered, one dismissed and one withdrawn by its asker, then `mail.read` gives `resolution` null, `answered`, `dismissed` and `withdrawn`, with `resolved_by` null, `user`, `user` and `session:<asker>`; a `notice` has `resolution` null.
+MB-19. Given two questions from a session that has ended, when the user dismisses the first while the job orchestrator lease is held, then the answer goes to `role:job_orchestrator:<job>`; when the user dismisses the second after the lease is freed, then it goes to `role:orchestrator`.
+MB-20. Given an acknowledged answer older than `mail_days` that replies to an unacknowledged question, then retention keeps it; once the question is acknowledged, retention deletes both.

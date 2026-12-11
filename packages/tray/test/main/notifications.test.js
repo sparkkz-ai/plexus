@@ -207,6 +207,7 @@ const TABLE = [
   ["failed_send", "Send failed", "Review", "failed_send a1"],
   ["proposal", "Config proposal", "Review", "proposal a1"],
   ["question", "Question", "Open", "q".repeat(120)],
+  ["permission", "Permission needed", "Open", "q".repeat(120)],
   [
     "failed_delivery",
     "A message was not delivered",
@@ -219,7 +220,8 @@ const TABLE = [
 for (const [kind, title, button, body] of TABLE) {
   test(`plan:TR-3-4 a ${kind} item notifies with its title, body and ${button} button, and a click opens the item`, () => {
     const h = setup();
-    const long = kind === "question" ? "q".repeat(300) : body;
+    const long =
+      kind === "question" || kind === "permission" ? "q".repeat(300) : body;
     const it = item(kind, "a1", long);
     h.push([it]);
     h.advance(10 * SECOND);
