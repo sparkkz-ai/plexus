@@ -1,5 +1,6 @@
 // The header (ux/README.md section 3): tabs with counts, the needs-you flag
-// (a link to the Needs-you page), the connection dot and the banners.
+// (a link to the For your attention row on the Board), the connection dot
+// and the banners.
 
 import { filterHash, readFilters } from "./board/model.js";
 import { h } from "./dom.js";
@@ -41,16 +42,8 @@ export function createHeader(container, actions) {
   const count = (/** @type {string} */ label) =>
     h("span", { class: "px-count", "aria-label": `${label}`, hidden: true });
   const inboxCount = count("new inbox items");
-  const outboxCount = count("open outbox actions");
-  const needsCount = count("items need you");
-  const needsTab = h(
-    "a",
-    { href: "#/needs-you", "data-testid": "needs-you-tab" },
-    "Needs you",
-    needsCount,
-  );
   const flag = h("a", {
-    href: "#/needs-you",
+    href: "#/board?attention=1",
     class: "px-flag",
     "data-testid": "needs-you-flag",
     hidden: true,
@@ -155,9 +148,7 @@ export function createHeader(container, actions) {
       },
       h("a", { href: "#/board" }, "Board"),
       h("a", { href: "#/inbox" }, "Inbox", inboxCount),
-      h("a", { href: "#/outbox" }, "Outbox", outboxCount),
       h("a", { href: "#/sessions" }, "Sessions"),
-      needsTab,
     ),
     h(
       "div",
@@ -285,18 +276,12 @@ export function createHeader(container, actions) {
         `Needs you: ${state.count} ${state.count === 1 ? "item" : "items"}${state.severity === "error" ? ", with errors" : ""}`,
       );
       flag.className = `px-flag px-flag-${state.severity ?? "none"}`;
-      needsCount.hidden = state.count === 0;
-      needsCount.textContent = state.count === 0 ? "" : `(${state.count})`;
-      needsTab.className = state.severity
-        ? `px-tab-needs px-tab-needs-${state.severity}`
-        : "px-tab-needs";
       renderBanner();
     },
-    /** @param {"inbox" | "outbox"} which @param {number} n */
-    count(which, n) {
-      const el = which === "inbox" ? inboxCount : outboxCount;
-      el.hidden = n === 0;
-      el.textContent = n === 0 ? "" : `(${n})`;
+    /** @param {"inbox"} _which @param {number} n */
+    count(_which, n) {
+      inboxCount.hidden = n === 0;
+      inboxCount.textContent = n === 0 ? "" : `(${n})`;
     },
     /** @param {"live" | "reconnecting" | "offline"} state */
     connection(state) {

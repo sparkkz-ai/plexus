@@ -4,12 +4,22 @@ Route `#/board`. Data: `board.show` with the active filters. Every card on the b
 
 ## 1. Board
 
-The board is drawn as **rows**, top to bottom. A row holds **sections** side by side; a section is one lane of cards. Each row has a bar with a collapse toggle, the row title and its card count. The Inbox is the "To triage" strip across the top of the first row, and the Outbox is a row of its own before the last row (§1.2). The status of a job decides where it sits through the section rules (§1.3), not through fixed columns.
+The board is drawn as **rows**, top to bottom. A row holds **sections** side by side; a section is one lane of cards. Each row has a bar with a collapse toggle, the row title and its card count. The Inbox is the "To triage" strip across the top of the first row, and the For your attention row, with the Outbox and Needs you sections, is the first row (§1.2). The status of a job decides where it sits through the section rules (§1.3), not through fixed columns.
 
 ### 1.1 Wireframe (desktop)
 
 ```
 ┌ Filter: [ node ] Label [any ▾] Type [any ▾] [⚑ Needs you] [⧗ Pending] ──────────────────────────────────┐
+├ ▾ ⚑ For your attention  4 ─────────────────────────────────────────────────────  Outbox history ────────┤
+│ ┌ Outbox 2 ──────────────────────────────────┐ ┌ Needs you 2 ─────────────────────────────────────────┐ │
+│ │ ┌ tile ─────────────────┐ ┌ tile ─────────┐ │ │ ┌ tile ───────────────────────────┐ ┌ tile ───────┐ │ │
+│ │ │ ⚑ Approve             │ │ ✕ Failed: …   │ │ │ │ ⚑ Permission needed             │ │ ⚑ Question │ │ │
+│ │ │ Push iter/x           │ │ Comment …     │ │ │ │ plexus-dev-60 wants to run:     │ │ Which …     │ │ │
+│ │ │ github push · app     │ │ jira comment  │ │ │ │ gh run view --log-failed 1234   │ │ [Reply]     │ │ │
+│ │ │ [Review]              │ │ [Review]      │ │ │ │ [Reply] [Dismiss…] [Deny…]      │ │ [Dismiss…]  │ │ │
+│ │ └───────────────────────┘ └───────────────┘ │ │ └─────────────────────────────────┘ └─────────────┘ │ │
+│ │ ◔ 1 in review · ◌ 0 sending · Outbox history │ │                                                      │ │
+│ └─────────────────────────────────────────────┘ └──────────────────────────────────────────────────────┘ │
 ├ ▾ Incoming  5 cards                                github: ok 10:42   slack: ok 10:41 ───────────────────┤
 │ ┌ To triage 2 ──────────────────────────────────────────────────────────────────────────────────────────┐ │
 │ │ ┌ tile ─────────────────┐ ┌ tile ─────────────────┐                                                   │ │
@@ -26,12 +36,11 @@ The board is drawn as **rows**, top to bottom. A row holds **sections** side by 
 ├ ▾ To do  5 cards ─────────────────────────────────────────────────────────────────────────────────────────┤
 │ ┌ To do 3  + ─────────────────────┐ ┌ Pending 2 ──────────────────────┐                                 │
 │ └─────────────────────────────────┘ └─────────────────────────────────┘                                 │
-├ ▾ Outbox  1 card ───────────────────────────────────────────────────────────  Open the Outbox ──────────┤
 ├ ▸ Done / Parked  6 cards ─────────────────────────────────────────────────────────────────────────────────┤
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Sections are grey lanes that share the row's width, with the tiles in a grid inside. A section is at least 320 px wide and its tile grid has columns of at least 300 px, so a tile's title, type chip and id are not cut short; the tile foot wraps and chips never shrink. The page scrolls vertically. Phones: the row bars are hidden, one section is shown at a time and the section switcher lists every section (`README.md` §11).
+Sections are grey lanes that share the row's width, with the tiles in a grid inside. A section is at least 320 px wide and its tile grid has columns of at least 300 px, so a tile's title, type chip and id are not cut short; the tile foot wraps and chips never shrink. The page scrolls vertically. Phones: the row bars are hidden, except the For your attention bar, one section is shown at a time and the section switcher lists every section (`README.md` §11).
 
 ### 1.2 Rows and sections
 
@@ -51,7 +60,7 @@ The page adds the rest:
 | To triage strip | Inbox items with status `new` (`inbox.list`), and reminders not linked to a job that are due within 24 h (`reminder.list`). The page builds their cards (§2). It is the first section of the first row and is shown only while it holds a card: there is no empty "Nothing here". | Due reminders first by `at`, then items by `received` descending |
 | Job sections | The sections of `board.show` `rows`, in row and section order | `rank` ascending |
 | Other | A section `unplaced` added by the server to the last row for jobs no section matches, so no job is hidden | `rank` |
-| Outbox row | One section "Outbox": compact cards for outward actions awaiting the user (state `submitted`, awaiting `user`) and failed ones (`outbox.list`), newest first, each opening `#/action/<id>`. The row bar has the link "Open the Outbox" (`#/outbox`); an empty section reads "Nothing waiting". The Outbox takes no drops. | Before the row `done`, else last |
+| For your attention row | The first row, never hidden (§1.2.1). Two sections, **Outbox** and **Needs you**, built from `board.show` `needs_you`. Neither takes a drop. | First |
 
 The To do section carries the `+` that opens the New job form (§1.7); it is the first section whose rule is plain `todo` with no type or label criterion.
 
@@ -60,6 +69,26 @@ Each row bar shows the row title and the number of cards in it, and toggles the 
 The first row's bar also shows the **integration health**: one entry per integration plugin, `<plugin>: <last poll exit> <hh:mm>` (for example `github: ok 10:42`), from `plugin.list` and `schedule.list` (`poll:<plugin>`); `<plugin>: disabled` or `: failed` for a plugin in that state. A failed poll shows its error (`last_error`, else `last_reason`) after the entry and as its tooltip, in `--px-warn`. A job that has a live `job_orchestrator` session (`session.list {state: [live]}`) carries the tag "Job orchestrator" and an accent outline on its tile. The page refreshes both on `session.*`, `schedule.run` and `plugin.state` events.
 
 `board.show` still returns the legacy `columns` (status columns and the `board.columns` work columns, §1.3); the page draws `rows`. A server that returns no `rows` is drawn as Incoming (work columns), In progress (Active, Waiting), To do (To do, Parked) and Done.
+
+#### 1.2.1 The For your attention row
+
+The row is the first row of the page. The page adds it; `board.rows` does not configure it, and it is never hidden. It has a **bar** and, under it, two sections.
+
+**Bar.** The bar is the only part drawn while the row is collapsed. It has a toggle (`aria-expanded`), the title "⚑ For your attention", the number of items, and the link "Outbox history" (`#/outbox`).
+
+- **Anything waiting.** While Outbox or Needs you holds an item, the whole bar is filled: a background of its own, not only a coloured count or border, so that it stands out collapsed or expanded. The fill is `--px-attn-bg` with text `--px-attn-ink`, or, when any item has severity `error` (`README.md` §3.1), `--px-attn-error-bg` (the value of `--px-danger`) with `--px-attn-error-ink`. The four are theme tokens (`README.md` §13) with values for the light and the dark theme.
+- **Nothing waiting.** The bar is plain, with the background of the other row bars, and reads "⚑ For your attention · Nothing needs you". The row is collapsed and draws no sections.
+
+**Collapse.** The user collapses and expands the row with the toggle; the choice is not stored. The row expands by itself when an item key (`<kind>:<id>`, the rule of the tray's alerts, `behaviour/needs-you.md`) appears that the last draw did not have. It collapses by itself when the last item goes. The first draw opens it when there are items. The `⚑ n` flag and the `n` key open `#/board?attention=1`, which expands the row and scrolls it into view; the page then replaces the hash by `#/board`.
+
+**Data.** Both sections are built from `board.show` `needs_you`, the data of the header flag, so the flag and the row cannot differ. An action's tile adds the target, job and policy of the matching `outbox.list {state: [submitted, sending, failed]}` row. When that read fails, the tiles stay and the Outbox footer shows the error (`role="alert"`: "Could not read the outbox actions: <message>"); it is never drawn as "Nothing waiting" or as zero in review.
+
+| Section | Holds | Order |
+|---|---|---|
+| Outbox | Items `approval` and `failed_send`: one tile each. Actions in review by a reviewer and actions `sending` are not tiles. | The server's order, oldest first |
+| Needs you | Items `permission`, `question`, `proposal`, `failed_delivery`, `plugin`, `backup`, `storage`. A config proposal is here, not in Outbox. | By kind in that order, then the server's order |
+
+The Outbox footer reads "◔ n in review · ◌ n sending · Outbox history": `n` in review counts the actions `submitted` with `awaiting: reviewer`, `n` sending the actions `sending`. Drafts and `rejected` actions are not shown; they wait on an agent. An empty section inside an open row reads "Nothing waiting" (Outbox) or "Nothing here" (Needs you). Neither section takes a drop (§1.4).
 
 ### 1.3 Section rules
 
@@ -120,7 +149,7 @@ A drop on a section sets the job's status to the first value of the section's `m
 | Job tile | A section the card cannot match | Not allowed | Tooltip: "The card does not match this column's rule" |
 | Job tile | Other | Not allowed | Tooltip: "These jobs match no section; edit the card or the board rows" |
 | Job tile | To triage strip | Not allowed | Tooltip: "Only new items and due reminders show in the Inbox" |
-| Job tile | Outbox | Not allowed | Tooltip: "The Outbox row shows actions waiting for you" |
+| Job tile | Outbox or Needs you | Not allowed | Tooltip: "The For your attention row shows what waits for you" |
 | Inbox tile | A section whose status is `todo`, `active` or `parked` | Opens the Accept form (`inbox-outbox.md` §1.3) prefilled with the section's label and, for a typed section, its first type; after `inbox.accept`, the page calls `job.move {id, status}` when the target status is not `todo` | Nothing changes until the form is submitted. A section of another status is refused: "Accept the item into To do, Active or Parked first". |
 | Done tile | Any other section | As a job tile; `job.move` clears the outcome | |
 
@@ -185,8 +214,8 @@ The `+` in the To do section header opens:
 | State | Shown |
 |---|---|
 | Loading | Each section shows 3 skeleton tiles |
-| Empty board (no jobs, no inbox) | Centre text: "No jobs yet. Create one with + in To do, or accept an item from the inbox." |
-| Empty section | "Nothing here" in `--px-muted` dashed box; the Outbox says "Nothing waiting"; the To triage strip is not shown |
+| Empty board (no jobs, no inbox) | Centre text: "No jobs yet. Create one with + in To do, or accept an item from the inbox." The For your attention row is drawn above it. |
+| Empty section | "Nothing here" in `--px-muted` dashed box; the Outbox section says "Nothing waiting"; the To triage strip is not shown |
 | Error | `README.md` §5 |
 | Offline | Tiles greyed; drag disabled; card menu disabled |
 
@@ -219,6 +248,7 @@ The page builds inbox cards from `inbox.list` (`kind: inbox:<source>`, for an in
 Fields the table does not settle for each source:
 
 - Job card: `attention` is `Approve: <summary>` of the earliest action of the job in state `submitted` awaiting the user, else null. `status_line` and `next_line` come from the Summary section (`data` specification, job card); they are absent when the Summary has no such line.
+- Attention card (§1.2.1): built by the page from a `needs_you` item, with `attention` the tile's row 1 (§3.1) and `severity` `error` or `warn` (`README.md` §3.1). Not a `CardModel` of the server.
 - Action card: `tile` is `<integration> <action>`; `refs` and `labels` are `[]`; `attention` is `Approve: <summary>` when the action is submitted and awaiting the user, else null; `updated` is the action's `updated`; `rank` is null.
 - Reminder card: `status` is null; `tile` and `updated` are the reminder's `at`; `refs` is `[]`; `attention` is null.
 - Inbox card: `kind` is `inbox:<source>`; `tile` is the item's `summary`, or empty; `updated` is the item's `updated`.
@@ -249,13 +279,27 @@ Fields the table does not settle for each source:
 
 - The `⋯` menu button sits on the job tile (§1.4.1); it is not part of the rows above.
 - A card with `pending` has a dashed border and its title in `--px-muted`; it can still be opened and dragged.
-- A card with `attention` has a 3 px left border in `--px-warn`.
+- A card with `attention` has a 3 px left border in `--px-warn`; an attention card of severity `error` has it in `--px-danger` and `✕` in place of `⚑` before its row 1.
+- **Attention tiles** (§1.2.1) use the frame above; the table gives each kind's rows and buttons. Buttons sit under the tile text, as a triage tile's do.
 - A job with status `active` has a left accent in `--px-accent`. The status pill has a dot in the status colour: `active` in `--px-ok`, `waiting` in `--px-warn`, `done` in `--px-info`, `parked` with a dashed outline. A job with a live job orchestrator has an accent outline and the tag "Job orchestrator" (§1.2).
 - **Title links.** The title of any job card is a link to the `url` of its primary ref, from `ref.get`. A secondary ref is used only when the job has no primary ref; a job with a primary ref whose URL is unknown shows plain text and never links to another ref. For example: a `ticket` card links to its Jira issue and a `review` card to its GitHub pull request. The title of a raw inbox tile links to the item's `url`, and so does the inbox popup's title. The link opens in a new tab (`target=_blank`, `rel="noopener noreferrer"`); a click on it does not open the popup and does not start a drag. The board asks `ref.get` once for the refs of the linked tiles; with no URL the title is plain text. Only `http` and `https` addresses are followed. `inbox.accept` seeds the job's first ref with the item's `url` (`ref.get` keeps it when the integration has none), so a job made from an item keeps its link.
 - **Triage tiles.** Buttons sit under the tile text:
   - Inbox tile: **Create job** (opens the Accept form, `inbox-outbox.md` §1.3; its Type is a select of `jobType.list`) and **Dismiss** (asks a short, optional reason in a dialog, then `inbox.dismiss {id, reason?}`; a toast "Dismissed: <title>" offers Undo, which calls `inbox.restore`). A GitHub pull request item has **Start review** in place of Create job (`inbox-outbox.md` §1.3).
   - Reminder tile: **Done** (`reminder.done`).
   - A job tile in a section of the row `incoming`: **Dismiss** and **Start work**. Dismiss calls `job.move {id, status: done, outcome: dismissed}`, after the confirm "Dismiss <id>?" unless the job's type is `fyi`; its toast offers Undo, which calls `job.move {id, status: todo}`. Start work is §3.2.2.
+
+  | Item kind | Row 1 | Row 2 | Row 6 | Buttons | Opens |
+  |---|---|---|---|---|---|
+  | `approval` | `⚑ Approve`, or `⚑ The reviewer did not decide` when the action's policy is `review` | Action summary | `<integration> <action> · <target label> · <job> · policy <policy>` | Review | The approval view `#/action/<id>` |
+  | `failed_send` | `✕ Failed: <error code>` | Action summary | as above | Review | `#/action/<id>`, with Retry |
+  | `permission` | `⚑ Permission needed` | `<worker name> wants to run:` | The command, in monospace | Reply, Dismiss…, Deny… | `#/attention/<message id>` (§3.4) |
+  | `question` | `⚑ Question` | Subject, else first line of the body | Asker and job | Reply, Dismiss… | `#/attention/<message id>` (§3.4) |
+  | `proposal` | `⚑ Config proposal` | Proposal name and reason | | Review | `#/proposal/<id>` |
+  | `failed_delivery` | `✕ Overdue messages` | The box | The item text | Read, Mark read | `#/mailbox/<box>` |
+  | `plugin` | `✕ Plugin` | The item text | | Restart or Enable | `#/settings/plugins` |
+  | `backup`, `storage` | `⚑ Backup`, `⚑ Storage` | The item text | | Back up now (backup) | `#/settings/backup`, `#/settings/storage` |
+
+  The Reply, Dismiss… and Deny… buttons are those of `README.md` §3.1 and `sessions-chat.md` §2.2; Reply is §3.4. The `⋯` menu and drag do not apply to attention tiles.
 - Inbox tiles: row 2 is the item title, row 5 is the short id and the refs, and row 6 is the item's summary.
 - Reminder tiles: row 2 is the reminder text, row 6 is the due time.
 - A package `cardRenderer` for the card's `kind` replaces this layout (`contributions.md`).
@@ -377,13 +421,36 @@ The page does not edit files itself. Each row's Edit shows the zone of the file 
 - After a file is changed outside the page, the server commits the change as a separate commit before its next commit (data specification, hand edits). The change shows on the next `change` frame (`doc.external_edit` for server-owned and config files); the page then refetches the card and its `rev`.
 - Notes and work files are free text with no structured fields. They have no revision, so editing them in an editor never causes a conflict.
 
+### 3.4 Attention popup
+
+Route `#/attention/<message id>`: the popup of a `question` or `permission` item (§1.2.1). Data: the message from `mail.read {box: user, include_acked: true}`, paged until found, and the sessions named by `from` and `data.about.session` from `session.list {id}`. A message that is not found shows "Not found" with a link to the Board.
+
+```
+┌ Permission needed: plexus-dev-60                                         [×] ┐
+│ Raised by plexus-dev-orchestrator · job plexus-dev · run 60 · 4 min ago      │
+├ External content from session:01M99KMD ──────────────────────────────────────┤
+│ Worker plexus-dev-60 is waiting for permission to run:                       │
+│   gh run view --log-failed 1234                                              │
+│ <the message body>                                                           │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ Allow is only possible in Orca. Deny can be sent from here.                  │
+│ [Reply]  [Deny…]  [Dismiss…]                                                 │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+- The title is the question's subject, or for a permission "Permission needed: <worker name>". The message body is **external content** in a box headed "External content from <from>" (`README.md` §1). A permission also shows the command, from `data.about.command`, in monospace, and the line "Allow is only possible in Orca. Deny can be sent from here."; a question has neither that line nor Deny….
+- **Reply** follows `sessions-chat.md` §2.2: while the asker's box reaches its session (`starting`, `live` or `lost`), it opens the chat panel at that question's reply box. When the asker has ended, it puts `Re: question:<id> (<subject>): ` in the main chat box and focuses it, so the orchestrator sees the reference; the chat links `question:<id>` to this popup, as it links `job:<id>` to the card popup. The popup closes.
+- **Dismiss…** and **Deny…** open the dialog of `README.md` §3.1 and call `mail.dismiss`. The popup closes and the board is read again.
+- A message that is already closed shows how ("Answered", "Dismissed" or "Withdrawn by the asker", by `resolved_by`) and no buttons.
+- Clicking the backdrop, `Esc` and the close button close it, as the card popup.
+
 ## 4. Acceptance scenarios
 
-UX-board-01. Given jobs in every status and a due reminder, then the rows are Incoming (To triage, FYI, Alerts, Reviews), In progress (Tickets, Tasks), To do (To do, Pending), Outbox and Done / Parked, in that order, and each section header shows its card count.
+UX-board-01. Given jobs in every status and a due reminder, then the rows are For your attention (Outbox, Needs you), Incoming (To triage, FYI, Alerts, Reviews), In progress (Tickets, Tasks), To do (To do, Pending) and Done / Parked, in that order, and each section header shows its card count.
 UX-board-02. Given the rows of §1.3 and job `node22` (`task`, `active`, `project:build`), then it shows only in Build work; after its status becomes `waiting`, it shows only in the first section that matches, and a job in no section shows in Other.
 UX-board-03. Given a tile dropped between two tiles of the same status, then `job.move` carries one of `before` or `after`, never both, and the board shows the next `board.show` order.
 UX-board-04. Given a tile dropped on a section of status `waiting`, then "Waiting on" is asked and Cancel makes no call; on a section of status `done`, the outcome dialog shows and Cancelled asks for a confirm.
-UX-board-05. Given a tile dropped on a label section `T`, then `job.move` adds `T`'s label; dropped on a typed section of another type, then one `job.move` carries the new type and the tooltip says "Drop to make this a <type>"; dropped on the Outbox, then nothing is called and the tooltip gives the reason.
+UX-board-05. Given a tile dropped on a label section `T`, then `job.move` adds `T`'s label; dropped on a typed section of another type, then one `job.move` carries the new type and the tooltip says "Drop to make this a <type>"; dropped on the Outbox or Needs you section, then nothing is called and the tooltip gives the reason.
 UX-board-06. Given an inbox tile dropped on Tasks, then the Accept form opens and nothing changes until it is submitted; after `inbox.accept`, the page calls `job.move {status: active}`.
 UX-board-07. Given the card menu's moves, then each move it offers calls the same `job.move` a drop would.
 UX-board-08. Given filters `label=project:build&needs=1` in the hash, then reloading the page shows the same filtered board.
@@ -396,7 +463,16 @@ UX-board-14. Given file links in the popup, then each shows its zone chip (`conf
 UX-board-15. Given a package renderer for the card's kind, then the tile frame, attention border, drag behaviour and `⋯` menu stay the core's.
 UX-board-groups-01. Given the rows, then each is collapsible with its card count, Done / Parked starts collapsed, and the user's choice survives a reload (`px.board.rows`).
 UX-board-groups-02. Given a job with a live job orchestrator, then its tile is tagged "Job orchestrator"; the first row's bar shows each integration's last poll, and a failed poll's error.
-UX-board-outbox-01. Given actions awaiting the user and failed ones, then the Outbox row between To do and Done / Parked shows them, each linking to its action.
+UX-board-attention-01. Given an approval, a failed send, a question, a permission and a storage item, then the For your attention row is the first row; Outbox holds the approval and the failed send, Needs you holds the permission, the question and the storage item in that order; the approval tile shows the target and job of its `outbox.list` row; and the footer reads the counts of actions in review and sending.
+UX-board-attention-02. Given nothing waiting, then the bar is plain, reads "For your attention · Nothing needs you", is collapsed, and no section is drawn.
+UX-board-attention-03. Given one item, then the whole bar has the `--px-attn-bg` background, also while collapsed; given an item of severity `error`, then it has the `--px-attn-error-bg` background.
+UX-board-attention-04. Given a row the user collapsed, then the same items leave it collapsed, a new item key expands it, an item going away does not change it, and the last item going collapses it.
+UX-board-attention-05. Given a job tile dragged over Outbox or Needs you, then the section is refused with the tooltip of §1.4 and no command is sent.
+UX-board-attention-06. Given `outbox.list` fails, then the Outbox footer shows the error as an alert, not zero in review, and the tiles from `needs_you` stay.
+UX-board-attention-07. Given a question tile, then it opens `#/attention/<id>` with the body as external content, Reply and Dismiss… and no Deny…; Dismiss… with a note calls `mail.dismiss {id, note}` and closes the popup.
+UX-board-attention-08. Given a permission, then its popup shows the command and the line that Allow is only possible in Orca; Deny… calls `mail.dismiss {id, decision: deny}`.
+UX-board-attention-09. Given a question whose asker session is live, then Reply on its tile opens the chat panel at that question's reply box and leaves the main box empty.
+UX-board-attention-10. Given a question whose asker session has ended, then Reply puts `Re: question:<id> (<subject>): ` in the main chat box and focuses it.
 UX-board-menu-01. Given a right-click on a job tile and the `⋯` button, then both open the same menu; arrows, Enter and Escape work and focus returns to `⋯`.
 UX-board-menu-02. Given the menu, then Labels… edits the labels and Chat about this puts `About job:<id> (<title>): ` in the chat box.
 UX-board-popup-01. Given a popup section, then it shows its text and nothing else.

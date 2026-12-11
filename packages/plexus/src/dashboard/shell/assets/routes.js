@@ -30,6 +30,7 @@ const WITH_PARAM = new Set([
   "proposal",
   "cmd",
   "mailbox",
+  "attention",
 ]);
 
 /**

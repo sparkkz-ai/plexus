@@ -470,7 +470,7 @@ test("ux:UX-README-14 with prefers-reduced-motion: reduce, no animation runs", {
   assert.deepEqual(moving, { out: [], running: 0 });
 });
 
-test("plan:DB-1b-8 shortcuts: g i goes to the Inbox, n goes to the Needs-you page, ? lists the keys and Esc returns focus; nothing fires in a text field", {
+test("plan:DB-1b-8 shortcuts: g i goes to the Inbox, n opens the For your attention row on the Board, ? lists the keys and Esc returns focus; nothing fires in a text field", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const board = fakeBoard();
@@ -487,12 +487,12 @@ test("plan:DB-1b-8 shortcuts: g i goes to the Inbox, n goes to the Needs-you pag
   await page.keyboard.press("b");
   await page.waitForURL(`${baseUrl}/#/board`);
 
-  await page.keyboard.press("n");
-  await page.waitForURL(`${baseUrl}/#/needs-you`);
-  await page.locator("body").focus();
   await page.keyboard.press("g");
-  await page.keyboard.press("b");
+  await page.keyboard.press("s");
+  await page.waitForURL(`${baseUrl}/#/sessions`);
+  await page.keyboard.press("n");
   await page.waitForURL(`${baseUrl}/#/board`);
+  await page.getByTestId("attention-bar").waitFor();
 
   const opener = tile(page, "a").getByRole("button").first();
   await opener.focus();

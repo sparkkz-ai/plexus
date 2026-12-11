@@ -329,8 +329,9 @@ test("ux:UX-board-05 a drop on a label section adds its label; a section of anot
     );
   }
 
+  // The default backup item gives the Needs you section a tile on a fresh server.
   for (const [column, reason] of [
-    ["outbox", "The Outbox row shows actions waiting for you"],
+    ["needs-you", "The For your attention row shows what waits for you"],
   ]) {
     const dt = await page.evaluateHandle(() => new DataTransfer());
     await tile(page, "job:b").dispatchEvent("dragstart", { dataTransfer: dt });

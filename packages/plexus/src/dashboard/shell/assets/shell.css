@@ -171,34 +171,6 @@ select {
   border-bottom: 1px solid var(--px-line);
   color: var(--px-warn);
 }
-.px-tabs a.px-tab-needs-warn {
-  color: var(--px-warn);
-  font-weight: 600;
-}
-.px-tabs a.px-tab-needs-error {
-  color: var(--px-danger);
-  font-weight: 600;
-}
-.px-needs-group ul {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 16px;
-}
-.px-needs-group li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  padding: 6px 0;
-  border-top: 1px solid var(--px-line);
-}
-.px-needs-group h2 {
-  font-size: 15px;
-  margin: 16px 0 6px;
-}
-.px-needs-error .px-needs-text {
-  color: var(--px-danger);
-}
 .px-close {
   position: absolute;
   top: 8px;

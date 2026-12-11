@@ -6,6 +6,7 @@
 import { mountAnnouncer } from "./announce.js";
 import * as api from "./api.js";
 import { approvalView } from "./approval.js";
+import { attentionView } from "./attention.js";
 import { createChat } from "./chat/chat.js";
 import { cmdView } from "./cmd.js";
 import { saveEdit as saveWithConflicts } from "./conflict.js";
@@ -18,7 +19,6 @@ import { inboxView } from "./inbox.js";
 import { globalAction, isTextField, SHORTCUTS } from "./keys.js";
 import { createLive } from "./live.js";
 import { mailboxView } from "./mailbox.js";
-import { needsYouView } from "./needs-you-view.js";
 import { outboxView } from "./outbox.js";
 import { proposalView } from "./proposals.js";
 import { parseRoute } from "./routes.js";
@@ -51,7 +51,7 @@ const views = new Map([
   ["inbox", inboxView],
   ["outbox", outboxView],
   ["sessions", sessionsView],
-  ["needs-you", needsYouView],
+  ["attention", attentionView],
   ["settings", settingsView],
   ["cmd", cmdView],
   ["proposal", proposalView],
@@ -60,9 +60,9 @@ const views = new Map([
 ]);
 const TITLES = /** @type {Record<string, string>} */ ({
   inbox: "Inbox",
-  outbox: "Outbox",
+  outbox: "Outbox history",
   sessions: "Sessions",
-  "needs-you": "Needs you",
+  attention: "Attention",
   settings: "Settings",
   proposal: "Config proposal",
   mailbox: "Mailbox",
@@ -193,13 +193,6 @@ async function refreshCounts() {
     api
       .read("inbox.list", { status: ["new"], limit: 500 })
       .then((r) => h1.count("inbox", r.result.items.length))
-      .catch(() => {}),
-    api
-      .read("outbox.list", {
-        state: ["submitted", "sending", "failed"],
-        limit: 500,
-      })
-      .then((r) => h1.count("outbox", r.result.items.length))
       .catch(() => {}),
   ]);
 }
@@ -386,6 +379,10 @@ function openOverlay(view, route) {
 }
 
 function render() {
+  // The Needs-you page is the For your attention row (ux/README.md section 2).
+  if (parseRoute(location.hash).name === "needs-you") {
+    history.replaceState(null, "", "#/board?attention=1");
+  }
   const route = parseRoute(location.hash);
   if (route.unknown) showToast("Page not found");
   const view = viewFor(route.name);
@@ -447,7 +444,7 @@ function shortcut(action) {
       document.querySelector("[data-px-filter]")
     )?.focus();
   } else if (action === "needs-you") {
-    location.hash = "#/needs-you";
+    location.hash = "#/board?attention=1";
   } else if (action === "help") {
     openDialog({
       title: "Keyboard shortcuts",

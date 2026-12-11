@@ -164,6 +164,18 @@ test("plan:DB-6b-7 Markdown inline: code, strong, em, safe links and job and act
   );
 });
 
+test("ui:UX-attention-link a question:<id> reference links to the attention popup", () => {
+  const id = "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D";
+  assert.deepEqual(parseInline(`Re: question:${id} (Branch?): yes`), [
+    { type: "text", text: "Re: " },
+    { type: "ref", text: `question:${id}`, href: `#/attention/${id}` },
+    { type: "text", text: " (Branch?): yes" },
+  ]);
+  assert.deepEqual(parseInline("question:short"), [
+    { type: "text", text: "question:short" },
+  ]);
+});
+
 test("ui:startErrorText names the cause of a failed orchestrator start", () => {
   assert.equal(
     startErrorText({
