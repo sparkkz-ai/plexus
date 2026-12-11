@@ -154,11 +154,17 @@ export function createFakeHost() {
     return win;
   };
 
-  return {
+  const host = {
     windows,
     external,
     sessions,
     createWindow,
+    /**
+     * The work area `pointerArea` answers; null when it cannot be read.
+     * @type {{ x: number, y: number, width: number, height: number } | null}
+     */
+    area: null,
+    pointerArea: () => host.area,
     /** @param {string} url */
     async openExternal(url) {
       external.push(url);
@@ -229,4 +235,5 @@ export function createFakeHost() {
       });
     },
   };
+  return host;
 }

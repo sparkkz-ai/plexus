@@ -1776,6 +1776,144 @@
         "body": null
       },
       "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/field"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": [
+          { "id": "summary", "name": "Summary", "custom": false },
+          { "id": "description", "name": "Description", "custom": false },
+          { "id": "customfield_13400", "name": "Team", "custom": true },
+          {
+            "id": "customfield_14038",
+            "name": "Taxonomy of Demand",
+            "custom": true
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/field"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": [
+          { "id": "summary", "name": "Summary", "custom": false },
+          { "id": "description", "name": "Description", "custom": false },
+          { "id": "customfield_13400", "name": "Team", "custom": true },
+          {
+            "id": "customfield_14038",
+            "name": "Taxonomy of Demand",
+            "custom": true
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/field"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": [
+          { "id": "summary", "name": "Summary", "custom": false },
+          { "id": "description", "name": "Description", "custom": false },
+          { "id": "customfield_13400", "name": "Team", "custom": true },
+          {
+            "id": "customfield_14038",
+            "name": "Taxonomy of Demand",
+            "custom": true
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/field"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": [
+          { "id": "summary", "name": "Summary", "custom": false },
+          { "id": "description", "name": "Description", "custom": false },
+          { "id": "customfield_13400", "name": "Team", "custom": true },
+          {
+            "id": "customfield_14038",
+            "name": "Taxonomy of Demand",
+            "custom": true
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/field"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": [
+          { "id": "summary", "name": "Summary", "custom": false },
+          { "id": "description", "name": "Description", "custom": false },
+          { "id": "customfield_13400", "name": "Team", "custom": true },
+          {
+            "id": "customfield_14038",
+            "name": "Taxonomy of Demand",
+            "custom": true
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/field"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": [
+          { "id": "summary", "name": "Summary", "custom": false },
+          { "id": "description", "name": "Description", "custom": false },
+          { "id": "customfield_13400", "name": "Team", "custom": true },
+          {
+            "id": "customfield_14038",
+            "name": "Taxonomy of Demand",
+            "custom": true
+          }
+        ]
+      },
+      "delay_ms": 0
     }
   ]
 }

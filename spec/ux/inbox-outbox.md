@@ -95,6 +95,10 @@ Route `#/action/<id>`. It opens as a popup over the screen it was opened from (t
 ```
 ┌ Open the PR for the Node 22 upgrade                                       [×] ┐
 │ 3W1Z6Y0D · github pr.create · submitted · job node22 · drafted by worker 01JQ8M│
+├───────────────────────────────────────────────────────────────────────────────┤
+│ Open pull request: Use Node 22                                                │
+│ example-org/app: feature/node22 → main                                        │
+│  • Draft: no                                                                  │
 ├ Policy ───────────────────────────────────────────────────────────────────────┤
 │ Outlet github · action pr.create · mode ASK (default): you approve.           │
 │ Chat approval: off                                                            │
@@ -102,7 +106,6 @@ Route `#/action/<id>`. It opens as a popup over the screen it was opened from (t
 │ repo   example-org/app                                                        │
 │ head   feature/node22                                                         │
 │ base   main                                                                   │
-│ Preview: New pull request in example-org/app from feature/node22 into main    │
 ├ Content ─────────────────────────────────────── [Exact] [Rendered] ───────────┤
 │ Upgrades the build and CI images to Node 22. …                                │
 │ …                                                                             │
@@ -123,7 +126,7 @@ Route `#/action/<id>`. It opens as a popup over the screen it was opened from (t
 | Policy | `policy` (the mode fixed at submit), `chat_approval`; `policy.show` for the reviewer and the current mode | Mode text: ask "you approve"; review "the reviewer <name> approves; you may decide first"; auto "sent without approval". When the current mode of the outlet or action is stricter than `policy` (ask > review > auto), a line "The send policy changed since this was submitted: now <mode>." The stricter mode applies at approval. |
 | Target | `target` | Every field of the target, in the integration's `target_schema` order (`outbox.catalog`), as key and value. Values are text, never links, except a `url` field, which is shown and linked. |
 | Auto-send skipped | `auto_skipped [{rule, reason}]` | For `submitted`, when not empty, in the Policy part: "Not sent automatically: rule <rule>: <reason>", one line each |
-| Preview | `preview` | `title` in bold (for Jira, the action in plain words), then `target_label` as the one-line summary, linked to `url` when present (for Jira, the issue key and title); `lines[]` as text (for Jira, each field changed, the status change of a transition, both issues of a link); `warnings[]` in `--px-warn`; `url` linked on its own line only when there is no `target_label`. `text` is shown by the Content part (§3.3) |
+| Summary | `preview` | The first part after the header, so the view opens with the action in plain words: `title` in bold (for Jira, the action), then `target_label` as the one-line summary, linked to `url` when present (for Jira, the issue key and title); `lines[]` as a list of text (for Jira, each field changed with its name and value, the status change of a transition, both issues and the type of a link; `integration.md` §6); `warnings[]` in `--px-warn`; `url` linked on its own line only when there is no `target_label`. Lines wrap. `text` is shown by the Content part (§3.3). Without a preview (an integration whose `preview` is unsupported) the part is left out |
 | Content | `content` | See §3.3. `content` is a string or a JSON value. |
 | Hash | `content_sha256`, `canonical` | See §3.3 |
 | History | `event.list` events of type `action.state` whose `data.action_id` is this action | `at`, `from → to`, actor, and the event's `error` or `url` when set; oldest first |
@@ -227,5 +230,6 @@ UX-inbox-outbox-16. Given Review on a row of the Outbox history, then the approv
 UX-inbox-outbox-17. Given a direct link `#/action/<id>`, then the popup shows over the Board; given Discard confirmed, then the popup closes and the hash is `#/board`.
 UX-inbox-outbox-18. Given string content with Markdown, raw HTML and an unsafe link, then Rendered shows headings, emphasis, code and lists, shows the HTML as text, links only the `http(s)` URL and wraps long words; given Exact, then the source lines show with line numbers and the hash still verifies.
 UX-inbox-outbox-19. Given JSON content, then Rendered shows each field's key, its string value as Markdown, and any other value as indented JSON.
-UX-inbox-outbox-20. Given a Jira comment whose stored content is an ADF document and whose preview has a title, a label, a URL and `text` with a heading, a list and a link, then the Preview shows the title and the label linked to the URL, Rendered shows the heading, the list items and the link from `text` and no JSON, and Exact shows the stored content.
+UX-inbox-outbox-20. Given a Jira comment whose stored content is an ADF document and whose preview has a title, a label, a URL and `text` with a heading, a list and a link, then the Summary shows the title and the label linked to the URL, Rendered shows the heading, the list items and the link from `text` and no JSON, and Exact shows the stored content.
 UX-inbox-outbox-21. Given a `draft`, a `submitted` and a `failed` action, then the For your attention row's `outbox.list` read asks for `submitted`, `sending` and `failed`, the Outbox history's Open group lists the `submitted` and `failed` actions only, and no screen row shows the draft.
+UX-inbox-outbox-22. Given a Jira `issue.edit` whose preview lines name a custom field and its value, and a Jira `comment.add` whose preview `text` has a heading, a list and a link, then each view shows the Summary before the Policy and Target parts, with the title, the issue label linked to the issue and each line as a list item, and Rendered shows the comment's heading, list items and link.

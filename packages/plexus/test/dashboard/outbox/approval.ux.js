@@ -949,3 +949,98 @@ test("ux:UX-inbox-outbox-20 a Jira comment shows the preview's action line, the 
   await waitVerified(page);
   assert.equal(await hashStatus(page), "✓ matches the content shown");
 });
+
+test("ux:UX-inbox-outbox-22 a Jira card opens with the action in plain words: the linked issue and each field changed by name, before the policy and target", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const o = await openApproval(t);
+  if (!o) return;
+  const edit = makeAction(id("P6"), o.now, {
+    integration: "jira",
+    action: "issue.edit",
+    target: { key: "ABC-12" },
+    content: {
+      labels: ["ci"],
+      fields: { customfield_14038: { id: "10123" } },
+    },
+    summary: "Set the demand type",
+    preview: {
+      title: "Edit ABC-12: labels, Taxonomy of Demand",
+      target_label: "ABC-12: Use Node 22 in CI",
+      url: "https://tracker.example.com/browse/ABC-12",
+      lines: ["Labels: ci", "Taxonomy of Demand: Feature work"],
+    },
+  });
+  const comment = makeAction(id("P7"), o.now, {
+    integration: "jira",
+    action: "comment.add",
+    target: { key: "ABC-12" },
+    content: "## Plan\n\n- One\n- Two\n\n[the design](https://example.com/d)",
+    summary: "Plan comment",
+    preview: {
+      title: "Comment on ABC-12",
+      target_label: "ABC-12: Use Node 22 in CI",
+      url: "https://tracker.example.com/browse/ABC-12",
+      text: "## Plan\n\n- One\n- Two\n\n[the design](https://example.com/d)",
+    },
+  });
+  o.actions.set(edit.id, edit);
+  o.actions.set(comment.id, comment);
+  const { page } = o.ux;
+
+  await openView(o.ux, edit.id);
+  const summary = page.locator("[data-preview]");
+  await summary.waitFor({ timeout: 10000 });
+  assert.equal(
+    await summary.locator("[data-preview-title]").textContent(),
+    "Edit ABC-12: labels, Taxonomy of Demand",
+  );
+  const issue = summary.locator("[data-preview-label] a");
+  assert.equal(await issue.textContent(), "ABC-12: Use Node 22 in CI");
+  assert.equal(
+    await issue.getAttribute("href"),
+    "https://tracker.example.com/browse/ABC-12",
+  );
+  assert.deepEqual(
+    await summary.locator("[data-preview-lines] li").allTextContents(),
+    ["Labels: ci", "Taxonomy of Demand: Feature work"],
+  );
+  /** The order of the summary, policy and target parts on the page. */
+  const order = () =>
+    page.evaluate(() => {
+      const at = (/** @type {string} */ sel) => {
+        const all = [...document.querySelectorAll("[data-approval] *")];
+        const el = document.querySelector(sel);
+        return el ? all.indexOf(el) : -1;
+      };
+      return [
+        at("[data-preview]"),
+        at("[data-policy]"),
+        at("[data-target-field]"),
+      ];
+    });
+  const [s1, p1, t1] = await order();
+  assert.ok(s1 >= 0 && s1 < p1 && p1 < t1, `summary first: ${[s1, p1, t1]}`);
+
+  await openView(o.ux, comment.id);
+  const rendered = page.locator("[data-rendered][data-published]");
+  await rendered.waitFor({ timeout: 10000 });
+  assert.equal(
+    await page.locator("[data-preview-title]").textContent(),
+    "Comment on ABC-12",
+  );
+  const [s2, p2] = await order();
+  assert.ok(s2 >= 0 && s2 < p2, `summary first: ${[s2, p2]}`);
+  assert.equal(
+    await rendered.locator(".px-md > p > strong").first().textContent(),
+    "Plan",
+  );
+  assert.deepEqual(await rendered.locator("li").allTextContents(), [
+    "One",
+    "Two",
+  ]);
+  assert.equal(
+    await rendered.locator("a").getAttribute("href"),
+    "https://example.com/d",
+  );
+});

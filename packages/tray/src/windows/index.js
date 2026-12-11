@@ -54,6 +54,10 @@ const TITLES = {
  * @typedef {object} Host The Electron side.
  * @property {(options: any) => HostWindow} createWindow `new BrowserWindow(options)`.
  * @property {(url: string) => Promise<unknown> | unknown} openExternal
+ * @property {() => Area | null} [pointerArea] The work area of the display
+ *   the pointer is on, where a new window opens.
+ *
+ * @typedef {{ x: number, y: number, width: number, height: number }} Area
  *
  * @typedef {object} WindowsDeps
  * @property {Pick<ReturnType<typeof import("../main/tray.js").createTray>, "origin" | "authHeaders" | "notSignedIn">} tray
@@ -81,6 +85,10 @@ export function fromElectron(electron) {
     createWindow: (options) => new electron.BrowserWindow(options),
     /** @param {string} url */
     openExternal: (url) => electron.shell.openExternal(url),
+    pointerArea: () => {
+      const s = electron.screen;
+      return s.getDisplayNearestPoint(s.getCursorScreenPoint()).workArea;
+    },
   };
 }
 
@@ -106,6 +114,24 @@ function without(headers, drop) {
     if (!drop.includes(name.toLowerCase())) out[name] = value;
   }
   return out;
+}
+
+/**
+ * The position that centres a window of `size` in `area`, or nothing when
+ * the area is unknown.
+ * @param {Area | null | undefined} area
+ * @param {{ width: number, height: number }} size
+ */
+export function centred(area, size) {
+  if (!area) return {};
+  const width = Math.min(size.width, area.width);
+  const height = Math.min(size.height, area.height);
+  return {
+    x: Math.round(area.x + (area.width - width) / 2),
+    y: Math.round(area.y + (area.height - height) / 2),
+    width,
+    height,
+  };
 }
 
 /** @param {WindowsDeps} d */
@@ -213,8 +239,16 @@ export function createWindows(d) {
       existing.focus();
       return existing;
     }
+    /** @type {Area | null} */
+    let area = null;
+    try {
+      area = d.host.pointerArea?.() ?? null;
+    } catch {
+      area = null;
+    }
     const win = d.host.createWindow({
       ...SIZES[kind],
+      ...centred(area, SIZES[kind]),
       resizable: true,
       title: TITLES[kind],
       show: true,
@@ -252,8 +286,14 @@ export function createWindows(d) {
     wc.on("will-redirect", guard);
     wc.setWindowOpenHandler((/** @type {{ url: string }} */ { url }) => {
       if (originOf(url) === origin) {
-        const app = show("app", "app", "/");
-        if (app && app !== win) void app.loadURL(url);
+        // Open in dashboard: the app window shows the route, and a small
+        // window that handed it over closes once this handler has returned.
+        const app = navigateApp(url.slice(origin.length));
+        if (app && app !== win) {
+          setTimeout(() => {
+            if (!win.isDestroyed()) win.close();
+          }, 0);
+        }
       } else {
         external(url);
       }
@@ -266,6 +306,23 @@ export function createWindows(d) {
     return win;
   };
 
+  /**
+   * Shows `route` in the app window: a hash change in an open one (so a
+   * popup route opens over the screen it shows), or a new window.
+   * @param {string} route
+   */
+  const navigateApp = (route) => {
+    const origin = d.tray.origin();
+    const app = open.get("app");
+    if (!origin || !app || app.isDestroyed()) return show("app", "app", route);
+    void Promise.resolve(app.loadURL(`${origin}${route}`)).catch((err) =>
+      d.log(`tray: window: ${err instanceof Error ? err.message : err}`),
+    );
+    app.show();
+    app.focus();
+    return app;
+  };
+
   return {
     /** Open in app window (section 3): the dashboard, signed in as the tray. */
     app: () => show("app", "app", "/"),
@@ -276,13 +333,23 @@ export function createWindows(d) {
         "approval",
         `/#/action/${encodeURIComponent(id)}?window=1`,
       ),
-    /** The proposal window of one proposal (section 5). @param {string} id */
-    proposal: (id) =>
-      show(
+    /**
+     * The proposal window of one proposal (section 5), or, while the app
+     * window is open, the proposal as a popup in it.
+     * @param {string} id
+     */
+    proposal: (id) => {
+      const app = open.get("app");
+      if (app && !app.isDestroyed() && d.tray.origin()) {
+        open.get(`proposal:${id}`)?.close();
+        return navigateApp(`/#/proposal/${encodeURIComponent(id)}`);
+      }
+      return show(
         `proposal:${id}`,
         "proposal",
         `/#/proposal/${encodeURIComponent(id)}?window=1`,
-      ),
+      );
+    },
     closeAll() {
       for (const win of [...open.values()]) {
         if (!win.isDestroyed()) win.close();

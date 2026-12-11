@@ -257,6 +257,30 @@ const shown = (v) => {
 };
 
 /**
+ * A custom field's value in words: an option's value or name, from the
+ * field's allowed values when the content names it by id; otherwise the
+ * value as it is.
+ * @param {unknown} v @param {any} meta The field's editmeta entry, if read.
+ * @returns {string}
+ */
+function readable(v, meta) {
+  if (Array.isArray(v)) return v.map((x) => readable(x, meta)).join(", ");
+  if (isObject(v)) {
+    for (const k of ["value", "name", "key"]) {
+      if (typeof v[k] === "string") return shown(v[k]);
+    }
+    if (v.id !== undefined && Array.isArray(meta?.allowedValues)) {
+      const found = meta.allowedValues.find(
+        (/** @type {any} */ o) => String(o?.id) === String(v.id),
+      );
+      const name = found?.value ?? found?.name;
+      if (typeof name === "string") return shown(name);
+    }
+  }
+  return shown(v);
+}
+
+/**
  * Jira's error text from a failed response body, cut to fit a reason.
  * @param {any} body
  */
@@ -413,8 +437,14 @@ export function createActions({ read, failed, write, base, cloud }) {
     return out;
   }
 
-  /** Preview lines for the fields an issue.create or issue.edit sets. @param {Record<string, any>} c */
-  function fieldLines(c) {
+  /**
+   * Preview lines for the fields an issue.create or issue.edit sets. A custom
+   * field shows its name and readable value when `meta` (editmeta or the
+   * field list) has them, and its id otherwise.
+   * @param {Record<string, any>} c @param {Record<string, any>} meta
+   * @param {Record<string, string>} [labels] Issue labels by key, for parent.
+   */
+  function fieldLines(c, meta, labels = {}) {
     /** @type {string[]} */
     const lines = [];
     for (const k of NAMED) {
@@ -426,14 +456,48 @@ export function createActions({ read, failed, write, base, cloud }) {
         );
       } else if (k === "labels") {
         lines.push(`Labels: ${c.labels.join(", ") || "none"}`);
+      } else if (k === "parent") {
+        lines.push(`Parent: ${labels[c.parent] ?? c.parent}`);
       } else {
         lines.push(`${k[0].toUpperCase()}${k.slice(1)}: ${shown(c[k])}`);
       }
     }
     for (const [id, v] of Object.entries(c.fields ?? {})) {
-      lines.push(`${id}: ${shown(v)}`);
+      lines.push(`${fieldName(id, meta)}: ${readable(v, meta[id])}`);
     }
     return lines.map((l) => l.slice(0, MAX_LINE));
+  }
+
+  /** A field's name from `meta`, or its id. @param {string} id @param {Record<string, any>} meta */
+  const fieldName = (id, meta) =>
+    typeof meta[id]?.name === "string" ? `${meta[id].name}` : id;
+
+  /**
+   * The fields of an issue's editmeta by id, for names and allowed values;
+   * empty when the read fails, so the preview shows ids.
+   * @param {Ctx} ctx @param {string} key
+   */
+  async function editMeta(ctx, key) {
+    const r = await read(ctx, `/issue/${key}/editmeta`);
+    const fields = "body" in r ? r.body?.fields : undefined;
+    return isObject(fields) ? fields : {};
+  }
+
+  /**
+   * Field names by id from the field list, for an issue.create preview;
+   * empty when the read fails.
+   * @param {Ctx} ctx
+   */
+  async function fieldList(ctx) {
+    const r = await read(ctx, "/field");
+    /** @type {Record<string, {name: string}>} */
+    const out = {};
+    for (const x of "body" in r && Array.isArray(r.body) ? r.body : []) {
+      if (typeof x?.id === "string" && typeof x?.name === "string") {
+        out[x.id] = { name: x.name };
+      }
+    }
+    return out;
   }
 
   /**
@@ -597,22 +661,31 @@ export function createActions({ read, failed, write, base, cloud }) {
     },
 
     async "issue.edit"(ctx, t, c) {
+      const custom = Object.keys(c.fields ?? {});
+      const meta = custom.length > 0 ? await editMeta(ctx, t.key) : {};
       const names = [
         ...NAMED.filter((k) => c[k] !== undefined),
-        ...Object.keys(c.fields ?? {}),
+        ...custom.map((id) => fieldName(id, meta)),
       ];
+      const parent =
+        c.parent === undefined
+          ? {}
+          : { [c.parent]: await label(ctx, c.parent) };
       return {
         title: `Edit ${t.key}: ${names.join(", ")}`.slice(0, 200),
         target_label: await label(ctx, t.key),
         url: browse(t.key),
-        lines: fieldLines(c),
+        lines: fieldLines(c, meta, parent),
         ...(c.description === undefined
           ? {}
           : { text: bodyText(c.description) }),
       };
     },
 
-    async "issue.create"(_ctx, t, c) {
+    async "issue.create"(ctx, t, c) {
+      const meta =
+        Object.keys(c.fields ?? {}).length > 0 ? await fieldList(ctx) : {};
+      const parent = t.parent === undefined ? null : await label(ctx, t.parent);
       return {
         title: `Create ${t.type} in ${t.project}: ${c.summary}`.slice(0, 200),
         target_label:
@@ -621,7 +694,12 @@ export function createActions({ read, failed, write, base, cloud }) {
             300,
           ),
         url: browse(t.parent ?? t.project),
-        lines: fieldLines(c),
+        lines: [
+          `Project: ${t.project}`,
+          `Issue type: ${t.type}`,
+          ...(parent === null ? [] : [`Parent: ${parent}`]),
+          ...fieldLines(c, meta),
+        ].map((l) => l.slice(0, MAX_LINE)),
         ...(c.description === undefined
           ? {}
           : { text: bodyText(c.description) }),
