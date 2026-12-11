@@ -1,11 +1,16 @@
-// Markdown to Atlassian Document Format (plugin/integration.md 6): the
-// conversion of string content for Jira Cloud. A list whose every item
-// starts `[ ]` or `[x]` and holds one paragraph becomes a task list, so
-// Acceptance Criteria with inline code stay checklists.
+// Markdown to Atlassian Document Format (plugin/integration.md 6 and 8): the
+// conversion of string content for Jira Cloud and Confluence. A list whose
+// every item starts `[ ]` or `[x]` and holds one paragraph becomes a task
+// list, so Acceptance Criteria with inline code stay checklists. Tables are
+// converted only when asked (Confluence pages); for Jira they stay text.
 import MarkdownIt from "markdown-it";
 
 const md = new MarkdownIt({ html: false, linkify: false }).disable([
   "table",
+  "image",
+]);
+/** As `md`, with Markdown tables. */
+const mdTables = new MarkdownIt({ html: false, linkify: false }).disable([
   "image",
 ]);
 const TASK = /^\[( |x|X)\] /;
@@ -18,10 +23,13 @@ const TASK = /^\[( |x|X)\] /;
 /**
  * Converts Markdown to an ADF document. Task list and task item ids are
  * numbered in document order, so the same text gives the same document.
- * @param {string} text @returns {Node}
+ * @param {string} text
+ * @param {{tables?: boolean}} [options] `tables`: a Markdown table becomes an
+ *   ADF table, its first row header cells.
+ * @returns {Node}
  */
-export function markdownToAdf(text) {
-  const tokens = md.parse(text, {});
+export function markdownToAdf(text, options = {}) {
+  const tokens = (options.tables ? mdTables : md).parse(text, {});
   let ids = 0;
   const localId = () =>
     `00000000-0000-4000-8000-${(++ids).toString(16).padStart(12, "0")}`;
@@ -143,11 +151,52 @@ export function markdownToAdf(text) {
         const r = list(i);
         nodes.push(r.node);
         i = r.next;
+      } else if (t.type === "table_open") {
+        const r = table(i);
+        nodes.push(r.node);
+        i = r.next;
       } else {
         i += 1;
       }
     }
     return { nodes, next: i };
+  }
+
+  /** @param {number} i at a table open token @returns {{node: Node, next: number}} */
+  function table(i) {
+    /** @type {Node[]} */
+    const rows = [];
+    /** @type {Node[] | null} */
+    let cells = null;
+    let j = i + 1;
+    for (; j < tokens.length && tokens[j].type !== "table_close"; j++) {
+      const t = tokens[j];
+      if (t.type === "tr_open") cells = [];
+      else if (t.type === "tr_close" && cells) {
+        rows.push({ type: "tableRow", content: cells });
+        cells = null;
+      } else if ((t.type === "th_open" || t.type === "td_open") && cells) {
+        const next = tokens[j + 1];
+        const content =
+          next?.type === "inline" ? inline(next.children ?? []) : [];
+        cells.push({
+          type: t.type === "th_open" ? "tableHeader" : "tableCell",
+          content: [
+            content.length
+              ? { type: "paragraph", content }
+              : { type: "paragraph" },
+          ],
+        });
+      }
+    }
+    return {
+      node: {
+        type: "table",
+        attrs: { isNumberColumnEnabled: false, layout: "default" },
+        content: rows,
+      },
+      next: j + 1,
+    };
   }
 
   /** @param {number} i at a list open token @returns {{node: Node, next: number}} */

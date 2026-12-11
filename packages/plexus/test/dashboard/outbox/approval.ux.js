@@ -3,7 +3,11 @@
 // DB-0 harness. Every command the view calls is a test handler.
 
 import assert from "node:assert/strict";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createContext } from "plexus-plugin-sdk";
+import { createPlugin as createConfluence } from "../../../plugins/integration-confluence/src/plugin.js";
 import { canonicalize, sha256Hex } from "../../../src/core/jcs/index.js";
 import { CommandError } from "../../../src/core/registry/errors.js";
 import { waitFor } from "../../core/server/harness.js";
@@ -1042,5 +1046,86 @@ test("ux:UX-inbox-outbox-22 a Jira card opens with the action in plain words: th
   assert.equal(
     await rendered.locator("a").getAttribute("href"),
     "https://example.com/d",
+  );
+});
+
+test("ux:UX-inbox-outbox-23 a Confluence page.create shows the parent page linked, the page in plain words, and the page text with its heading, bold text, list and link", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const o = await openApproval(t);
+  if (!o) return;
+  // The preview comes from the plugin itself, replaying its fixtures.
+  const pkg = fileURLToPath(
+    new URL("../../../plugins/integration-confluence/", import.meta.url),
+  );
+  const params = {
+    config: { base_url: "https://wiki.example.com", me: "me@example.com" },
+    secrets: { tracker_token: "confluence-fake-token-5821" },
+    test: {
+      replay_dir: path.join(pkg, "test", "fixtures", "integration-confluence"),
+    },
+  };
+  const ctx = /** @type {any} */ (createContext(params));
+  const plugin = /** @type {any} */ (createConfluence());
+  await plugin.init(params, ctx);
+  const target = { space: "ENG", parent: "65601" };
+  const content = {
+    title: "Payments PRD",
+    body: "# Payments PRD\n\n**Status:** draft, *for review*\n\n- Scope\n- Risks\n\nSee [the ERD](https://wiki.example.com/wiki/spaces/ENG/pages/65777).",
+  };
+  const { preview } = await plugin.actions.preview(
+    { action: "page.create", target, content },
+    ctx,
+  );
+  const a = makeAction(id("P8"), o.now, {
+    integration: "confluence",
+    action: "page.create",
+    target,
+    content,
+    summary: "Publish the PRD",
+    preview,
+  });
+  o.actions.set(a.id, a);
+  const { page } = o.ux;
+  await openView(o.ux, a.id);
+  const summary = page.locator("[data-preview]");
+  await summary.waitFor({ timeout: 10000 });
+  assert.equal(
+    await summary.locator("[data-preview-title]").textContent(),
+    "Create a page in ENG: Payments PRD",
+  );
+  const parent = summary.locator("[data-preview-label] a");
+  assert.equal(await parent.textContent(), "Design docs");
+  assert.equal(
+    await parent.getAttribute("href"),
+    "https://wiki.example.com/wiki/spaces/ENG/pages/65601/Design+docs",
+  );
+  assert.deepEqual(
+    await summary.locator("[data-preview-lines] li").allTextContents(),
+    [
+      "Action: create a new page",
+      "Space: Engineering (ENG)",
+      "Parent page: Design docs",
+      "Title: Payments PRD",
+      "Body: 8 lines, shown as the text",
+    ],
+  );
+  const rendered = page.locator("[data-rendered][data-published]");
+  await rendered.waitFor({ timeout: 10000 });
+  // The chat renderer draws a heading as a bold paragraph.
+  assert.deepEqual(
+    await rendered.locator(".px-md > p > strong").allTextContents(),
+    ["Payments PRD", "Status:"],
+  );
+  assert.equal(await rendered.locator("em").textContent(), "for review");
+  assert.deepEqual(await rendered.locator("li").allTextContents(), [
+    "Scope",
+    "Risks",
+  ]);
+  const link = rendered.locator("a");
+  assert.equal(await link.textContent(), "the ERD");
+  assert.equal(
+    await link.getAttribute("href"),
+    "https://wiki.example.com/wiki/spaces/ENG/pages/65777",
   );
 });

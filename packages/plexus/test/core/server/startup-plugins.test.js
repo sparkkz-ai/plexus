@@ -108,6 +108,7 @@ test(
       "runtime-claude-code",
       "integration-github",
       "integration-jira",
+      "integration-confluence",
       "integration-slack",
     ]) {
       assert.ok(id in states, `${id} is a known plugin`);
