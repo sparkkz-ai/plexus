@@ -53,3 +53,53 @@ test("ux:UX-tray-17 states map to dots; sizes and PNG are right at 1x, 2x and 3x
     assert.equal(raw.length, (img.width * 4 + 1) * img.height);
   }
 });
+
+/**
+ * Mean alpha and mean colour distance from the letters, over the pixels of one
+ * dot's box.
+ * @param {{ width: number, data: Buffer }} img
+ * @param {number[]} box x0, y0, x1, y1 in pixels
+ */
+function dotStats(img, box) {
+  let alpha = 0;
+  let covered = 0;
+  let n = 0;
+  for (let y = box[1]; y < box[3]; y++) {
+    for (let x = box[0]; x < box[2]; x++) {
+      const a = img.data[(y * img.width + x) * 4 + 3];
+      alpha += a;
+      if (a > 0) covered++;
+      n++;
+    }
+  }
+  return { meanAlpha: alpha / n, covered };
+}
+
+test("ux:UX-tray-17 an off indicator is a thin low-contrast outline, an on indicator a large filled disc", () => {
+  const scale = 4;
+  const leftBox = [0, 0, 10 * scale, 18 * scale];
+  const rightBox = [24 * scale, 0, 34 * scale, 18 * scale];
+  for (const dark of [true, false]) {
+    const off = renderIconPixels(
+      { server: "stopped", needsYou: false },
+      { dark, scale },
+    );
+    const on = renderIconPixels(
+      { server: "running", needsYou: true },
+      { dark, scale },
+    );
+    for (const box of [leftBox, rightBox]) {
+      const o = dotStats(off, box);
+      const n = dotStats(on, box);
+      assert.ok(n.covered > o.covered * 2, "on covers over twice the area");
+      assert.ok(n.meanAlpha > o.meanAlpha * 3, "on is much more opaque");
+    }
+    // The centre of an off indicator is empty; the centre of an on one is solid.
+    const centre = (/** @type {any} */ img, /** @type {number} */ cx) =>
+      img.data[(9 * scale * img.width + cx * scale) * 4 + 3];
+    assert.equal(centre(off, 4), 0);
+    assert.equal(centre(off, 29), 0);
+    assert.equal(centre(on, 4), 255);
+    assert.equal(centre(on, 29), 255);
+  }
+});

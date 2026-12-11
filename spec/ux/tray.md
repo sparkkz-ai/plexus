@@ -16,16 +16,16 @@ The tray is the one client that holds the user credential outside a browser, so 
 | State | Condition | Icon | Menu status line |
 |---|---|---|---|
 | Starting | Tray launched the server; `/health` not yet answering (up to 30 s) | Amber server dot | "Starting Plexus…" |
-| Running | `/health` ok, stream connected, no needs-you items | Green server dot, dim needs-you dot | "Plexus is running · v1.0.0" |
+| Running | `/health` ok, stream connected, no needs-you items | Green server dot, needs-you outline | "Plexus is running · v1.0.0" |
 | Needs you | Running, `needs_you` not empty | Green server dot, orange needs-you dot | "Plexus is running · 3 need you" |
-| Stopped | No server: no `server.json`, no live pid, or `/health` refused, after the user stopped it from the tray or before first start | Grey server dot | "Plexus is stopped" |
+| Stopped | No server: no `server.json`, no live pid, or `/health` refused, after the user stopped it from the tray or before first start | Server outline | "Plexus is stopped" |
 | Crashed | `/health` stopped answering while the tray was connected, and the tray did not send `server.stop` or `server.restart` | Red server dot | "Plexus stopped unexpectedly" |
 | Not signed in | No user token in the secret store, or the server answers 401 | Red server dot | "Plexus cannot find your sign-in. Run plexus init." |
 | Upgrade needed | `plexus start` refused: data folder newer than the installed version | Red server dot | "Plexus needs an upgrade. See the log." |
 
 The tray does not restart a stopped or crashed server by itself. The user chooses Start.
 
-**Icon.** The icon is the letters "PX" with a status dot on each side. The left dot is the server (green running, amber starting, grey stopped, red failed: Crashed, Not signed in and Upgrade needed); the right dot is Needs you (dim when nothing waits, orange when something does). The icon is a bitmap drawn by the tray in code, in two themes: light letters for a dark menu bar and dark letters for a light one. macOS always uses the light-on-dark icon, because its menu bar follows the wallpaper, not the app theme; Windows follows the system theme and swaps the icon when it changes. The tooltip and accessible label are the status line.
+**Icon.** The icon is the letters "PX" with a status dot on each side. The left indicator is the server (a large filled disc: green running, amber starting, red failed: Crashed, Not signed in and Upgrade needed; an empty outline when stopped); the right indicator is Needs you (an empty outline when nothing waits, a large orange filled disc when something does). An outline is thin and drawn in the letter colour at low opacity, so it recedes into the menu bar; a filled disc is larger and fully opaque, so on and off read at a glance. The icon is not a macOS template image (template images are single-colour and would lose the green and orange), so the outline colour comes from the theme's letter colour instead. The icon is a bitmap drawn by the tray in code, in two themes: light letters for a dark menu bar and dark letters for a light one. macOS always uses the light-on-dark icon, because its menu bar follows the wallpaper, not the app theme; Windows follows the system theme and swaps the icon when it changes. The tooltip and accessible label are the status line.
 
 ## 3. Menu
 
@@ -215,4 +215,4 @@ UX-tray-13. Given the tray started, then Electron's `userData` is the cache fold
 UX-tray-14. Given a quit by the menu, a signal, Electron's `before-quit` or a system shutdown, then `exit.log` has a line for each, each starting with the time and process id.
 UX-tray-15. Given a quit request that did not come from the menu or a system shutdown, then the tray exits with code 75; given the menu Quit or a system shutdown, then it exits 0.
 UX-tray-16. Given the launchd template, then it runs the app's own executable, restarts on a non-zero exit only, and throttles the restart to 30 seconds.
-UX-tray-17. Given each server state, the needs-you flag and the theme, then the icon is a distinct image: the left dot follows the server (green, amber, grey, red), the right dot is dim or orange, sizes and PNG are right at 1x, 2x and 3x, and macOS always uses the light-on-dark icon.
+UX-tray-17. Given each server state, the needs-you flag and the theme, then the icon is a distinct image: the left indicator follows the server (filled green, amber or red; an outline when stopped), the right indicator is an outline or a filled orange disc, an off indicator is a thin low-opacity outline with an empty centre and an on indicator is a larger opaque disc, sizes and PNG are right at 1x, 2x and 3x, and macOS always uses the light-on-dark icon.
