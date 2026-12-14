@@ -217,6 +217,7 @@ A run folder is `jobs/<job-id>/runs/<run-id>/`. It holds the server-owned `brief
 
 - Schema `schemas/run.schema.json`. Written only by the server, as JSON with two-space indentation and keys in schema order.
 - `run.json` is the only record of a run's state. There is no runs table.
+- `mode` is `standard`, `interactive` or `yolo`. `run.create` writes it, `standard` when no mode is given. A `run.json` without `mode` is read as `standard`.
 - `placement` is the placement object, or `null`. It is `null` only while the status is `planned`; `session.start` sets it.
 - `placement.kind`: `folder` (an existing folder, not a worktree), `worktree` (an existing worktree), `new_worktree` (created by Plexus for this run; also recorded in the `worktrees` table).
 

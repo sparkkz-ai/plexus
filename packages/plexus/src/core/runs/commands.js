@@ -122,6 +122,7 @@ function runCreate(deps) {
           run,
           status: "planned",
           tier: args.tier ?? "default",
+          mode: args.mode ?? "standard",
           session: null,
           parent: ctx.caller.session ?? null,
           placement: null,

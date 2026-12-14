@@ -4,7 +4,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 
 | Command | CLI | Effect, callers | Idempotent | Arguments | Result |
 |---|---|---|---|---|---|
-| `run.create` | `plexus run create <job>` | local: agent, user | no | `job`: JobId<br>`brief`: string<br>`series`?: string<br>`tier`?: Tier | RunSummary |
+| `run.create` | `plexus run create <job>` | local: agent, user | no | `job`: JobId<br>`brief`: string<br>`series`?: string<br>`tier`?: Tier<br>`mode`?: RunMode | RunSummary |
 | `run.list` | `plexus run list` | read: agent, reviewer, user | yes | `job`?: JobId<br>`status`?: RunStatus[]<br>`limit`?: Limit<br>`cursor`?: Cursor | page of RunSummary |
 | `run.show` | `plexus run show <job> <run>` | read: agent, reviewer, user | yes | `job`: JobId<br>`run`: RunId | Run |
 | `run.report` | `plexus run report <job> <run>` | local: agent, user | yes | `job`: JobId<br>`run`: RunId<br>`result`: done \| partial \| failed<br>`context`: {used, fresh_recommended}<br>`body`: Markdown | RunSummary |
@@ -14,7 +14,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 
 Create a run: allocate its id, write brief.md and run.json with status planned.
 
-The id is the next free <n>, or <series>-<n> within that series, starting at 1. tier defaults to default.
+The id is the next free <n>, or <series>-<n> within that series, starting at 1. tier defaults to default. mode defaults to standard.
 
 Errors:
 
@@ -25,7 +25,7 @@ Errors:
 Example:
 
 ```json
-{ "input": { "job": "node22", "brief": "# Brief\n…", "tier": "default" }, "output": { "job": "node22", "run": "3", "status": "planned", "tier": "default", "session": null, "parent": null, "created": "2027-03-03T10:02:11+00:00", "started": null, "ended": null } }
+{ "input": { "job": "node22", "brief": "# Brief\n…", "tier": "default" }, "output": { "job": "node22", "run": "3", "status": "planned", "tier": "default", "mode": "standard", "session": null, "parent": null, "created": "2027-03-03T10:02:11+00:00", "started": null, "ended": null } }
 ```
 
 ## run.list

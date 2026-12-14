@@ -11,6 +11,7 @@
     "run": { "$ref": "common.schema.json#/$defs/runId" },
     "status": { "enum": ["planned", "running", "done", "partial", "failed", "abandoned"] },
     "tier": { "$ref": "common.schema.json#/$defs/tier" },
+    "mode": { "enum": ["standard", "interactive", "yolo"], "description": "How the run is driven. Absent in records written before the field existed; read as standard. run.create always writes it." },
     "session": { "oneOf": [ { "$ref": "common.schema.json#/$defs/ulid" }, { "type": "null" } ], "description": "The worker session. null while planned." },
     "parent": { "oneOf": [ { "$ref": "common.schema.json#/$defs/ulid" }, { "type": "null" } ], "description": "The coordinator session that created the run; null when the user created it." },
     "continues": { "$ref": "common.schema.json#/$defs/runId", "description": "The partial run this run continues from, if any." },
