@@ -13,7 +13,7 @@ A run is a brief in and a report out. A session is one agent conversation in a h
 
 | Command | Effect | Rule |
 |---|---|---|
-| `run.create {job, brief, series?, tier?}` | local | Next number in the series (`<n>` or `<series>-<n>`, from 1). Writes `brief.md` and `run.json` with status `planned`. The job must not be archived (`conflict`). |
+| `run.create {job, brief, series?, tier?, mode?}` | local | Next number in the series (`<n>` or `<series>-<n>`, from 1). Writes `brief.md` and `run.json` with status `planned`. `mode` is `standard` (default), `interactive` or `yolo`; it is stored in `run.json` and shown by `run.show` and `run.list`. The job must not be archived (`conflict`). |
 | `run.report {job, run, result, context, body}` | local | Caller is the run's worker session, or the user. Run is `running`; otherwise `conflict`, except for the late report below. The body must have the six headings and its Result must agree with `result` (data `documents.md` section 6.2); otherwise `invalid`. Writes `report.md` and sets the run status from `result`. A repeat with the same input changes nothing. |
 | `run.abandon {job, run, reason?}` | local | From `planned` or `running`. A `running` run's worker session is released first. |
 

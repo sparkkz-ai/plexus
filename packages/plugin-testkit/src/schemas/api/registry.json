@@ -475,6 +475,14 @@
     "abandoned"
    ]
   },
+  "RunMode": {
+   "enum": [
+    "standard",
+    "interactive",
+    "yolo"
+   ],
+   "description": "standard: a worker run from a brief. interactive: a run the user drives in chat. yolo: a run the user drives without Plexus's own permission limits. Records written before the field existed read as standard."
+  },
   "RunSummary": {
    "type": "object",
    "additionalProperties": false,
@@ -490,6 +498,9 @@
     },
     "tier": {
      "$ref": "#/$defs/Tier"
+    },
+    "mode": {
+     "$ref": "#/$defs/RunMode"
     },
     "session": {
      "anyOf": [
@@ -540,6 +551,7 @@
     "run",
     "status",
     "tier",
+    "mode",
     "session",
     "parent",
     "created",
@@ -600,6 +612,9 @@
     },
     "tier": {
      "$ref": "#/$defs/Tier"
+    },
+    "mode": {
+     "$ref": "#/$defs/RunMode"
     },
     "session": {
      "anyOf": [
@@ -676,6 +691,7 @@
     "run",
     "status",
     "tier",
+    "mode",
     "session",
     "parent",
     "created",
@@ -4648,6 +4664,9 @@
      },
      "tier": {
       "$ref": "#/$defs/Tier"
+     },
+     "mode": {
+      "$ref": "#/$defs/RunMode"
      }
     },
     "required": [
@@ -4678,7 +4697,7 @@
     "brief"
    ],
    "since": "1.0.0",
-   "notes": "The id is the next free <n>, or <series>-<n> within that series, starting at 1. tier defaults to default.",
+   "notes": "The id is the next free <n>, or <series>-<n> within that series, starting at 1. tier defaults to default. mode defaults to standard.",
    "example": {
     "input": {
      "job": "node22",
@@ -4690,6 +4709,7 @@
      "run": "3",
      "status": "planned",
      "tier": "default",
+     "mode": "standard",
      "session": null,
      "parent": null,
      "created": "2027-03-03T10:02:11+00:00",

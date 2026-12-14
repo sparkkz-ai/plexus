@@ -15,6 +15,7 @@ const RECORD_KEYS = [
   "run",
   "status",
   "tier",
+  "mode",
   "session",
   "parent",
   "continues",
@@ -30,6 +31,7 @@ const SUMMARY_KEYS = [
   "run",
   "status",
   "tier",
+  "mode",
   "session",
   "parent",
   "created",
@@ -43,6 +45,8 @@ const SUMMARY_KEYS = [
  * @property {string} run
  * @property {"planned" | "running" | "done" | "partial" | "failed" | "abandoned"} status
  * @property {string} tier
+ * @property {"standard" | "interactive" | "yolo"} [mode] Absent in records
+ *   written before the field existed; read as `standard`.
  * @property {string | null} session
  * @property {string | null} parent
  * @property {string} [continues]
@@ -163,6 +167,7 @@ export function summaryOf(record) {
   /** @type {Record<string, unknown>} */
   const out = {};
   for (const key of SUMMARY_KEYS) out[key] = /** @type {any} */ (record)[key];
+  out.mode = record.mode ?? "standard";
   return out;
 }
 

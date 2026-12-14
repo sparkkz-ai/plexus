@@ -113,6 +113,7 @@ test("plan:RG-6-1", OPTS, async (t) => {
     run: "1",
     status: "planned",
     tier: "default",
+    mode: "standard",
     session: null,
     parent: null,
     created: "2027-03-03T10:02:00+00:00",
@@ -147,6 +148,7 @@ test("plan:RG-6-1", OPTS, async (t) => {
     "run",
     "status",
     "tier",
+    "mode",
     "session",
     "parent",
     "placement",
@@ -177,6 +179,67 @@ test("plan:RG-6-1", OPTS, async (t) => {
 
   await h.w.fire();
   assert.equal(await h.w.status(), "");
+});
+
+test("behaviour:RUN-MODE-1", OPTS, async (t) => {
+  // run.create --mode is stored in run.json and shown by run.show and run.list;
+  // a run.json without mode reads as standard.
+  const h = await openJobsHarness(t);
+  const made = await h.ok("run.create", {
+    job: "node22",
+    brief: BRIEF,
+    mode: "interactive",
+  });
+  assert.equal(made.mode, "interactive");
+  const yolo = await h.ok("run.create", {
+    job: "node22",
+    brief: BRIEF,
+    mode: "yolo",
+  });
+  assert.equal(yolo.mode, "yolo");
+  const plain = await h.ok("run.create", { job: "node22", brief: BRIEF });
+  assert.equal(plain.mode, "standard");
+  assert.equal(
+    (await runJson(h, "jobs/node22/runs/1/run.json")).mode,
+    "interactive",
+  );
+  assert.equal(
+    (await h.ok("run.show", { job: "node22", run: "1" })).mode,
+    "interactive",
+  );
+  const listed = await h.ok("run.list", { job: "node22" });
+  assert.deepEqual(
+    listed.items.map((/** @type {any} */ r) => [r.run, r.mode]),
+    [
+      ["3", "standard"],
+      ["2", "yolo"],
+      ["1", "interactive"],
+    ],
+  );
+  const bad = await h.call("run.create", {
+    job: "node22",
+    brief: BRIEF,
+    mode: "fast",
+  });
+  assert.equal(bad.ok, false);
+
+  // A record written before the field existed has no mode and reads as standard.
+  const old = await runJson(h, "jobs/node22/runs/3/run.json");
+  delete old.mode;
+  await fs.writeFile(
+    h.w.abs("jobs/node22/runs/3/run.json"),
+    `${JSON.stringify(old, null, 2)}\n`,
+  );
+  assert.equal(
+    (await h.ok("run.show", { job: "node22", run: "3" })).mode,
+    "standard",
+  );
+  assert.equal(
+    (await h.ok("run.list", { job: "node22" })).items.find(
+      (/** @type {any} */ r) => r.run === "3",
+    ).mode,
+    "standard",
+  );
 });
 
 test("plan:RG-6-2", OPTS, async (t) => {
