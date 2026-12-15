@@ -121,7 +121,7 @@ test("ux:UX-board-menu-02 Labels… edits the labels and Chat about this puts th
  * Opens the card menu of job `a` and starts a run of `mode` through its item;
  * the handlers record the calls. Returns the page and the calls.
  * @param {import("node:test").TestContext} t
- * @param {{ failSession?: boolean }} [options]
+ * @param {{ failSession?: boolean, failOnce?: boolean, sessions?: any[] }} [options]
  */
 async function menuRunPage(t, options = {}) {
   /** @type {{ name: string, args: any }[]} */
@@ -144,9 +144,22 @@ async function menuRunPage(t, options = {}) {
             ended: null,
           };
         },
+        "session.list": async () => ({
+          items: options.sessions ?? [],
+          next: null,
+        }),
         "session.start": async (/** @type {any} */ args) => {
           calls.push({ name: "session.start", args });
           if (options.failSession) throw new Error("host is down");
+          if (
+            options.failOnce &&
+            calls.filter((c) => c.name === "session.start").length === 1
+          ) {
+            throw Object.assign(
+              new Error("The placement is the orchestrator's folder."),
+              { code: "invalid" },
+            );
+          }
           return { session: { id: "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D" } };
         },
       },
@@ -237,4 +250,102 @@ test("ux:UX-board-menu-05 a failed session.start keeps the dialog open and shows
     await dialog.getByRole("button", { name: "Start session" }).isEnabled(),
     true,
   );
+});
+
+test("ux:UX-board-menu-06 Where sends the chosen placement and lists the job's worktrees", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const made = await menuRunPage(t, {
+    sessions: [
+      { id: "1", host_ref: { worktree: "/w/one" } },
+      { id: "2", host_ref: { worktree: "/w/two" } },
+    ],
+  });
+  if (!made) return;
+  const { ux, calls } = made;
+  const { page } = ux;
+  await page
+    .getByRole("menu", { name: "Actions for a" })
+    .getByRole("menuitem", { name: "Start yolo session…" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /Start yolo session/ });
+  const start = dialog.getByRole("button", { name: "Start session" });
+  assert.equal(await dialog.getByRole("radio").count(), 4);
+  assert.equal(
+    await dialog.getByRole("radio", { name: "Default folder" }).isChecked(),
+    true,
+  );
+
+  await dialog.getByRole("radio", { name: "Existing worktree" }).check();
+  const known = dialog.getByRole("combobox", { name: "Worktree" });
+  await waitFor(
+    async () => (await known.locator("option").count()) === 3,
+    "worktrees listed",
+  );
+  assert.deepEqual(await known.locator("option").allTextContents(), [
+    "/w/one",
+    "/w/two",
+    "Other path…",
+  ]);
+
+  await dialog.getByRole("radio", { name: "New worktree" }).check();
+  assert.equal(await start.isDisabled(), true);
+  await dialog
+    .getByRole("textbox", { name: "Repository path" })
+    .fill("/src/app");
+  assert.equal(
+    await dialog.getByRole("textbox", { name: "Branch" }).inputValue(),
+    "iter/a-yolo",
+  );
+  assert.equal(
+    await dialog.getByRole("textbox", { name: "Base" }).inputValue(),
+    "origin/main",
+  );
+  assert.equal(await start.isDisabled(), false);
+  await start.click();
+  await waitFor(() => calls.length === 2, "run.create and session.start");
+  assert.deepEqual(calls[1], {
+    name: "session.start",
+    args: {
+      role: "worker",
+      job: "a",
+      run: "7",
+      placement: {
+        kind: "new_worktree",
+        repo: "/src/app",
+        branch: "iter/a-yolo",
+        base: "origin/main",
+      },
+    },
+  });
+});
+
+test("ux:UX-board-menu-07 a refused placement shows in the dialog and Start retries without a second run", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const made = await menuRunPage(t, { failOnce: true });
+  if (!made) return;
+  const { ux, calls } = made;
+  const { page } = ux;
+  await page
+    .getByRole("menu", { name: "Actions for a" })
+    .getByRole("menuitem", { name: "Start yolo session…" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /Start yolo session/ });
+  const start = dialog.getByRole("button", { name: "Start session" });
+  await dialog.getByRole("radio", { name: "Folder", exact: true }).check();
+  await dialog.getByRole("textbox", { name: "Folder path" }).fill("/orch");
+  await start.click();
+  await dialog
+    .getByRole("alert")
+    .getByText(/orchestrator's folder/)
+    .waitFor();
+  await dialog.getByRole("textbox", { name: "Folder path" }).fill("/other");
+  await start.click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(
+    calls.map((c) => c.name),
+    ["run.create", "session.start", "session.start"],
+  );
+  assert.equal(calls[2].args.placement.path, "/other");
 });

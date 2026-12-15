@@ -1,10 +1,17 @@
 // "Start interactive run…" and "Start yolo session…" on the card menu
-// (ux/board.md section 3.2): a brief box, then `run.create --mode` and
-// `session.start --role worker` with the user credential.
+// (ux/board.md sections 3.2 and 1.4.2): a brief box and a Where choice, then
+// `run.create --mode` and `session.start --role worker` with the user
+// credential.
 
 import { openDialog } from "../dialog.js";
 import { h } from "../dom.js";
-import { startModeRun, YOLO_WARNING } from "../run-mode.js";
+import {
+  jobWorktrees,
+  placementOf,
+  startModeRun,
+  WHERE,
+  YOLO_WARNING,
+} from "../run-mode.js";
 import { showToast } from "../toasts.js";
 
 /** @typedef {import("../views.js").ViewContext} ViewContext */
@@ -25,6 +32,22 @@ const TEXT = {
   },
 };
 
+/** The select value that reveals the worktree path box. */
+const OTHER = "";
+
+/**
+ * A labelled text box.
+ * @param {string} label
+ * @param {string} [value]
+ * @returns {{ el: HTMLElement, input: HTMLInputElement }}
+ */
+function field(label, value = "") {
+  const input = /** @type {HTMLInputElement} */ (
+    h("input", { type: "text", value, spellcheck: "false" })
+  );
+  return { el: h("label", {}, label, input), input };
+}
+
 /**
  * Opens the brief dialog for a job and starts the run on Start.
  * @param {ViewContext} ctx
@@ -43,29 +66,146 @@ export function openStartRun(ctx, job, mode) {
   const start = /** @type {HTMLButtonElement} */ (
     h("button", { type: "button", "data-px-write": "" }, text.button)
   );
-  const sync = () => {
-    start.disabled = mode === "interactive" && brief.value.trim() === "";
+  const failure = h("p", { class: "px-start-error", role: "alert" });
+  failure.hidden = true;
+
+  let where = "default";
+  const radios = WHERE.map((w) => {
+    const input = /** @type {HTMLInputElement} */ (
+      h("input", {
+        type: "radio",
+        name: "px-start-where",
+        value: w.id,
+        checked: w.id === "default" ? "" : null,
+      })
+    );
+    input.addEventListener("change", () => {
+      where = w.id;
+      showFields();
+      sync();
+    });
+    return h("label", { class: "px-start-where" }, input, w.label);
+  });
+
+  // Existing worktree: the worktrees earlier sessions of the job ran in,
+  // then any other path.
+  const known = /** @type {HTMLSelectElement} */ (
+    h("select", { "aria-label": "Worktree" })
+  );
+  const worktreePath = field("Worktree path");
+  const worktreeBox = h("div", { class: "px-start-fields" }, known);
+  const syncKnown = () => {
+    worktreePath.el.hidden = known.options.length > 1 && known.value !== OTHER;
   };
-  brief.addEventListener("input", sync);
+  known.append(h("option", { value: OTHER }, "Other path…"));
+  known.addEventListener("change", () => {
+    syncKnown();
+    sync();
+  });
+  worktreeBox.append(worktreePath.el);
+  known.hidden = true;
+  ctx.api
+    .read("session.list", { job, limit: 200 })
+    .then((reply) => {
+      const paths = jobWorktrees(reply.result.items ?? []);
+      known.replaceChildren(
+        ...paths.map((p) => h("option", { value: p }, p)),
+        h("option", { value: OTHER }, "Other path…"),
+      );
+      known.hidden = paths.length === 0;
+      syncKnown();
+      sync();
+    })
+    .catch(() => {});
+
+  const folder = field("Folder path");
+  const repo = field("Repository path");
+  const branch = field("Branch", `iter/${job}-${mode}`);
+  const base = field("Base", "origin/main");
+  const folderBox = h("div", { class: "px-start-fields" }, folder.el);
+  const newBox = h(
+    "div",
+    { class: "px-start-fields" },
+    repo.el,
+    branch.el,
+    base.el,
+  );
+  const boxes = {
+    worktree: worktreeBox,
+    folder: folderBox,
+    new_worktree: newBox,
+  };
+  const showFields = () => {
+    for (const [id, box] of Object.entries(boxes)) box.hidden = id !== where;
+  };
+  showFields();
+  syncKnown();
+
+  const placement = () =>
+    placementOf(where, {
+      path:
+        where === "worktree"
+          ? known.hidden || known.value === OTHER
+            ? worktreePath.input.value
+            : known.value
+          : folder.input.value,
+      repo: repo.input.value,
+      branch: branch.input.value,
+      base: base.input.value,
+    });
+  const sync = () => {
+    start.disabled =
+      (mode === "interactive" && brief.value.trim() === "") ||
+      placement() === null;
+  };
+  for (const el of [
+    brief,
+    ...[worktreePath, folder, repo, branch, base].map((f) => f.input),
+  ]) {
+    el.addEventListener("input", sync);
+  }
   sync();
+
+  /** The run a failed `session.start` left planned; a retry reuses it. */
+  let created = "";
   start.addEventListener("click", async () => {
     if (start.disabled) return;
     start.disabled = true;
-    const started = await startModeRun(ctx, job, mode, brief.value);
-    if (started) {
+    failure.hidden = true;
+    const started = await startModeRun(ctx, job, mode, brief.value, {
+      placement: placement() ?? undefined,
+      run: created || undefined,
+    });
+    if (started?.session) {
       showToast(`${text.done}: ${job} run ${started.run}`);
       dialog.close();
-    } else {
-      sync();
+      return;
     }
+    if (started) created = started.run;
+    if (started?.error) {
+      failure.textContent = started.error;
+      failure.hidden = false;
+      showToast(started.error, { error: true });
+    }
+    sync();
   });
   const dialog = openDialog({
     title: `${text.title}: ${job}`,
     content: [
       h("label", {}, text.label, brief),
+      h(
+        "fieldset",
+        { class: "px-start-place" },
+        h("legend", {}, "Where"),
+        ...radios,
+      ),
+      worktreeBox,
+      folderBox,
+      newBox,
       mode === "yolo"
         ? h("p", { class: "px-start-warn", role: "note" }, YOLO_WARNING)
         : null,
+      failure,
       h(
         "div",
         { class: "px-actions" },

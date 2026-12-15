@@ -3,6 +3,8 @@
 // the two calls that start one. The rules are free of the DOM so they can be
 // unit tested.
 
+import { errorText } from "./errors.js";
+
 /** @typedef {import("./views.js").ViewContext} ViewContext */
 
 /**
@@ -79,28 +81,96 @@ export const YOLO_WARNING =
   "A yolo session bypasses the outbox and has no Plexus permission rules: what it sends goes out without your approval.";
 
 /**
+ * The worktrees a job's sessions have run in, from `session.list {job}`
+ * (`host_ref.worktree`), each once, in the order of the sessions.
+ * @param {{ host_ref?: Record<string, any> | null }[]} sessions
+ * @returns {string[]}
+ */
+export function jobWorktrees(sessions) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const s of sessions) {
+    const path = s.host_ref?.worktree;
+    if (typeof path === "string" && path) out.add(path);
+  }
+  return [...out];
+}
+
+/** The "Where" choices of the start dialog, in display order. */
+export const WHERE = /** @type {const} */ ([
+  { id: "default", label: "Default folder" },
+  { id: "worktree", label: "Existing worktree" },
+  { id: "new_worktree", label: "New worktree" },
+  { id: "folder", label: "Folder" },
+]);
+
+/**
+ * The `session.start` placement of the dialog's Where choice, or null when
+ * the choice is not complete (a path, or a repository and branch, is empty).
+ * The default folder gives `undefined`: no placement is sent.
+ * @param {string} where A `WHERE` id.
+ * @param {{ path?: string, repo?: string, branch?: string, base?: string }} fields
+ * @returns {Record<string, string> | undefined | null}
+ */
+export function placementOf(where, fields) {
+  const path = (fields.path ?? "").trim();
+  const repo = (fields.repo ?? "").trim();
+  const branch = (fields.branch ?? "").trim();
+  const base = (fields.base ?? "").trim();
+  switch (where) {
+    case "worktree":
+    case "folder":
+      return path ? { kind: where, path } : null;
+    case "new_worktree":
+      return repo && branch
+        ? { kind: where, repo, branch, ...(base ? { base } : {}) }
+        : null;
+    default:
+      return undefined;
+  }
+}
+
+/** @param {unknown} err @param {typeof import("./api.js")} api */
+function failureText(err, api) {
+  if (err instanceof api.ApiError) return errorText(err, {});
+  return String(err);
+}
+
+/**
  * Creates the run and starts its worker session, with the user credential.
- * `brief` is required for `interactive` and optional for `yolo`.
+ * `brief` is required for `interactive` and optional for `yolo`. A failed
+ * `session.start` is returned as `error` (the dialog shows it), not toasted;
+ * pass the `run` of that result to retry without creating another run.
  * @param {ViewContext} ctx
  * @param {string} job
  * @param {"interactive" | "yolo"} mode
  * @param {string} brief
- * @returns {Promise<{ run: string, session: any } | null>} Null when a call failed (its toast is shown); a started run with no session is reported by a toast.
+ * @param {{ placement?: Record<string, string>, run?: string }} [options]
+ * @returns {Promise<{ run: string, session: any, error?: string } | null>} Null when `run.create` failed (its toast is shown).
  */
-export async function startModeRun(ctx, job, mode, brief) {
+export async function startModeRun(ctx, job, mode, brief, options = {}) {
   const text = brief.trim();
   if (mode === "interactive" && !text) return null;
-  const made = await ctx.run(
-    "run.create",
-    { job, mode, ...(text ? { brief: text } : {}) },
-    { thing: job },
-  );
-  if (made === undefined) return null;
-  const started = await ctx.run(
-    "session.start",
-    { role: "worker", job, run: made.run },
-    { thing: job },
-  );
-  if (started === undefined) return null;
-  return { run: made.run, session: started.session };
+  let run = options.run;
+  if (!run) {
+    const made = await ctx.run(
+      "run.create",
+      { job, mode, ...(text ? { brief: text } : {}) },
+      { thing: job },
+    );
+    if (made === undefined) return null;
+    run = /** @type {string} */ (made.run);
+  }
+  try {
+    const started = await ctx.api.write("session.start", {
+      role: "worker",
+      job,
+      run,
+      ...(options.placement ? { placement: options.placement } : {}),
+    });
+    return { run, session: started.result.session };
+  } catch (err) {
+    if (err instanceof ctx.api.NetworkError) return { run, session: null };
+    return { run, session: null, error: failureText(err, ctx.api) };
+  }
 }

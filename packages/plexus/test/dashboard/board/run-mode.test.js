@@ -4,8 +4,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  jobWorktrees,
   liveModes,
   modeParts,
+  placementOf,
   runCellText,
   runModes,
   sessionMode,
@@ -64,15 +66,40 @@ test("ui:runCellText and modeParts add the mode and name for a marked run", () =
   assert.deepEqual(modeParts({ ...worker("a", "3"), name: "x" }, modes), []);
 });
 
+/**
+ * A context whose `run` and `api.write` record calls.
+ * @param {any[]} calls
+ * @param {{ failStart?: any }} [options]
+ */
+function fakeCtx(calls, options = {}) {
+  class ApiError extends Error {
+    /** @param {string} code @param {string} message */
+    constructor(code, message) {
+      super(message);
+      this.code = code;
+    }
+  }
+  return /** @type {any} */ ({
+    run: async (/** @type {string} */ name, /** @type {any} */ args) => {
+      calls.push([name, args]);
+      return { run: "9" };
+    },
+    api: {
+      ApiError,
+      NetworkError: class extends Error {},
+      write: async (/** @type {string} */ name, /** @type {any} */ args) => {
+        calls.push([name, args]);
+        if (options.failStart) throw new ApiError("invalid", options.failStart);
+        return { result: { session: { id: "S" } } };
+      },
+    },
+  });
+}
+
 test("ui:startModeRun creates the run, then starts its worker; an empty interactive brief calls nothing", async () => {
   /** @type {any[]} */
   const calls = [];
-  const ctx = /** @type {any} */ ({
-    run: async (/** @type {string} */ name, /** @type {any} */ args) => {
-      calls.push([name, args]);
-      return name === "run.create" ? { run: "9" } : { session: { id: "S" } };
-    },
-  });
+  const ctx = fakeCtx(calls);
   assert.equal(await startModeRun(ctx, "a", "interactive", "  "), null);
   assert.equal(calls.length, 0);
   const done = await startModeRun(ctx, "a", "yolo", "");
@@ -81,4 +108,71 @@ test("ui:startModeRun creates the run, then starts its worker; an empty interact
     ["run.create", { job: "a", mode: "yolo" }],
     ["session.start", { role: "worker", job: "a", run: "9" }],
   ]);
+});
+
+test("ui:startModeRun sends the placement; a refused session.start returns its text and a retry reuses the run", async () => {
+  /** @type {any[]} */
+  const calls = [];
+  const placement = { kind: "folder", path: "/work/x" };
+  const failed = await startModeRun(
+    fakeCtx(calls, {
+      failStart: "The placement is the orchestrator's folder.",
+    }),
+    "a",
+    "yolo",
+    "",
+    { placement },
+  );
+  assert.equal(failed?.session, null);
+  assert.equal(failed?.run, "9");
+  assert.match(failed?.error ?? "", /orchestrator's folder/);
+  calls.length = 0;
+  const done = await startModeRun(fakeCtx(calls), "a", "yolo", "", {
+    placement,
+    run: "9",
+  });
+  assert.ok(done?.session);
+  assert.deepEqual(calls, [
+    ["session.start", { role: "worker", job: "a", run: "9", placement }],
+  ]);
+});
+
+test("ui:jobWorktrees lists each worktree of a job's sessions once", () => {
+  assert.deepEqual(
+    jobWorktrees([
+      { host_ref: { worktree: "/w/a" } },
+      { host_ref: {} },
+      { host_ref: null },
+      {},
+      { host_ref: { worktree: "/w/b" } },
+      { host_ref: { worktree: "/w/a" } },
+    ]),
+    ["/w/a", "/w/b"],
+  );
+});
+
+test("ui:placementOf builds each placement and returns null while a field is empty", () => {
+  assert.equal(placementOf("default", {}), undefined);
+  assert.equal(placementOf("folder", { path: " " }), null);
+  assert.deepEqual(placementOf("folder", { path: " /x " }), {
+    kind: "folder",
+    path: "/x",
+  });
+  assert.deepEqual(placementOf("worktree", { path: "/w" }), {
+    kind: "worktree",
+    path: "/w",
+  });
+  assert.equal(placementOf("new_worktree", { repo: "/r", branch: "" }), null);
+  assert.deepEqual(
+    placementOf("new_worktree", { repo: "/r", branch: "b", base: "" }),
+    { kind: "new_worktree", repo: "/r", branch: "b" },
+  );
+  assert.deepEqual(
+    placementOf("new_worktree", {
+      repo: "/r",
+      branch: "b",
+      base: "origin/main",
+    }),
+    { kind: "new_worktree", repo: "/r", branch: "b", base: "origin/main" },
+  );
 });
