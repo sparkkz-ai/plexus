@@ -4,7 +4,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 
 | Command | CLI | Effect, callers | Idempotent | Arguments | Result |
 |---|---|---|---|---|---|
-| `run.create` | `plexus run create <job>` | local: agent, user | no | `job`: JobId<br>`brief`: string<br>`series`?: string<br>`tier`?: Tier<br>`mode`?: RunMode | RunSummary |
+| `run.create` | `plexus run create <job>` | local: agent, user | no | `job`: JobId<br>`brief`?: string<br>`series`?: string<br>`tier`?: Tier<br>`mode`?: RunMode | RunSummary |
 | `run.list` | `plexus run list` | read: agent, reviewer, user | yes | `job`?: JobId<br>`status`?: RunStatus[]<br>`limit`?: Limit<br>`cursor`?: Cursor | page of RunSummary |
 | `run.show` | `plexus run show <job> <run>` | read: agent, reviewer, user | yes | `job`: JobId<br>`run`: RunId | Run |
 | `run.report` | `plexus run report <job> <run>` | local: agent, user | yes | `job`: JobId<br>`run`: RunId<br>`result`: done \| partial \| failed<br>`context`: {used, fresh_recommended}<br>`body`: Markdown | RunSummary |
@@ -14,12 +14,13 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 
 Create a run: allocate its id, write brief.md and run.json with status planned.
 
-The id is the next free <n>, or <series>-<n> within that series, starting at 1. tier defaults to default. mode defaults to standard.
+The id is the next free <n>, or <series>-<n> within that series, starting at 1. tier defaults to default. mode defaults to standard. brief is required unless mode is yolo; a yolo run without one gets the default environment brief (behaviour runs-sessions.md).
 
 Errors:
 
 - `not_found`: The job does not exist.
 - `conflict`: The job is done or archived.
+- `usage`: No brief, and mode is not yolo.
 - `invalid`: The brief breaks the brief format (documents.md 6.1): no Goal section, front matter outside the brief schema, or over the size limit.
 
 Example:

@@ -7,7 +7,7 @@ import path from "node:path";
 import { assembleRole } from "../../assembler/index.js";
 import { findJob, loadJob } from "../../jobs/read.js";
 import { CommandError } from "../../registry/errors.js";
-import { now, runPlace } from "../../runs/records.js";
+import { now, readRecord, runPlace } from "../../runs/records.js";
 import { parseDocument } from "../../store/documents/index.js";
 import { db, tz } from "../commands.js";
 import { message } from "../lifecycle.js";
@@ -25,6 +25,12 @@ import { holderOf, leaseKey, leaseRow, takeLease } from "./leases.js";
  * @typedef {import("../commands.js").SessionsDeps} LeaseDeps Without
  *   `instructions`, `role.show` answers like a stub.
  */
+
+/** The yolo worker's environment text (instructions README 2.7). */
+const YOLO_FILE = new URL(
+  "../../../../content/templates/yolo.md",
+  import.meta.url,
+);
 
 /** `STATE.md` limit (data `documents.md` 2). */
 const STATE_MAX_BYTES = 32 * 1024;
@@ -278,8 +284,11 @@ async function readOptional(file) {
  * @param {string} role
  * @param {Record<string, any> | null} row The caller's session.
  * @param {string | undefined} job
+ * @param {string | undefined} [runArg] A worker's run when the caller has
+ *   no session (`role.show` `run`).
+ * @returns {Promise<import("../../assembler/assemble.js").FooterValues>}
  */
-async function footer(deps, role, row, job) {
+async function footer(deps, role, row, job, runArg) {
   const d = db(deps);
   const none = "none";
   const session = row?.id ?? none;
@@ -301,14 +310,19 @@ async function footer(deps, role, row, job) {
         "Unread mail": mail,
       };
     case "worker": {
-      const run = place && row?.run ? runPlace(place.dir, row.run) : null;
+      const runId = row ? row.run : runArg;
+      const run = place && runId ? runPlace(place.dir, runId) : null;
+      const record = run ? await readRecord(deps.store, run) : null;
       return {
         Session: session,
         Job: jobId ?? none,
-        Run: row?.run ?? none,
+        Run: runId ?? none,
         Brief: run?.brief ?? none,
         Report: run?.report ?? none,
         Work: run ? path.join(run.dir, "work") : none,
+        ...(record?.mode && record.mode !== "standard"
+          ? { Mode: record.mode }
+          : {}),
       };
     }
     case "reviewer":
@@ -353,6 +367,33 @@ function roleShow(deps) {
     }
     const c = ctx.caller;
     const row = c.session ? sessionRow(db(deps), c.session) : null;
+    if (args.run !== undefined && args.job === undefined) {
+      throw new CommandError("usage", "run needs job.");
+    }
+    if (args.run !== undefined && !row) {
+      const place = await jobPlace(deps, args.job);
+      if (!(await readRecord(deps.store, runPlace(place.dir, args.run)))) {
+        throw new CommandError(
+          "not_found",
+          `Run ${args.run} of job ${args.job} does not exist.`,
+        );
+      }
+    }
+    const values = await footer(deps, args.role, row, args.job, args.run);
+    // A worker of a yolo run reads the environment text (roles.md).
+    if (args.role === "worker" && values.Mode === "yolo") {
+      const profile = await readOptional(
+        path.join(ins.configDir, "profile.md"),
+      );
+      return assemble({
+        resolution: ins.resolution,
+        core: ins.core,
+        role: args.role,
+        profile,
+        footer: values,
+        environment: await fs.readFile(YOLO_FILE, "utf8"),
+      });
+    }
     let playbook = null;
     let charter = null;
     if (args.job) {
@@ -375,26 +416,34 @@ function roleShow(deps) {
       }
     }
     const profile = await readOptional(path.join(ins.configDir, "profile.md"));
-    try {
-      return assembleRole({
-        resolution: ins.resolution,
-        core: ins.core,
-        role: args.role,
-        profile,
-        playbook,
-        charter,
-        footer: await footer(deps, args.role, row, args.job),
-      });
-    } catch (err) {
-      const rule = /** @type {any} */ (err)?.rule;
-      if (typeof rule === "string") {
-        throw new CommandError("invalid", /** @type {Error} */ (err).message, {
-          rule,
-        });
-      }
-      throw err;
-    }
+    return assemble({
+      resolution: ins.resolution,
+      core: ins.core,
+      role: args.role,
+      profile,
+      playbook,
+      charter,
+      footer: values,
+    });
   };
+}
+
+/**
+ * `assembleRole`, with a layer rule broken as `invalid`.
+ * @param {import("../../assembler/assemble.js").AssembleInput} input
+ */
+function assemble(input) {
+  try {
+    return assembleRole(input);
+  } catch (err) {
+    const rule = /** @type {any} */ (err)?.rule;
+    if (typeof rule === "string") {
+      throw new CommandError("invalid", /** @type {Error} */ (err).message, {
+        rule,
+      });
+    }
+    throw err;
+  }
 }
 
 /** The commands `createLeaseCommands` answers. */
