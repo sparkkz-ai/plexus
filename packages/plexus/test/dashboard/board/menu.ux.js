@@ -333,7 +333,7 @@ test("ux:UX-board-menu-07 a refused placement shows in the dialog and Start retr
     .click();
   const dialog = page.getByRole("dialog", { name: /Start yolo session/ });
   const start = dialog.getByRole("button", { name: "Start session" });
-  await dialog.getByRole("radio", { name: "Folder" }).check();
+  await dialog.getByRole("radio", { name: "Folder", exact: true }).check();
   await dialog.getByRole("textbox", { name: "Folder path" }).fill("/orch");
   await start.click();
   await dialog
