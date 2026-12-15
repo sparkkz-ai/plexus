@@ -393,3 +393,24 @@
     display: none;
   }
 }
+.px-start-error {
+  color: var(--px-danger);
+}
+.px-start-place {
+  border: 0;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+.px-start-where {
+  display: inline-block;
+  margin-right: 1rem;
+}
+.px-start-fields label {
+  display: block;
+  margin: 0.25rem 0;
+}
+.px-start-fields input[type="text"],
+.px-start-fields select {
+  display: block;
+  width: 100%;
+}

@@ -171,14 +171,25 @@ Arrow keys move through the items, Home and End go to the ends, Enter runs one, 
 
 ### 1.4.2 Start interactive run and Start yolo session
 
-Both items open a dialog with a brief box and a Start button, and call, with the user credential, `run.create {job, mode, brief?}` and then `session.start {role: worker, job, run}` with the new run's id. The run reports to the job orchestrator when that lease is held (`behaviour/runs-sessions.md`). The dialog offers no placement: the session starts in the folder the server chooses.
+Both items open a dialog with a brief box, a **Where** choice and a Start button, and call, with the user credential, `run.create {job, mode, brief?}` and then `session.start {role: worker, job, run, placement?}` with the new run's id. The run reports to the job orchestrator when that lease is held (`behaviour/runs-sessions.md`).
+
+Where is a group of radio buttons; the first is selected when the dialog opens:
+
+| Where | Fields | `placement` sent |
+|---|---|---|
+| Default folder | none | none: the session starts in the folder the server chooses |
+| Existing worktree | A select of the worktrees the job's earlier sessions ran in (the distinct `host_ref.worktree` of `session.list {job}`), ending with "Other path…"; a path box shows for "Other path…", and is the only control when the job has no such worktree | `{kind: worktree, path}` |
+| New worktree | Repository (a path, empty at first), Branch (prefilled `iter/<id>-<mode>`), Base (prefilled `origin/main`) | `{kind: new_worktree, repo, branch, base?}`; an empty Base sends no `base` |
+| Folder | A path box | `{kind: folder, path}` |
+
+Start stays disabled while a field its choice needs (a path, or the repository and the branch) is empty. The server checks the placement (`runs-sessions.md`); the dialog does not.
 
 | Item | Dialog | Brief | `mode` |
 |---|---|---|---|
 | Start interactive run… | "Start interactive run: <id>" | Required; Start stays disabled while the box is empty | `interactive` |
 | Start yolo session… | "Start yolo session: <id>", with the line "A yolo session bypasses the outbox and has no Plexus permission rules: what it sends goes out without your approval." in `--px-warn` | Optional; an empty box sends no `brief` | `yolo` |
 
-On success the dialog closes and a toast reads "Started interactive run: <id> run <n>" or "Started yolo session: <id> run <n>". A failure of either call shows its toast and keeps the dialog open; when `session.start` fails the run created by the first call stays `planned`.
+On success the dialog closes and a toast reads "Started interactive run: <id> run <n>" or "Started yolo session: <id> run <n>". A failure of `run.create` shows its toast and keeps the dialog open. A failure of `session.start` keeps the dialog open, shows its message in the dialog (a line in `--px-danger` above the buttons) as well as in a toast, and leaves the run created by the first call `planned`; Start then calls only `session.start` for that run, so a corrected placement does not leave a second planned run.
 
 Alt+Left and Alt+Right move the focused card to the previous or next section that takes it (`README.md` §12.1).
 
@@ -490,7 +501,9 @@ UX-board-menu-01. Given a right-click on a job tile and the `⋯` button, then b
 UX-board-menu-02. Given the menu, then Labels… edits the labels and Chat about this puts `About job:<id> (<title>): ` in the chat box.
 UX-board-menu-03. Given the menu, then Start interactive run… opens a dialog whose Start is disabled until the brief has text, and Start calls `run.create {job, mode: interactive, brief}` and then `session.start {role: worker, job, run}`.
 UX-board-menu-04. Given the menu, then Start yolo session… shows the bypass warning, allows an empty brief, and Start calls `run.create {job, mode: yolo}` without `brief` and then `session.start`.
-UX-board-menu-05. Given a `session.start` that fails, then the dialog stays open and the failure shows as a toast.
+UX-board-menu-05. Given a `session.start` that fails, then the dialog stays open and the failure shows as a toast and as a line in the dialog.
+UX-board-menu-06. Given the Start yolo session… dialog, then Where offers Default folder (selected), Existing worktree, New worktree and Folder; Folder sends `placement {kind: folder, path}`, New worktree sends `{kind: new_worktree, repo, branch, base}` and keeps Start disabled until the repository is filled, and Existing worktree lists the worktrees of the job's sessions.
+UX-board-menu-07. Given a `session.start` that fails with a placement, then Start calls `session.start` again, with no second `run.create`, once the placement is corrected.
 UX-board-popup-07. Given a live session of an interactive run, then the popup's Sessions line reads `worker · run <n> · interactive · "<name>" · live · …`.
 UX-board-popup-01. Given a popup section, then it shows its text and nothing else.
 UX-board-popup-02. Given the popup's status row, then one button per status changes it, Waiting and Done still ask, and a click on the backdrop closes the popup.
