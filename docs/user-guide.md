@@ -128,6 +128,17 @@ With the Orca host, Orca must be running and its `orca` command on your PATH (`p
 
 An agent finishes a run by writing a report (`plexus run report`); you read it on the card. Release a worker only after its run has a report: releasing it earlier marks the run abandoned (a late report is still accepted once from you or the coordinator).
 
+### Talking to a worker in its chat tab (interactive runs)
+
+An interactive run is a worker you talk to, for a second thread on a job (a design discussion, an investigation you want to steer). Ask the job's orchestrator for one, or start it yourself:
+
+```sh
+plexus run create node22 --mode interactive --brief-file brief.md
+plexus session start --role worker --job node22 --run 2 --name "node22 topic"
+```
+
+The host shows the session as a chat tab with that name. Your messages in the tab direct the work within the brief's goal, and the worker asks you questions in plain chat text. It keeps `work/discussion.md` current and writes only log lines on the card. When you say the thread is done, it shows you its report, including a "For the card" section, and reports. The job's orchestrator then applies that section to the card, keeps lasting material in the job's notes and releases the session.
+
 ### MCP servers for agents
 
 Workers and reviewers can use no MCP server except Plexus's own, and the orchestrators are asked before each call. To let a role use a server without a prompt, add it under `agent_mcp` in `plexus.yaml`, by hand or by approving an agent's config proposal:

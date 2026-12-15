@@ -27,3 +27,7 @@ context: {used: "<n>%", fresh_recommended: <true | false>}
 ## Context
 
 <n>% used. Fresh session recommended: <yes | no>.
+
+## For the card
+
+<Optional, interactive runs only. Proposed card text for your coordinator to apply: Where I am, Decisions (each with its reason), Next steps, and notes worth keeping in `notes/`. Omit the section if there is none.>

@@ -7,7 +7,7 @@ import path from "node:path";
 import { assembleRole } from "../../assembler/index.js";
 import { findJob, loadJob } from "../../jobs/read.js";
 import { CommandError } from "../../registry/errors.js";
-import { now, runPlace } from "../../runs/records.js";
+import { now, readRecord, runPlace } from "../../runs/records.js";
 import { parseDocument } from "../../store/documents/index.js";
 import { db, tz } from "../commands.js";
 import { message } from "../lifecycle.js";
@@ -302,6 +302,7 @@ async function footer(deps, role, row, job) {
       };
     case "worker": {
       const run = place && row?.run ? runPlace(place.dir, row.run) : null;
+      const record = run ? await readRecord(deps.store, run) : null;
       return {
         Session: session,
         Job: jobId ?? none,
@@ -309,6 +310,7 @@ async function footer(deps, role, row, job) {
         Brief: run?.brief ?? none,
         Report: run?.report ?? none,
         Work: run ? path.join(run.dir, "work") : none,
+        ...(record?.mode === "interactive" ? { Mode: "interactive" } : {}),
       };
     }
     case "reviewer":

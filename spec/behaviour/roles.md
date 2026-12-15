@@ -10,11 +10,11 @@ Each role is a sequence of server calls at start, during work, at hand-over and 
 |---|---|
 | `orchestrator` | Session id, lease holder of `orchestrator`, unread mail count |
 | `job_orchestrator` | Session id, job id, charter path, unread mail count |
-| `worker` | Session id, job id, run id, brief path, report path, `work/` path |
+| `worker` | Session id, job id, run id, brief path, report path, `work/` path, and the line `Mode: interactive` when the run's `mode` is `interactive` (no line for any other mode) |
 | `reviewer` | Session id, the action id to decide, and the line `Skill: <name>` naming the reviewer's skill (`reviewers.<name>.skill`) |
 | `poll` | Session id, source id, current cursor |
 
-The footer is one line per field, in table order, `<Label>: <value>`. Labels: `Session`, `Lease`, `Unread mail`, `Job`, `Charter`, `Run`, `Brief`, `Report`, `Work`, `Action`, `Skill`, `Source`, `Cursor`.
+The footer is one line per field, in table order, `<Label>: <value>`. Labels: `Session`, `Lease`, `Unread mail`, `Job`, `Charter`, `Run`, `Brief`, `Report`, `Work`, `Mode`, `Action`, `Skill`, `Source`, `Cursor`.
 
 ## Server-side role rules
 

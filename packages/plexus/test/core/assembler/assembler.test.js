@@ -1056,6 +1056,25 @@ test("kit:L-4 a plugin config subtree set in every settings layer gives the docu
   assert.match(String(err?.message), /channel/);
 });
 
+test("plan:IR-1 the worker footer has a Mode line only when a Mode value is given", () => {
+  const base = FOOTER.worker;
+  assert.equal(
+    footerLines("worker", base).some((l) => l.startsWith("Mode:")),
+    false,
+  );
+  const lines = footerLines("worker", { ...base, Mode: "interactive" });
+  assert.equal(lines.at(-1), "Mode: interactive");
+  assert.equal(lines.length, 7);
+  assert.throws(
+    () =>
+      footerLines("job_orchestrator", {
+        ...FOOTER.job_orchestrator,
+        Mode: "x",
+      }),
+    /no field Mode/,
+  );
+});
+
 test("plan:FU-7-3 the footer is one <Label>: <value> line per field in table order; the charter parts are ### headings (SCR-032)", () => {
   /** @type {Record<string, Record<string, string | number>>} */
   const values = {

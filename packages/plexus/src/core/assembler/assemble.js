@@ -39,10 +39,16 @@ const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 const FOOTER_LABELS = new Map([
   ["orchestrator", ["Session", "Lease", "Unread mail"]],
   ["job_orchestrator", ["Session", "Job", "Charter", "Unread mail"]],
-  ["worker", ["Session", "Job", "Run", "Brief", "Report", "Work"]],
+  ["worker", ["Session", "Job", "Run", "Brief", "Report", "Work", "Mode"]],
   ["reviewer", ["Session", "Action", "Skill"]],
   ["poll", ["Session", "Source", "Cursor"]],
 ]);
+
+/**
+ * Labels that are left out when the value is absent: a worker's `Mode` shows
+ * only for a non-standard run (behaviour roles.md).
+ */
+const OPTIONAL_LABELS = new Set(["Mode"]);
 
 /**
  * The footer: one `<Label>: <value>` line per field, in table order
@@ -57,15 +63,17 @@ export function footerLines(role, values) {
   const extra = Object.keys(values).find((k) => !labels.includes(k));
   if (extra)
     throw new TypeError(`footer of role ${role} has no field ${extra}`);
-  return labels.map((label) => {
+  return labels.flatMap((label) => {
     const value = values[label];
+    if (OPTIONAL_LABELS.has(label) && (value === undefined || value === null))
+      return [];
     if (value === undefined || value === null) {
       throw new TypeError(`footer field ${label} of role ${role} is missing`);
     }
     if (/[\r\n]/.test(String(value))) {
       throw new TypeError(`footer field ${label} must be one line`);
     }
-    return `${label}: ${value}`;
+    return [`${label}: ${value}`];
   });
 }
 

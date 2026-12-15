@@ -377,6 +377,48 @@ test(
   },
 );
 
+test(
+  "behaviour:RL-02 role.show: the worker footer has a Mode line only for an interactive run",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const core = await loadLayer(CORE);
+    /** @type {any} */ (h.sessions).instructions = {
+      resolution: resolveLayers([core]),
+      core,
+      configDir: h.w.configDir,
+    };
+    const orch = await h.orchestrator();
+    const std = await worker(h, orch.token);
+    const plain = await h.ok("role.show", { role: "worker" }, std.token);
+    assert.ok(!/^Mode: /m.test(plain.text), plain.text);
+    const run = (
+      await h.ok("run.create", {
+        job: "node22",
+        brief: await fs.readFile(
+          path.join(h.w.dataDir, "jobs", "node22", "runs", std.run, "brief.md"),
+          "utf8",
+        ),
+        mode: "interactive",
+      })
+    ).run;
+    await h.ok(
+      "session.start",
+      {
+        role: "worker",
+        job: "node22",
+        run,
+        placement: { kind: "folder", path: workPath(h) },
+      },
+      orch.token,
+    );
+    const token = h.plugins.params("spawn").at(-1).env.PLEXUS_TOKEN;
+    const shown = await h.ok("role.show", { role: "worker" }, token);
+    assert.ok(shown.text.includes("\nMode: interactive\n"), shown.text);
+    assert.match(shown.text, /## Interactive run/);
+  },
+);
+
 test("plan:SE-2-6 the three SE-2 commands are no longer stubs", () => {
   for (const name of ["session.takeover", "role.show", "state.set"]) {
     assert.ok(!NOT_IMPLEMENTED.includes(name), name);

@@ -208,7 +208,7 @@ A run folder is `jobs/<job-id>/runs/<run-id>/`. It holds the server-owned `brief
 ### 6.2 Report
 
 - Front matter required (`schemas/report.schema.json`).
-- Required sections, in this order: Result, What was done, Evidence, Open questions, Proposed outward actions, Context. Each must be non-empty; "None." is valid content. Extra sections may follow Context.
+- Required sections, in this order: Result, What was done, Evidence, Open questions, Proposed outward actions, Context. Each must be non-empty; "None." is valid content. Extra sections may follow Context; an interactive run's report may add `For the card` there (the job orchestrator applies it to the card).
 - The first word of the Result body, lower-cased and stripped of a trailing `:` or `.`, must equal front matter `result`. A mismatch is invalid.
 - Writing the report sets the run's status to the value of `result` (README.md, section 5.4).
 - A report may be replaced while the run is `running`. After the run is terminal, a replacement fails with `conflict`.
