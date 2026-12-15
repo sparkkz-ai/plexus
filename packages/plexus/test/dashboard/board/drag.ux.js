@@ -309,8 +309,12 @@ test("ux:UX-board-05 a drop on a label section adds its label; a section of anot
 
   {
     const dt = await page.evaluateHandle(() => new DataTransfer());
-    await tile(page, "job:b").dispatchEvent("dragstart", { dataTransfer: dt });
-    await head(page, "reviews").dispatchEvent("dragover", { dataTransfer: dt });
+    await tile(page, "job:b").dispatchEvent("dragstart", {
+      dataTransfer: dt,
+    });
+    await head(page, "reviews").dispatchEvent("dragover", {
+      dataTransfer: dt,
+    });
     assert.equal(
       await page.locator('[data-column="reviews"]').getAttribute("title"),
       "Drop to make this a review",
@@ -334,7 +338,9 @@ test("ux:UX-board-05 a drop on a label section adds its label; a section of anot
     ["needs-you", "The For your attention row shows what waits for you"],
   ]) {
     const dt = await page.evaluateHandle(() => new DataTransfer());
-    await tile(page, "job:b").dispatchEvent("dragstart", { dataTransfer: dt });
+    await tile(page, "job:b").dispatchEvent("dragstart", {
+      dataTransfer: dt,
+    });
     await head(page, column).dispatchEvent("dragover", { dataTransfer: dt });
     const title = await page
       .locator(`[data-column="${column}"]`)
@@ -460,7 +466,26 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
     await m.waitFor();
     return m;
   };
-  const items = await (await menu("a")).getByRole("menuitem").allTextContents();
+  // The moves are in the Move… submenu.
+  const moves = async (/** @type {string} */ id) => {
+    const m = await menu(id);
+    await m.getByRole("menuitem", { name: "Move…" }).click();
+    const sub = page.getByRole("menu", { name: "Move…" });
+    await sub.waitFor();
+    return sub;
+  };
+  const top = await (await menu("a")).getByRole("menuitem").allTextContents();
+  assert.deepEqual(top, [
+    "Move…",
+    "Start interactive run…",
+    "Start yolo session…",
+    "Labels…",
+    "Chat about this",
+  ]);
+  await page.keyboard.press("Escape");
+  const items = await (await moves("a"))
+    .getByRole("menuitem")
+    .allTextContents();
   assert.deepEqual(items, [
     "Move to CI",
     "Move to Reviews",
@@ -470,10 +495,6 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
     "Move to Done",
     "Move down",
     "Move to bottom",
-    "Start interactive run…",
-    "Start yolo session…",
-    "Labels…",
-    "Chat about this",
   ]);
 
   // Move to CI: the same call as a drop on CI.
@@ -509,7 +530,7 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
   // prompt shows.
   const ask = page.getByRole("dialog", { name: "Waiting on" });
   await waitFor(async () => {
-    await (await menu("b"))
+    await (await moves("b"))
       .getByRole("menuitem", { name: "Move to Waiting" })
       .click();
     return ask.isVisible();
@@ -532,7 +553,7 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
       JSON.stringify(await shown(page, "todo")) === '["job:c","job:d"]',
     "c and d in To do",
   );
-  await (await menu("d"))
+  await (await moves("d"))
     .getByRole("menuitem", { name: "Move to top" })
     .click();
   await waitFor(() => sent.length === 4, "job.move to top");

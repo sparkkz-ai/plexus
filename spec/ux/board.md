@@ -161,13 +161,16 @@ A drop on a section sets the job's status to the first value of the section's `m
 
 The tile's `⋯` button (accessible name "Actions for <id>", key `m`) and a right-click on a job tile (not with Shift) open one dropdown menu (`role=menu`) under the button or at the pointer. It lists, in groups separated by a rule:
 
-1. Move to <each other section that takes the card>, by the same rules as a drop. The menu offers no section that refuses the card.
-2. Move to top, Move up, Move down, Move to bottom (`job.move` with the new neighbours).
+1. Move… (`aria-haspopup="menu"`), which opens a submenu (`role=menu`, named "Move…") beside it holding two groups separated by a rule:
+   - Move to <each other section that takes the card>, by the same rules as a drop. The menu offers no section that refuses the card.
+   - Move to top, Move up, Move down, Move to bottom (`job.move` with the new neighbours). A step that has no effect (Move up on the first card) is not offered.
+
+   The item is absent when the card has no move to offer.
 3. Start interactive run… and Start yolo session… (§1.4.2).
 4. Labels… (a dialog with the label editor, §1.6) and Chat about this (opens the Chat panel and adds `About job:<id> (<title>): ` to the message box).
 5. The actions that packages contribute (`contributions.md`).
 
-Arrow keys move through the items, Home and End go to the ends, Enter runs one, Escape and a click outside close the menu, Tab closes it, and focus returns to `⋯`. There is no "Open workspace": no command shows a session's workspace.
+Arrow keys move through the items, Home and End go to the ends, Enter runs one, Escape and a click outside close the menu, Tab closes it, and focus returns to `⋯`. On Move…, Right, Enter or a click opens the submenu and focuses its first item; Left or Escape closes only the submenu and focus returns to Move…; a click on a submenu item or Enter on it runs it and closes the whole menu. There is no "Open workspace": no command shows a session's workspace.
 
 ### 1.4.2 Start interactive run and Start yolo session
 
@@ -504,6 +507,7 @@ UX-board-menu-04. Given the menu, then Start yolo session… shows the bypass wa
 UX-board-menu-05. Given a `session.start` that fails, then the dialog stays open and the failure shows as a toast and as a line in the dialog.
 UX-board-menu-06. Given the Start yolo session… dialog, then Where offers Default folder (selected), Existing worktree, New worktree and Folder; Folder sends `placement {kind: folder, path}`, New worktree sends `{kind: new_worktree, repo, branch, base}` and keeps Start disabled until the repository is filled, and Existing worktree lists the worktrees of the job's sessions.
 UX-board-menu-07. Given a `session.start` that fails with a placement, then Start calls `session.start` again, with no second `run.create`, once the placement is corrected.
+UX-board-menu-08. Given the menu, then Move… opens a submenu with the moves on Right, Enter or a click, Left and Escape close only the submenu and return focus to Move…, and choosing a move runs it and closes the menu.
 UX-board-popup-07. Given a live session of an interactive run, then the popup's Sessions line reads `worker · run <n> · interactive · "<name>" · live · …`.
 UX-board-popup-01. Given a popup section, then it shows its text and nothing else.
 UX-board-popup-02. Given the popup's status row, then one button per status changes it, Waiting and Done still ask, and a click on the backdrop closes the popup.

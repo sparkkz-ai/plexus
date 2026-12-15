@@ -515,10 +515,18 @@ export const boardView = {
         role: "menuitem",
         after: () => closeMenu(),
       });
+      /** @type {import("./board/menu.js").MenuItem[]} */
+      const moveItems = [
+        ...entries(moves.filter((m) => m.group === "column")),
+        ...(moves.some((m) => m.group === "column") &&
+        moves.some((m) => m.group === "order")
+          ? /** @type {const} */ (["-"])
+          : []),
+        ...entries(moves.filter((m) => m.group === "order")),
+      ];
       /** @type {import("./board/menu.js").MenuItem[][]} */
       const groups = [
-        entries(moves.filter((m) => m.group === "column")),
-        entries(moves.filter((m) => m.group === "order")),
+        moveItems.length > 0 ? [{ label: "Move…", submenu: moveItems }] : [],
         [
           {
             label: "Start interactive run…",
