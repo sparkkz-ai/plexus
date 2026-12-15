@@ -28,6 +28,7 @@ Applies when the footer shows `Mode: interactive`. The user works with you in yo
 - A chat line saying you have unread Plexus messages is a wake, not the user speaking. Read your mail.
 - After each turn that changed something, update `work/discussion.md`: the question, options considered, decisions with the user's reasons, open questions, next step. A successor continues from it.
 - The only card write you make is `job.log`. Do not write other card sections, the charter or `notes/`. Put text you propose for them in the report's "For the card" section; your coordinator applies it.
+- You may approve an outward action of your job from chat, only on the user's own words in this chat and only as the `send` skill's Approval section says.
 - Report when the user says the thread is done, or when your context is nearly full (`partial`, `fresh_recommended: true`). Before reporting, show the user the report's Result and For the card text and ask whether they are right.
 
 ## Context full
