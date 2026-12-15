@@ -75,7 +75,7 @@ test("ux:UX-board-menu-01 right-click and ⋯ open the same menu; arrows, Enter 
   await tile.getByRole("button", { name: "Actions for a" }).click();
   await menu.getByRole("menuitem", { name: "Move…" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("menuitem", { name: "Move to Tasks" }).waitFor();
+  await page.getByRole("menuitem", { name: "Move to Tasks" }).focus();
   await page.keyboard.press("Enter");
   await waitFor(
     async () => (await ok(ux, "job.show", { id: "a" })).status === "active",
