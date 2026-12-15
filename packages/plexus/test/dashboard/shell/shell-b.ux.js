@@ -200,6 +200,7 @@ test("ux:UX-README-06 a failed drag-and-drop move puts the card back with an err
   const slow = gate();
   board.state.hold = slow.promise;
   await tile(page, "c").getByRole("button", { name: "Actions for c" }).click();
+  await page.getByRole("menuitem", { name: "Move…" }).click();
   const up = page.getByRole("menuitem", { name: "Move up" });
   await up.click();
   await waitFor(() => board.state.moves.length === 2, "the second job.move");
@@ -275,6 +276,7 @@ test("ux:UX-README-11 at 320 px nothing scrolls sideways, drag and drop is off, 
 
   await page.getByRole("button", { name: "To do", exact: true }).click();
   await tile(page, "a").getByRole("button", { name: "Actions for a" }).click();
+  await page.getByRole("menuitem", { name: "Move…" }).click();
   await page.getByRole("menuitem", { name: "Move to Active" }).click();
   await waitFor(() => board.state.moves.length === 1, "job.move");
   assert.deepEqual(board.state.moves[0], {
