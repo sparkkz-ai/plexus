@@ -470,6 +470,8 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
     "Move to Done",
     "Move down",
     "Move to bottom",
+    "Start interactive run…",
+    "Start yolo session…",
     "Labels…",
     "Chat about this",
   ]);
