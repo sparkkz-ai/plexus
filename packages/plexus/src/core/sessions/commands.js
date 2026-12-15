@@ -748,11 +748,24 @@ function sessionStart(deps) {
     const d = db(deps);
     const caller = ctx.caller;
     const callerLease = caller.session ? leaseOf(d, caller.session) : null;
-    const reportTo = caller.session
-      ? callerLease
-        ? `role:${callerLease}`
-        : `session:${caller.session}`
-      : "user";
+    // A worker of an interactive or yolo run reports to the job
+    // orchestrator when the caller holds no lease (the user, or a session
+    // without one) and that lease is held: Stuart's runs report to the card.
+    const interactiveBox =
+      !callerLease &&
+      args.role === "worker" &&
+      args.job &&
+      (run?.record.mode === "interactive" || run?.record.mode === "yolo") &&
+      liveHolder(d, `job_orchestrator:${args.job}`)
+        ? `role:job_orchestrator:${args.job}`
+        : null;
+    const reportTo =
+      interactiveBox ??
+      (caller.session
+        ? callerLease
+          ? `role:${callerLease}`
+          : `session:${caller.session}`
+        : "user");
     const parentRow = caller.session
       ? /** @type {any} */ (
           d
