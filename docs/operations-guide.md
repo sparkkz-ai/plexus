@@ -53,7 +53,7 @@ The tray is an optional Electron menu bar app that shows Plexus's status and wha
 - **Exit codes.** The tray exits `0` only for the menu's Quit or a system shutdown. Any other request to quit (macOS has been seen to terminate menu bar apps with no crash report) ends it with exit code `75`.
 - **`exit.log`.** Every start and every way it ended is appended to `exit.log` in the tray's folder (macOS `~/Library/Caches/plexus/tray`, Windows `%LOCALAPPDATA%\plexus\tray`, Linux `~/.cache/plexus/tray`). Read it first when the icon disappears.
 - **launchd agent `plexus.tray`.** Restarts the tray after any non-zero exit (at most every 30 seconds) and leaves it quit after the menu Quit. Install and remove steps are in [`packages/tray/README.md`](../packages/tray/README.md).
-- **Icon.** The letters PX with a dot on each side. The left dot is the server (green running, amber starting, grey stopped, red failed); the right dot is Needs you (dim when nothing waits, orange when something does). On macOS the letters are always light, for the dark menu bar.
+- **Icon.** The letters PX with a dot on each side. The left dot is the server (green running, dark amber starting, grey stopped, red failed); the right dot is Needs you (dim when nothing waits, orange when something does). On macOS the letters are always light, for the dark menu bar.
 
 ## Troubleshooting
 
