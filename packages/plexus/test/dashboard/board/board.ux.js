@@ -506,3 +506,70 @@ test("ux:UX-board-groups-02 a job with a live job orchestrator is tagged, and th
     /integration-fake: /,
   );
 });
+
+test("ux:UX-board-groups-03 a job with a live interactive or yolo worker is tagged Interactive or Yolo, Yolo in --px-warn", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const run = (/** @type {string} */ job, /** @type {string} */ mode) => ({
+    job,
+    run: "1",
+    status: "running",
+    tier: "default",
+    mode,
+    session: null,
+    parent: null,
+    created: "2026-01-01T08:00:00Z",
+    started: "2026-01-01T08:02:00Z",
+    ended: null,
+  });
+  const worker = (/** @type {string} */ job) => ({
+    role: "worker",
+    state: "live",
+    job,
+    run: "1",
+  });
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "session.list": async () => ({
+          items: [worker("inter"), worker("risky"), worker("plain")],
+          next_cursor: null,
+        }),
+        "run.list": async () => ({
+          items: [
+            run("inter", "interactive"),
+            run("risky", "yolo"),
+            run("plain", "standard"),
+          ],
+          next_cursor: null,
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  for (const id of ["inter", "risky", "plain"]) {
+    await ok(ux, "job.create", { id, title: id, status: "active" });
+  }
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  await page.locator('[data-card="job:plain"]').waitFor();
+  const tag = (/** @type {string} */ id) =>
+    page.locator(`[data-card="job:${id}"] [data-testid="mode-tag"]`);
+  await tag("inter").waitFor();
+  assert.equal(await tag("inter").textContent(), "Interactive");
+  assert.equal(await tag("risky").textContent(), "Yolo");
+  assert.equal(await tag("plain").count(), 0);
+  const colour = async (/** @type {string} */ id, /** @type {string} */ v) =>
+    tag(id).evaluate((node, name) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${name})`;
+      document.body.append(probe);
+      const want = getComputedStyle(probe).color;
+      probe.remove();
+      return getComputedStyle(node).color === want;
+    }, v);
+  assert.equal(await colour("risky", "--px-warn"), true);
+  assert.equal(await colour("inter", "--px-warn"), false);
+});

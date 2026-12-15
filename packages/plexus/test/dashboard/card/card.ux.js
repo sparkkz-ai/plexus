@@ -777,3 +777,87 @@ test("ux:UX-board-status-01 a tile shows Status and Next under the title, one li
     0,
   );
 });
+
+test("ux:UX-board-popup-07 the popup's Sessions line names the mode and the session of an interactive run", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const run = (/** @type {string} */ id, /** @type {string} */ mode) => ({
+    job: "node22",
+    run: id,
+    status: "running",
+    tier: "default",
+    mode,
+    session: null,
+    parent: null,
+    created: UPDATED,
+    started: UPDATED,
+    ended: null,
+  });
+  const session = (
+    /** @type {string} */ id,
+    /** @type {string} */ runId,
+    /** @type {string} */ name,
+  ) => ({
+    id,
+    role: "worker",
+    job: "node22",
+    run: runId,
+    name,
+    host: "host-fake",
+    state: "live",
+    started: "2027-03-03T11:40:00+00:00",
+  });
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "job.show": async (/** @type {any} */ args) => ({
+          id: args.id,
+          type: "task",
+          status: "active",
+          outcome: null,
+          title: "Upgrade the build to Node 22",
+          labels: [],
+          refs: [],
+          waiting_on: null,
+          rank: "a0V",
+          created: UPDATED,
+          updated: UPDATED,
+          pending: 0,
+          archived: false,
+          rev: "7",
+          fields: {},
+          ext: {},
+          charter: null,
+          notes: [],
+          note: null,
+          sections: {
+            Summary: "",
+            "Where I am": "",
+            "Next steps": "",
+            Sessions: "- worker",
+            Log: "",
+          },
+          runs: [run("4", "interactive"), run("5", "standard")],
+          sessions: [
+            session("01JQ8M4RXT2M8B5K7Q3W1Z6Y0D", "4", "extra requirements"),
+            session("01JQ8M4RXT2M8B5K7Q3W1Z6Y0E", "5", "node22-5"),
+          ],
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  await ux.page.goto(`${ux.baseUrl}/#/card/job:node22`);
+  const sessions = ux.page
+    .getByTestId("popup")
+    .locator('[data-section="Sessions"]');
+  const lines = sessions.locator("li");
+  await lines.first().waitFor();
+  const text = (await lines.allTextContents()).map((s) => s.trim());
+  assert.match(
+    text[0],
+    /^worker · run 4 · interactive · "extra requirements" · live/,
+  );
+  assert.match(text[1], /^worker · run 5 · live/);
+  assert.doesNotMatch(text[1], /interactive|yolo/);
+});

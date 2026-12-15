@@ -33,12 +33,12 @@ Route `#/sessions`, with optional filters `?job=<id>`, `?state=live`. Data: `ses
 | Roles | Sessions whose `lease` is not null: `orchestrator` or `job_orchestrator:<job>`, the holder, its `state` | A role with no live holder shows "no live holder" in `--px-warn` |
 | Session id | `id`, short form | Full id on hover and in a Copy button |
 | Role | `role`: `orchestrator`, `job_orchestrator`, `worker`, `poll`, `reviewer` | The reviewer row names the action it reviews (`action`, short id, linked to the approval view) |
-| Job, Run | `job` and `run` | Linked to the card popup and the run's brief |
+| Job, Run | `job` and `run` | Linked to the card popup and the run's brief. The Run cell reads `<run> · interactive` or `<run> · yolo` for a session of a run whose `mode` (from `run.list`) is `interactive` or `yolo`; a `standard` run shows the run id alone |
 | State | `state`: `starting`, `live`, `ended`, `lost` | `lost` in `--px-warn` |
 | Host | `host`, the host plugin id | `host_ref` is opaque and is not shown |
 | Started | `started`, and `ended` for ended sessions | |
 | Unread | `unacked`: messages in the session's box (and its role box, for a lease holder) after the acknowledged position | A session with `delivery_overdue` true shows "a message is overdue (not acknowledged for <delivery.overdue_after>)" in `--px-danger`, followed by the controls Read and Mark read for `session:<id>` (§1.5) |
-| Runs | `run.list`: `job`, `run`, `status` (`planned`, `running`, `done`, `partial`, `failed`, `abandoned`), `tier`, `session`, `created`, `ended`; the report's `result` from `run.show {job, run}` on demand | |
+| Runs | `run.list`: `job`, `run`, `status` (`planned`, `running`, `done`, `partial`, `failed`, `abandoned`), `tier`, `mode`, `session`, `created`, `ended`; the report's `result` from `run.show {job, run}` on demand | |
 
 The default filter is `state=live`; "All" shows ended and lost sessions as `session.list` returns them.
 
@@ -173,3 +173,4 @@ UX-sessions-chat-18. Given an open question and one withdrawn, then the withdraw
 UX-sessions-chat-19. Given three open questions from two sessions and one answered, when the user presses Mark all read, then the confirm reads "Dismiss 3 open questions? 2 askers will be told."; Cancel calls nothing; confirming calls `mail.dismiss` for the three, then `mail.ack` to the last seq.
 UX-sessions-chat-20. Given a needs-you `question` whose message is not among the panel's loaded messages, when the user presses Reply on its For your attention tile, then the panel fetches it, shows it with its reply box open, and focuses the box.
 UX-sessions-chat-21. Given a question whose asker session has ended, when the user presses Reply on its tile or in its attention popup, then the main chat box holds `Re: question:<id> (<subject>): ` and has focus, and no reply box opens; a `question:<id>` in a chat message links to `#/attention/<id>`.
+UX-sessions-chat-22. Given a live worker of an interactive run, one of a yolo run and one of a standard run (`run.list` `mode`), then the Run cells read `4 · interactive`, `5 · yolo` and `6`.

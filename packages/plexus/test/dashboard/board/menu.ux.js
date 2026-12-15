@@ -116,3 +116,125 @@ test("ux:UX-board-menu-02 Labels… edits the labels and Chat about this puts th
   await box.waitFor();
   assert.match(await box.inputValue(), /^About job:a \(Job a\): $/);
 });
+
+/**
+ * Opens the card menu of job `a` and starts a run of `mode` through its item;
+ * the handlers record the calls. Returns the page and the calls.
+ * @param {import("node:test").TestContext} t
+ * @param {{ failSession?: boolean }} [options]
+ */
+async function menuRunPage(t, options = {}) {
+  /** @type {{ name: string, args: any }[]} */
+  const calls = [];
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "run.create": async (/** @type {any} */ args) => {
+          calls.push({ name: "run.create", args });
+          return {
+            job: args.job,
+            run: "7",
+            status: "planned",
+            tier: "default",
+            mode: args.mode,
+            session: null,
+            parent: null,
+            created: "2026-01-01T08:00:00Z",
+            started: null,
+            ended: null,
+          };
+        },
+        "session.start": async (/** @type {any} */ args) => {
+          calls.push({ name: "session.start", args });
+          if (options.failSession) throw new Error("host is down");
+          return { session: { id: "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D" } };
+        },
+      },
+    },
+  });
+  if (!ux) return null;
+  await ok(ux, "job.create", { id: "a", title: "Job a" });
+  await ux.page.setViewportSize({ width: 2200, height: 900 });
+  await ux.page.goto(`${ux.baseUrl}/#/board`);
+  await ux.page.reload();
+  const tile = ux.page.locator('[data-card="job:a"]');
+  await tile.waitFor();
+  await tile.getByRole("button", { name: "Actions for a" }).click();
+  return { ux, calls };
+}
+
+test("ux:UX-board-menu-03 Start interactive run… needs a brief, then calls run.create with mode interactive and session.start", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const made = await menuRunPage(t);
+  if (!made) return;
+  const { ux, calls } = made;
+  const { page } = ux;
+  await page
+    .getByRole("menu", { name: "Actions for a" })
+    .getByRole("menuitem", { name: "Start interactive run…" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /Start interactive run/ });
+  const start = dialog.getByRole("button", { name: "Start run" });
+  await start.waitFor();
+  assert.equal(await start.isDisabled(), true);
+  await dialog.getByRole("textbox").fill("Look at the extra requirements");
+  assert.equal(await start.isDisabled(), false);
+  await start.click();
+  await waitFor(() => calls.length === 2, "run.create and session.start");
+  assert.deepEqual(calls, [
+    {
+      name: "run.create",
+      args: {
+        job: "a",
+        mode: "interactive",
+        brief: "Look at the extra requirements",
+      },
+    },
+    { name: "session.start", args: { role: "worker", job: "a", run: "7" } },
+  ]);
+  await dialog.waitFor({ state: "detached" });
+});
+
+test("ux:UX-board-menu-04 Start yolo session… warns about the outbox, allows an empty brief and sends none", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const made = await menuRunPage(t);
+  if (!made) return;
+  const { ux, calls } = made;
+  const { page } = ux;
+  await page
+    .getByRole("menu", { name: "Actions for a" })
+    .getByRole("menuitem", { name: "Start yolo session…" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /Start yolo session/ });
+  await dialog.getByText(/bypasses the outbox/).waitFor();
+  await dialog.getByRole("button", { name: "Start session" }).click();
+  await waitFor(() => calls.length === 2, "run.create and session.start");
+  assert.deepEqual(calls, [
+    { name: "run.create", args: { job: "a", mode: "yolo" } },
+    { name: "session.start", args: { role: "worker", job: "a", run: "7" } },
+  ]);
+});
+
+test("ux:UX-board-menu-05 a failed session.start keeps the dialog open and shows the failure", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const made = await menuRunPage(t, { failSession: true });
+  if (!made) return;
+  const { ux, calls } = made;
+  const { page } = ux;
+  await page
+    .getByRole("menu", { name: "Actions for a" })
+    .getByRole("menuitem", { name: "Start yolo session…" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /Start yolo session/ });
+  await dialog.getByRole("button", { name: "Start session" }).click();
+  await waitFor(() => calls.length === 2, "run.create and session.start");
+  await page.getByTestId("toasts").getByText(/./).first().waitFor();
+  assert.equal(await dialog.count(), 1);
+  assert.equal(
+    await dialog.getByRole("button", { name: "Start session" }).isEnabled(),
+    true,
+  );
+});

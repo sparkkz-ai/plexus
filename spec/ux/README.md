@@ -342,7 +342,7 @@ Every registry command the UI calls, by screen. A command not listed here is not
 
 | Screen | Commands |
 |---|---|
-| Header, board | `board.show`, `config.show`, `inbox.list`, `inbox.accept`, `inbox.dismiss`, `inbox.restore`, `outbox.list`, `reminder.list`, `reminder.done`, `jobType.list`, `job.create`, `job.move`, `job.setFields`, `ref.parse`, `ref.get`, `mail.send`, `plugin.list`, `schedule.list`, `schedule.run`, `session.list` |
+| Header, board | `board.show`, `config.show`, `inbox.list`, `inbox.accept`, `inbox.dismiss`, `inbox.restore`, `outbox.list`, `reminder.list`, `reminder.done`, `jobType.list`, `job.create`, `job.move`, `job.setFields`, `ref.parse`, `ref.get`, `mail.send`, `plugin.list`, `schedule.list`, `schedule.run`, `session.list`, `run.list`, `run.create`, `session.start` |
 | Card popup | `job.show`, `job.move`, `job.setFields`, `job.setSection`, `job.setCharter`, `job.decide`, `ref.get`, `run.show`, `outbox.list`, `reminder.list`, `reminder.add`, `reminder.done`, `mail.send`, `mail.read`, `file.open`, `jobType.list` |
 | Inbox | `inbox.list`, `inbox.show`, `inbox.accept`, `inbox.dismiss`, `inbox.restore`, `job.list`, `job.move`, `mail.send`, `schedule.list` |
 | Outbox, approval view | `outbox.list`, `outbox.show`, `outbox.catalog`, `outbox.edit`, `outbox.submit`, `outbox.discard`, `outbox.approve`, `outbox.reject`, `outbox.retry`, `policy.show`, `event.list`, `session.list` |

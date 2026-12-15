@@ -13,6 +13,7 @@ import { actionButtons, cardModel } from "../contributions.js";
 import { openDialog } from "../dialog.js";
 import { h, shortId } from "../dom.js";
 import { errorText } from "../errors.js";
+import { modeParts, runModes } from "../run-mode.js";
 import { clockText, timeText } from "../time.js";
 import { showToast } from "../toasts.js";
 import { fileLink, ZONE_HELP } from "./files.js";
@@ -633,6 +634,7 @@ export function jobPopup(el, slug, ctx, failed) {
   function sessions(job) {
     const rows = /** @type {any[]} */ (job.sessions ?? []);
     if (rows.length === 0) return [];
+    const modes = runModes(/** @type {any[]} */ (job.runs ?? []), job.id);
     return [
       h(
         "ul",
@@ -644,6 +646,7 @@ export function jobPopup(el, slug, ctx, failed) {
             [
               s.role,
               s.run ? `run ${s.run}` : null,
+              ...modeParts(s, modes),
               s.state,
               s.host,
               s.started ? `since ${clockText(s.started)}` : null,

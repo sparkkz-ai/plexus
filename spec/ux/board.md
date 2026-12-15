@@ -66,7 +66,7 @@ The To do section carries the `+` that opens the New job form (§1.7); it is the
 
 Each row bar shows the row title and the number of cards in it, and toggles the row. The row's open or closed choice is kept per browser in `localStorage` key `px.board.rows` (row id to collapsed); with no choice the row's `collapsed` setting applies. Each section header shows its title and card count. Sections have ids; the default section ids are `fyi`, `alerts`, `reviews`, `tickets`, `tasks`, `todo`, `pending`, `done`, `parked`.
 
-The first row's bar also shows the **integration health**: one entry per integration plugin, `<plugin>: <last poll exit> <hh:mm>` (for example `github: ok 10:42`), from `plugin.list` and `schedule.list` (`poll:<plugin>`); `<plugin>: disabled` or `: failed` for a plugin in that state. A failed poll shows its error (`last_error`, else `last_reason`) after the entry and as its tooltip, in `--px-warn`. A job that has a live `job_orchestrator` session (`session.list {state: [live]}`) carries the tag "Job orchestrator" and an accent outline on its tile. The page refreshes both on `session.*`, `schedule.run` and `plugin.state` events.
+The first row's bar also shows the **integration health**: one entry per integration plugin, `<plugin>: <last poll exit> <hh:mm>` (for example `github: ok 10:42`), from `plugin.list` and `schedule.list` (`poll:<plugin>`); `<plugin>: disabled` or `: failed` for a plugin in that state. A failed poll shows its error (`last_error`, else `last_reason`) after the entry and as its tooltip, in `--px-warn`. A job that has a live `job_orchestrator` session (`session.list {state: [live]}`) carries the tag "Job orchestrator" and an accent outline on its tile. A job with a live worker session of a run whose `mode` is `interactive` or `yolo` (`run.list {status: [running]}`, matched to the live sessions by job and run) carries the tag "Interactive" or "Yolo" beside it; the Yolo tag and tile outline are in `--px-warn` because the session's outward actions bypass the outbox. The page refreshes the tags on `session.*` and `run.*` events. The page refreshes both on `session.*`, `schedule.run` and `plugin.state` events.
 
 `board.show` still returns the legacy `columns` (status columns and the `board.columns` work columns, §1.3); the page draws `rows`. A server that returns no `rows` is drawn as Incoming (work columns), In progress (Active, Waiting), To do (To do, Parked) and Done.
 
@@ -163,10 +163,22 @@ The tile's `⋯` button (accessible name "Actions for <id>", key `m`) and a righ
 
 1. Move to <each other section that takes the card>, by the same rules as a drop. The menu offers no section that refuses the card.
 2. Move to top, Move up, Move down, Move to bottom (`job.move` with the new neighbours).
-3. Labels… (a dialog with the label editor, §1.6) and Chat about this (opens the Chat panel and adds `About job:<id> (<title>): ` to the message box).
-4. The actions that packages contribute (`contributions.md`).
+3. Start interactive run… and Start yolo session… (§1.4.2).
+4. Labels… (a dialog with the label editor, §1.6) and Chat about this (opens the Chat panel and adds `About job:<id> (<title>): ` to the message box).
+5. The actions that packages contribute (`contributions.md`).
 
 Arrow keys move through the items, Home and End go to the ends, Enter runs one, Escape and a click outside close the menu, Tab closes it, and focus returns to `⋯`. There is no "Open workspace": no command shows a session's workspace.
+
+### 1.4.2 Start interactive run and Start yolo session
+
+Both items open a dialog with a brief box and a Start button, and call, with the user credential, `run.create {job, mode, brief?}` and then `session.start {role: worker, job, run}` with the new run's id. The run reports to the job orchestrator when that lease is held (`behaviour/runs-sessions.md`). The dialog offers no placement: the session starts in the folder the server chooses.
+
+| Item | Dialog | Brief | `mode` |
+|---|---|---|---|
+| Start interactive run… | "Start interactive run: <id>" | Required; Start stays disabled while the box is empty | `interactive` |
+| Start yolo session… | "Start yolo session: <id>", with the line "A yolo session bypasses the outbox and has no Plexus permission rules: what it sends goes out without your approval." in `--px-warn` | Optional; an empty box sends no `brief` | `yolo` |
+
+On success the dialog closes and a toast reads "Started interactive run: <id> run <n>" or "Started yolo session: <id> run <n>". A failure of either call shows its toast and keeps the dialog open; when `session.start` fails the run created by the first call stays `planned`.
 
 Alt+Left and Alt+Right move the focused card to the previous or next section that takes it (`README.md` §12.1).
 
@@ -358,7 +370,7 @@ Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list 
 | Outbox | `outbox.list {job, state}`: actions in `submitted`, `sending` or `failed` (never `draft`) | Review → `#/action/<id>` |
 | Runs | `Job.runs`: id, status, created, started, ended, tier; `run.show {job, run}` on demand for `brief`, `report` (`result`) and `work` | Brief and Report open as read-only Markdown in the popup; Files lists `work` paths and `attachments` names, each `work` path with Open ↗ (§3.3) |
 | Notes | `notes` (names) | Read → `job.show {id, note}`, shown read-only in the popup; Open ↗ → §3.3 |
-| Sessions | `Job.sessions`: role, run, state, host, started | Link to `#/sessions?job=<id>` |
+| Sessions | `Job.sessions`: role, run, state, host, started; `Job.runs` `mode`. A session of an interactive or yolo run reads `worker · run 73 · interactive · "<name>" · live · host-orca · since 11:40` (`yolo` for a yolo run; `name` is the session's name) | Link to `#/sessions?job=<id>` |
 | Reminders | `reminder.list {job}` | Done → `reminder.done`; + Add → `reminder.add {job, at, text}` |
 | Decisions | `sections.Decisions` | + Add → `job.decide {id, text}` (the server adds the date) |
 | Log | `sections.Log` (last 10; older entries are in `history.md`) | Read-only. "History ↗" opens `jobs/<id>/history.md` (§3.3) |
@@ -463,6 +475,7 @@ UX-board-14. Given file links in the popup, then each shows its zone chip (`conf
 UX-board-15. Given a package renderer for the card's kind, then the tile frame, attention border, drag behaviour and `⋯` menu stay the core's.
 UX-board-groups-01. Given the rows, then each is collapsible with its card count, Done / Parked starts collapsed, and the user's choice survives a reload (`px.board.rows`).
 UX-board-groups-02. Given a job with a live job orchestrator, then its tile is tagged "Job orchestrator"; the first row's bar shows each integration's last poll, and a failed poll's error.
+UX-board-groups-03. Given a job with a live worker session of an interactive run and another job with one of a yolo run, then their tiles carry the tags "Interactive" and "Yolo", the Yolo tag is in `--px-warn`, and a job whose live worker is of a standard run has neither.
 UX-board-attention-01. Given an approval, a failed send, a question, a permission and a storage item, then the For your attention row is the first row; Outbox holds the approval and the failed send, Needs you holds the permission, the question and the storage item in that order; the approval tile shows the target and job of its `outbox.list` row; and the footer reads the counts of actions in review and sending.
 UX-board-attention-02. Given nothing waiting, then the bar is plain, reads "For your attention · Nothing needs you", is collapsed, and no section is drawn.
 UX-board-attention-03. Given one item, then the whole bar has the `--px-attn-bg` background, also while collapsed; given an item of severity `error`, then it has the `--px-attn-error-bg` background.
@@ -475,6 +488,10 @@ UX-board-attention-09. Given a question whose asker session is live, then Reply 
 UX-board-attention-10. Given a question whose asker session has ended, then Reply puts `Re: question:<id> (<subject>): ` in the main chat box and focuses it.
 UX-board-menu-01. Given a right-click on a job tile and the `⋯` button, then both open the same menu; arrows, Enter and Escape work and focus returns to `⋯`.
 UX-board-menu-02. Given the menu, then Labels… edits the labels and Chat about this puts `About job:<id> (<title>): ` in the chat box.
+UX-board-menu-03. Given the menu, then Start interactive run… opens a dialog whose Start is disabled until the brief has text, and Start calls `run.create {job, mode: interactive, brief}` and then `session.start {role: worker, job, run}`.
+UX-board-menu-04. Given the menu, then Start yolo session… shows the bypass warning, allows an empty brief, and Start calls `run.create {job, mode: yolo}` without `brief` and then `session.start`.
+UX-board-menu-05. Given a `session.start` that fails, then the dialog stays open and the failure shows as a toast.
+UX-board-popup-07. Given a live session of an interactive run, then the popup's Sessions line reads `worker · run <n> · interactive · "<name>" · live · …`.
 UX-board-popup-01. Given a popup section, then it shows its text and nothing else.
 UX-board-popup-02. Given the popup's status row, then one button per status changes it, Waiting and Done still ask, and a click on the backdrop closes the popup.
 UX-board-popup-03. Given the popup's type select, then it lists the job types and changes the type with `job.setFields`.

@@ -290,3 +290,52 @@ test("ux:UX-sessions-chat-13 the orchestrator role row offers Start orchestrator
     /^orchestrator\s+no live holder/,
   );
 });
+
+test("ux:UX-sessions-chat-22 the Run cell names an interactive or yolo run and leaves a standard run alone", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const run = (/** @type {string} */ id, /** @type {string} */ mode) => ({
+    job: "node22",
+    run: id,
+    status: "running",
+    tier: "default",
+    mode,
+    session: null,
+    parent: null,
+    created: "2026-01-01T08:00:00Z",
+    started: "2026-01-01T08:02:00Z",
+    ended: null,
+  });
+  const at = (/** @type {string} */ id, /** @type {string} */ runId) =>
+    session({
+      id: `01JQ8M4RXT2M8B5K7Q3W1Z6Y0${id}`,
+      job: "node22",
+      run: runId,
+    });
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "session.list": sessionList(
+          [at("A", "4"), at("B", "5"), at("C", "6")],
+          [],
+        ),
+        "run.list": async () => ({
+          items: [
+            run("4", "interactive"),
+            run("5", "yolo"),
+            run("6", "standard"),
+          ],
+          next_cursor: null,
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  await ux.page.goto(`${ux.baseUrl}/#/sessions`);
+  const rows = ux.page.getByTestId("session-row");
+  await rows.first().waitFor();
+  const cells = await rows.evaluateAll((els) =>
+    els.map((el) => el.querySelectorAll("td")[3]?.textContent?.trim()),
+  );
+  assert.deepEqual(cells, ["4 · interactive", "5 · yolo", "6"]);
+});

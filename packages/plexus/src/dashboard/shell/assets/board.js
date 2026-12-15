@@ -29,6 +29,7 @@ import {
   shownColumns,
 } from "./board/model.js";
 import { openNewJob } from "./board/new-job.js";
+import { openStartRun } from "./board/start-run.js";
 import { noteIncoming, triageRow } from "./board/triage.js";
 import { hydrateLinks } from "./card/links.js";
 import { onRenderers } from "./card/renderers.js";
@@ -39,6 +40,7 @@ import { h } from "./dom.js";
 import { acceptForm } from "./inbox.js";
 import { tileAction } from "./keys.js";
 import { stepTarget } from "./moves.js";
+import { liveModes, modeTag, runModes } from "./run-mode.js";
 import { showToast } from "./toasts.js";
 import { inFlight } from "./write.js";
 
@@ -119,6 +121,8 @@ export const boardView = {
     let health = [];
     /** @type {Set<string>} */
     let orchestrated = new Set();
+    /** @type {Map<string, "interactive" | "yolo">} */
+    let modeByJob = new Map();
     /** `outbox.list` rows of the actions that are open, for tile fields and the footer. */
     /** @type {any[]} */
     let actions = [];
@@ -222,7 +226,7 @@ export const boardView = {
     }
 
     async function loadHealth() {
-      const [plugins, schedules, sessions] = await Promise.all([
+      const [plugins, schedules, sessions, runs] = await Promise.all([
         ctx.api
           .read("plugin.list")
           .then((r) => r.result.plugins)
@@ -235,9 +239,14 @@ export const boardView = {
           .read("session.list", { state: ["live"], limit: 200 })
           .then((r) => r.result.items)
           .catch(() => []),
+        ctx.api
+          .read("run.list", { status: ["running"], limit: 200 })
+          .then((r) => r.result.items)
+          .catch(() => []),
       ]);
       health = integrationHealth(plugins, schedules);
       orchestrated = orchestratedJobs(sessions);
+      modeByJob = liveModes(sessions, runModes(runs));
     }
 
     async function load() {
@@ -511,6 +520,16 @@ export const boardView = {
         entries(moves.filter((m) => m.group === "column")),
         entries(moves.filter((m) => m.group === "order")),
         [
+          {
+            label: "Start interactive run…",
+            run: () => openStartRun(ctx, slug(cardId), "interactive"),
+          },
+          {
+            label: "Start yolo session…",
+            run: () => openStartRun(ctx, slug(cardId), "yolo"),
+          },
+        ],
+        [
           { label: "Labels…", run: () => void openLabels(cardId) },
           {
             label: "Chat about this",
@@ -632,6 +651,7 @@ export const boardView = {
           "data-card": c.id,
           "data-status": job ? (c.status ?? null) : null,
           "data-orchestrated": orchestrated.has(slug(String(c.id))) ? "" : null,
+          "data-mode": job ? (modeByJob.get(slug(String(c.id))) ?? null) : null,
           "data-pending": c.pending ? "" : null,
           "data-attention": c.attention ? "" : null,
           "data-severity": c.severity ?? null,
@@ -675,6 +695,13 @@ export const boardView = {
           },
           ...tileContent(c, Date.now()),
         ),
+        job && modeByJob.has(slug(String(c.id)))
+          ? h(
+              "span",
+              { class: "px-tile-mode", "data-testid": "mode-tag" },
+              modeTag(String(modeByJob.get(slug(String(c.id))))),
+            )
+          : null,
         !job
           ? null
           : h(
@@ -1083,6 +1110,7 @@ export const boardView = {
           events.some(
             (e) =>
               e.type.startsWith("session.") ||
+              e.type.startsWith("run.") ||
               e.type === "schedule.run" ||
               e.type === "plugin.state",
           )
