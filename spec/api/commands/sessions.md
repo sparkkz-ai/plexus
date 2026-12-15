@@ -12,14 +12,14 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `session.release` | `plexus session release <session>` | local: agent, user | yes | `session`: IdIn<br>`children`?: keep \| release | Session |
 | `session.list` | `plexus session list` | read: agent, reviewer, user | yes | `state`?: SessionState[]<br>`role`?: Role<br>`job`?: JobId<br>`limit`?: Limit<br>`cursor`?: Cursor<br>`id`?: IdIn[]<br>`lease`?: boolean | page of Session |
 | `session.takeover` | `plexus session takeover` | local: agent, user | no | `role`: orchestrator \| job_orchestrator<br>`job`?: JobId | {lease, previous, acked_seq} |
-| `role.show` | `plexus role <role>` | read: agent, reviewer, user | yes | `role`: Role<br>`job`?: JobId | {role, text, sha256} |
+| `role.show` | `plexus role <role>` | read: agent, reviewer, user | yes | `role`: Role<br>`job`?: JobId<br>`run`?: RunId | {role, text, sha256} |
 | `state.set` | `plexus state set` | local: agent, user | yes | `text`: Markdown<br>`expect_rev`?: Rev or null | {rev} |
 
 ## session.start
 
 Start a worker or job orchestrator session through the host plugin.
 
-The caller's session (if any) becomes parent. The server mints a session token bound to the new session and its role and passes it to the host plugin, which sets it as PLEXUS_TOKEN in the session's environment; with spawn: agent-tool it is inside host_call. The token appears in no other result, log or event. With spawn: cli the session is live on return; with agent-tool or user it is starting until session.confirm or session.register. A worker run moves to running when its session goes live. tier defaults to the run's tier. name defaults to <job>-<run> for a worker (node22-3) and <job> for a job orchestrator. Without a placement a worker or job orchestrator runs in a folder Plexus creates beside the data folder: workers or job-orchestrators.
+The caller's session (if any) becomes parent. The server mints a session token bound to the new session and its role and passes it to the host plugin, which sets it as PLEXUS_TOKEN in the session's environment; with spawn: agent-tool it is inside host_call. The token appears in no other result, log or event. With spawn: cli the session is live on return; with agent-tool or user it is starting until session.confirm or session.register. A worker run moves to running when its session goes live. tier defaults to the run's tier. name defaults to <job>-<run> for a worker (node22-3) and <job> for a job orchestrator. Without a placement a worker or job orchestrator runs in a folder Plexus creates beside the data folder: workers or job-orchestrators. A worker of a run with mode yolo gets the worker-yolo permission profile (plugin runtime.md 4.1), the worker_yolo start prompt, and the folder workers-yolo when no placement is given.
 
 Errors:
 
@@ -28,6 +28,7 @@ Errors:
 - `conflict`: role is worker and the run is not planned.
 - `conflict`: role is job_orchestrator and a live session holds role:job_orchestrator:<job>.
 - `invalid`: The placement path is missing, not absolute, or new_worktree lacks repo or branch; the placement is inside another Plexus data folder or in an orchestrator's folder.
+- `invalid`: The run's mode is yolo and prompt is given.
 - `unsupported`: The host's spawn capability is none.
 - `unavailable`: The host or runtime plugin is not enabled or timed out.
 
@@ -164,13 +165,14 @@ Example:
 
 ## role.show
 
-The assembled instruction text for a role: protected Rules, role text, user profile.
+The assembled instruction text for a role: protected Rules, role text, user profile; for a worker of a yolo run, the environment text.
 
-With job, the job type's playbook text and the charter are included for job_orchestrator. The CLI prints text only.
+With job, the job type's playbook text and the charter are included for job_orchestrator. run, with job, names the worker's run when the caller has no session (a session's own run wins); without job it is usage. A worker of a run with mode yolo gets the environment text instead of the Rules, role text and fragments (behaviour roles.md). The CLI prints text only.
 
 Errors:
 
-- `not_found`: The job does not exist.
+- `not_found`: The job does not exist, or run is given and that run does not exist.
+- `usage`: run is given without job.
 - `invalid`: A protected section differs from the core after resolution (plugin layers.md L5); details: {rule: "L5"}.
 
 Example:

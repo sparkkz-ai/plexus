@@ -27,7 +27,7 @@ plexus doctor   # check that everything is healthy
 |---|---|---|
 | Data folder | `~/plexus-data` | A git repository: jobs, cards, briefs, run reports, outbox actions, the journal. `plexus init --data <dir>` or `PLEXUS_DATA` chooses another. |
 | Config folder | `~/Library/Application Support/plexus` (macOS), `%APPDATA%\plexus` (Windows), `~/.config/plexus` (Linux) | A git repository: `plexus.yaml`, `config/settings.yaml`, `config/profile.md`, `custom/` (your skills, fragments, job types), `location.json` (points at the data folder). `PLEXUS_CONFIG_DIR` chooses another. |
-| Session folders | Beside the data folder: `orchestrator`, `workers`, `job-orchestrators` | Plain folders (not git repositories) where Plexus starts agent sessions that were given no place of their own. Plexus creates them. |
+| Session folders | Beside the data folder: `orchestrator`, `workers`, `workers-yolo`, `job-orchestrators` | Plain folders (not git repositories) where Plexus starts agent sessions that were given no place of their own. Plexus creates them. |
 | Login item | macOS: launchd agent `plexus.server`; Windows: a Startup shortcut; Linux: a systemd user unit `plexus.service` | Runs `plexus start --foreground` at login. |
 | Tray app | Optional; see the [operations guide](operations-guide.md) | A menu bar icon that shows status and needs-you items. |
 
@@ -138,6 +138,19 @@ plexus session start --role worker --job node22 --run 2 --name "node22 topic"
 ```
 
 The host shows the session as a chat tab with that name. Your messages in the tab direct the work within the brief's goal, and the worker asks you questions in plain chat text. It keeps `work/discussion.md` current and writes only log lines on the card. When you say the thread is done, it shows you its report, including a "For the card" section, and reports. The job's orchestrator then applies that section to the card, keeps lasting material in the job's notes and releases the session.
+
+### Yolo sessions
+
+A yolo session is a worker with every tool your own Claude Code sessions have, placed in a job: a run, a folder and a report to the job's orchestrator. Start one when you want to work in a chat yourself without Plexus's limits:
+
+```sh
+plexus run create node22 --mode yolo
+plexus session start --role worker --job node22 --run 3 --name "node22 yolo"
+```
+
+> **Warning:** a yolo session's outward actions bypass the outbox. Plexus adds no permission rule of its own, so pushes, pull requests, Jira and Slack writes and any shell command run without a Plexus approval. Your own Claude Code settings (`~/.claude/settings.json`) still apply.
+
+The session gets a description of its environment and no task: it acts only on your messages in its chat tab. With no `--brief-file`, the run gets a short brief that says so. With no placement it starts in the `workers-yolo` folder beside the data folder; give a `new_worktree` placement for code. The card logs `yolo session … started` and `yolo session … ended`. When you say you are done, it reports with `run report` (optionally with a "For the card" section) and `session done`, and the job's orchestrator merges the report.
 
 ### MCP servers for agents
 

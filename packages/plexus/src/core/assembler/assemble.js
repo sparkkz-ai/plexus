@@ -20,6 +20,9 @@ import { normaliseLineEndings, splitFrontMatter } from "../layers/sections.js";
  * @property {{ instructions: string, current_state: string } | null} [charter] With a job, for `job_orchestrator` only.
  * @property {FooterValues} footer The role's footer field values, rendered
  *   by footerLines.
+ * @property {string | null} [environment] For a worker of a yolo run: the
+ *   text of the `yolo.md` template, which replaces the Rules, the role text
+ *   and every fragment except `core/commands` (instructions README 2.2).
  *
  * @typedef {Record<string, string | number>} FooterValues Footer values keyed
  *   by label (behaviour roles.md).
@@ -49,6 +52,9 @@ const FOOTER_LABELS = new Map([
  * only for a non-standard run (behaviour roles.md).
  */
 const OPTIONAL_LABELS = new Set(["Mode"]);
+
+/** The fragment a yolo worker keeps (instructions README 2.2). */
+const COMMANDS = "core/commands";
 
 /**
  * The footer: one `<Label>: <value>` line per field, in table order
@@ -124,7 +130,9 @@ const refuse = (message, path) => new LayerError(message, "L5", path);
 
 /**
  * Builds one role's instruction text in the order of instructions README
- * 2.2, refusing it when a protected section differs from the core (L5).
+ * 2.2, refusing it when a protected section differs from the core (L5). With
+ * `environment` (a worker of a yolo run), the text is the environment, the
+ * `core/commands` fragment, the profile and the footer.
  * @param {AssembleInput} input
  * @returns {AssembledRole}
  */
@@ -136,7 +144,18 @@ export function assembleRole({
   playbook,
   charter,
   footer,
+  environment,
 }) {
+  if (environment != null) {
+    return assembleYolo({
+      resolution,
+      core,
+      role,
+      profile,
+      footer,
+      environment,
+    });
+  }
   if (Array.isArray(footer)) {
     throw new TypeError("footer takes field values, not rendered lines");
   }
@@ -206,6 +225,65 @@ export function assembleRole({
     );
   }
 
+  return finish(role, parts, footer, true);
+}
+
+/**
+ * The yolo worker's text: the environment, `core/commands`, the profile and
+ * the footer. It has no Rules and no other fragment: they bind sessions whose
+ * outward actions go through the outbox, and a yolo session's do not.
+ * @param {Required<Pick<AssembleInput, "resolution" | "core" | "role" | "footer">> & { profile?: string | null, environment: string }} input
+ * @returns {AssembledRole}
+ */
+function assembleYolo({
+  resolution,
+  core,
+  role,
+  profile,
+  footer,
+  environment,
+}) {
+  if (role !== "worker") {
+    throw new TypeError("only a worker has the yolo environment text");
+  }
+  const protectedHeadings = new Set(
+    (core.protected ?? []).map((e) => normaliseHeading(e.heading)),
+  );
+  const parts = [closeFence(body(environment))];
+  const commands = resolution.fragments.find((f) => f.name === COMMANDS);
+  if (commands && (commands.roles ?? []).includes(role)) {
+    if (commands.error) throw refuse(commands.error.message, commands.path);
+    parts.push(closeFence(body(commands.text)));
+  }
+  for (const text of parts) {
+    const bad = parseResource(text).sections.find((s) =>
+      protectedHeadings.has(normaliseHeading(s.heading)),
+    );
+    if (bad) {
+      throw new LayerError(
+        `the yolo text contains a section under protected heading ${bad.heading}`,
+        "L4",
+      );
+    }
+  }
+  const profileText = profile == null ? "" : closeFence(body(profile));
+  if (profileText !== "") parts.push(headed("## Profile", profileText));
+  return finish(role, parts, footer, false);
+}
+
+/**
+ * Adds the footer and checks that each part's sections, and only those, are
+ * the sections of the whole.
+ * @param {string} role
+ * @param {string[]} parts
+ * @param {FooterValues} footer
+ * @param {boolean} rulesFirst
+ * @returns {AssembledRole}
+ */
+function finish(role, parts, footer, rulesFirst) {
+  if (Array.isArray(footer)) {
+    throw new TypeError("footer takes field values, not rendered lines");
+  }
   const lines = footerLines(role, footer);
   parts.push(headed("## Session", lines.join("\n").replace(/\s+$/, "")));
 
@@ -217,7 +295,7 @@ export function assembleRole({
   );
   const actual = parseResource(text).sections.map((s) => s.heading);
   if (
-    actual[0] !== "Rules" ||
+    (rulesFirst && actual[0] !== "Rules") ||
     actual.length !== expected.length ||
     actual.some((h, i) => h !== expected[i])
   ) {

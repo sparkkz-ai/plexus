@@ -13,6 +13,7 @@ import { mintToken, PREFIX, sha256Hex } from "../auth/tokens.js";
 import { appendEvents } from "../events/index.js";
 import { resolveShortId } from "../ids/index.js";
 import { findJob } from "../jobs/read.js";
+import { YOLO_PROFILE } from "../permissions/index.js";
 import { CommandError } from "../registry/errors.js";
 import {
   now,
@@ -42,7 +43,7 @@ import { leaseOf, sessionView } from "./view.js";
  *   randomBytes: (size: number) => Buffer,
  *   plugins: { call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>> },
  *   plexus: () => { host: string, runtime: string },
- *   permissionsFor?: (a: { runtime: string, role: string }) => Permissions | Promise<Permissions>,
+ *   permissionsFor?: (a: { runtime: string, role: string, profile?: string }) => Permissions | Promise<Permissions>,
  *   prompts?: string,
  *   plexusVersion?: string,
  *   instructions?: import("./leases/commands.js").Instructions,
@@ -50,11 +51,11 @@ import { leaseOf, sessionView } from "./view.js";
  *   sleep?: (ms: number) => Promise<void>,
  * }} SessionsDeps
  *   `ids` mints session ids; `plexus` is the `host` and `runtime` of
- *   `plexus.yaml`; `permissionsFor` gives the permission files of a role
- *   (no session is spawned without them); `prompts` overrides the text of
- *   the `prompts.md` template; `instructions` is what `role.show` assembles
- *   from, read at call time; `sendMail` is the server's `mail.send` (it
- *   wakes the recipient); `sleep` waits between polls (injected in tests).
+ *   `plexus.yaml`; `permissionsFor` gives the permission files of a role,
+ *   or of the profile `worker-yolo` (no session is spawned without them);
+ *   `prompts` overrides the text of the `prompts.md` template;
+ *   `instructions` is what `role.show` assembles from, read at call time;
+ *   `sendMail` is the server's `mail.send` (it wakes the recipient); `sleep` waits between polls (injected in tests).
  */
 
 const PROMPTS_FILE = new URL(
@@ -236,17 +237,23 @@ function startPrompt(deps, role, values, extra, takeover = false) {
 /** The folder beside the data folder that `startOrchestrator` uses. */
 const ORCHESTRATOR_FOLDER = "orchestrator";
 
-/** The folders beside the data folder for sessions started with no placement. */
+/**
+ * The folders beside the data folder for sessions started with no
+ * placement, by permission profile: a yolo worker's folder files must not
+ * reach other workers.
+ */
 const DEFAULT_FOLDERS = Object.freeze({
   worker: "workers",
+  [YOLO_PROFILE]: "workers-yolo",
   job_orchestrator: "job-orchestrators",
 });
 
 /**
  * The folder a session with no placement runs in, beside the data folder:
- * one per role, so the permission files in it are that role's. Created here.
+ * one per profile, so the permission files in it are that profile's.
+ * Created here.
  * @param {SessionsDeps} deps
- * @param {string} role
+ * @param {string} role a role, or `worker-yolo`
  * @returns {Record<string, string>}
  */
 function defaultPlacement(deps, role) {
@@ -605,13 +612,24 @@ async function goLive(deps, ctx, id, ref, more = {}) {
  */
 export function endRows(deps, tx, row, reason, actor) {
   const at = deps.clock.nowMs();
+  // A yolo session's start event carries its mode; its end is logged on the
+  // card too (runs-sessions.md).
+  const yolo =
+    row.role === "worker" &&
+    tx.db
+      .prepare(
+        "SELECT 1 FROM events WHERE type = 'session.started' AND session = ? AND json_extract(data, '$.mode') = 'yolo' LIMIT 1",
+      )
+      .get(row.id) !== undefined;
   tx.db
     .prepare(
       "UPDATE sessions SET state = 'ended', ended_at = ?, end_reason = ?, rev = rev + 1 WHERE id = ?",
     )
     .run(at, reason, row.id);
   tx.db.prepare("DELETE FROM role_leases WHERE session = ?").run(row.id);
-  return stateEvent(row, row.state, "ended", actor, reason);
+  const event = stateEvent(row, row.state, "ended", actor, reason);
+  if (yolo) event.data = { ...event.data, mode: "yolo" };
+  return event;
 }
 
 /**
@@ -628,6 +646,16 @@ function sessionStart(deps) {
     const run =
       args.role === "worker" ? await runOf(deps, args.job, args.run) : null;
     checkStart(db(deps), args, run?.record ?? null, replacing);
+    // A worker of a yolo run gets the yolo permission profile, prompt and
+    // folder (runtime.md 4.1, runs-sessions.md).
+    const yolo = run?.record.mode === "yolo";
+    const profile = yolo ? YOLO_PROFILE : args.role;
+    if (yolo && args.prompt) {
+      throw new CommandError(
+        "invalid",
+        "A yolo session takes no prompt: the user directs it in its chat.",
+      );
+    }
     const base =
       args.name ??
       (args.role === "orchestrator"
@@ -642,7 +670,7 @@ function sessionStart(deps) {
       args.placement ??
       (args.role === "orchestrator"
         ? undefined
-        : defaultPlacement(deps, args.role));
+        : defaultPlacement(deps, profile));
     const placement = resolvePlacement(given, name);
     if (args.role !== "orchestrator") {
       checkPlacementFolder(deps, given ?? {}, placement.cwd);
@@ -670,19 +698,24 @@ function sessionStart(deps) {
     /** @type {Permissions} */
     let perms;
     try {
-      perms = await deps.permissionsFor({ runtime, role: args.role });
+      perms = await deps.permissionsFor(
+        yolo
+          ? { runtime, role: args.role, profile }
+          : { runtime, role: args.role },
+      );
     } catch (err) {
       throw new CommandError(
         "unavailable",
-        `The permission files of role ${args.role} are not available: ${err instanceof Error ? err.message : String(err)}`,
+        `The permission files of ${profile === args.role ? `role ${args.role}` : `profile ${profile}`} are not available: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
 
     const prompt = startPrompt(
       deps,
-      args.role,
+      yolo ? "worker_yolo" : args.role,
       {
         job: args.job,
+        run: args.run ?? "",
         brief_path: run
           ? run.place.brief
           : job
@@ -783,7 +816,9 @@ function sessionStart(deps) {
               job: args.job ?? null,
               run: args.run ?? null,
               session: id,
-              data: { role: args.role, host, name },
+              data: yolo
+                ? { role: args.role, host, name, mode: "yolo" }
+                : { role: args.role, host, name },
             },
           ],
         };

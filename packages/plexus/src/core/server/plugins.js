@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { pluginDefs as defsOf, MANIFEST_FILE } from "../packages/index.js";
-import { MCP_COMMAND, ROLES } from "../permissions/index.js";
+import { MCP_COMMAND, PROFILES, profileRole } from "../permissions/index.js";
 
 /**
  * @typedef {import("../supervisor/index.js").PluginDef} PluginDef
@@ -108,7 +108,8 @@ export function runAfter(table, names, after) {
 }
 
 /**
- * Writes the runtime's permission files for every role, and installs the
+ * Writes the runtime's permission files for every profile (each role and
+ * `worker-yolo`), and installs the
  * resolved skills when they differ from the last install (hash in
  * `plugin_state` key `core.skills`). Never throws: each failure is logged.
  * @param {object} o
@@ -116,16 +117,20 @@ export function runAfter(table, names, after) {
  * @param {string} o.runtime The runtime plugin id.
  * @param {import("../store/state/index.js").StateDb} o.state
  * @param {{ call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>> }} o.plugins
- * @param {(a: { runtime: string, role: string }) => Promise<unknown>} o.permissionsFor
+ * @param {(a: { runtime: string, role: string, profile?: string }) => Promise<unknown>} o.permissionsFor
  * @param {{ name: string, text: string }[]} o.skills The resolved skills.
  * @param {(message: string, error: unknown) => void} o.log
  */
 export async function syncAgentFiles(o) {
-  for (const role of ROLES) {
+  for (const profile of PROFILES) {
     try {
-      await o.permissionsFor({ runtime: o.runtime, role });
+      await o.permissionsFor({
+        runtime: o.runtime,
+        role: profileRole(profile),
+        profile,
+      });
     } catch (err) {
-      log(o, `writing the ${role} permission files`, err);
+      log(o, `writing the ${profile} permission files`, err);
     }
   }
   try {

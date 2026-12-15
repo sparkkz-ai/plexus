@@ -395,11 +395,12 @@ test("plan:CT-1-templates every template validates as its document kind", async 
     const doc = parseDocument(text, "Work file");
     assert.deepEqual(
       doc.sections.map((s) => s.name),
-      ["worker", "job_orchestrator", "reviewer", "poll"],
+      ["worker", "worker_yolo", "job_orchestrator", "reviewer", "poll"],
     );
     const filled = fillServer(text, {
       brief_path: "jobs/node22/runs/3/brief.md",
       job: "node22",
+      run: "3",
       action_id: "01JQ9C4RXT5N7Q2M8W0B3D6F9H",
       summary: "Reply with the build link",
       integration: "github",

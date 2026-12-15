@@ -11,11 +11,11 @@ A run is a brief in and a report out. A session is one agent conversation in a h
                                                    +--worker session released or ended before a report
 ```
 
-| Command                                          | Effect | Rule                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run.create {job, brief, series?, tier?, mode?}` | local  | Next number in the series (`<n>` or `<series>-<n>`, from 1). Writes `brief.md` and `run.json` with status `planned`. `mode` is `standard` (default), `interactive` or `yolo`; it is stored in `run.json` and shown by `run.show` and `run.list`. The job must not be archived (`conflict`).                                                                            |
-| `run.report {job, run, result, context, body}`   | local  | Caller is the run's worker session, or the user. Run is `running`; otherwise `conflict`, except for the late report below. The body must have the six headings and its Result must agree with `result` (data `documents.md` section 6.2); otherwise `invalid`. Writes `report.md` and sets the run status from `result`. A repeat with the same input changes nothing. |
-| `run.abandon {job, run, reason?}`                | local  | From `planned` or `running`. A `running` run's worker session is released first.                                                                                                                                                                                                                                                                                       |
+| Command                                           | Effect | Rule                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run.create {job, brief?, series?, tier?, mode?}` | local  | Next number in the series (`<n>` or `<series>-<n>`, from 1). Writes `brief.md` and `run.json` with status `planned`. `mode` is `standard` (default), `interactive` or `yolo`; it is stored in `run.json` and shown by `run.show` and `run.list`. `brief` is required (`usage`) unless `mode` is `yolo` (Yolo runs, below). The job must not be archived (`conflict`).  |
+| `run.report {job, run, result, context, body}`    | local  | Caller is the run's worker session, or the user. Run is `running`; otherwise `conflict`, except for the late report below. The body must have the six headings and its Result must agree with `result` (data `documents.md` section 6.2); otherwise `invalid`. Writes `report.md` and sets the run status from `result`. A repeat with the same input changes nothing. |
+| `run.abandon {job, run, reason?}`                 | local  | From `planned` or `running`. A `running` run's worker session is released first.                                                                                                                                                                                                                                                                                       |
 
 A run that is `abandoned` and has no `report.md` takes one late `run.report`: the run moves from `abandoned` to `done`, `partial` or `failed` by `result`. The caller is the user, the run's own session, or the run's coordinator (the session in the run's `parent` or the holder of the `orchestrator` lease), who saw the work of a worker that was released before it could report. Once `report.md` exists the run is terminal again. `session.release` still abandons a `running` run (RS-09).
 
@@ -62,6 +62,37 @@ A session still `starting` after `sessions.start_timeout` (10 min, applied by `c
 `report_to`, the box that receives news about the session: the caller's role box if the caller holds a lease (`role:orchestrator` or `role:job_orchestrator:<job>`), else `session:<caller>`; `user` for a user call and for server-started sessions.
 
 One exception: a worker of a run whose `mode` is `interactive` or `yolo`, started by a caller that holds no lease (the user, or a session without one), reports to `role:job_orchestrator:<job>` when a live session holds that lease. With no live holder the rule above applies unchanged, so the box is `session:<caller>` or `user`. A `standard` run is never affected.
+
+### Yolo runs
+
+A run with `mode: yolo` gives the user a session with the same tools as their own sessions outside Plexus, placed in the Plexus structure: a job, a run, a folder, and a report to the job orchestrator. It is the user's choice. **A yolo session's outward actions bypass the outbox**: Plexus adds no permission rule of its own, so pushes, pull requests, tracker writes and messages go straight from the session, unreviewed and unapproved by Plexus. The user's own harness settings (for Claude Code, `~/.claude/settings.json` and its rules) still apply. The server still applies the role rules of a worker to its commands (roles.md).
+
+- `run.create {mode: yolo}` without `brief` writes this brief:
+
+  ```
+  ---
+  title: yolo session
+  ---
+  # Brief: <job> run <run>
+
+  ## Goal
+
+  None. This is a yolo session: it has no task, and the user directs it in its chat.
+  ```
+
+  A given brief is kept as written: it records why the session exists. The session is never told to act on it.
+
+- `session.start` for a worker of a yolo run: step 3 asks for the permission profile `worker-yolo` (plugin `runtime.md` 4.1) instead of the role's; with no placement the folder is `workers-yolo` beside the data folder, so its permission files never reach other workers; the start prompt is the `worker_yolo` section of the start prompts template (instructions README 2.7), which names `role.show {role: worker, job, run}` and gives no task. A `prompt` is refused `invalid`. The session's role is `worker`.
+- `role.show` for the session gives the environment text, not the worker role text (roles.md, Instructions).
+- The session reports like any worker (`run.report`, then `session.done`); its report may have a section "For the card" that the job orchestrator merges.
+- The card Log gets `yolo session <short> started (run <run>)` when the session is inserted and `yolo session <short> ended` when it ends (data `state.md` section 4). The `session.started` event's data has `mode: yolo`, and the `session.state` event to `ended` copies it.
+
+YOLO-01. Given the core policy, then `worker-yolo` has only the agent workspace allows, whatever the packages and `agent_mcp`; its launch files are written under `.plexus/permissions/<runtime>/worker-yolo/` from a `permissions` call with role `worker`, the `worker` files keep every deny, and profile `worker-yolo` for another role is refused.
+YOLO-02. Given a yolo run, when a worker session starts with no placement, then `permissionsFor` gets profile `worker-yolo`, the prompt is the `worker_yolo` section and the folder is `workers-yolo`; standard and interactive runs keep the worker profile, prompt and `workers`; a yolo start with `prompt` is refused `invalid` and spawns nothing.
+YOLO-03. Given `run.create {mode: yolo}` without `brief`, then `brief.md` is the yolo brief; with a brief it is kept; without a brief and another mode the call is refused `usage`.
+YOLO-04. Given a worker of a yolo run, when its session calls `role.show {role: worker}`, or a caller without a session calls `role.show {role: worker, job, run}`, then the text starts with the environment text, has no Rules and no worker role text, keeps `core/commands`, and its footer ends with `Mode: yolo`; a standard run's text starts with the Rules and has no `Mode`; `run` without `job` is `usage`; an unknown run is `not_found`.
+YOLO-05. Given a yolo session that starts and is released, then the card Log events give `yolo session <short> started (run <run>)` and `yolo session <short> ended`; a standard worker's end adds no Log line.
+YOLO-06. Given `runtime-claude-code` and the `worker-yolo` policy, then the settings file has empty `deny` and `ask` lists, the Plexus and workspace allows, no `--strict-mcp-config` and no `enableAllProjectMcpServers`; the `worker` policy still has the strict MCP config.
 
 ### session.startOrchestrator
 
@@ -174,7 +205,7 @@ The sweep never forces and never deletes a branch git considers unmerged. It wri
 
 ## Events
 
-`run.created`, `run.status {from, to}`, `session.started {role, host, name}`, `session.state {from, to, reason?}`, `session.done`, `lease.changed {role, from_session, to_session}`, `message.created` for each message above.
+`run.created`, `run.status {from, to}`, `session.started {role, host, name, mode?}`, `session.state {from, to, reason?, mode?}`, `session.done`, `lease.changed {role, from_session, to_session}`, `message.created` for each message above.
 
 ## Worked example
 

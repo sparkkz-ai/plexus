@@ -104,8 +104,8 @@ This is the only list of event types. Each command records the catalogue types o
 | `job.restored` | `{path}` | yes | yes | `restored from {path}` |
 | `run.created` | `{tier}` | yes | yes | `run {run} created` |
 | `run.status` | `{from, to}` | yes | yes | `run {run} {to}` |
-| `session.started` | `{role, host, name}` | yes | yes | `session {short} started ({role})`, or `({role}, run {run})` for workers |
-| `session.state` | `{from, to, reason?}` | no | when `to` is `lost` | `session {short} {to}` |
+| `session.started` | `{role, host, name, mode?}`; `mode: yolo` for a worker of a yolo run | yes | yes | `session {short} started ({role})`, or `({role}, run {run})` for workers; with `mode: yolo`, `yolo session {short} started (run {run})` |
+| `session.state` | `{from, to, reason?, mode?}`; `mode: yolo` when a yolo session ends | when `mode` is `yolo` and `to` is `ended` | when `to` is `lost`, or `mode` is `yolo` and `to` is `ended` | `session {short} {to}`; a yolo session's end: `yolo session {short} ended` |
 | `session.done` | `{run?}`; the session reported its work finished | yes | yes | `session {short} done`, or `session {short} done (run {run})` |
 | `lease.changed` | `{role, from_session, to_session}` | no | yes | `{role} lease → session {short}` |
 | `message.created` | `{message_id, mailbox, kind}` | no | no | — |

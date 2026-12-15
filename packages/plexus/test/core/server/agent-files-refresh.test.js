@@ -9,7 +9,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import YAML from "yaml";
-import { corePolicy, ROLES } from "../../../src/core/permissions/index.js";
+import {
+  corePolicy,
+  PROFILES,
+  profileRole,
+  ROLES,
+} from "../../../src/core/permissions/index.js";
 import { createTestCredentialSource } from "../../../src/core/registry/credentials.js";
 import { activePackages } from "../../../src/core/server/assembly.js";
 import { FIRST_PARTY_DIR } from "../../../src/core/server/plugins.js";
@@ -156,18 +161,18 @@ test(
       ],
     });
     const before = await calls(h, "runtime-fake", "permissions");
-    assert.equal(before.length, ROLES.length);
+    assert.equal(before.length, PROFILES.length);
 
     const res = await call(server.port, "host.use", { name: "other" });
     assert.equal(res.ok, true, JSON.stringify(res));
     const after = await calls(h, "runtime-fake", "permissions");
-    assert.equal(after.length, 2 * ROLES.length);
+    assert.equal(after.length, 2 * PROFILES.length);
     assert.deepEqual(
       after
-        .slice(ROLES.length)
+        .slice(PROFILES.length)
         .map((p) => p.role)
         .sort(),
-      [...ROLES].sort(),
+      PROFILES.map(profileRole).sort(),
     );
 
     const disable = await call(server.port, "plugin.disable", {
@@ -193,7 +198,7 @@ test(
 
     await addPackage(h, server.port);
     const perms = await calls(h, "runtime-policy", "permissions");
-    assert.equal(perms.length, 2 * ROLES.length);
+    assert.equal(perms.length, 2 * PROFILES.length);
     assert.match(await workerFile(h), /"gh","pr","merge"/);
     const installs = await calls(h, "runtime-policy", "installSkills");
     assert.equal(installs.length, 2);
@@ -221,7 +226,7 @@ test(
     });
     assert.equal(res.ok, true, JSON.stringify(res));
     const perms = await calls(h, "runtime-policy", "permissions");
-    assert.equal(perms.length, 3 * ROLES.length);
+    assert.equal(perms.length, 3 * PROFILES.length);
     assert.doesNotMatch(await workerFile(h), /"merge"/);
     const installs = await calls(h, "runtime-policy", "installSkills");
     assert.equal(installs.length, 3);
@@ -253,7 +258,7 @@ test(
     });
     assert.equal(res.ok, true, JSON.stringify(res));
     const perms = await calls(h, "runtime-fake", "permissions");
-    assert.equal(perms.length, ROLES.length);
+    assert.equal(perms.length, PROFILES.length);
     for (const role of ROLES) {
       assert.equal(
         await fs.readFile(
@@ -425,7 +430,7 @@ test(
     const proposed = /** @type {any} */ (await res.json());
     assert.equal(proposed.ok, true, JSON.stringify(proposed));
     const before = (await calls(h, "runtime-policy", "permissions")).length;
-    assert.equal(before, ROLES.length);
+    assert.equal(before, PROFILES.length);
 
     const applied = await call(server.port, "config.applyProposal", {
       id: proposed.result.id,
@@ -434,7 +439,7 @@ test(
     assert.equal(applied.ok, true, JSON.stringify(applied));
     assert.equal(
       (await calls(h, "runtime-policy", "permissions")).length,
-      2 * ROLES.length,
+      2 * PROFILES.length,
     );
     const worker = JSON.parse(await workerFile(h));
     assert.deepEqual(

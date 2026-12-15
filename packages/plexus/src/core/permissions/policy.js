@@ -9,6 +9,23 @@ export const ROLES = Object.freeze([
   "reviewer",
 ]);
 
+/**
+ * The permission profile of a worker of a run with `mode: yolo` (runtime.md
+ * 4.1): no Plexus deny or ask, by the user's choice.
+ */
+export const YOLO_PROFILE = "worker-yolo";
+
+/** Every permission profile: one per role, and the yolo worker's. */
+export const PROFILES = Object.freeze([...ROLES, YOLO_PROFILE]);
+
+/**
+ * The role a profile's sessions have.
+ * @param {string} profile
+ */
+export function profileRole(profile) {
+  return profile === YOLO_PROFILE ? "worker" : profile;
+}
+
 /** Roles that are asked, not denied, about MCP servers other than Plexus. */
 const COORDINATORS = ["orchestrator", "job_orchestrator"];
 /** Roles that may write the agent workspace. */
@@ -218,12 +235,12 @@ function tableRules(role, mcpRead, grants) {
 }
 
 /**
- * The policy for one role: the core rules, then each active package's
+ * The policy for one role, or for the profile `worker-yolo`: the core rules, then each active package's
  * `agent_policy` rule that applies to the role (all roles when `roles` is
  * absent). Package rules may only deny or ask; any other is dropped. Denies
  * come first and allows last, so a runtime that takes the first matching
  * rule also lets a deny win over an allow.
- * @param {string} role
+ * @param {string} role a role, or `worker-yolo`
  * @param {PolicyPackage[]} [packages] the active packages
  * @param {McpRead[]} [mcpRead] a poll run's schedule `mcp_read`; ignored for
  *   other roles
@@ -231,6 +248,11 @@ function tableRules(role, mcpRead, grants) {
  * @returns {PolicyRule[]}
  */
 export function corePolicy(role, packages = [], mcpRead = [], agentMcp = {}) {
+  // A yolo worker gets only the agent workspace allows: no Plexus deny or
+  // ask, and no package rule.
+  if (role === YOLO_PROFILE) {
+    return AGENT_WORKSPACE_PATHS.map((p) => rule({ write: p }, "allow"));
+  }
   if (!ROLES.includes(role)) throw new Error(`Unknown role ${role}.`);
   const rules = tableRules(role, mcpRead, mcpGrants(role, agentMcp, packages));
   for (const pkg of packages) {

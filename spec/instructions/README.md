@@ -14,7 +14,7 @@ This unit is the text agents are given: the shared Rules, the five role texts, t
 | `core/roles/<role>.md` | Role text for `orchestrator`, `job_orchestrator`, `worker`, `reviewer`, `poll` |
 | `core/skills/<name>/SKILL.md` | Core skills: `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward`, `takeover` |
 | `core/job-types/<name>.yaml` | Core job types besides the built-in `task`: `ticket`, `fyi`, `alert`, `review` (2.6) |
-| `core/templates/*.md` | Job card, brief, report, charter, journal entry, proposal reason, start prompts |
+| `core/templates/*.md` | Job card, brief, report, charter, journal entry, proposal reason, start prompts, yolo environment |
 | `plugins/<plugin id>/fragments/*.md` | Fragments the first-party host and runtime plugins contribute |
 | `evaluation.md` | Twenty scenarios to check the text works |
 | `tools/check-instructions.mjs` | Checks this unit: front matter, names, flags, protected sections, templates, word budget |
@@ -46,6 +46,8 @@ The fragments in `plugins/<plugin id>/fragments/` belong to the package of that 
 4. The user's profile, `config/profile.md`, under the heading `## Profile`.
 5. With `job`: the job type's playbook under `## Playbook: <type>`, and for `job_orchestrator` the charter's Instructions and Current state under `## Charter`, as `### Instructions` and `### Current state`.
 6. The footer the behaviour spec defines (`behaviour/roles.md`), under `## Session`.
+
+For a worker of a run with `mode: yolo` the text is, in this order: the template `core/templates/yolo.md`; the fragment `core/commands`, after overlays; the user's profile under `## Profile`; the footer. Parts 1 to 3 and 5 above are left out, and no other part may contain a protected heading.
 
 Front matter of every part is removed. The result's `sha256` covers the assembled text.
 
@@ -102,7 +104,8 @@ Roles and templates are found by path (`roles/<role>.md`, `templates/<name>.md`)
 | `charter.md` | the coordinator | The `text` of `job.setCharter`; the server keeps front matter and renders Sessions |
 | `journal-entry.md` | server | One journal line per event with `journal: yes`; `text` comes from the event catalogue (data `state.md` section 4) |
 | `proposal-reason.md` | the proposing agent | The `reason` of `config.propose`, one line of 1 to 300 characters; it becomes the `custom/CHANGES.md` entry text |
-| `prompts.md` | server | The first user turn of a spawned session, one section per role. `session.start`'s `prompt` is appended after it, separated by a blank line |
+| `prompts.md` | server | The first user turn of a spawned session, one section per role, and `worker_yolo` for the worker of a yolo run. `session.start`'s `prompt` is appended after it, separated by a blank line |
+| `yolo.md` | — | The text `role.show` gives the worker of a yolo run (2.2): its environment, how to report, and that it acts only on the user's chat messages |
 
 `{{name}}` is a value the server fills. `<…>` is text the agent writes. A template the server fills must produce a document that validates against its data schema.
 

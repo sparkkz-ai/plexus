@@ -11,7 +11,7 @@ An install has four kinds of place. None of them needs an environment variable o
 | The program | Either the global npm package, or a source checkout (see below). `plexus --version` shows its version. |
 | The data folder | Jobs, cards, runs, outbox, journal, `STATE.md`, `.plexus/` (database, logs, tokens, attachments). Default `~/plexus-data`. |
 | The config folder | `plexus.yaml`, `config/`, `custom/`, `location.json`. macOS `~/Library/Application Support/plexus`, Windows `%APPDATA%\plexus`, Linux `~/.config/plexus`. |
-| Session folders | Beside the data folder, created by Plexus: `orchestrator` (the orchestrator), `workers` (workers that change no code), `job-orchestrators`. Workers that change code use git worktrees instead. |
+| Session folders | Beside the data folder, created by Plexus: `orchestrator` (the orchestrator), `workers` (workers that change no code), `workers-yolo` (yolo sessions given no placement), `job-orchestrators`. Workers that change code use git worktrees instead. |
 
 One tidy arrangement keeps everything under a single parent folder, with the program as a checkout of this repository that the login item runs:
 

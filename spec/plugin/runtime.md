@@ -81,6 +81,8 @@ jobs/*/notes/**   jobs/*/runs/*/work/**   jobs/*/runs/*/attachments/**
 
 A write to a data folder path in neither list gets the harness's default handling (Claude Code asks). Doctor lists such files (data spec, `README.md` section 2).
 
+**Profile `worker-yolo`.** Besides one policy per role, the core builds a policy for the profile `worker-yolo`, the permission profile of a worker of a run with `mode: yolo` (behaviour `runs-sessions.md`, Yolo runs). It is only the `{write: <w>}` allows of the agent workspace paths: no rule of the table above, no `agent_mcp` rule and no package `agent_policy` rule. By the user's choice such a session has the same tools as the user's own sessions outside Plexus: every MCP server and tool, `git push`, code-host and tracker CLI writes, any shell command and any file. Its outward actions bypass the outbox. The core calls `permissions` with `role: worker` and this policy; the runtime writes it as it writes any policy, so the harness's own settings (for Claude Code, the user's settings files) still apply. Workers of `standard` and `interactive` runs keep the `worker` policy.
+
 The `plexus` denies keep every path to the user credential away from agents: `open`, `init`, `restore` and `uninstall` read or create the user token (API spec, SD-11), and `start --break-lock` is for the user only. `user`-effect commands need no rule: their CLI form prints a dashboard link and calls nothing.
 
 Packages add code-host and other CLI write subcommands through the manifest field `agent_policy: [{action, effect, roles?}]`, because the core names no external system. Package rules may only deny or ask. Example from `integration-github`: `{action: {shell: [gh, pr, create]}, effect: deny}`. A package can name one MCP tool the same way: `{action: {mcp: <server>, tool: <tool>}, effect: deny}`. The first-party integrations ship such a deny for each write tool of their system's MCP server (`integration-github`: `github`; `integration-jira`: `atlassian` and `claude_ai_Atlassian`; `integration-slack`: `plugin:slack:slack` and `slack`). The rules apply to every role, coordinators included, and the server names are those users commonly give; a rule for a name the user does not have does nothing.
@@ -95,7 +97,7 @@ Roles `poll` and `reviewer` only read and call Plexus. For them the runtime allo
 
 The runtime returns both forms:
 
-- `launch`: files (by bare name) and argv flags that reference them as `{file:<name>}`. The server writes the files to `.plexus/permissions/<runtime plugin id>/<role>/<name>` (for a `poll` run whose schedule's `mcp_read` is not empty, `<role>/<12 hex>/<name>`, where the 12 hex are the first 12 of the SHA-256 of the JSON list of the policy's `mcp` rules built without packages, so schedules with different lists do not share a file), substitutes the absolute paths, and passes the argv as `permission_argv`. Used with hosts whose `runtime_launch` is `argv`, and for poll runs.
+- `launch`: files (by bare name) and argv flags that reference them as `{file:<name>}`. The server writes the files to `.plexus/permissions/<runtime plugin id>/<role>/<name>`, and those of the profile `worker-yolo` to `.plexus/permissions/<runtime plugin id>/worker-yolo/<name>` (for a `poll` run whose schedule's `mcp_read` is not empty, `<role>/<12 hex>/<name>`, where the 12 hex are the first 12 of the SHA-256 of the JSON list of the policy's `mcp` rules built without packages, so schedules with different lists do not share a file), substitutes the absolute paths, and passes the argv as `permission_argv`. Used with hosts whose `runtime_launch` is `argv`, and for poll runs.
 - `folder`: files relative to the session's folder, passed to the host as `folder_files`. Used with `runtime_launch: agent`. The server records the SHA-256 of each written content in `plugin_state` (key `core.permissions`) and passes the earlier hashes as `replace_if`.
 
 The core always passes `mcp_command` to `permissions`.
@@ -104,7 +106,7 @@ The core always passes `mcp_command` to `permissions`.
 
 ### 4.3 When the core calls it, and drift
 
-The core calls `permissions` for every role at `plexus init`, at each server start, after any change to installed packages, enabled plugins or `plexus.yaml` `runtime:`, after an applied proposal that changes `plexus.yaml` `agent_mcp`, and for folder files at each spawn. Doctor (check `permissions`) calls it again and reports "permission files out of date" when a written file's content differs from the current result. `unmapped` entries are shown in doctor as rules the harness cannot enforce fully, each with its note.
+The core calls `permissions` for every role and for the profile `worker-yolo` at `plexus init`, at each server start, after any change to installed packages, enabled plugins or `plexus.yaml` `runtime:`, after an applied proposal that changes `plexus.yaml` `agent_mcp`, and for folder files at each spawn. Doctor (check `permissions`) calls it again, for each role and for `worker-yolo`, and reports "permission files out of date" when a written file's content differs from the current result. `unmapped` entries are shown in doctor as rules the harness cannot enforce fully, each with its note.
 
 ## 5. installSkills
 
