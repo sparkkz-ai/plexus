@@ -16,6 +16,7 @@ import {
   runDoctor,
 } from "../../../src/core/doctor/index.js";
 import { resourceSha256 } from "../../../src/core/layers/index.js";
+import { corePolicy } from "../../../src/core/permissions/index.js";
 import {
   openStateDb,
   stateDbPath,
@@ -385,7 +386,7 @@ test("plan:OP-3b-4 version_mismatch: the CLI version differs from server.json", 
 
 test("plan:OP-3b-5 permissions: a launch file missing or out of date; unmapped rules", async (t) => {
   const f = await install(t);
-  /** @type {{ role: string }[]} */
+  /** @type {{ role: string, policy: unknown[] }[]} */
   const calls = [];
   const live = {
     cacheDir: path.join(f.rootDir, "cache"),
@@ -403,8 +404,10 @@ test("plan:OP-3b-5 permissions: a launch file missing or out of date; unmapped r
           argv: [],
         },
         folder: [],
+        // The yolo worker's profile has no deny, so nothing unmapped.
         unmapped:
-          params.role === "worker"
+          params.role === "worker" &&
+          params.policy.some((/** @type {any} */ r) => r.effect === "deny")
             ? [{ rule: "read_secret_store", note: "not enforced" }]
             : [],
       };
@@ -421,6 +424,11 @@ test("plan:OP-3b-5 permissions: a launch file missing or out of date; unmapped r
   ]) {
     await f.write(path.join(dir(role), "settings.json"), `{"role":"${role}"}`);
   }
+  // The yolo worker's profile: role worker, its own folder.
+  await f.write(
+    path.join(dir("worker-yolo"), "settings.json"),
+    '{"role":"worker"}',
+  );
   const clean = of(await f.run({ live }), "permissions");
   assert.deepEqual(
     clean.map((x) => x.severity),
@@ -428,7 +436,8 @@ test("plan:OP-3b-5 permissions: a launch file missing or out of date; unmapped r
     "only the unmapped rule",
   );
   assert.match(clean[0].message, /read_secret_store/);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6, "five roles and the profile worker-yolo");
+  assert.deepEqual(calls[5].policy, corePolicy("worker-yolo"));
 
   await f.write(path.join(dir("worker"), "settings.json"), "{}");
   await fs.rm(path.join(dir("poll"), "settings.json"));

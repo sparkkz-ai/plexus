@@ -14,7 +14,9 @@ import {
   MCP_COMMAND,
   mcpGrants,
   PLEXUS_COMMAND,
+  PROFILES,
   permissionsDir,
+  profileRole,
   ROLES,
 } from "../permissions/index.js";
 import {
@@ -308,12 +310,14 @@ export async function checkPermissions(c, live) {
   const packages = await policyPackages(c);
   /** @type {Finding[]} */
   const out = [];
-  for (const role of ROLES) {
+  for (const profile of PROFILES) {
+    const role = profileRole(profile);
+    const which = profile === role ? `role ${role}` : `profile ${profile}`;
     let res;
     try {
       res = await live.call(runtime, "permissions", {
         role,
-        policy: corePolicy(role, packages, [], c.plexus.agent_mcp),
+        policy: corePolicy(profile, packages, [], c.plexus.agent_mcp),
         plexus_command: [...PLEXUS_COMMAND],
         mcp_command: [...MCP_COMMAND],
         data_dir: c.dataDir,
@@ -324,7 +328,7 @@ export async function checkPermissions(c, live) {
       return out;
     }
     if (res?.ok !== true) return out;
-    const dir = permissionsDir(c.dataDir, runtime, role);
+    const dir = permissionsDir(c.dataDir, runtime, profile);
     for (const f of /** @type {{ name: string, content: string }[]} */ (
       res.launch?.files ?? []
     )) {
@@ -336,8 +340,8 @@ export async function checkPermissions(c, live) {
           "permissions",
           "warn",
           text === null
-            ? `Permission file ${file} for role ${role} is missing`
-            : `permission files out of date: ${file} for role ${role}`,
+            ? `Permission file ${file} for ${which} is missing`
+            : `permission files out of date: ${file} for ${which}`,
           "plexus restart",
         ),
       );
@@ -350,7 +354,7 @@ export async function checkPermissions(c, live) {
         finding(
           "permissions",
           "info",
-          `${runtime} cannot enforce rule ${rule} for role ${role} fully: ${u.note}`,
+          `${runtime} cannot enforce rule ${rule} for ${which} fully: ${u.note}`,
         ),
       );
     }

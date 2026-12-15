@@ -94,11 +94,34 @@ export function abandoned(record, ended) {
 }
 
 /**
+ * The brief of a yolo run created without one (behaviour runs-sessions.md):
+ * no task, because the user directs the session in its chat.
+ * @param {string} job
+ * @param {string} run
+ */
+export function yoloBrief(job, run) {
+  return [
+    "---",
+    "title: yolo session",
+    "---",
+    `# Brief: ${job} run ${run}`,
+    "",
+    "## Goal",
+    "",
+    "None. This is a yolo session: it has no task, and the user directs it in its chat.",
+    "",
+  ].join("\n");
+}
+
+/**
  * @param {RunsDeps} deps
  * @returns {Handler}
  */
 function runCreate(deps) {
   return async (args, ctx) => {
+    if (args.brief === undefined && args.mode !== "yolo") {
+      throw new CommandError("usage", "A run needs a brief.");
+    }
     const place = await jobOf(deps, args.job);
     if (place.archived) {
       throw new CommandError("conflict", `Job ${args.job} is archived.`);
@@ -130,7 +153,11 @@ function runCreate(deps) {
           started: null,
           ended: null,
         };
-        await docs.write(files.brief, args.brief, "Brief");
+        await docs.write(
+          files.brief,
+          args.brief ?? yoloBrief(args.job, run),
+          "Brief",
+        );
         await docs.write(files.record, recordText(record), RUN_RECORD_KIND);
       },
       rows() {

@@ -1,6 +1,6 @@
 // The permission files (plugin runtime.md 4.2): calls the runtime plugin's
-// `permissions` for one role, writes the launch files under
-// `.plexus/permissions/<runtime plugin id>/<role>/` (a poll run with `mcp_read`
+// `permissions` for one profile, writes the launch files under
+// `.plexus/permissions/<runtime plugin id>/<profile>/` (a poll run with `mcp_read`
 // uses `<role>/<hash of its MCP rules>/`), and tracks the hashes of
 // folder files in `plugin_state` key `core.permissions`.
 
@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWrite } from "../store/documents/store.js";
-import { corePolicy } from "./policy.js";
+import { corePolicy, PROFILES, profileRole } from "./policy.js";
 
 /** argv prefix of the Plexus CLI, as agents type it. */
 export const PLEXUS_COMMAND = Object.freeze(["plexus"]);
@@ -43,7 +43,7 @@ const sha256 = (text) =>
   crypto.createHash("sha256").update(text, "utf8").digest("hex");
 
 /**
- * The folder of one role's launch files.
+ * The folder of one profile's launch files: a role, or `worker-yolo`.
  * @param {string} dataDir @param {string} runtime runtime plugin id
  * @param {string} role
  */
@@ -146,19 +146,23 @@ export function createPermissions(deps) {
 
   /**
    * The permission argv and folder files of one role (the seam
-   * `session.start` takes). Writes each launch file only when its content
+   * `session.start` takes), or of the profile `profile` of that role (the
+   * yolo worker's `worker-yolo`). Writes each launch file only when its content
    * changed. A poll run's `mcp_read` (its schedule's) becomes MCP rules in
    * the policy for role `poll` only; its files then go in a subfolder named
    * by the hash of those rules, so schedules with different lists do not
    * share a launch file.
-   * @param {{ runtime: string, role: string, mcp_read?: import("./policy.js").McpRead[] }} a
-   *   `runtime` is the runtime plugin id
+   * @param {{ runtime: string, role: string, profile?: string, mcp_read?: import("./policy.js").McpRead[] }} a
+   *   `runtime` is the runtime plugin id; `profile` defaults to `role`
    * @returns {Promise<Permissions>}
    */
-  async function permissionsFor({ runtime, role, mcp_read }) {
+  async function permissionsFor({ runtime, role, profile = role, mcp_read }) {
+    if (!PROFILES.includes(profile) || profileRole(profile) !== role) {
+      throw new Error(`Profile ${profile} is not one of role ${role}.`);
+    }
     const reads = role === "poll" && mcp_read?.length ? mcp_read : [];
     const packages = (await deps.packages?.()) ?? [];
-    const policy = corePolicy(role, packages, reads, deps.agentMcp?.());
+    const policy = corePolicy(profile, packages, reads, deps.agentMcp?.());
     const mcp = reads.length
       ? corePolicy(role, [], reads).filter((r) => "mcp" in r.action)
       : null;
@@ -179,7 +183,7 @@ export function createPermissions(deps) {
           permissionsDir(deps.dataDir, runtime, role),
           sha256(JSON.stringify(mcp)).slice(0, 12),
         )
-      : permissionsDir(deps.dataDir, runtime, role);
+      : permissionsDir(deps.dataDir, runtime, profile);
     for (const f of /** @type {{ name: string, content: string }[]} */ (
       res.launch.files
     )) {

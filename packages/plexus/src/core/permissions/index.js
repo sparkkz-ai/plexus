@@ -11,6 +11,9 @@ export {
   AGENT_WORKSPACE_PATHS,
   corePolicy,
   mcpGrants,
+  PROFILES,
+  profileRole,
   ROLES,
   SERVER_OWNED_PATHS,
+  YOLO_PROFILE,
 } from "./policy.js";

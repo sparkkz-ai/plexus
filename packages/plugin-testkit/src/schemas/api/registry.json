@@ -4670,8 +4670,7 @@
      }
     },
     "required": [
-     "job",
-     "brief"
+     "job"
     ]
    },
    "result": {
@@ -4687,6 +4686,10 @@
      "when": "The job is done or archived"
     },
     {
+     "code": "usage",
+     "when": "No brief, and mode is not yolo"
+    },
+    {
      "code": "invalid",
      "when": "The brief breaks the brief format (documents.md 6.1): no Goal section, front matter outside the brief schema, or over the size limit"
     }
@@ -4697,7 +4700,7 @@
     "brief"
    ],
    "since": "1.0.0",
-   "notes": "The id is the next free <n>, or <series>-<n> within that series, starting at 1. tier defaults to default. mode defaults to standard.",
+   "notes": "The id is the next free <n>, or <series>-<n> within that series, starting at 1. tier defaults to default. mode defaults to standard. brief is required unless mode is yolo; a yolo run without one gets the default environment brief (behaviour runs-sessions.md).",
    "example": {
     "input": {
      "job": "node22",
@@ -5148,6 +5151,10 @@
      "when": "The placement path is missing, not absolute, or new_worktree lacks repo or branch; the placement is inside another Plexus data folder or in an orchestrator's folder"
     },
     {
+     "code": "invalid",
+     "when": "The run's mode is yolo and prompt is given"
+    },
+    {
      "code": "unsupported",
      "when": "The host's spawn capability is none"
     },
@@ -5162,7 +5169,7 @@
     "prompt"
    ],
    "since": "1.0.0",
-   "notes": "The caller's session (if any) becomes parent. The server mints a session token bound to the new session and its role and passes it to the host plugin, which sets it as PLEXUS_TOKEN in the session's environment; with spawn: agent-tool it is inside host_call. The token appears in no other result, log or event. With spawn: cli the session is live on return; with agent-tool or user it is starting until session.confirm or session.register. A worker run moves to running when its session goes live. tier defaults to the run's tier. name defaults to <job>-<run> for a worker (node22-3) and <job> for a job orchestrator. Without a placement a worker or job orchestrator runs in a folder Plexus creates beside the data folder: workers or job-orchestrators.",
+   "notes": "The caller's session (if any) becomes parent. The server mints a session token bound to the new session and its role and passes it to the host plugin, which sets it as PLEXUS_TOKEN in the session's environment; with spawn: agent-tool it is inside host_call. The token appears in no other result, log or event. With spawn: cli the session is live on return; with agent-tool or user it is starting until session.confirm or session.register. A worker run moves to running when its session goes live. tier defaults to the run's tier. name defaults to <job>-<run> for a worker (node22-3) and <job> for a job orchestrator. Without a placement a worker or job orchestrator runs in a folder Plexus creates beside the data folder: workers or job-orchestrators. A worker of a run with mode yolo gets the worker-yolo permission profile (plugin runtime.md 4.1), the worker_yolo start prompt, and the folder workers-yolo when no placement is given.",
    "example": {
     "input": {
      "role": "worker",
@@ -5905,7 +5912,7 @@
    "positional": [
     "role"
    ],
-   "summary": "The assembled instruction text for a role: protected Rules, role text, user profile.",
+   "summary": "The assembled instruction text for a role: protected Rules, role text, user profile; for a worker of a yolo run, the environment text.",
    "effect": "read",
    "transport": [
     "cli",
@@ -5921,6 +5928,9 @@
      },
      "job": {
       "$ref": "#/$defs/JobId"
+     },
+     "run": {
+      "$ref": "#/$defs/RunId"
      }
     },
     "required": [
@@ -5950,7 +5960,11 @@
    "errors": [
     {
      "code": "not_found",
-     "when": "The job does not exist"
+     "when": "The job does not exist, or run is given and that run does not exist"
+    },
+    {
+     "code": "usage",
+     "when": "run is given without job"
     },
     {
      "code": "invalid",
@@ -5960,7 +5974,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "With job, the job type's playbook text and the charter are included for job_orchestrator. The CLI prints text only.",
+   "notes": "With job, the job type's playbook text and the charter are included for job_orchestrator. run, with job, names the worker's run when the caller has no session (a session's own run wins); without job it is usage. A worker of a run with mode yolo gets the environment text instead of the Rules, role text and fragments (behaviour roles.md). The CLI prints text only.",
    "example": {
     "input": {
      "role": "worker"

@@ -83,6 +83,8 @@ const hasJob = (e) => set(e.job) || set(e.data.job);
 const ACTION_SHOWN = new Set(["submitted", "sent", "failed", "rejected"]);
 /** @param {EventLike} e */
 const actionShown = (e) => ACTION_SHOWN.has(e.data.to);
+/** @param {EventLike} e A yolo session's end (runs-sessions.md). */
+const yoloEnded = (e) => e.data.mode === "yolo" && e.data.to === "ended";
 
 /** @param {unknown} v */
 function set(v) {
@@ -239,12 +241,15 @@ export const EVENT_CATALOGUE = Object.freeze({
     },
   ),
   "session.started": spec(
-    { role: str(), host: str(), name: str() },
+    { role: str(), host: str(), name: str(), mode: opt(oneOf(["yolo"])) },
     {
       envelope: SESSION,
       cardLog: yes,
       journal: yes,
       text: (e) => {
+        if (e.data.mode === "yolo") {
+          return `yolo session ${short(e.session)} started (run ${line(e.run)})`;
+        }
         const role = line(e.data.role);
         const detail =
           e.data.role === "worker" && set(e.run)
@@ -255,11 +260,20 @@ export const EVENT_CATALOGUE = Object.freeze({
     },
   ),
   "session.state": spec(
-    { from: str(), to: str(), reason: opt(str()) },
+    {
+      from: str(),
+      to: str(),
+      reason: opt(str()),
+      mode: opt(oneOf(["yolo"])),
+    },
     {
       envelope: SESSION,
-      journal: (e) => e.data.to === "lost",
-      text: (e) => `session ${short(e.session)} ${line(e.data.to)}`,
+      cardLog: yoloEnded,
+      journal: (e) => e.data.to === "lost" || yoloEnded(e),
+      text: (e) =>
+        yoloEnded(e)
+          ? `yolo session ${short(e.session)} ended`
+          : `session ${short(e.session)} ${line(e.data.to)}`,
     },
   ),
   "session.done": spec(

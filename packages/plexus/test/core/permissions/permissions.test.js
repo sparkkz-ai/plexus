@@ -650,3 +650,109 @@ test(
     assert.deepEqual({ launch: r.launch, folder: r.folder }, golden);
   },
 );
+
+test(
+  "behaviour:YOLO-01 the worker-yolo profile has no Plexus deny or ask, and its files go in their own folder",
+  OPTS,
+  async (t) => {
+    const github = {
+      id: "integration-github",
+      agent_policy: [
+        { action: { shell: ["gh", "pr", "create"] }, effect: "deny" },
+        { action: { mcp: "github", tool: "create_issue" }, effect: "deny" },
+        { action: { shell: ["gh", "api"] }, effect: "ask" },
+      ],
+    };
+    /** @type {import("../../../src/core/permissions/policy.js").AgentMcp} */
+    const grants = { worker: { github: { access: "read" } } };
+    for (const policy of [
+      corePolicy("worker-yolo"),
+      corePolicy("worker-yolo", [github], [], grants),
+    ]) {
+      assert.deepEqual(policy, WORKSPACE_ALLOW);
+    }
+
+    const s = await setup(t, { plugins: [fakeDef("runtime")] });
+    await s.supervisor.start("runtime-fake");
+    const h = await harness(t, s.supervisor, { packages: [github] });
+    const out = await h.perms.permissionsFor({
+      runtime: "runtime-fake",
+      role: "worker",
+      profile: "worker-yolo",
+    });
+    const file = h.launchDir("runtime-fake", "worker-yolo", "policy.json");
+    assert.deepEqual(out.permission_argv, ["--policy", file]);
+    assert.deepEqual(
+      JSON.parse(await fs.readFile(file, "utf8")),
+      WORKSPACE_ALLOW,
+    );
+    const call = h.calls.find((c) => c.method === "permissions");
+    assert.equal(call?.params.role, "worker", "the runtime sees role worker");
+    // The standard worker's files are unchanged beside it.
+    await h.perms.permissionsFor({ runtime: "runtime-fake", role: "worker" });
+    const worker = JSON.parse(
+      await fs.readFile(
+        h.launchDir("runtime-fake", "worker", "policy.json"),
+        "utf8",
+      ),
+    );
+    assert.ok(worker.some((/** @type {any} */ r) => r.effect === "deny"));
+    await assert.rejects(
+      h.perms.permissionsFor({
+        runtime: "runtime-fake",
+        role: "orchestrator",
+        profile: "worker-yolo",
+      }),
+      /not one of role orchestrator/,
+    );
+  },
+);
+
+test(
+  "behaviour:YOLO-06 runtime-claude-code writes the worker-yolo profile with no deny or ask and loads every MCP server",
+  OPTS,
+  async () => {
+    const home = path.join(
+      HERE,
+      "..",
+      "..",
+      "plugins",
+      "runtime-claude-code",
+      "home",
+    );
+    const plugin = createPlugin({ homedir: () => home, env: {} });
+    await plugin.init({ config: {} });
+    const params = {
+      role: "worker",
+      plexus_command: [...PLEXUS_COMMAND],
+      mcp_command: [...MCP_COMMAND],
+      data_dir: "/kit/data",
+      config_dir: "/kit/config",
+      cache_dir: "/kit/cache",
+    };
+    const yolo = await plugin.permissions({
+      ...params,
+      policy: corePolicy("worker-yolo"),
+    });
+    assert.equal(yolo.ok, true);
+    assert.deepEqual(yolo.launch.argv, ["--settings", "{file:settings.json}"]);
+    assert.deepEqual(
+      yolo.launch.files.map((/** @type {any} */ f) => f.name),
+      ["settings.json"],
+    );
+    for (const text of [yolo.launch.files[0].content, yolo.folder[0].content]) {
+      const { permissions, ...rest } = JSON.parse(text);
+      assert.deepEqual(permissions.deny, []);
+      assert.deepEqual(permissions.ask, []);
+      assert.ok(permissions.allow.includes("Bash(plexus:*)"));
+      assert.ok(permissions.allow.includes("Edit(//kit/data/jobs/*/notes/**)"));
+      assert.deepEqual(rest, {}, "project MCP servers keep the default");
+    }
+    // A standard worker still gets the MCP deny and its strict MCP config.
+    const worker = await plugin.permissions({
+      ...params,
+      policy: corePolicy("worker"),
+    });
+    assert.ok(worker.launch.argv.includes("--strict-mcp-config"));
+  },
+);

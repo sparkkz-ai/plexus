@@ -4,17 +4,19 @@ Each role is a sequence of server calls at start, during work, at hand-over and 
 
 ## Instructions
 
-`role.show {role, job?}`, effect read, is what `plexus role <role>` prints: the protected Rules, the role text, enabled fragments for the role, the user's profile, then a footer. With `job`, it includes the job type's playbook and the charter for `job_orchestrator`. A session token whose role differs from `role` is refused `forbidden`; the file token and the user may read any role.
+`role.show {role, job?, run?}`, effect read, is what `plexus role <role>` prints: the protected Rules, the role text, enabled fragments for the role, the user's profile, then a footer. With `job`, it includes the job type's playbook and the charter for `job_orchestrator`. `run` (with `job`; alone it is `usage`) names a worker's run when the caller has no session, as a hand-registered session has before it registers; a caller's own session decides the run otherwise. A session token whose role differs from `role` is refused `forbidden`; the file token and the user may read any role.
+
+For a worker whose run has `mode: yolo`, the text is instead the yolo template (instructions `core/templates/yolo`) (the environment: job, run, folder, data folder zones, `job.log`, reporting, and that it acts only on the user's chat messages), the `core/commands` fragment, the user's profile and the footer (instructions README 2.2). It has no Rules, no worker role text, no other fragment and no playbook: they hold the outbox-only rules, which do not bind a yolo session (runs-sessions.md, Yolo runs).
 
 | Role | Footer |
 |---|---|
 | `orchestrator` | Session id, lease holder of `orchestrator`, unread mail count |
 | `job_orchestrator` | Session id, job id, charter path, unread mail count |
-| `worker` | Session id, job id, run id, brief path, report path, `work/` path |
+| `worker` | Session id, job id, run id, brief path, report path, `work/` path, and the run's `mode` when it is not `standard` |
 | `reviewer` | Session id, the action id to decide, and the line `Skill: <name>` naming the reviewer's skill (`reviewers.<name>.skill`) |
 | `poll` | Session id, source id, current cursor |
 
-The footer is one line per field, in table order, `<Label>: <value>`. Labels: `Session`, `Lease`, `Unread mail`, `Job`, `Charter`, `Run`, `Brief`, `Report`, `Work`, `Action`, `Skill`, `Source`, `Cursor`.
+The footer is one line per field, in table order, `<Label>: <value>`. Labels: `Session`, `Lease`, `Unread mail`, `Job`, `Charter`, `Run`, `Brief`, `Report`, `Work`, `Mode`, `Action`, `Skill`, `Source`, `Cursor`. `Mode` is left out for a `standard` run and when there is no run.
 
 ## Server-side role rules
 
