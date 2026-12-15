@@ -413,7 +413,8 @@ test("ux:UX-contributions-05 an action whose $from pointer resolves to nothing i
     await menu.getByRole("menuitem", { name: "Re-review" }).isDisabled(),
     false,
   );
-  assert.equal(await menu.getByRole("separator").count(), 1);
+  // The Start run group, the Labels group and the contributed group.
+  assert.equal(await menu.getByRole("separator").count(), 2);
   await page.keyboard.press("Escape");
 
   await page.goto(`${baseUrl}/#/card/job:pr-418`);

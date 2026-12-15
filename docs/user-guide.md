@@ -152,6 +152,8 @@ plexus session start --role worker --job node22 --run 3 --name "node22 yolo"
 
 The session gets a description of its environment and no task: it acts only on your messages in its chat tab. With no `--brief-file`, the run gets a short brief that says so. With no placement it starts in the `workers-yolo` folder beside the data folder; give a `new_worktree` placement for code. The card logs `yolo session … started` and `yolo session … ended`. When you say you are done, it reports with `run report` (optionally with a "For the card" section) and `session done`, and the job's orchestrator merges the report.
 
+From the board, open a job's `⋯` menu and choose Start interactive run… (a brief is required) or Start yolo session… (the brief is optional and the dialog repeats the warning above). Each makes the two calls above for you. The Sessions view shows the run as `3 · yolo` or `3 · interactive`, the card's Sessions line names the mode and the session, and the job's tile carries an Interactive or Yolo tag, in the warning colour for yolo, while such a session is live.
+
 ### MCP servers for agents
 
 Workers and reviewers can use no MCP server except Plexus's own, and the orchestrators are asked before each call. To let a role use a server without a prompt, add it under `agent_mcp` in `plexus.yaml`, by hand or by approving an agent's config proposal:

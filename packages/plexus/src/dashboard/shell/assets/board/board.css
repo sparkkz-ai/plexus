@@ -263,6 +263,32 @@
   font-weight: 600;
   color: var(--px-accent);
 }
+/* The tag of a job with a live interactive or yolo session; yolo is the
+   warning colour because its outward actions bypass the outbox. */
+.px-column li[data-mode] {
+  position: relative;
+}
+.px-tile-mode {
+  position: absolute;
+  top: -9px;
+  right: 34px;
+  padding: 0 4px;
+  background: var(--px-panel);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--px-accent);
+}
+.px-column li[data-mode="yolo"] {
+  border: 1px solid var(--px-warn);
+  border-left-width: 3px;
+}
+.px-column li[data-mode="yolo"] .px-tile-mode {
+  color: var(--px-warn);
+}
+.px-start-warn {
+  color: var(--px-warn);
+}
 @media (max-width: 639px) {
   .px-health {
     display: none;

@@ -6,6 +6,7 @@ import { createStartOrchestrator } from "./chat/start-orchestrator.js";
 import { openDialog } from "./dialog.js";
 import { h, shortId } from "./dom.js";
 import { mailboxControls } from "./mailbox.js";
+import { runCellText, runModes, sessionMode } from "./run-mode.js";
 import {
   canRelease,
   disabledHosts,
@@ -202,6 +203,7 @@ export const sessionsView = {
         if (s.job) jobs.add(s.job);
       }
       for (const r of data.runs) jobs.add(r.job);
+      const modes = runModes(data.runs);
       fillJobs();
       /** @type {(Node | string)[]} */
       const out = [];
@@ -292,7 +294,7 @@ export const sessionsView = {
                       : null,
                   ),
                   h("td", {}, jobLink(s.job)),
-                  h("td", {}, s.run ?? "—"),
+                  h("td", {}, runCellText(s.run, sessionMode(s, modes))),
                   h(
                     "td",
                     { class: s.state === "lost" ? "px-sessions-warn" : null },
