@@ -125,7 +125,7 @@ The user may approve, reject, edit or discard at any time while the action is `s
 
 `outbox.approveFromChat {id, content_sha256, words}` passes step 2 only when all hold:
 
-1. The caller presents a session token whose session holds the `orchestrator` lease, or the `job_orchestrator:<job>` lease for the action's job.
+1. The caller presents a session token whose session holds the `orchestrator` lease, or the `job_orchestrator:<job>` lease for the action's job; or is a `live` `worker` session of the action's job whose run has `mode: interactive` (read from `run.json`). A worker of a standard or yolo run, a worker of another job, and an ended session do not qualify.
 2. `send_policy.<integration>.chat_approval` is `true` now.
 3. The effective mode is `ask`; otherwise `conflict`.
 4. `words` is 1–500 characters: the user's words that approved it.

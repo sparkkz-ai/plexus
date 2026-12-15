@@ -59,12 +59,14 @@ export const CHAT_WORDS_MAX = 500;
 /**
  * Step 2 for `outbox.approveFromChat` (actions.md "Chat approval"): the
  * caller's session holds the orchestrator lease or the job orchestrator
- * lease for the action's job, the outlet has `chat_approval` on now, the
- * effective mode is ask, and `words` is 1 to 500 characters.
+ * lease for the action's job, or is the live worker of an interactive run of
+ * that job (`workerRunMode` is the mode of the run the caller's session
+ * works); the outlet has `chat_approval` on now, the effective mode is ask,
+ * and `words` is 1 to 500 characters.
  * @param {import("node:sqlite").DatabaseSync} db
  * @param {ActionRow} row
  * @param {Caller} caller
- * @param {{ chatApproval: boolean, mode: string, words: string }} now
+ * @param {{ chatApproval: boolean, mode: string, words: string, workerRunMode?: string | null }} now
  */
 export function checkChatApprover(db, row, caller, now) {
   const session = caller.credential === "agent" ? caller.session : undefined;
@@ -73,10 +75,10 @@ export function checkChatApprover(db, row, caller, now) {
     (holderOf(db, "orchestrator") === session ||
       (row.job !== null &&
         holderOf(db, `job_orchestrator:${row.job}`) === session));
-  if (!holds) {
+  if (!holds && !interactiveWorker(db, row, session, now.workerRunMode)) {
     throw new CommandError(
       "forbidden",
-      "Only a session holding the orchestrator lease, or the job orchestrator lease for the action's job, may approve from chat.",
+      "Only a session holding the orchestrator lease, or the job orchestrator lease for the action's job, or the live worker of an interactive run of that job, may approve from chat.",
     );
   }
   if (!now.chatApproval) {
@@ -98,6 +100,27 @@ export function checkChatApprover(db, row, caller, now) {
       `The user's words must be 1 to ${CHAT_WORDS_MAX} characters.`,
     );
   }
+}
+
+/**
+ * Whether `session` is a live worker of an interactive run of the action's
+ * job. Standard and yolo runs never qualify.
+ * @param {import("node:sqlite").DatabaseSync} db
+ * @param {ActionRow} row
+ * @param {string | undefined} session
+ * @param {string | null | undefined} runMode
+ * @returns {boolean}
+ */
+function interactiveWorker(db, row, session, runMode) {
+  if (session === undefined || row.job === null || runMode !== "interactive") {
+    return false;
+  }
+  const s = /** @type {any} */ (
+    db
+      .prepare("SELECT role, job, state FROM sessions WHERE id = ?")
+      .get(session)
+  );
+  return s?.role === "worker" && s.job === row.job && s.state === "live";
 }
 
 /**

@@ -6,6 +6,7 @@
 // committed in `sending`, then sent through `send/` in the same call. The
 // review flow is OB-3's.
 
+import { readFile } from "node:fs/promises";
 import { sendModeFor, sendPolicyFor } from "../config/index.js";
 import { resolveShortId } from "../ids/index.js";
 import { contentSha256 } from "../jcs/index.js";
@@ -13,6 +14,7 @@ import { findJob } from "../jobs/read.js";
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
 import { snapshotPath } from "../render/snapshot.js";
+import { runPlace } from "../runs/records.js";
 import {
   approvalOf,
   chatApprovalOf,
@@ -130,6 +132,36 @@ function draftOf(row) {
 export function createOutboxHandlers(deps) {
   const timezone = () => deps.settings?.().timezone ?? "system";
   const plexus = () => deps.plexus?.() ?? {};
+
+  /**
+   * The mode of the run a worker caller's session works, read from `run.json`
+   * (the mode is not in the state database). Null for any other caller, or
+   * when the run record is missing or unreadable.
+   * @param {string} actionId
+   * @param {import("../registry/credentials.js").Caller} caller
+   * @returns {Promise<string | null>}
+   */
+  async function workerRunModeOf(actionId, caller) {
+    if (caller.credential !== "agent" || caller.session === undefined) {
+      return null;
+    }
+    const s = /** @type {any} */ (
+      deps.state.db
+        .prepare("SELECT role, job, run FROM sessions WHERE id = ?")
+        .get(caller.session)
+    );
+    if (s?.role !== "worker" || !s.job || !s.run) return null;
+    const row = findAction(deps.state.db, actionId);
+    if (row.job !== s.job) return null;
+    const place = await findJob(deps.dataDir, s.job);
+    if (!place) return null;
+    try {
+      const text = await readFile(runPlace(place.dir, s.run).record, "utf8");
+      return JSON.parse(text).mode ?? "standard";
+    } catch {
+      return null;
+    }
+  }
 
   /**
    * @param {import("node:sqlite").DatabaseSync} db
@@ -592,7 +624,8 @@ export function createOutboxHandlers(deps) {
       return approveAndSend(args, ctx, (db) => decidable(db, args.id, ctx));
     },
 
-    "outbox.approveFromChat"(args, ctx) {
+    async "outbox.approveFromChat"(args, ctx) {
+      const workerRunMode = await workerRunModeOf(args.id, ctx.caller);
       const approver = (
         /** @type {import("node:sqlite").DatabaseSync} */ db,
         /** @type {ActionRow} */ row,
@@ -606,6 +639,7 @@ export function createOutboxHandlers(deps) {
             sendModeFor(config, row.integration, row.action),
           ),
           words: args.words,
+          workerRunMode,
         });
       };
       return approveAndSend(
