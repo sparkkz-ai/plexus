@@ -101,7 +101,9 @@ for (const f of shipped) {
 // Templates.
 const report = docs[join(unit, 'core/templates/report.md')].sections;
 const want = ['Result', 'What was done', 'Evidence', 'Open questions', 'Proposed outward actions', 'Context'];
-if (report.join('|') !== want.join('|')) err(join(unit, 'core/templates/report.md'), 'report sections must be ' + want.join(', '));
+// An optional trailing 'For the card' section is for interactive runs.
+const reportBase = report.at(-1) === 'For the card' ? report.slice(0, -1) : report;
+if (reportBase.join('|') !== want.join('|')) err(join(unit, 'core/templates/report.md'), 'report sections must be ' + want.join(', '));
 if (!docs[join(unit, 'core/templates/brief.md')].sections.includes('Goal')) err(join(unit, 'core/templates/brief.md'), 'brief needs Goal');
 const charter = docs[join(unit, 'core/templates/charter.md')].sections;
 if (charter.join('|') !== 'Instructions|Current state') err(join(unit, 'core/templates/charter.md'), 'charter sections must be Instructions, Current state');
