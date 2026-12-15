@@ -18,16 +18,18 @@ import { STATES } from "./main/states.js";
 /** @typedef {{ server: ServerDot, needsYou: boolean }} IconState */
 /** @typedef {"wide" | "square"} Layout */
 
-const SERVER_COLOURS = {
+// Starting is a dark amber so it differs from Running in lightness, not only
+// in hue (relative luminance: dark 0.22 against 0.61, light 0.06 against 0.19).
+export const SERVER_COLOURS = {
   dark: {
     running: [40, 235, 90],
-    starting: [255, 176, 0],
+    starting: [196, 104, 0],
     stopped: [255, 255, 255],
     failed: [255, 72, 60],
   },
   light: {
     running: [36, 138, 61],
-    starting: [201, 120, 0],
+    starting: [110, 55, 0],
     stopped: [28, 28, 30],
     failed: [215, 0, 21],
   },

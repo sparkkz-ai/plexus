@@ -8,6 +8,7 @@ import {
   iconKey,
   iconState,
   renderIconPixels,
+  SERVER_COLOURS,
 } from "../../src/icon.js";
 
 test("ux:UX-tray-17 every server state, needs-you flag and theme gives a distinct image", () => {
@@ -101,5 +102,23 @@ test("ux:UX-tray-17 an off indicator is a thin low-contrast outline, an on indic
     assert.equal(centre(off, 29), 0);
     assert.equal(centre(on, 4), 255);
     assert.equal(centre(on, 29), 255);
+  }
+});
+
+/** @param {number[]} rgb */
+const luminance = (rgb) => {
+  const [r, g, b] = rgb.map((c) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+test("ux:UX-tray-17 Starting differs from Running in lightness by a contrast ratio of at least 2:1, in both themes", () => {
+  for (const theme of /** @type {const} */ (["dark", "light"])) {
+    const a = luminance(SERVER_COLOURS[theme].running);
+    const b = luminance(SERVER_COLOURS[theme].starting);
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    assert.ok(ratio >= 2, `${theme}: ${ratio.toFixed(2)}`);
   }
 });
