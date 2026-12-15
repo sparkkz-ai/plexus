@@ -298,6 +298,18 @@ html[data-px-offline] .px-screen {
   color: var(--px-muted);
   cursor: default;
 }
+.px-submenu {
+  animation: none;
+}
+.px-submenu[hidden] {
+  display: none;
+}
+.px-has-submenu::after {
+  content: "▸";
+  float: right;
+  margin-left: 16px;
+  color: var(--px-muted);
+}
 .px-dropdown hr {
   width: 100%;
   margin: 4px 0;

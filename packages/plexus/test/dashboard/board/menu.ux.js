@@ -36,8 +36,8 @@ test("ux:UX-board-menu-01 right-click and ⋯ open the same menu; arrows, Enter 
   await tile.getByRole("button", { name: "Actions for a" }).click();
   await menu.waitFor();
   const viaButton = await menu.getByRole("menuitem").allTextContents();
-  assert.ok(viaButton.includes("Move to Tasks"));
-  assert.ok(!viaButton.includes("Move to To do"));
+  assert.equal(viaButton[0], "Move…");
+  assert.ok(!viaButton.some((l) => l.startsWith("Move to")));
   assert.deepEqual(viaButton.slice(-2), ["Labels…", "Chat about this"]);
   assert.ok((await menu.getByRole("separator").count()) >= 2);
 
@@ -71,10 +71,94 @@ test("ux:UX-board-menu-01 right-click and ⋯ open the same menu; arrows, Enter 
   await page.mouse.click(5, 5);
   await menu.waitFor({ state: "detached" });
 
-  // Enter on Move to Tasks moves the job.
+  // Enter on Move… opens the submenu; Enter on Move to Tasks moves the job.
   await tile.getByRole("button", { name: "Actions for a" }).click();
-  await menu.getByRole("menuitem", { name: "Move to Tasks" }).focus();
+  await menu.getByRole("menuitem", { name: "Move…" }).focus();
   await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Move to Tasks" }).waitFor();
+  await page.keyboard.press("Enter");
+  await waitFor(
+    async () => (await ok(ux, "job.show", { id: "a" })).status === "active",
+    "a active",
+  );
+});
+
+test("ux:UX-board-menu-08 Move… opens a submenu with the moves by keyboard and pointer; Left and Escape close it and focus returns", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page } = ux;
+  await ok(ux, "job.create", { id: "a", title: "Job a" });
+  await ok(ux, "job.create", { id: "b", title: "Job b" });
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await page.goto(`${ux.baseUrl}/#/board`);
+  await page.reload();
+  const tile = page.locator('[data-card="job:a"]');
+  await tile.waitFor();
+  const menu = page.getByRole("menu", { name: "Actions for a" });
+  const sub = page.getByRole("menu", { name: "Move…" });
+  const trigger = menu.getByRole("menuitem", { name: "Move…" });
+  const activeLabel = () =>
+    page.evaluate(() => document.activeElement?.textContent ?? "");
+
+  await tile.getByRole("button", { name: "Actions for a" }).click();
+  await menu.waitFor();
+  // The submenu is closed and its items are not reachable.
+  assert.equal(await trigger.getAttribute("aria-haspopup"), "menu");
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(await sub.count(), 0);
+
+  // Right opens it, focus goes to its first item; groups keep their order
+  // with a separator, and the opening card's own section is not offered.
+  await trigger.focus();
+  await page.keyboard.press("ArrowRight");
+  await sub.waitFor();
+  assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+  assert.match(await activeLabel(), /^Move to /);
+  const labels = await sub.getByRole("menuitem").allTextContents();
+  assert.ok(labels.includes("Move to Tasks"));
+  assert.ok(!labels.includes("Move to To do"));
+  const firstOrder = labels.findIndex((l) =>
+    /^Move (to top|up|down|to bottom)$/.test(l),
+  );
+  assert.ok(firstOrder > 0);
+  assert.ok(labels.slice(0, firstOrder).every((l) => l.startsWith("Move to ")));
+  assert.equal(await sub.getByRole("separator").count(), 1);
+  // Items inside are disabled-state aware: the first card has no Move up.
+  assert.ok(!labels.includes("Move up"));
+
+  // ArrowDown stays inside the submenu; Left closes it and focus returns.
+  await page.keyboard.press("ArrowDown");
+  assert.match(await activeLabel(), /^Move /);
+  await page.keyboard.press("ArrowLeft");
+  await sub.waitFor({ state: "hidden" });
+  assert.equal(await activeLabel(), "Move…");
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  await menu.waitFor();
+
+  // Escape closes the submenu first, then the menu.
+  await page.keyboard.press("Enter");
+  await sub.waitFor();
+  await page.keyboard.press("Escape");
+  await sub.waitFor({ state: "hidden" });
+  assert.equal(await activeLabel(), "Move…");
+  await menu.waitFor();
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "detached" });
+  assert.equal(
+    await page.evaluate(() =>
+      document.activeElement?.getAttribute("aria-label"),
+    ),
+    "Actions for a",
+  );
+
+  // A click opens it and a click on an item moves the job.
+  await tile.getByRole("button", { name: "Actions for a" }).click();
+  await trigger.click();
+  await sub.waitFor();
+  await sub.getByRole("menuitem", { name: "Move to Tasks" }).click();
+  await menu.waitFor({ state: "detached" });
   await waitFor(
     async () => (await ok(ux, "job.show", { id: "a" })).status === "active",
     "a active",
