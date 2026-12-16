@@ -135,6 +135,7 @@ The For your attention row of the Board (`board.md` §1.2.1) shows them: `approv
 | `permission` | An open question with `about.kind: permission`: a worker's host permission prompt, relayed by its orchestrator | warn | Message id | Permissions | — | "Reply" and "Dismiss" as for `question`; "Deny…": the same dialog, then `mail.dismiss {id, decision: deny, note?}` and the toast "Denied: <text>". Allow is given in the host (Orca), not here | As for `question`, or the worker's session ends |
 | `failed_delivery` | A mailbox with a message not acknowledged within `delivery.overdue_after` (one item per mailbox; not the box of an ended session) | error | Mailbox (`session:<id>` or `role:<name>`) | Overdue messages | "Open": the Sessions view | "Read": the mailbox popup (`sessions-chat.md` §1.5); "Mark read": `mail.read {box}` then `mail.ack {box, upto}` | The box's cursor covers the message, or its session ends |
 | `plugin` | A plugin failed, or disabled after crashes | error | Plugin id | Plugins | "Open": Settings > Plugins | "Restart" (`plugin.restart`) when the item's `command` is `plugin.restart`, "Enable" (`plugin.enable`) when it is `plugin.enable` | The plugin is `ready` |
+| `schedule` | A scheduler entry whose latest 3 or more runs failed or timed out | error | Entry id | Failing schedules | "Open": Settings > Plugins | — | The entry's next run is `ok` |
 | `backup` | No backup, or the last one older than `backup.warn_after_days` | warn | none | Backup | "Open": Settings > Backup | "Back up now": the Back up now dialog of Settings > Backup (`settings.md` §1.5) | A backup succeeds |
 | `storage` | The data folder above `storage.warn_size_gb` | warn | none | Storage | "Open": Settings > Storage | — | Size under the threshold |
 
@@ -149,6 +150,7 @@ The `text` of each item is a full sentence:
 | `proposal` | `Review proposal <name>: <reason>` |
 | `question` | The question's subject, else its body, on one line |
 | `permission` | `Permission needed: <session name>: <command>` |
+| `schedule` | `Schedule <entry> has failed <n> times in a row since <time>; last error: <message>` |
 | `failed_delivery` | `<n> unread message is overdue in <box>.` or `<n> unread messages are overdue in <box>.`; when the box was re-noticed, ` (re-sent <k> time(s), last <YYYY-MM-DD HH:MM>Z)` is added before the final full stop |
 | `plugin` | `Plugin <id> is <state>.` with `state` `failed` or `disabled` |
 | `backup` | `The last backup was on <YYYY-MM-DD>.` or `No backup has been made.` |

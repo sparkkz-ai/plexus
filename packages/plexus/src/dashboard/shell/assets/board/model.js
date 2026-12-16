@@ -166,6 +166,7 @@ const NEEDS_KINDS = [
   "proposal",
   "failed_delivery",
   "plugin",
+  "schedule",
   "backup",
   "storage",
 ];
@@ -323,6 +324,14 @@ export function attentionCards(needs, { actions, messages, nowIso }) {
           kind: "attention:plugin",
           id: `plugin:${item.id}`,
           attention: "Plugin",
+          title: item.text,
+        };
+      case "schedule":
+        return {
+          ...card,
+          kind: "attention:schedule",
+          id: `schedule:${item.id}`,
+          attention: "Failing schedule",
           title: item.text,
         };
       default:

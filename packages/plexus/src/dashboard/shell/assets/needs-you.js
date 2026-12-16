@@ -18,11 +18,17 @@ const ORDER = [
   "permission",
   "failed_delivery",
   "plugin",
+  "schedule",
   "backup",
   "storage",
 ];
 
-const ERRORS = new Set(["failed_send", "failed_delivery", "plugin"]);
+const ERRORS = new Set([
+  "failed_send",
+  "failed_delivery",
+  "plugin",
+  "schedule",
+]);
 
 /** @param {string} kind @returns {"error" | "warn"} */
 export function severity(kind) {
@@ -97,6 +103,8 @@ export function itemRoute(item) {
       return "#/sessions";
     case "plugin":
       return "#/settings/plugins";
+    case "schedule":
+      return "#/settings/plugins";
     case "backup":
       return "#/settings/backup";
     case "storage":
@@ -115,6 +123,7 @@ const TITLES = /** @type {Record<string, string>} */ ({
   permission: "Permissions",
   failed_delivery: "Overdue messages",
   plugin: "Plugins",
+  schedule: "Failing schedules",
   backup: "Backup",
   storage: "Storage",
 });
