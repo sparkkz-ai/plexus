@@ -43,7 +43,13 @@ Each run updates the entry's row: `last_started_at`, `last_ended_at`, `last_exit
 
 ## Events
 
-Every run that is not `skipped` records the event `schedule.run` with data `{entry, exit, reason?, duration_ms, error?}`. The journal shows it when `exit` is `failed` or `timeout`.
+Every run that is not `skipped` records the event `schedule.run` with data `{entry, exit, reason?, duration_ms, error?}`. Each `failed` or `timeout` event also carries `failures` (the number of consecutive `failed` or `timeout` runs of the entry, this one included) and `first_failed_at` (the start time of the first of them, epoch ms). A `skipped` firing records no event and does not end a run of failures. The first `ok` after a run of failures carries `recovered_after` (the count it ended).
+
+## Failure streaks
+
+The journal shows the first failure of a run of failures and the `ok` that ends it (`schedule <entry> recovered after <n> failures`), not the failures between them, so an entry that fails on every poll adds two journal lines, not one for each poll.
+
+When the latest run of an enabled entry is a failure and `failures` has reached 3 (a constant; there is no setting), `board.show` has one `schedule` needs-you item for the entry (`needs-you.md`). It clears at the next `ok` run. The same count of 3 is the doctor `schedules` check's.
 
 ## Worked example
 
@@ -67,3 +73,5 @@ SCH-09. Given a `running_since` left by a killed server, when the server starts,
 SCH-10. Given an override with both `interval` and `cron`, then the settings are invalid and doctor `config` reports the key.
 SCH-11. Given `schedule.run` on a running entry, then it is refused `conflict`.
 SCH-12. Given a run that has ended, then `schedule.list` reports the entry `running` until the run's exit is recorded on its row, so an entry listed idle carries the exit of its latest run.
+SCH-13. Given an entry that fails 5 times in a row and then runs `ok`, then the journal has one `schedule <entry> failed` line and one `schedule <entry> recovered after 5 failures` line, and the events carry `failures` 1 to 5 and `recovered_after` 5.
+SCH-14. Given an entry whose latest run is the 3rd consecutive failure, then `board.show` `needs_you` has one `schedule` item for it; a `skipped` firing does not change the count; after an `ok` run the item is gone.
