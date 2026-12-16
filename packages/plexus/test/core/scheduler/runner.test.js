@@ -421,7 +421,57 @@ test(
       exit: "failed",
       reason: "interrupted",
       duration_ms: 4 * MIN,
+      failures: 1,
+      first_failed_at: since,
     });
+  },
+);
+
+test(
+  "behaviour:SCH-13 a run of failures carries its count and the first ok carries recovered_after",
+  OPTS,
+  async (t) => {
+    let fail = true;
+    const h = await openRunner(t, {
+      now: "2027-03-03T10:00:00Z",
+      declared: [
+        { id: SOURCE, owner: "pack", interval: "1h", working_hours: false },
+      ],
+      jobs: {
+        [SOURCE]: () => {
+          if (fail) throw new Error("boom");
+        },
+      },
+    });
+    await h.runner.drain();
+    const first = Date.parse("2027-03-03T10:00:00Z");
+    assert.equal(h.events().length, 1, "the start-up tick ran the entry");
+    for (let i = 0; i < 4; i += 1) {
+      h.clock.advance(MIN);
+      h.runner.run({ id: SOURCE });
+      await h.runner.drain();
+    }
+    fail = false;
+    h.clock.advance(MIN);
+    h.runner.run({ id: SOURCE });
+    await h.runner.drain();
+    const data = h.events().map((e) => e.data);
+    assert.deepEqual(
+      data.map((d) => [d.exit, d.failures, d.recovered_after]),
+      [
+        ["failed", 1, undefined],
+        ["failed", 2, undefined],
+        ["failed", 3, undefined],
+        ["failed", 4, undefined],
+        ["failed", 5, undefined],
+        ["ok", undefined, 5],
+      ],
+    );
+    assert.ok(data.slice(0, 5).every((d) => d.first_failed_at >= first));
+    assert.equal(
+      new Set(data.slice(0, 5).map((d) => d.first_failed_at)).size,
+      1,
+    );
   },
 );
 
@@ -699,6 +749,8 @@ test(
       exit: "failed",
       duration_ms: 0,
       error: "feed down",
+      failures: 1,
+      first_failed_at: Date.parse("2027-03-03T10:00:00Z"),
     });
     assert.equal(h.commands[0].schedule, SOURCE);
   },

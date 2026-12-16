@@ -239,6 +239,7 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     "skills/extend",
     "skills/review-outward",
     "skills/takeover",
+    "skills/status",
   ]);
   assert.deepEqual(manifest.job_types, [
     "job-types/ticket.yaml",
@@ -614,6 +615,35 @@ test("plan:OR1-skill the core layer exposes the takeover skill, which runs on th
     assert.ok(skill.text.includes(step), step);
   }
   assert.match(skill.text, /Do not ask/);
+});
+
+test("behaviour:STATUS-01 the core status skill answers needs-you first, then one line per open job, and the coordinator roles point to it", async () => {
+  const core = await loadLayer(CONTENT);
+  const resolution = resolveLayers([core]);
+  assert.deepEqual(
+    resolution.findings.filter((f) => f.severity === "error"),
+    [],
+  );
+  const skill = resolution.skills.get("status");
+  assert.ok(skill, "the status skill is resolved");
+  assert.match(skill.text, /^name: status$/m);
+  for (const part of [
+    "board.show",
+    "needs_you",
+    "status_line",
+    "next_line",
+    "one line per open job",
+    "job.show <job>",
+  ]) {
+    assert.ok(skill.text.includes(part), part);
+  }
+  for (const role of ["orchestrator", "job_orchestrator"]) {
+    const text = await fs.readFile(
+      path.join(CONTENT, "roles", `${role}.md`),
+      "utf8",
+    );
+    assert.ok(text.includes("`status`"), `${role} points to status`);
+  }
 });
 
 /** @param {string} name */

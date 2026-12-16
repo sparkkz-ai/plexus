@@ -382,7 +382,7 @@ Names this specification adds that other parts use as written here.
 | Command-to-event mapping in 4.3, with types `job.charter`, `state.changed`, `session.done`, `secret.changed`, `history.compacted`, `auth.changed`, `proposal.state` | Events | Data (catalogue), behaviour |
 | Job API fields `fields` (type fields), `pending` (count), `archived`, `note` | Job view | Data, UX |
 | `CardModel` fields `kind, id, title, tile, status, labels, refs, pending, attention, rank, ext` | Card model | UX, plugin (cardRenderer input) |
-| `board.show` `needs_you` kinds `approval, question, failed_delivery, failed_send, backup, storage, plugin, proposal` | Needs-you items | UX, tray |
+| `board.show` `needs_you` kinds `approval, question, failed_delivery, failed_send, backup, storage, plugin, schedule, proposal` | Needs-you items | UX, tray |
 | `plan_sha256`, `confirm`, `plan` | Confirm hash pattern | Plugin spec (package install), UX |
 | Proposal fields `id, job, run, name, state, reason, tier, files[path, change, sha256, base_sha256, diff], sha256, proposed_by, decision, commit`; states `proposed, applied, rejected`; tiers `protected, custom` | Config proposals | Data, UX, behaviour |
 | `plexus.yaml` key `proposals.custom` (`ask` or `auto`, default `ask`) | Proposal auto-apply | Data (config reference) |

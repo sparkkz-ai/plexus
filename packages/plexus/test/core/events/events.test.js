@@ -465,6 +465,28 @@ const CASES = {
       journal: "- 10:02 plexus: schedule core:retention failed",
     },
     {
+      data: {
+        entry: "core:retention",
+        exit: "failed",
+        duration_ms: 40,
+        failures: 2,
+        first_failed_at: 1,
+      },
+      rendered: 1,
+      journal: null,
+    },
+    {
+      data: {
+        entry: "core:retention",
+        exit: "ok",
+        duration_ms: 40,
+        recovered_after: 5,
+      },
+      rendered: 0,
+      journal:
+        "- 10:02 plexus: schedule core:retention recovered after 5 failures",
+    },
+    {
       data: { entry: "core:retention", exit: "timeout", duration_ms: 60000 },
       rendered: 0,
       journal: "- 10:02 plexus: schedule core:retention timeout",

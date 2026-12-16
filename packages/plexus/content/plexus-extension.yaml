@@ -12,6 +12,7 @@ skills:
   - skills/extend
   - skills/review-outward
   - skills/takeover
+  - skills/status
 job_types:
   - job-types/ticket.yaml
   - job-types/fyi.yaml

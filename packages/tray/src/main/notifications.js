@@ -33,6 +33,7 @@ const KINDS = {
   },
   failed_delivery: { title: "A message was not delivered", button: "Open" },
   plugin: { title: "Plugin failed", button: "Open" },
+  schedule: { title: "Schedule failing", button: "Open" },
 };
 
 /**

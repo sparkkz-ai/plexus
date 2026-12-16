@@ -91,10 +91,22 @@ export async function runGit(dir, args, customEnv = {}) {
 export async function initGitRepo(dir, options = {}) {
   const branch = options.initialBranch ?? "main";
   await runGit(dir, ["init", "--initial-branch", branch]);
-  await runGit(dir, ["config", "user.name", "Plexus Test"]);
-  await runGit(dir, ["config", "user.email", "test@plexus.local"]);
-  await runGit(dir, ["config", "core.autocrlf", "false"]);
-  await runGit(dir, ["config", "commit.gpgsign", "false"]);
+  // Written to the repository config file rather than by four `git config`
+  // runs: each run is a process spawn, which costs about a second on Windows CI.
+  await fs.appendFile(
+    path.join(dir, ".git", "config"),
+    [
+      "[user]",
+      "\tname = Plexus Test",
+      "\temail = test@plexus.local",
+      "[core]",
+      "\tautocrlf = false",
+      "[commit]",
+      "\tgpgsign = false",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
 }
 
 /**
