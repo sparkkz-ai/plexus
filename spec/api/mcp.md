@@ -6,7 +6,7 @@
 
 | Rule | |
 |---|---|
-| M1 | Protocol: MCP over stdio, JSON-RPC 2.0, one message per line. Server info: `{"name": "plexus", "version": "<package version>"}`. Capabilities: `tools` only. |
+| M1 | Protocol: MCP over stdio, JSON-RPC 2.0, one message per line. Server info: `{"name": "plexus", "version": "<package version>"}`. Capabilities: `tools` with `listChanged: true`. |
 | M2 | Credential, chosen at each tool call: `PLEXUS_TOKEN` from the environment, else a matching entry of the session token cache (`cli.md` section 2), else `.plexus/agent.token`. The session, if any, comes from the token (`README.md` section 2.2). Client header: `X-Plexus-Client: mcp`. There is no way to use the user credential through MCP. |
 | M3 | The credential kind comes from the token prefix: `pxa_` agent, `pxr_` reviewer. A `pxu_` token is refused: the MCP server writes "the user credential must not be given to an MCP server" to stderr and exits 6. |
 | M4 | The MCP server starts and answers `tools/list` even when the Plexus server is down. Tool calls then fail as in section 3. |
@@ -22,6 +22,8 @@
 | T5 | `inputSchema`: the command's `args` with every `$ref` resolved inline, so the schema is self-contained. |
 | T6 | No `outputSchema`, and no `structuredContent` in results. Results are text (section 3), because some fields arrive wrapped as external content. |
 | T7 | `annotations`: `readOnlyHint` true for `read` commands; `idempotentHint` true for `yes` and `keyed`; `destructiveHint` false; `openWorldHint` true only for `outbox.approve`, `outbox.approveFromChat` and `outbox.submit` (they may send). |
+| T8 | `tools/list` is narrowed by the caller's session, found by `auth.whoami` with the credential chosen as in M2. With a session role, a tool is left out when the server refuses that role the command whatever the arguments (`behaviour/roles.md` "Server-side role rules": `ROLE_ONLY`, and the poll and reviewer command sets); per-call checks such as own run or lease holder still apply at call time. With no session (an unregistered agent credential) the list is every `read` command plus `session.register`. When the role cannot be found out (the Plexus server is down, M4, or the call fails) the list is the one of T1. `tools/call` accepts any tool of T1. |
+| T9 | After a successful `plexus_session_register`, the MCP server sends the notification `notifications/tools/list_changed`, so the client lists again with the new session. |
 
 Example tool, agent credential:
 

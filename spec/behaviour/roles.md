@@ -40,7 +40,7 @@ The credential and effect class decide most calls (API README section 2). The se
 
 ² Only the one late report of an `abandoned` run that has no report, and only for a run the session started (its `parent`) or, for the orchestrator, any such run (runs-sessions.md, Run states). Any other `run.report` from these roles is refused `forbidden`.
 
-A "no" is refused `forbidden`. Zone 3 files are written with file tools, not commands (zones.md).
+The static "no" cells (command not available to the role whatever the arguments) are one list in `src/core/roles`, which both the refusal at call time and the MCP `tools/list` filter (`api/mcp.md` T8) read. A "no" is refused `forbidden`. Zone 3 files are written with file tools, not commands (zones.md).
 
 ## Orchestrator
 
