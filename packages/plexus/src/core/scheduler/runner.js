@@ -14,6 +14,7 @@ import {
   resolveEntries,
   TICK_MS,
 } from "./index.js";
+import { FAILING_EXITS, latestRun } from "./streak.js";
 
 /**
  * @typedef {import("./index.js").Entry} Entry
@@ -52,7 +53,9 @@ const errorText = (err) =>
   err instanceof Error ? err.message : String(err ?? "error");
 
 /**
- * Records the end of a run on its row and as a `schedule.run` event.
+ * Records the end of a run on its row and as a `schedule.run` event. A failed
+ * or timed-out run carries `failures` (the streak, this run included) and
+ * `first_failed_at`; the first `ok` after a streak carries `recovered_after`.
  * @param {HookContext["writePath"]} writePath
  * @param {{ id: string, startedAt: number, exit: string, reason?: string | null, error?: string | null, command?: string, detail?: string }} r
  */
@@ -74,6 +77,13 @@ function recordEnd(writePath, r) {
         .run(now, r.exit, r.reason ?? null, duration, r.error ?? null, r.id);
       /** @type {Record<string, unknown>} */
       const data = { entry: r.id, exit: r.exit, duration_ms: duration };
+      const prev = latestRun(tx.db, r.id);
+      if (FAILING_EXITS.has(r.exit)) {
+        data.failures = (prev?.failures ?? 0) + 1;
+        data.first_failed_at = prev?.firstFailedAt ?? r.startedAt;
+      } else if (r.exit === "ok" && prev?.failures) {
+        data.recovered_after = prev.failures;
+      }
       if (r.reason) data.reason = r.reason;
       if (r.error) data.error = r.error;
       return { events: [{ type: "schedule.run", actor, data }] };

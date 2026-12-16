@@ -2,9 +2,11 @@
 // `board.show`; nothing is stored. Also the alert-once rule (D13) the tray
 // applies to the items.
 
-import { settingsOf } from "../jobs/read.js";
+import { settingsOf, timezoneOf } from "../jobs/read.js";
 import { overdueBoxes, overdueMs, renoticeNote } from "../mail/overdue.js";
 import { openQuestions, permissionOf } from "../mail/questions.js";
+import { isoWithOffset } from "../render/time.js";
+import { FAILURE_NOTICE_AFTER, latestRun } from "../scheduler/streak.js";
 
 /**
  * @typedef {object} NeedsYou
@@ -54,6 +56,34 @@ function pluginItems(deps) {
       id,
       text: `Plugin ${id} is ${state}.`,
       command: state === "failed" ? "plugin.restart" : "plugin.enable",
+    });
+  }
+  return items;
+}
+
+/**
+ * Scheduler entries whose latest runs failed `FAILURE_NOTICE_AFTER` times or
+ * more in a row. The item clears with the next `ok` run.
+ * @param {import("../jobs/read.js").JobsDeps} deps
+ * @returns {NeedsYou[]}
+ */
+function scheduleItems(deps) {
+  const tz = timezoneOf(deps);
+  /** @type {NeedsYou[]} */
+  const items = [];
+  const ids = deps.state.db
+    .prepare("SELECT id FROM schedules WHERE enabled = 1 ORDER BY id")
+    .all();
+  for (const { id } of ids) {
+    const run = latestRun(deps.state.db, String(id));
+    if (!run || run.failures < FAILURE_NOTICE_AFTER) continue;
+    const since = isoWithOffset(/** @type {number} */ (run.firstFailedAt), tz);
+    const error = run.error ? oneLine(run.error).slice(0, 200) : "no message";
+    items.push({
+      kind: "schedule",
+      id: String(id),
+      text: `Schedule ${id} has failed ${run.failures} times in a row since ${since}; last error: ${error}`,
+      command: "schedule.run",
     });
   }
   return items;
@@ -148,6 +178,7 @@ export function deriveNeedsYou(deps, actions, backup, storage) {
     });
   }
   items.push(...pluginItems(deps));
+  items.push(...scheduleItems(deps));
   for (const p of db
     .prepare(
       "SELECT id, name, reason FROM proposals WHERE state = 'proposed' ORDER BY created_at, id",

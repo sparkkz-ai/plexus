@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { appendEvents } from "../../../src/core/events/index.js";
 import { itemKey, nextAlerts } from "../../../src/core/needs-you/index.js";
 import { OPTS, openRolesHarness } from "./harness.js";
 
@@ -291,3 +292,96 @@ test("plan:SE-5-3 D13: an alert fires once per item id each time the item appear
   step = nextAlerts(shown, [plugin, backup]);
   assert.deepEqual(step.fresh, [plugin], "an item that returns alerts again");
 });
+
+/**
+ * Adds a `schedules` row (once) and one `schedule.run` event.
+ * @param {any} h
+ * @param {string} entry
+ * @param {Record<string, unknown>} data
+ */
+async function scheduleRun(h, entry, data) {
+  await h.w.state.writeTransaction((/** @type {any} */ tx) => {
+    tx.db
+      .prepare(
+        "INSERT OR IGNORE INTO schedules (id, owner, kind, interval_s) VALUES (?, 'integration-slack', 'poll', 900)",
+      )
+      .run(entry);
+    appendEvents(tx, [
+      {
+        type: "schedule.run",
+        actor: `schedule:${entry}`,
+        data: { entry, duration_ms: 5, ...data },
+      },
+    ]);
+  });
+}
+
+test(
+  "behaviour:NY-16 a schedule has one item once it fails 3 times in a row, until an ok run",
+  OPTS,
+  async (t) => {
+    const h = await openRolesHarness(t);
+    const entry = "poll:integration-slack";
+    const first = h.w.clock.nowMs();
+    await scheduleRun(h, entry, {
+      exit: "failed",
+      error: "invalid_auth",
+      failures: 1,
+      first_failed_at: first,
+    });
+    await scheduleRun(h, entry, {
+      exit: "failed",
+      error: "invalid_auth",
+      failures: 2,
+      first_failed_at: first,
+    });
+    assert.deepEqual(await h.needs("schedule"), []);
+    await scheduleRun(h, entry, {
+      exit: "timeout",
+      error: "timed out after 5m",
+      failures: 3,
+      first_failed_at: first,
+    });
+    const three = await h.needs("schedule");
+    assert.equal(three.length, 1);
+    assert.equal(three[0].id, entry);
+    assert.match(three[0].text, /poll:integration-slack/);
+    assert.match(three[0].text, /failed 3 times in a row since \d{4}-/);
+    assert.match(three[0].text, /last error: timed out after 5m$/);
+    await scheduleRun(h, entry, {
+      exit: "failed",
+      error: "invalid_auth",
+      failures: 4,
+      first_failed_at: first,
+    });
+    const four = await h.needs("schedule");
+    assert.equal(four.length, 1);
+    assert.match(four[0].text, /failed 4 times/);
+    await scheduleRun(h, entry, { exit: "ok", recovered_after: 4 });
+    assert.deepEqual(await h.needs("schedule"), []);
+  },
+);
+
+test(
+  "behaviour:SCH-14 a skipped firing does not end a run of failures",
+  OPTS,
+  async (t) => {
+    const h = await openRolesHarness(t);
+    const entry = "poll:integration-slack";
+    for (const failures of [1, 2, 3]) {
+      await scheduleRun(h, entry, {
+        exit: "failed",
+        failures,
+        first_failed_at: h.w.clock.nowMs(),
+      });
+    }
+    h.w.state.db
+      .prepare(
+        "UPDATE schedules SET last_exit = 'skipped', last_reason = 'outside_hours', last_error = NULL WHERE id = ?",
+      )
+      .run(entry);
+    const items = await h.needs("schedule");
+    assert.equal(items.length, 1);
+    assert.match(items[0].text, /last error: no message$/);
+  },
+);

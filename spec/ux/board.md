@@ -88,7 +88,7 @@ The row is the first row of the page. The page adds it; `board.rows` does not co
 | Section | Holds | Order |
 |---|---|---|
 | Outbox | Items `approval` and `failed_send`: one tile each. Actions in review by a reviewer and actions `sending` are not tiles. | The server's order, oldest first |
-| Needs you | Items `permission`, `question`, `proposal`, `failed_delivery`, `plugin`, `backup`, `storage`. A config proposal is here, not in Outbox. | By kind in that order, then the server's order |
+| Needs you | Items `permission`, `question`, `proposal`, `failed_delivery`, `plugin`, `schedule`, `backup`, `storage`. A config proposal is here, not in Outbox. | By kind in that order, then the server's order |
 
 The Outbox footer reads "◔ n in review · ◌ n sending · Outbox history": `n` in review counts the actions `submitted` with `awaiting: reviewer`, `n` sending the actions `sending`. Drafts and `rejected` actions are not shown; they wait on an agent. An empty section inside an open row reads "Nothing waiting" (Outbox) or "Nothing here" (Needs you). Neither section takes a drop (§1.4).
 
@@ -325,6 +325,7 @@ Fields the table does not settle for each source:
   | `proposal` | `⚑ Config proposal` | Proposal name and reason | | Review | `#/proposal/<id>` |
   | `failed_delivery` | `✕ Overdue messages` | The box | The item text | Read, Mark read | `#/mailbox/<box>` |
   | `plugin` | `✕ Plugin` | The item text | | Restart or Enable | `#/settings/plugins` |
+  | `schedule` | `✕ Failing schedule` | The item text | | | `#/settings/plugins` |
   | `backup`, `storage` | `⚑ Backup`, `⚑ Storage` | The item text | | Back up now (backup) | `#/settings/backup`, `#/settings/storage` |
 
   The Reply, Dismiss… and Deny… buttons are those of `README.md` §3.1 and `sessions-chat.md` §2.2; Reply is §3.4. The `⋯` menu and drag do not apply to attention tiles.

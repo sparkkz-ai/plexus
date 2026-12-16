@@ -123,7 +123,7 @@ This is the only list of event types. Each command records the catalogue types o
 | `plugin.state` | `{plugin, state, reason?}`; state is `enabled`, `disabled`, `crashed`, `restarted` | no | yes | `plugin {plugin} {state}` |
 | `package.changed` | `{package, op, version?}`; op is `added`, `removed`, `updated` | no | yes | `package {package} {op}` |
 | `reminder.state` | `{reminder_id, to, text}`; to is `created` or `done` | when `job` set | yes | `reminder {to}: {text}` |
-| `schedule.run` | `{entry, exit, reason?, duration_ms, error?}`; `reason` says why, for example `overlap`, `outside_hours`, `interrupted` | no | when exit is `failed` or `timeout` | `schedule {entry} {exit}` |
+| `schedule.run` | `{entry, exit, reason?, duration_ms, error?, failures?, first_failed_at?, recovered_after?}`; `reason` says why, for example `overlap`, `outside_hours`, `interrupted`; `failures` and `first_failed_at` (epoch ms) are on a `failed` or `timeout` run and give the run of consecutive failures it belongs to; `recovered_after` is on the first `ok` after such a run | no | the first failure of a run of failures, and the `ok` that ends it | `schedule {entry} {exit}`, or `schedule {entry} recovered after {recovered_after} failures` |
 | `history.compacted` | `{paths: [path…], commits_rewritten}` | no | yes | `history compacted: {paths}` |
 | `backup.created` | `{dir, attachments}` | no | yes | `backup written to {dir}` |
 | `migration.applied` | `{step, from, to}` | no | yes | `migration {step} applied (format {from} → {to})` |

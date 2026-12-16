@@ -457,10 +457,19 @@ export const EVENT_CATALOGUE = Object.freeze({
       reason: opt(str()),
       duration_ms: INT,
       error: opt(ANY),
+      failures: opt(INT),
+      first_failed_at: opt(INT),
+      recovered_after: opt(INT),
     },
     {
-      journal: (e) => e.data.exit === "failed" || e.data.exit === "timeout",
-      text: (e) => `schedule ${line(e.data.entry)} ${line(e.data.exit)}`,
+      journal: (e) =>
+        e.data.recovered_after > 0 ||
+        ((e.data.exit === "failed" || e.data.exit === "timeout") &&
+          (e.data.failures ?? 1) === 1),
+      text: (e) =>
+        e.data.recovered_after > 0
+          ? `schedule ${line(e.data.entry)} recovered after ${line(e.data.recovered_after)} failures`
+          : `schedule ${line(e.data.entry)} ${line(e.data.exit)}`,
     },
   ),
   "history.compacted": spec(
