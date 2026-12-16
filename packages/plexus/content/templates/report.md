@@ -22,7 +22,7 @@ context: {used: "<n>%", fresh_recommended: <true | false>}
 
 ## Proposed outward actions
 
-<Each action drafted, with id and state, and anything others should see that was not drafted. "None." if none.>
+<Each action drafted, with id and state, and anything others should see that was not drafted. For a pull request, its number and the last `checks` and `mergeable` values read. "None." if none.>
 
 ## Context
 

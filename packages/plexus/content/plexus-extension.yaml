@@ -6,6 +6,7 @@ skills:
   - skills/jobs
   - skills/runs
   - skills/send
+  - skills/ci
   - skills/inbox
   - skills/propose
   - skills/extend
