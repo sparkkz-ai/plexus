@@ -10,7 +10,6 @@
  * @type {Readonly<Record<string, readonly string[]>>}
  */
 export const ROLE_ONLY = Object.freeze({
-  "outbox.approveFromChat": ["job_orchestrator", "orchestrator"],
   "session.takeover": ["job_orchestrator", "orchestrator"],
   "state.set": ["orchestrator"],
   "inbox.accept": ["job_orchestrator", "orchestrator"],

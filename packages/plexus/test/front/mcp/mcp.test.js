@@ -280,7 +280,6 @@ describe("MCP tools by session role", () => {
       "plexus_inbox_accept",
       "plexus_state_set",
       "plexus_session_takeover",
-      "plexus_outbox_approveFromChat",
       "plexus_inbox_add",
       "plexus_cursor_set",
     ]) {
@@ -294,7 +293,6 @@ describe("MCP tools by session role", () => {
       "plexus_inbox_accept",
       "plexus_state_set",
       "plexus_session_takeover",
-      "plexus_outbox_approveFromChat",
     ]) {
       assert.ok(names.has(n), n);
     }
