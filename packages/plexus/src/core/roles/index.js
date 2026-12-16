@@ -10,10 +10,42 @@
  * @type {Readonly<Record<string, readonly string[]>>}
  */
 export const ROLE_ONLY = Object.freeze({
+  "session.takeover": ["job_orchestrator", "orchestrator"],
+  "state.set": ["orchestrator"],
   "inbox.accept": ["job_orchestrator", "orchestrator"],
   "inbox.dismiss": ["job_orchestrator", "orchestrator"],
   "inbox.restore": ["job_orchestrator", "orchestrator"],
 });
+
+/** Non-read commands a poll session may call. */
+export const POLL_COMMANDS = new Set([
+  "inbox.add",
+  "cursor.set",
+  "session.done",
+]);
+
+/** Commands that need a poll session's token from the agent credential. */
+export const SOURCE_COMMANDS = new Set(["inbox.add", "cursor.set"]);
+
+/** Non-read commands a reviewer session may call. */
+export const REVIEWER_COMMANDS = new Set(["outbox.approve", "outbox.reject"]);
+
+/**
+ * Whether a session of `role` can ever call the command: the static part of
+ * the server-side role rules, which `tools/list` uses to hide the rest.
+ * Per-call checks (own run, lease holder, own source) still apply at call time.
+ * @param {{ name: string, effect: string }} entry
+ * @param {string} role
+ */
+export function roleMayCall(entry, role) {
+  const read = entry.effect === "read";
+  if (role === "poll" && !read && !POLL_COMMANDS.has(entry.name)) return false;
+  if (role === "reviewer" && !read && !REVIEWER_COMMANDS.has(entry.name)) {
+    return false;
+  }
+  if (SOURCE_COMMANDS.has(entry.name) && role !== "poll") return false;
+  return roleRefusal(entry.name, role) === null;
+}
 
 /**
  * @param {string} command

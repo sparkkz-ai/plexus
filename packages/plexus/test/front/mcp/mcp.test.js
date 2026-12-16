@@ -12,6 +12,7 @@ import {
   loadRegistry,
   registryList,
 } from "../../../src/core/registry/index.js";
+import { roleRefusal } from "../../../src/core/roles/index.js";
 import { runCli } from "../../../src/front/cli/index.js";
 import { buildTools, runMcp, toolName } from "../../../src/front/mcp/index.js";
 import { createTempFolders, startTestServer } from "../../helpers/index.js";
@@ -250,6 +251,120 @@ describe("MCP tools by credential", () => {
   }
 });
 
+describe("MCP tools by session role", () => {
+  /**
+   * @param {any} t
+   * @param {any} whoami The `auth.whoami` answer.
+   */
+  async function listFor(t, whoami) {
+    const folders = await createTempFolders(t);
+    await startFakeServer(t, folders.dataDir, {
+      answers: { "auth.whoami": whoami },
+    });
+    const mcp = await startMcp(t, {
+      folders,
+      env: { PLEXUS_TOKEN: ENV_AGENT },
+    });
+    return new Set(await toolNames(mcp));
+  }
+  const session = (/** @type {string} */ role) => ({
+    credential: "agent",
+    session: { id: "01S", role },
+  });
+
+  test("behaviour:MCP-role-01 a worker lists no orchestrator-only tool", async (t) => {
+    const names = await listFor(t, session("worker"));
+    assert.ok(names.has("plexus_job_log"));
+    assert.ok(names.has("plexus_run_report"));
+    for (const n of [
+      "plexus_inbox_accept",
+      "plexus_state_set",
+      "plexus_session_takeover",
+      "plexus_inbox_add",
+      "plexus_cursor_set",
+    ]) {
+      assert.ok(!names.has(n), n);
+    }
+  });
+
+  test("behaviour:MCP-role-02 an orchestrator lists the orchestrating tools", async (t) => {
+    const names = await listFor(t, session("orchestrator"));
+    for (const n of [
+      "plexus_inbox_accept",
+      "plexus_state_set",
+      "plexus_session_takeover",
+    ]) {
+      assert.ok(names.has(n), n);
+    }
+    const job = await listFor(t, session("job_orchestrator"));
+    assert.ok(job.has("plexus_inbox_accept"));
+    assert.ok(!job.has("plexus_state_set"));
+  });
+
+  test("behaviour:MCP-role-03 a poll session lists reads and its own commands", async (t) => {
+    const names = await listFor(t, session("poll"));
+    for (const n of [
+      "plexus_inbox_add",
+      "plexus_cursor_set",
+      "plexus_session_done",
+    ]) {
+      assert.ok(names.has(n), n);
+    }
+    assert.ok(names.has("plexus_job_show"));
+    assert.ok(!names.has("plexus_job_log"));
+    assert.ok(!names.has("plexus_outbox_draft"));
+  });
+
+  test("behaviour:MCP-role-04 a credential with no session lists the credential kind's tools", async (t) => {
+    const names = await listFor(t, { credential: "agent", session: null });
+    assert.ok(names.has("plexus_session_register"));
+    assert.ok(names.has("plexus_role_show"));
+    assert.ok(names.has("plexus_host_status"));
+    assert.ok(names.has("plexus_session_start"));
+    assert.ok(names.has("plexus_job_setSection"));
+    assert.ok(names.has("plexus_state_set"));
+  });
+
+  test("behaviour:MCP-role-05 when the role is unknown the list is the credential kind's", async (t) => {
+    const mcp = await startMcp(t, { env: { PLEXUS_TOKEN: ENV_AGENT } });
+    const names = await toolNames(mcp);
+    assert.ok(names.includes("plexus_state_set"));
+    assert.ok(names.includes("plexus_job_log"));
+  });
+
+  test("behaviour:MCP-role-06 registering sends tools/list_changed", async (t) => {
+    const folders = await createTempFolders(t);
+    await startFakeServer(t, folders.dataDir, {
+      answers: {
+        "host.status": { capabilities: { whoami_env: [] } },
+        "session.register": {
+          session: { host: "orca", host_ref: { id: "ctx_1" } },
+          pid: null,
+          token: "pxa_registered",
+        },
+      },
+    });
+    const mcp = await startMcp(t, { folders, env: {} });
+    await mcp.call("plexus_session_register", { role: "worker" });
+    assert.ok(
+      mcp.unmatched.some(
+        (m) => m.method === "notifications/tools/list_changed",
+      ),
+    );
+  });
+
+  test("behaviour:MCP-role-07 a listed tool is never refused by role at call time", () => {
+    for (const role of ["worker", "job_orchestrator", "orchestrator", "poll"]) {
+      for (const tool of buildTools(LOADED.registry, "agent", role)) {
+        const entry = LOADED.registry.commands.find(
+          (c) => toolName(c.name) === tool.name,
+        );
+        assert.equal(roleRefusal(/** @type {any} */ (entry).name, role), null);
+      }
+    }
+  });
+});
+
 describe("MCP protocol", () => {
   test("plan:RG-3-2 initialize, ping, notifications and bad requests", async (t) => {
     const mcp = await startMcp(t, { env: { PLEXUS_TOKEN: ENV_AGENT } });
@@ -260,7 +375,7 @@ describe("MCP protocol", () => {
     });
     assert.deepEqual(init.result, {
       protocolVersion: "2025-11-25",
-      capabilities: { tools: {} },
+      capabilities: { tools: { listChanged: true } },
       serverInfo: { name: "plexus", version: VERSION },
     });
     mcp.sendRaw(

@@ -111,13 +111,42 @@ export async function runMcp(options = {}) {
 
   const loaded = loadRegistry();
   const api = loaded.registry.api;
-  const tools = buildTools(loaded.registry, kind);
+  // Calls are accepted for every tool of the credential kind; `tools/list`
+  // shows only what the session's role may call (mcp.md T8).
+  const kindTools = buildTools(loaded.registry, kind);
   /** @type {Map<string, import("../../core/registry/load.js").CommandEntry>} */
   const byTool = new Map();
-  const names = new Set(tools.map((x) => x.name));
+  const names = new Set(kindTools.map((x) => x.name));
   for (const entry of loaded.list()) {
     if (names.has(toolName(entry.name)))
       byTool.set(toolName(entry.name), entry);
+  }
+
+  /**
+   * The caller's session role from `auth.whoami`: the role, `null` when the
+   * credential has no session, `undefined` when the server cannot say.
+   * @returns {Promise<string | null | undefined>}
+   */
+  async function sessionRole() {
+    try {
+      const server = await findServer(dataDir, api);
+      if (!server.ok) return undefined;
+      const cred = await chooseToken(ctx, dataDir);
+      const out = await callServer({
+        base: server.base,
+        name: "auth.whoami",
+        read: true,
+        args: {},
+        token: cred.token,
+        client: "mcp",
+      });
+      if (!out.ok) return undefined;
+      const session = /** @type {any} */ (out.result)?.session;
+      if (session === null) return null;
+      return typeof session?.role === "string" ? session.role : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** @param {unknown} msg */
@@ -199,6 +228,7 @@ export async function runMcp(options = {}) {
           pid: typeof r.pid === "number" ? r.pid : null,
           token: r.token,
         });
+        send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
       }
     }
     if (entry.name === "session.done" && cred.cacheFile && !input.session) {
@@ -220,13 +250,15 @@ export async function runMcp(options = {}) {
             typeof params.protocolVersion === "string"
               ? params.protocolVersion
               : DEFAULT_PROTOCOL,
-          capabilities: { tools: {} },
+          capabilities: { tools: { listChanged: true } },
           serverInfo: { name: "plexus", version },
         };
       case "ping":
         return {};
       case "tools/list":
-        return { tools };
+        return {
+          tools: buildTools(loaded.registry, kind, await sessionRole()),
+        };
       case "tools/call": {
         const entry = byTool.get(params.name);
         if (!entry) {

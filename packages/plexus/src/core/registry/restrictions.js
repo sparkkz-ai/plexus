@@ -1,6 +1,11 @@
 // Caller restrictions, step 4 of `invoke` (API README section 2.4).
 
-import { roleRefusal } from "../roles/index.js";
+import {
+  POLL_COMMANDS,
+  REVIEWER_COMMANDS,
+  roleRefusal,
+  SOURCE_COMMANDS,
+} from "../roles/index.js";
 
 /**
  * @typedef {import("./load.js").CommandEntry} CommandEntry
@@ -10,15 +15,6 @@ import { roleRefusal } from "../roles/index.js";
 
 /** Session states whose token is accepted. */
 const ACTIVE = new Set(["starting", "live"]);
-
-/** Non-read commands a poll session may call. */
-const POLL_COMMANDS = new Set(["inbox.add", "cursor.set", "session.done"]);
-
-/** Commands that need a poll session's token from the agent credential. */
-const SOURCE_COMMANDS = new Set(["inbox.add", "cursor.set"]);
-
-/** Non-read commands a reviewer session may call. */
-const REVIEWER_COMMANDS = new Set(["outbox.approve", "outbox.reject"]);
 
 /**
  * Commands that act on the caller's session, with the arg that, when given,
