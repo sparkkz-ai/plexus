@@ -2,7 +2,7 @@
 name: jobs
 description: Create, update, move, park, block or close a Plexus job and keep its card current with section, log and decision commands. Use whenever work starts, changes state, waits on someone, is set aside or finishes, or when asked what is being worked on.
 ---
-A job is one piece of work with a card, `jobs/<id>/job.md`. The card is server-owned: change it only with the commands below, never with file tools.
+A job is one piece of work with a card, `jobs/<id>/job.md`. The card is server-owned (Rules, Zones): change it only with the commands below.
 
 ## Create
 

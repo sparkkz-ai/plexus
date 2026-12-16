@@ -119,7 +119,7 @@ These apply to the core text and must be followed by first-party fragments. Pack
 4. Per-host and per-harness behaviour belongs in that plugin's fragments (section 4), never in core text.
 5. Every skill's `description` says what it does and when to use it, in one or two sentences, so the harness can choose it.
 6. A rule an agent must never break goes in the Rules. Guidance an organisation may change goes in a role, a skill or `core/commands`, which overlays can change.
-7. Budget: all text under `core/` and `plugins/` at most 12,000 words; the text one role reads at start (role, `core/rules`, `core/commands`, and its plugin fragments, excluding skills and profile) at most 2,000 words. The check script measures both.
+7. Budget: all text under `core/` and `plugins/` at most 12,000 words; the text one role reads at start (role, `core/rules`, `core/commands`, and its plugin fragments, excluding skills and profile) at most 2,000 words on each first-party host. The check script measures both and fails when either is over.
 
 ## 4. Plugin fragments
 
