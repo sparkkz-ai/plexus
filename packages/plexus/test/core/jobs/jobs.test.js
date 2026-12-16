@@ -490,6 +490,40 @@ test(
 );
 
 test(
+  "plan:board-show-lean agent board.show has no done cards and no rows unless include_done",
+  OPTS,
+  async (t) => {
+    const h = await openJobsHarness(t);
+    await h.put(
+      "jobs/d1/job.md",
+      cardText({
+        status: "done",
+        title: "Done one",
+        rank: "d",
+        extra: DONE_EXTRA,
+      }),
+    );
+    const full = await h.ok("board.show", {});
+    assert.deepEqual(columnIds(full, "done"), ["job:d1"]);
+    assert.ok(Array.isArray(full.rows));
+    assert.equal(full.done_count, 1);
+
+    for (const who of /** @type {const} */ (["agent", "reviewer"])) {
+      const lean = await h.ok("board.show", {}, who);
+      assert.deepEqual(columnIds(lean, "done"), []);
+      assert.deepEqual(columnIds(lean, "waiting"), ["job:node22"]);
+      assert.equal("rows" in lean, false);
+      assert.equal(lean.done_count, 1);
+    }
+
+    const withDone = await h.ok("board.show", { include_done: true }, "agent");
+    assert.deepEqual(columnIds(withDone, "done"), ["job:d1"]);
+    assert.equal("rows" in withDone, false);
+    assert.equal(withDone.done_count, 1);
+  },
+);
+
+test(
   "plan:BD1-rows board.show returns rows with sections: the default rows, then board.rows, with board.columns left to columns",
   OPTS,
   async (t) => {

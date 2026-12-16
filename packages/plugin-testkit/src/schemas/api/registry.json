@@ -2607,7 +2607,7 @@
    "group": "jobs",
    "cli": "board",
    "positional": [],
-   "summary": "The board and what needs the user: columns and rows (sections of the board settings) with card models in order, needs-you items, backup and storage status, and dashboard contributions.",
+   "summary": "The board and what needs the user: columns and rows (sections of the board settings) with card models in order, needs-you items, backup and storage status, and dashboard contributions. Agent and reviewer credentials get no done cards and no rows unless include_done is true.",
    "effect": "read",
    "transport": [
     "cli",
@@ -2627,6 +2627,10 @@
      "text": {
       "type": "string",
       "description": "Case-insensitive match on title and tile."
+     },
+     "include_done": {
+      "type": "boolean",
+      "description": "Agent and reviewer credentials only: include done cards in the done column. Default false; the user credential always gets them."
      }
     },
     "required": []
@@ -2726,6 +2730,10 @@
         "sections"
        ]
       }
+     },
+     "done_count": {
+      "type": "integer",
+      "description": "Number of done jobs matching the filters, whether or not their cards are listed."
      },
      "needs_you": {
       "type": "array",
@@ -2847,6 +2855,7 @@
     "required": [
      "rev",
      "columns",
+     "done_count",
      "needs_you",
      "backup",
      "storage",
@@ -2857,7 +2866,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "Status columns are todo, active, waiting, parked, done, in that order. Work columns come from config and list cards whose fields match their rules. Cards in a column are in rank order. Archived jobs are not shown. Needs-you items are derived from state on each call: approval (submitted actions with awaiting user), question (messages in the user box after its acknowledged position), failed_delivery, failed_send (failed actions), backup (no backup, or older than backup.warn_after_days), storage (above storage.warn_size_gb), plugin (failed or disabled after crashes), proposal (config proposals in state proposed). An item clears when the state that produced it changes. The filter args apply to columns only. The board has no inbox or reminder column: the dashboard builds those cards from inbox.list and reminder.list. Accepting an inbox item into a status other than todo is inbox.accept followed by job.move.",
+   "notes": "Status columns are todo, active, waiting, parked, done, in that order. Work columns come from config and list cards whose fields match their rules. Cards in a column are in rank order. Archived jobs are not shown. Needs-you items are derived from state on each call: approval (submitted actions with awaiting user), question (messages in the user box after its acknowledged position), failed_delivery, failed_send (failed actions), backup (no backup, or older than backup.warn_after_days), storage (above storage.warn_size_gb), plugin (failed or disabled after crashes), proposal (config proposals in state proposed). An item clears when the state that produced it changes. The filter args apply to columns only. For the agent and reviewer credentials the done column lists no cards and `rows` is omitted, unless `include_done` is true (then the done column lists its cards; `rows` is still omitted); `done_count` always gives the number of done jobs. The user credential (dashboard, tray, CLI as the user) always gets done cards and `rows`. The board has no inbox or reminder column: the dashboard builds those cards from inbox.list and reminder.list. Accepting an inbox item into a status other than todo is inbox.accept followed by job.move.",
    "example": {
     "input": {
      "label": "project:build"
@@ -2892,6 +2901,7 @@
        ]
       }
      ],
+     "done_count": 0,
      "needs_you": [
       {
        "kind": "approval",

@@ -68,6 +68,8 @@ Each row bar shows the row title and the number of cards in it, and toggles the 
 
 The first row's bar also shows the **integration health**: one entry per integration plugin, `<plugin>: <last poll exit> <hh:mm>` (for example `github: ok 10:42`), from `plugin.list` and `schedule.list` (`poll:<plugin>`); `<plugin>: disabled` or `: failed` for a plugin in that state. A failed poll shows its error (`last_error`, else `last_reason`) after the entry and as its tooltip, in `--px-warn`. A job that has a live `job_orchestrator` session (`session.list {state: [live]}`) carries the tag "Job orchestrator" and an accent outline on its tile. A job with a live worker session of a run whose `mode` is `interactive` or `yolo` (`run.list {status: [running]}`, matched to the live sessions by job and run) carries the tag "Interactive" or "Yolo" beside it; the Yolo tag and tile outline are in `--px-warn` because the session's outward actions bypass the outbox. The page refreshes the tags on `session.*` and `run.*` events. The page refreshes both on `session.*`, `schedule.run` and `plugin.state` events.
 
+The page, as the user credential, always receives done cards and `rows`. Agent and reviewer credentials receive neither by default (api `commands/jobs.md`, `board.show`), so a page never draws from that form.
+
 `board.show` still returns the legacy `columns` (status columns and the `board.columns` work columns, §1.3); the page draws `rows`. A server that returns no `rows` is drawn as Incoming (work columns), In progress (Active, Waiting), To do (To do, Parked) and Done.
 
 #### 1.2.1 The For your attention row
