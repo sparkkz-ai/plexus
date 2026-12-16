@@ -2,6 +2,7 @@
 // redaction of known secret values in logs (data README 2.3).
 
 export {
+  createRunProcess,
   keychainBackend,
   RUN_TIMEOUT_MS,
   runProcess,

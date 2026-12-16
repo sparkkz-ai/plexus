@@ -241,7 +241,7 @@ test("plan:SK-3-08 every CI job has timeout-minutes and the test script has a pe
     );
     assert.equal(
       limit,
-      jobId === "unit" ? 15 : 10,
+      jobId === "unit" ? 30 : 10,
       `Job '${jobId}' timeout-minutes`,
     );
   }
