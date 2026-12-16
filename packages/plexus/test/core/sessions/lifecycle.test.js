@@ -11,7 +11,7 @@ import {
   createSessionReconciler,
   createWorktreeSweep,
 } from "../../../src/core/sessions/index.js";
-import { commitFile, initGitRepo, runGit } from "../../helpers/git.js";
+import { runGit } from "../../helpers/git.js";
 import { OPTS, openSessionsHarness } from "./harness.js";
 
 const HOUR = 3600000;
@@ -323,9 +323,10 @@ test(
 async function plexusWorktree(h) {
   const repo = path.resolve(h.w.dataDir, "..", "repo");
   await fs.mkdir(repo, { recursive: true });
-  await initGitRepo(repo);
-  await commitFile(repo, "README.md", "hello\n", "init");
-  await runGit(repo, ["branch", "feature/node22"]);
+  // Few git calls: each is a process spawn, and on Windows each costs about a
+  // second under load. `runGit` supplies the identity, so no `git config`.
+  await runGit(repo, ["init", "--initial-branch", "main"]);
+  await runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
   h.host.worktreeRefs = true;
   const w = await worker(h, {
     kind: "new_worktree",
@@ -335,7 +336,7 @@ async function plexusWorktree(h) {
   });
   const wt = /** @type {string} */ (w.session.host_ref.worktree);
   await fs.mkdir(path.dirname(wt), { recursive: true });
-  await runGit(repo, ["worktree", "add", wt, "feature/node22"]);
+  await runGit(repo, ["worktree", "add", "-b", "feature/node22", wt]);
   return { ...w, repo, wt };
 }
 
@@ -361,7 +362,7 @@ test(
  */
 async function squashedWorktree(h, { pr = true, job = "node22" } = {}) {
   const w = await plexusWorktree(h);
-  await commitFile(w.wt, "feature.txt", "work\n", "feature work");
+  await runGit(w.wt, ["commit", "--allow-empty", "-m", "feature work"]);
   if (pr) {
     await h.w.state.writeTransaction((/** @type {any} */ tx) => {
       const at = h.w.clock.nowMs();
@@ -426,24 +427,26 @@ test(
   },
 );
 
-test(
-  "behaviour:RS-25 the sweep removes nothing for an open pull request, an unreachable integration or no pr.create action",
-  OPTS,
-  async (t) => {
-    for (const [pr, label] of /** @type {const} */ ([
-      [true, "open"],
-      [true, null],
-      [false, "merged"],
-    ])) {
+// One test per case: each opens its own harness and real git folders, which
+// together took most of a 60 s budget on a loaded Windows runner.
+for (const [pr, label, what] of /** @type {const} */ ([
+  [true, "open", "an open pull request"],
+  [true, null, "an unreachable integration"],
+  [false, "merged", "no pr.create action"],
+])) {
+  test(
+    `behaviour:RS-25 the sweep removes nothing for ${what}`,
+    OPTS,
+    async (t) => {
       const h = await openSessionsHarness(t, { host: { prLabel: label } });
       const { orch, session } = await squashedWorktree(h, { pr });
       await h.ok("session.release", { session: session.id }, orch.token);
       await sweeper(h)();
       assert.equal(h.plugins.params("release").length, 1, `${pr} ${label}`);
       assert.equal(h.all("SELECT * FROM worktrees")[0].removed_at, null);
-    }
-  },
-);
+    },
+  );
+}
 
 test(
   "behaviour:RS-25 the sweep ignores a pr.create action of another job",
