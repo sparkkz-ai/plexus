@@ -315,12 +315,14 @@ describe("MCP tools by session role", () => {
     assert.ok(!names.has("plexus_outbox_draft"));
   });
 
-  test("behaviour:MCP-role-04 a credential with no session lists reads and session_register", async (t) => {
+  test("behaviour:MCP-role-04 a credential with no session lists the credential kind's tools", async (t) => {
     const names = await listFor(t, { credential: "agent", session: null });
     assert.ok(names.has("plexus_session_register"));
     assert.ok(names.has("plexus_role_show"));
     assert.ok(names.has("plexus_host_status"));
-    assert.ok(!names.has("plexus_job_log"));
+    assert.ok(names.has("plexus_session_start"));
+    assert.ok(names.has("plexus_job_setSection"));
+    assert.ok(names.has("plexus_state_set"));
   });
 
   test("behaviour:MCP-role-05 when the role is unknown the list is the credential kind's", async (t) => {

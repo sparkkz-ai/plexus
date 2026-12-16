@@ -72,9 +72,10 @@ function toolOf(registry, entry) {
 /**
  * T1, T8: one tool per command with `mcp` in `transport` and the credential
  * kind in `callers`, narrowed by the session role when it is known.
- * `role` is a session role, `null` for a credential with no session (reads and
- * `session.register` only), or `undefined` when it could not be found out
- * (the list for the credential kind).
+ * `role` is a session role. `null` (a credential with no session) and
+ * `undefined` (not found out) give the list for the credential kind: a session
+ * registered by the CLI sends no `tools/list_changed`, so a short list would
+ * stay.
  * @param {Registry} registry
  * @param {"agent" | "reviewer"} kind
  * @param {string | null} [role]
@@ -86,10 +87,7 @@ export function buildTools(registry, kind, role) {
       (c) =>
         c.transport.includes("mcp") &&
         (c.callers ?? registry.effects[c.effect] ?? []).includes(kind) &&
-        (role === undefined ||
-          (role === null
-            ? c.effect === "read" || c.name === "session.register"
-            : roleMayCall(c, role))),
+        (role == null || roleMayCall(c, role)),
     )
     .map((c) => toolOf(registry, c));
 }
