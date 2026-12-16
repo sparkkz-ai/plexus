@@ -70,10 +70,11 @@ export function tileRows(card, nowMs) {
     items.length > MAX_CHIPS
       ? [...items.slice(0, MAX_CHIPS), `+${items.length - MAX_CHIPS}`]
       : items;
-  const tile = String(card.tile ?? "");
+  // Status is the current-state line; the Card line shows only without it.
+  const tile = card.status_line ? "" : String(card.tile ?? "");
   const text =
     tile ||
-    (card.status === "waiting" && card.waiting_on
+    (!card.status_line && card.status === "waiting" && card.waiting_on
       ? `Waiting on ${card.waiting_on}`
       : null);
   return {
