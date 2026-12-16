@@ -11,6 +11,7 @@ const spec = process.argv[2] ?? dirname(unit);
 const registry = JSON.parse(readFileSync(join(spec, 'api', 'registry.json'), 'utf8'));
 const ROLES = ['orchestrator', 'job_orchestrator', 'worker', 'reviewer', 'poll'];
 const BUDGET = 12000;
+const ROLE_BUDGET = 2000;
 const errors = [];
 const err = (f, m) => errors.push(`${relative(unit, f)}: ${m}`);
 
@@ -117,7 +118,11 @@ const forRole = (role, host) => fragments
   .reduce((n, f) => n + words(docs[f].body), words(docs[join(unit, 'core/roles', role + '.md')].body));
 console.log(`shipped words: ${total} of ${BUDGET}`);
 for (const host of ['orca', 'claude-code']) {
-  console.log(`start text on ${host}: ` + ROLES.map(r => `${r} ${forRole(r, host)}`).join(', '));
+  const counts = ROLES.map(r => [r, forRole(r, host)]);
+  console.log(`start text on ${host}: ` + counts.map(([r, n]) => `${r} ${n}`).join(', '));
+  for (const [r, n] of counts) {
+    if (n > ROLE_BUDGET) errors.push(`start text of ${r} on ${host} is ${n} words; budget ${ROLE_BUDGET}`);
+  }
 }
 if (errors.length) { console.log(errors.join('\n')); process.exit(1); }
 console.log('instructions: ok');

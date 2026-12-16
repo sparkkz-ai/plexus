@@ -14,7 +14,7 @@ Decide once:
 - Approve: `outbox.approve <id> --content-sha256 <hash>`, with the hash `outbox.show` returned. Add `--note` when a short reason helps the drafter.
 - Reject: `outbox.reject <id> --note "<what is wrong and what would fix it>"`.
 
-Reject when you are unsure. A rejection costs a redraft; a wrong approval cannot be undone.
+Reject when you are unsure.
 
 ## Finish
 

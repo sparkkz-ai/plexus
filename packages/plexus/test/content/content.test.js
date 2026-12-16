@@ -280,6 +280,42 @@ test("plan:CT-1-check check-instructions.mjs passes on content/ and the plugin f
   assert.match(stdout, /instructions: ok/);
 });
 
+test("plan:CT-1-role-budget check-instructions.mjs fails when one role's start text is over 2,000 words", async (t) => {
+  const { rootDir } = await createTempFolders(t);
+  const unit = path.join(rootDir, "instructions");
+  await fs.mkdir(path.join(unit, "tools"), { recursive: true });
+  await fs.copyFile(
+    path.join(SOURCE, "tools", "check-instructions.mjs"),
+    path.join(unit, "tools", "check-instructions.mjs"),
+  );
+  await copyTree(
+    CONTENT,
+    path.join(unit, "core"),
+    (rel) => !rel.startsWith("eval/") && rel !== "plexus-extension.yaml",
+  );
+  for (const id of FIRST_PARTY) {
+    await copyTree(
+      path.join(PLUGINS, id, "fragments"),
+      path.join(unit, "plugins", id, "fragments"),
+    );
+  }
+  const role = path.join(unit, "core", "roles", "reviewer.md");
+  await fs.appendFile(role, `\n${"word ".repeat(2000)}\n`);
+  const failed = await run(process.execPath, [
+    path.join(unit, "tools", "check-instructions.mjs"),
+    SPEC,
+  ]).then(
+    () => null,
+    (/** @type {{ code: number, stdout: string }} */ e) => e,
+  );
+  assert.ok(failed, "the check exits non-zero");
+  assert.equal(failed.code, 1);
+  assert.match(
+    failed.stdout,
+    /start text of reviewer on orca is \d+ words; budget 2000/,
+  );
+});
+
 test("plan:CT-1-templates every template validates as its document kind", async (t) => {
   await t.test("job card, filled by the server", async () => {
     const text = await template("job-card");
