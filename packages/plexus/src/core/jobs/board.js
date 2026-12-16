@@ -82,7 +82,10 @@ function meta(deps, key) {
  * @returns {Handler}
  */
 export function boardShow(deps) {
-  return async (args) => {
+  return async (args, ctx) => {
+    // Agent and reviewer credentials get a lean board: no done cards (their
+    // count is `done_count`) and no `rows`, unless `include_done` is true.
+    const lean = ctx.caller.credential !== "user";
     const settings = settingsOf(deps);
     const tz = timezoneOf(deps);
     const now = deps.clock.nowMs();
@@ -111,6 +114,12 @@ export function boardShow(deps) {
             card.tile.toLowerCase().includes(text)),
       );
 
+    const doneCount = cards.filter((card) => card.status === "done").length;
+    const shown =
+      lean && args.include_done !== true
+        ? cards.filter((card) => card.status !== "done")
+        : cards;
+
     const lastBackup = metaTime(meta(deps, "last_backup_at"));
     const warnDays = settings.backup?.warn_after_days ?? 7;
     const backup = {
@@ -131,8 +140,9 @@ export function boardShow(deps) {
 
     return {
       rev: deps.state.storeRev(),
-      columns: buildColumns(cards, settings.board?.columns ?? []),
-      rows: buildRows(cards, settings.board?.rows),
+      columns: buildColumns(shown, settings.board?.columns ?? []),
+      ...(lean ? {} : { rows: buildRows(cards, settings.board?.rows) }),
+      done_count: doneCount,
       needs_you: deriveNeedsYou(deps, actions, backup, storage),
       backup,
       storage,
