@@ -233,6 +233,7 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     "skills/jobs",
     "skills/runs",
     "skills/send",
+    "skills/ci",
     "skills/inbox",
     "skills/propose",
     "skills/extend",

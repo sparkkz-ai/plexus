@@ -12,7 +12,7 @@ This unit is the text agents are given: the shared Rules, the five role texts, t
 | `core/fragments/rules.md` | The Rules, shared by every role. Protected |
 | `core/fragments/commands.md` | How to call commands and read errors, for every role |
 | `core/roles/<role>.md` | Role text for `orchestrator`, `job_orchestrator`, `worker`, `reviewer`, `poll` |
-| `core/skills/<name>/SKILL.md` | Core skills: `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward`, `takeover`, `status` |
+| `core/skills/<name>/SKILL.md` | Core skills: `jobs`, `runs`, `send`, `ci`, `inbox`, `propose`, `extend`, `review-outward`, `takeover`, `status` |
 | `core/job-types/<name>.yaml` | Core job types besides the built-in `task`: `ticket`, `fyi`, `alert`, `review` (2.6) |
 | `core/templates/*.md` | Job card, brief, report, charter, journal entry, proposal reason, start prompts, yolo environment |
 | `plugins/<plugin id>/fragments/*.md` | Fragments the first-party host and runtime plugins contribute |
@@ -74,7 +74,7 @@ Consequences under rules L1 to L6 of `plugin/layers.md` section 3:
 The core ships its manifest as `plexus-extension.yaml` at the root of the core content folder (`content/` in the `plexus` package; `core/` in this unit), with `id: core`, `version` equal to the `plexus` package version and `requires: {plexus: "*"}` (the schema requires both; the core always matches its own server). Besides `protected`, it lists:
 
 ```yaml
-skills: [skills/jobs, skills/runs, skills/send, skills/inbox, skills/propose, skills/extend, skills/review-outward, skills/takeover, skills/status]
+skills: [skills/jobs, skills/runs, skills/send, skills/ci, skills/inbox, skills/propose, skills/extend, skills/review-outward, skills/takeover, skills/status]
 job_types: [job-types/ticket.yaml, job-types/fyi.yaml, job-types/alert.yaml, job-types/review.yaml]
 fragments:
   - {file: fragments/rules.md, roles: [orchestrator, job_orchestrator, worker, reviewer, poll]}
@@ -147,7 +147,7 @@ A third-party host or runtime plugin must contribute fragments covering the same
 | IT3 | Command conventions are a separate, unprotected core fragment `core/commands`. | They are guidance an organisation may adapt; the Rules stay short. |
 | IT4 | Assembly order: Rules, role, fragments, profile, playbook and charter, footer (2.2). | Behaviour `roles.md` gives the order; this fixes the headings and the fragment order within it. |
 | IT5 | Templates are core-only, not a layer kind. | Their formats are fixed by the data spec; the skills that describe filling them are overlayable. |
-| IT6 | Core skills: `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward`, `takeover`, `status`. `review-outward` is the default reviewer skill; `takeover` is user-invoked only; `status` is the coordinators' answer to a question about the state of the jobs. | One skill per task an agent loads on demand; `send` is the name the design uses; `review-outward` is the name the UX and API examples use. |
+| IT6 | Core skills: `jobs`, `runs`, `send`, `ci`, `inbox`, `propose`, `extend`, `review-outward`, `takeover`, `status`. `review-outward` is the default reviewer skill; `takeover` is user-invoked only; `status` is the coordinators' answer to a question about the state of the jobs. | One skill per task an agent loads on demand; `send` is the name the design uses; `review-outward` is the name the UX and API examples use. |
 | IT7 | `{{…}}` marks server-filled values; `<…>` marks agent-written text. | Agents must not leave server placeholders in documents; the two forms are distinguishable by a check. |
 | IT8 | A worker asks questions through `mail.send` to the `report_to` that `auth.whoami` returns. | The worker footer does not carry `report_to`; `auth.whoami` returns the Session with it. |
 | IT9 | A hand-started coordinator runs `session.register` once from its own shell and does not export or repeat the token; the CLI's session token cache supplies it to later CLI and MCP calls (API `cli.md` section 2). | Agent shells on both v1 hosts do not keep environment variables between commands, and the token must stay out of the transcript. |
@@ -161,7 +161,7 @@ A third-party host or runtime plugin must contribute fragments covering the same
 
 | Name | Meaning |
 |---|---|
-| Skill names `jobs`, `runs`, `send`, `inbox`, `propose`, `extend`, `review-outward`, `takeover`, `status` | Core skills |
+| Skill names `jobs`, `runs`, `send`, `ci`, `inbox`, `propose`, `extend`, `review-outward`, `takeover`, `status` | Core skills |
 | Files `core/job-types/ticket.yaml`, `fyi.yaml`, `alert.yaml`, `review.yaml`; manifest key `job_types` | Core job types |
 | Fragment ids `core/rules`, `core/commands` | Core fragments |
 | Fragment ids `host-orca/coordinator`, `host-orca/worker`, `host-claude-code/coordinator`, `host-claude-code/worker`, `runtime-claude-code/runtime` | First-party plugin fragments |

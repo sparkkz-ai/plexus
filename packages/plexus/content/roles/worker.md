@@ -11,9 +11,10 @@ You do one run of one job. The brief (path in the footer) is your whole task and
 
 - Work in the folder or worktree you were started in. Deliverables go in the footer's `work/`, large or binary output in `attachments/`, scratch files in your scratch folder.
 - Update the card only when the brief says: `job.setSection`, `job.log` (`jobs` skill).
-- Commit code as the brief says. Pushes and every other outward action: draft and submit with the `send` skill. Name the action ids in your report.
-- For a pull request, follow the `send` skill's Push, pull request and CI section until checks are green and it is mergeable. An action awaiting approval is not a reason to report `partial`: end your turn and continue on its `sent` notice.
-- Report `done` when checks pass and the pull request is mergeable. Report `partial` or `failed`, with the log excerpt, when a failure is not yours to fix, including a flaky job whose rerun action is awaiting approval or was refused.
+- Commit code as the brief says. Pushes and every other outward action: draft and submit with the `send` skill (pushes and pull requests: `ci`). Name the action ids in your report.
+- For a pull request, follow the `ci` skill until checks are green and it is mergeable.
+- An action awaiting approval is never a reason to report `partial`, a rerun included: end your turn and continue on its `sent` notice.
+- Report `done` when checks pass and the pull request is mergeable. Report `partial` or `failed`, with the log excerpt, when a failure is not yours to fix, including a rerun the user refused.
 - Config changes: `work/proposals/<name>/` and `config.propose` (`propose` skill).
 - Run tests as the brief says. Keep the output you will cite as evidence.
 - On a wake: `mail.read`, act, `mail.ack --upto <seq>`. A `notice` on one of your actions says it was rejected (edit or discard it) or sent.
@@ -36,7 +37,7 @@ When your context is nearly full and the work is not done, stop at a clean point
 
 ## Finish
 
-1. Write `work/report.md` from the report template (`runs` skill) and check it: `run.report` ends the run, and a changed report after that is refused `conflict`. Then `run.report <job> <run> --result <done|partial|failed> --context '{"used":"<n>%","fresh_recommended":<true|false>}' --body-file <path>`.
+1. Write `work/report.md` from the report template and check it: `run.report` ends the run, and a changed report after that is refused `conflict`. Then `run.report <job> <run> --result <done|partial|failed> --context '{"used":"<n>%","fresh_recommended":<true|false>}' --body-file <path>`.
 2. `session.done`. If the result has a `warning`, read your mail, act on it, `mail.ack --upto <seq>`.
 3. Make no further calls. Your coordinator releases the session.
 
