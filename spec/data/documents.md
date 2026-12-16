@@ -131,7 +131,7 @@ Canonical order and modes:
 
 | # | Name | Mode | Content |
 |---|---|---|---|
-| 1 | Card | replace | One line shown on the tile. |
+| 1 | Card | replace | Optional one line shown on the tile only when the Summary has no `Status:` line; Summary `Status` and `Next` are the current-state record. |
 | 2 | Summary | replace | What the job is and its scope. It may hold the lines `Status: <text>` and `Next: <text>` (the first line of each, one line each); the tile shows them (3.5). |
 | 3 | Where I am | replace | Current state in prose. |
 | 4 | Next steps | replace | Free Markdown, usually a list. |

@@ -68,6 +68,8 @@ Each row bar shows the row title and the number of cards in it, and toggles the 
 
 The first row's bar also shows the **integration health**: one entry per integration plugin, `<plugin>: <last poll exit> <hh:mm>` (for example `github: ok 10:42`), from `plugin.list` and `schedule.list` (`poll:<plugin>`); `<plugin>: disabled` or `: failed` for a plugin in that state. A failed poll shows its error (`last_error`, else `last_reason`) after the entry and as its tooltip, in `--px-warn`. A job that has a live `job_orchestrator` session (`session.list {state: [live]}`) carries the tag "Job orchestrator" and an accent outline on its tile. A job with a live worker session of a run whose `mode` is `interactive` or `yolo` (`run.list {status: [running]}`, matched to the live sessions by job and run) carries the tag "Interactive" or "Yolo" beside it; the Yolo tag and tile outline are in `--px-warn` because the session's outward actions bypass the outbox. The page refreshes the tags on `session.*` and `run.*` events. The page refreshes both on `session.*`, `schedule.run` and `plugin.state` events.
 
+The page, as the user credential, always receives done cards and `rows`. Agent and reviewer credentials receive neither by default (api `commands/jobs.md`, `board.show`), so a page never draws from that form.
+
 `board.show` still returns the legacy `columns` (status columns and the `board.columns` work columns, §1.3); the page draws `rows`. A server that returns no `rows` is drawn as Incoming (work columns), In progress (Active, Waiting), To do (To do, Parked) and Done.
 
 #### 1.2.1 The For your attention row
@@ -254,7 +256,7 @@ The server builds one card model per job in `board.show`. The schema is `schemas
 | `kind` | string | `job:<type>`, `inbox:<system>`, `action:<integration>` or `reminder` (and `ref:<system>/<kind>` for ref chips). A card renderer matches on it. |
 | `id` | string | `job:<id>`, `inbox:<id>`, `action:<id>` or `reminder:<id>` |
 | `title` | string | Job title; item title; action summary; reminder text |
-| `tile` | string | One-line tile text: the first line of the job card's `## Card` section |
+| `tile` | string | One-line tile text: the first line of the job card's `## Card` section (optional; empty when the section is empty or absent). The tile shows it only when the card has no `status_line` (§3.1) |
 | `status` | string or null | Job status, inbox status or action state |
 | `outcome` | string or null | `completed`, `cancelled` or `dismissed` for a done job; else null |
 | `waiting_on` | string or null | What a waiting job waits on; else null |
@@ -301,7 +303,7 @@ Fields the table does not settle for each source:
 | 2 | `title`, bold | 2 lines, ellipsis |
 | 3, 4 | `status_line` as "Status: …" and `next_line` as "Next: …", when present | 1 line each, ellipsis; the whole text is the tooltip |
 | 5 | Job id (or short id); the status as a small outlined pill with a dot in the status colour (job cards only); chips: the project name, the job type from `kind` (omitted for `task`), the id of the first ref with role `primary`, then one chip per other ref; the time since `updated` ("3h"). A done job also shows `✓` for `completed`, `✕` for `cancelled` or `⊘` for `dismissed` (its accessible label is the outcome) | 1 line, wrapping; at most 4 chips, then `+n`; chips never shrink |
-| 6 | `tile`; for a waiting job with an empty `tile`, "Waiting on " + `waiting_on`; omitted when both are empty | 3 lines, ellipsis |
+| 6 | `tile`; for a waiting job with an empty `tile`, "Waiting on " + `waiting_on`; omitted when both are empty, and omitted when the card has a `status_line` (the Status row 3 is then the job's current state and the Card line is not shown) | 3 lines, ellipsis |
 
 - The `⋯` menu button sits on the job tile (§1.4.1); it is not part of the rows above.
 - A card with `pending` has a dashed border and its title in `--px-muted`; it can still be opened and dragged.

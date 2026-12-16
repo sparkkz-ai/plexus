@@ -304,3 +304,23 @@ test("plan:UI6-status tile rows carry the Status and Next lines when the card ha
   assert.equal(none.statusLine, null);
   assert.equal(none.nextLine, null);
 });
+
+test("plan:iter-card-status-next tile text: Card shows only without a Status line; Status replaces it", () => {
+  const withCard = tileRows(card({ tile: "old card line" }), NOW);
+  assert.equal(withCard.text, "old card line");
+  const both = tileRows(
+    card({ tile: "old card line", status_line: "design PR open" }),
+    NOW,
+  );
+  assert.equal(both.text, null);
+  assert.equal(both.statusLine, "design PR open");
+  const waiting = tileRows(
+    card({
+      status: "waiting",
+      waiting_on: "CI",
+      status_line: "design PR open",
+    }),
+    NOW,
+  );
+  assert.equal(waiting.text, null);
+});
