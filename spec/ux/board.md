@@ -254,7 +254,7 @@ The server builds one card model per job in `board.show`. The schema is `schemas
 | `kind` | string | `job:<type>`, `inbox:<system>`, `action:<integration>` or `reminder` (and `ref:<system>/<kind>` for ref chips). A card renderer matches on it. |
 | `id` | string | `job:<id>`, `inbox:<id>`, `action:<id>` or `reminder:<id>` |
 | `title` | string | Job title; item title; action summary; reminder text |
-| `tile` | string | One-line tile text: the first line of the job card's `## Card` section |
+| `tile` | string | One-line tile text: the first line of the job card's `## Card` section (optional; empty when the section is empty or absent). The tile shows it only when the card has no `status_line` (§3.1) |
 | `status` | string or null | Job status, inbox status or action state |
 | `outcome` | string or null | `completed`, `cancelled` or `dismissed` for a done job; else null |
 | `waiting_on` | string or null | What a waiting job waits on; else null |
@@ -301,7 +301,7 @@ Fields the table does not settle for each source:
 | 2 | `title`, bold | 2 lines, ellipsis |
 | 3, 4 | `status_line` as "Status: …" and `next_line` as "Next: …", when present | 1 line each, ellipsis; the whole text is the tooltip |
 | 5 | Job id (or short id); the status as a small outlined pill with a dot in the status colour (job cards only); chips: the project name, the job type from `kind` (omitted for `task`), the id of the first ref with role `primary`, then one chip per other ref; the time since `updated` ("3h"). A done job also shows `✓` for `completed`, `✕` for `cancelled` or `⊘` for `dismissed` (its accessible label is the outcome) | 1 line, wrapping; at most 4 chips, then `+n`; chips never shrink |
-| 6 | `tile`; for a waiting job with an empty `tile`, "Waiting on " + `waiting_on`; omitted when both are empty | 3 lines, ellipsis |
+| 6 | `tile`; for a waiting job with an empty `tile`, "Waiting on " + `waiting_on`; omitted when both are empty, and omitted when the card has a `status_line` (the Status row 3 is then the job's current state and the Card line is not shown) | 3 lines, ellipsis |
 
 - The `⋯` menu button sits on the job tile (§1.4.1); it is not part of the rows above.
 - A card with `pending` has a dashed border and its title in `--px-muted`; it can still be opened and dragged.

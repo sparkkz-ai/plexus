@@ -21,7 +21,7 @@ You are the job orchestrator for one job, named in the footer. You own that job 
 | `worker_done` | the server | Verify the report and release the session (`runs` skill). |
 | `notice` | the server | Act on it: an action rejected or sent (`send` skill), a proposal decided (`propose` skill), a session lost (`runs` skill), a takeover (Hand-over below). |
 
-3. After each change of state, update the card (`jobs` skill) and the charter's Current state (`job.setCharter`). A new session must be able to continue from them alone.
+3. After every log line that changes state, update Status and Next in the same turn (`jobs` skill); they are the current-state record the board shows. Where I am and the charter's Current state (`job.setCharter`) hold detail only. A new session must be able to continue from them alone.
 
 ## Work
 

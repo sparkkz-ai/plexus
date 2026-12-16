@@ -16,16 +16,16 @@ A job is one piece of work with a card, `jobs/<id>/job.md`. The card is server-o
 
 | Section | Command | Content |
 |---|---|---|
-| Card | `job.setSection <id> Card --text "<one line>"` | One line, at most 160 characters: the state a glance needs. |
+| Card | `job.setSection <id> Card --text "<one line>"` | Optional. One line, at most 160 characters. The tile shows it only while Status is empty; leave it empty and use Status. |
 | Summary | `job.setSection <id> Summary --text-file <f>` | What the job is and its scope. Change it when the scope changes. |
-| Where I am | `job.setSection <id> "Where I am" --text-file <f>` | Current state in prose: what is done, what is running, what is blocked. |
+| Where I am | `job.setSection <id> "Where I am" --text-file <f>` | Detail behind Status: what is done, what is running, what is blocked. Not the headline. |
 | Next steps | `job.setSection <id> "Next steps" --text-file <f>` | A short list, first step first. |
 | Status | `job.setSection <id> Status --text "<line>"` | One plain line of the Summary (`Status: …`): where the job is now, or the last thing done. Empty text removes it. |
 | Next | `job.setSection <id> Next --text "<line>"` | One plain line of the Summary (`Next: …`): what happens next. Empty text removes it. |
 | Decisions | `job.decide <id> --text "<decision>. Reason: <reason>"` | One line each. The server adds the date. |
 | Log | `job.log <id> --text "<event>"` | One line each, at most 300 characters. The server adds the time. |
 
-- The board tile shows Status and Next under the title. Keep them current whenever the job changes, especially tickets and tasks. The rest of the Summary stays.
+- Status and Next are the one current-state record; the board tile and `board.show` show them. After every log line that changes state, update Status and Next in the same turn. The rest of the Summary stays.
 - Update Where I am and Next steps whenever they stop being true, not at the end of the session. A new session must be able to continue from the card alone.
 - Job type sections appear after Next steps; `jobType.list` gives their mode (replace or append).
 - Sessions and Log are rendered by the server.
