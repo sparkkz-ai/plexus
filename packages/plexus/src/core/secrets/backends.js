@@ -39,8 +39,28 @@ export function refused() {
   );
 }
 
+/**
+ * A runner that kills a call after `timeoutMs`.
+ * @param {number} timeoutMs
+ * @returns {Run}
+ */
+export function createRunProcess(timeoutMs) {
+  return (file, args, opts = {}) =>
+    spawnWithTimeout(file, args, opts, timeoutMs);
+}
+
 /** @type {Run} */
 export function runProcess(file, args, opts = {}) {
+  return spawnWithTimeout(file, args, opts, RUN_TIMEOUT_MS);
+}
+
+/**
+ * @param {string} file @param {string[]} args
+ * @param {{ input?: string, env?: Record<string, string | undefined> }} opts
+ * @param {number} timeoutMs
+ * @returns {Promise<RunResult>}
+ */
+function spawnWithTimeout(file, args, opts, timeoutMs) {
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, {
       env: opts.env,
@@ -50,7 +70,7 @@ export function runProcess(file, args, opts = {}) {
     let stdout = "";
     let stderr = "";
     let settled = false;
-    const timer = setTimeout(() => child.kill(), RUN_TIMEOUT_MS);
+    const timer = setTimeout(() => child.kill(), timeoutMs);
     child.stdout.setEncoding("utf8").on("data", (d) => {
       stdout += d;
     });

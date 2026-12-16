@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createRedactor,
+  createRunProcess,
   createSecretStore,
   envName,
   knownSecrets,
@@ -28,6 +29,9 @@ const PLATFORMS = ["darwin", "win32", "linux"];
 const USER_VALUE = `pxu_${"Ab0-_".repeat(8)}xyz`;
 const MULTI_VALUE = "-----BEGIN KEY-----\nline 2 é 🙂\r\n\tend ";
 const BIG_VALUE = "🙂".repeat(16384);
+const REAL_STORE_CALL_MS = 90000;
+/** The contract makes about 30 store calls; Windows runs each in its own PowerShell. */
+const REAL_STORE_OPTS = { timeout: 240000 };
 
 /**
  * A store on `platform` over the process runner double.
@@ -60,9 +64,13 @@ function encodings(value) {
  */
 async function backendContract(t, platform) {
   const service = `plexus-test-${process.pid}-${platform}`;
+  // Each call starts a PowerShell that compiles P/Invoke code. On a busy CI
+  // runner the first call can pass the 20 s production limit and read as a
+  // refusing store, so the real-store contract allows a call 90 s.
   const store = createSecretStore({
     platform,
     service,
+    run: createRunProcess(REAL_STORE_CALL_MS),
     redactor: createRedactor(),
   });
   const accounts = [
@@ -122,21 +130,21 @@ async function backendContract(t, platform) {
 onlyOn(
   "darwin",
   "plan:SV-3-1 keychain backend contract on the login keychain",
-  OPTS,
+  REAL_STORE_OPTS,
   (t) => backendContract(t, "darwin"),
 );
 
 onlyOn(
   "win32",
   "plan:SV-3-2 wincred backend contract on Credential Manager",
-  OPTS,
+  REAL_STORE_OPTS,
   (t) => backendContract(t, "win32"),
 );
 
 onlyOn(
   "linux",
   "plan:SV-3-3 secret-service backend contract, skipped where the store is absent",
-  OPTS,
+  REAL_STORE_OPTS,
   (t) => backendContract(t, "linux"),
 );
 
