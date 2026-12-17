@@ -138,7 +138,11 @@ export async function validateManifest(pkgDir, options) {
     for (const e of schema.errors) {
       if (seen.has(e.pointer)) continue;
       seen.add(e.pointer);
-      const rule = /^\/fragments\/\d+\/roles/.test(e.pointer) ? "M7" : "M1";
+      const rule = /^\/fragments\/\d+\/(?:roles|job_types|modes)/.test(
+        e.pointer,
+      )
+        ? "M7"
+        : "M1";
       add(rule, `${e.pointer || "/"} ${e.message}`, e.pointer);
     }
     return done();
@@ -290,7 +294,7 @@ export async function validateManifest(pkgDir, options) {
     }
   }
 
-  // M7: fragment files are Markdown (roles were checked by the schema).
+  // M7: fragment files are Markdown (roles, job_types and modes were checked by the schema).
   (manifest.fragments ?? []).forEach((/** @type {any} */ f, i) => {
     if (!/\.md$/i.test(f.file)) {
       add(

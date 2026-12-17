@@ -17,7 +17,7 @@ The config folder is read only to agents. To change it, write the proposed files
 | Path | Holds | Tier |
 |---|---|---|
 | `custom/skills/<name>/SKILL.md` | A skill | custom |
-| `custom/fragments/<name>.md` | Instruction text added to roles; front matter `roles: [...]` | custom |
+| `custom/fragments/<name>.md` | Instruction text added to roles; front matter `roles: [...]`, optional `job_types: [...]` and `modes: [...]` | custom |
 | `custom/overlays/<kind>s/<name>.md` (kind `role`, `skill` or `fragment`) | Section changes to an existing resource | custom |
 | `custom/job-types/<name>.yaml` | A job type | custom |
 | `config/settings.yaml`, `config/profile.md` | Settings; the user's profile, which holds their lasting preferences about how they work | custom |

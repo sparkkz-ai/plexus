@@ -70,7 +70,7 @@ Schema: `schemas/extension-manifest.schema.json`. Unknown top-level fields are i
 | `requires.plexus` | npm semver range | yes | Server versions the package works with |
 | `plugins[]` | list | no | Code entry points (2.3) |
 | `skills[]` | paths | no | Skill folders; each must hold `SKILL.md` whose front matter `name` equals the folder name |
-| `fragments[]` | `{file, roles}` | no | Instruction fragments added to the listed roles' text |
+| `fragments[]` | `{file, roles, job_types?, modes?}` | no | Instruction fragments added to the listed roles' text; `job_types` and `modes` narrow them to sessions whose job type or run mode is listed (instructions README 2.2) |
 | `overlays[]` | paths | no | Overlay files (layers.md 2) |
 | `job_types[]` | paths | no | Job type files |
 | `schedules[]` | list | no | Agent-run sources (2.4) |

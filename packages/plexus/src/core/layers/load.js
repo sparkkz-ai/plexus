@@ -117,6 +117,8 @@ export async function loadLayer(dir) {
     fragments.push({
       stem: stem(p),
       roles: f.roles,
+      ...(f.job_types ? { job_types: f.job_types } : {}),
+      ...(f.modes ? { modes: f.modes } : {}),
       text: await read(p),
       path: p,
     });
@@ -215,7 +217,14 @@ export async function loadUserLayer(configDir) {
       });
       continue;
     }
-    fragments.push({ stem: stem(p), roles: value.roles, text, path: p });
+    fragments.push({
+      stem: stem(p),
+      roles: value.roles,
+      ...(value.job_types ? { job_types: value.job_types } : {}),
+      ...(value.modes ? { modes: value.modes } : {}),
+      text,
+      path: p,
+    });
   }
 
   /** @type {OverlaySource[]} */

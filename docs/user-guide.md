@@ -255,6 +255,8 @@ roles: [orchestrator]
 
 Commit the file in the config folder and run `plexus restart` (instruction text is read when the server starts). Check it with `plexus role orchestrator`, which prints the text the orchestrator receives. Agents can also propose a fragment; you approve the proposal in Settings > Proposals. Which job types exist: `plexus job-type list`.
 
+A fragment can be narrowed with `job_types: [review, ticket]` (the job's type) and `modes: [interactive]` (the run's mode: `standard`, `interactive` or `yolo`). It then loads only for a session whose job and run match; a session with no job or no run does not match a condition that needs one. Conditions combine with `roles` by AND.
+
 ## Settings
 
 The dashboard's Settings screen (the gear) has tabs for Policy (send policy per outlet), Plugins, Credentials, Storage, Backup, Doctor, Board, Proposals and Appearance. The same values are readable from a terminal:

@@ -22,7 +22,7 @@ An extension package is a folder with `plexus-extension.yaml`. Non-code parts ar
 - Work in a folder outside the data and config folders, such as a repository the user names, or in your run's `work/`.
 - Manifest fields: `id`, `version`, `requires.plexus`, and any of `plugins`, `skills`, `fragments`, `overlays`, `job_types`, `schedules`, `dashboard`, `config_schema`, `secrets`, `agent_policy`. Every path is relative and inside the package.
 - A skill folder holds `SKILL.md` with front matter `name` (equal to the folder name) and a `description` that says when to use it.
-- A fragment names the roles it joins: `{file, roles}`. Write it for an agent reader: short imperative rules, host-neutral, model tiers by name (`cheap`, `default`, `deep`).
+- A fragment names the roles it joins: `{file, roles}`. Add `job_types: [...]` or `modes: [...]` (`standard`, `interactive`, `yolo`) to load it only for sessions whose job has one of those types or whose run has one of those modes; omit them to load it for every job and run of those roles. Write it for an agent reader: short imperative rules, host-neutral, model tiers by name (`cheap`, `default`, `deep`).
 - No fragment, overlay or skill may touch the protected Rules or the `send` skill's Approval section. No overlay may target `core/rules`.
 - `agent_policy` rules may only deny or ask. Add one for each write subcommand of a CLI your integration covers, and `{action: {mcp: <server>, tool: <tool>}, effect: deny}` for each write tool of its MCP server (under each name users give the server), so agents use the outbox instead.
 

@@ -42,7 +42,7 @@ The fragments in `plugins/<plugin id>/fragments/` belong to the package of that 
 
 1. The fragment `core/rules`, unchanged.
 2. The role text, after overlays.
-3. Every other fragment whose `roles` includes the role, in resolver order: `core/commands`, then package fragments (first-party plugin packages first, in `plugins:` order, then installed packages in `packages:` order, each in manifest order), then `custom/fragments/` in file name order.
+3. Every other fragment whose conditions match the session, in resolver order. A fragment matches when `roles` includes the role, and, if it has `job_types`, the session's job has one of those types, and, if it has `modes`, the session's run has one of those modes. All present conditions must hold. A session without a job never matches `job_types`, and a session without a run (every role but `worker`) never matches `modes`; a fragment with neither field matches as before. The fragments are: `core/commands`, then package fragments (first-party plugin packages first, in `plugins:` order, then installed packages in `packages:` order, each in manifest order), then `custom/fragments/` in file name order.
 4. The user's profile, `config/profile.md`, under the heading `## Profile`.
 5. With `job`: the job type's playbook under `## Playbook: <type>`, and for `job_orchestrator` the charter's Instructions and Current state under `## Charter`, as `### Instructions` and `### Current state`.
 6. The footer the behaviour spec defines (`behaviour/roles.md`), under `## Session`.

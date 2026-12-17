@@ -201,3 +201,62 @@ test(
     assert.ok(plain.some((l) => /started \(worker, run/.test(String(l))));
   },
 );
+
+test(
+  "behaviour:FRAG-COND-7 role.show loads a fragment with job_types or modes only for a matching job type and run mode",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const core = await loadLayer(CORE);
+    const frag = (
+      /** @type {string} */ stem,
+      /** @type {Record<string, string[]>} */ cond,
+    ) => ({
+      stem,
+      roles: ["worker"],
+      ...cond,
+      text: `## Frag ${stem}\n\nText.\n`,
+      path: `fragments/${stem}.md`,
+    });
+    const pack = {
+      id: "pack-cond",
+      type: /** @type {const} */ ("package"),
+      version: "1.0.0",
+      skills: [],
+      fragments: [
+        frag("type-hit", { job_types: ["task"] }),
+        frag("type-miss", { job_types: ["nonesuch-type"] }),
+        frag("mode-hit", { modes: ["interactive"] }),
+        frag("mode-miss", { modes: ["yolo"] }),
+        frag("plain", {}),
+      ],
+      overlays: [],
+      jobTypes: [],
+    };
+    /** @type {any} */ (h.sessions).instructions = {
+      resolution: resolveLayers([core, pack]),
+      core,
+      configDir: h.w.configDir,
+    };
+    const { run } = await h.ok("run.create", {
+      job: "node22",
+      brief: BRIEF,
+      mode: "interactive",
+    });
+    const shown = await h.ok("role.show", {
+      role: "worker",
+      job: "node22",
+      run,
+    });
+    const heads = [...shown.text.matchAll(/^## Frag (\S+)$/gm)].map(
+      (m) => m[1],
+    );
+    assert.deepEqual(heads, ["type-hit", "mode-hit", "plain"]);
+    // Without a job or run, only the unconditioned fragment loads.
+    const bare = await h.ok("role.show", { role: "worker" });
+    assert.deepEqual(
+      [...bare.text.matchAll(/^## Frag (\S+)$/gm)].map((m) => m[1]),
+      ["plain"],
+    );
+  },
+);
