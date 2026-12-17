@@ -15,9 +15,8 @@ export const LABEL = "plexus.tray";
 const xml = (s) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** @param {string} homedir */
-export const defaultApp = (homedir) =>
-  path.join(homedir, "Applications", "PlexusV1.app");
+/** The dmg's drag target. */
+export const defaultApp = () => "/Applications/Plexus.app";
 
 /**
  * @param {string} template
@@ -39,7 +38,7 @@ export async function install(o = {}) {
   );
   const plist = path.join(homedir, "Library", "LaunchAgents", `${LABEL}.plist`);
   await mkdir(path.dirname(plist), { recursive: true });
-  await writeFile(plist, renderPlist(template, o.app ?? defaultApp(homedir)));
+  await writeFile(plist, renderPlist(template, o.app ?? defaultApp()));
   const run = promisify(execFile);
   // Not loaded yet on a first install: bootout then fails, which is fine.
   await run("launchctl", ["bootout", `gui/${uid}/${LABEL}`]).catch(() => {});

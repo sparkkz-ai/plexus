@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { renderPlist } from "../../launchd/install.mjs";
+import { defaultApp, renderPlist } from "../../launchd/install.mjs";
 
 test("ux:UX-tray-16 the plist runs the app's own executable, restarts on a non-zero exit only, throttled to 30 s", async () => {
   const template = await readFile(
@@ -13,11 +13,11 @@ test("ux:UX-tray-16 the plist runs the app's own executable, restarts on a non-z
     ),
     "utf8",
   );
-  const plist = renderPlist(template, "/Users/u/Applications/PlexusV1.app");
+  const plist = renderPlist(template, defaultApp());
   assert.match(plist, /<string>plexus\.tray<\/string>/);
   assert.match(
     plist,
-    /<string>\/Users\/u\/Applications\/PlexusV1\.app\/Contents\/MacOS\/Plexus<\/string>/,
+    /<string>\/Applications\/Plexus\.app\/Contents\/MacOS\/Plexus<\/string>/,
   );
   assert.match(plist, /RunAtLoad<\/key>\s*<true\/>/);
   assert.match(
