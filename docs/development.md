@@ -41,16 +41,15 @@ Why two checkouts of one repository: the dev checkout and its worktrees change a
 - **Server.** `plexus restart` (it prints a dashboard link when it needs you), or with the macOS login item `launchctl kickstart -k gui/$(id -u)/plexus.server`. The server loads plugins, instruction text and layers when it starts, so a change to any of them needs a restart. A running orchestrator read its role text when it started, so a changed role text reaches it in a new session (Chat > New orchestrator session).
 - **Plugins only.** Settings > Plugins > Restart, or `plexus plugin restart <id>`.
 - **Dashboard.** It is served by the server: restart, then reload the page.
-- **Tray.** Needs a rebuild only when `packages/tray` changed. Build and install:
+- **Tray.** Needs a rebuild only when `packages/tray` or the core it bundles changed. `npm run update-local` does the whole update (checkout, `npm ci`, tray rebuild and install, tray and server restart); see the operations guide. By hand:
 
   ```sh
   npm run build -w packages/tray
-  unzip -o packages/tray/dist/Plexus-<version>-<arch>.zip -d ~/Applications   # rename the app if you keep several
-  xattr -cr ~/Applications/<name>.app
-  node packages/tray/launchd/install.mjs ~/Applications/<name>.app             # once
+  # open packages/tray/dist/Plexus-<version>-<arch>.dmg and drag Plexus.app to /Applications
+  node packages/tray/launchd/install.mjs   # once; installs the launchd agent for /Applications/Plexus.app
   ```
 
-  Run it from your home folder, not `/tmp`. The tray bundles its own copy of the core and its **Start** item runs that copy, so after an update use `plexus restart` (or launchd) to run the new code; a rebuilt tray picks up the new core too.
+  Run it from `/Applications` or your home folder, not `/tmp`. The tray bundles its own copy of the core and its **Start** item runs that copy, so after an update use `plexus restart` (or launchd) to run the new code; a rebuilt tray picks up the new core too.
 
 ## Testing
 
