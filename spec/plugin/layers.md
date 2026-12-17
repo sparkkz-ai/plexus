@@ -24,7 +24,7 @@ User layer layout:
 ```
 custom/
   skills/<name>/SKILL.md
-  fragments/<stem>.md           front matter: roles: [worker, …]
+  fragments/<stem>.md           front matter: roles: [worker, …]; optional job_types: […], modes: […]
   overlays/<kinds>/<name>.md    <kinds>: roles, skills, fragments; "/" in a fragment name becomes "--":
                                 overlays/fragments/example-team-pack--review-rules.md
   job-types/<type>.yaml
@@ -35,7 +35,7 @@ custom/
 ### 1.1 Resolution
 
 - **Skills, job types:** the highest layer that defines a name wins; the lower definition is not used. Doctor lists each shadowing as information.
-- **Fragments:** all are kept. Order in a role's text: layer order, then manifest order within a package, then file name order in `custom/fragments/`.
+- **Fragments:** all are kept. Order in a role's text: layer order, then manifest order within a package, then file name order in `custom/fragments/`. A fragment is kept in the resolution whatever its conditions; the assembler decides per session whether it loads (instructions README 2.2). Conditions are `roles` (required), `job_types` (job type names) and `modes` (`standard`, `interactive`, `yolo`); the last two are optional, and a fragment without them applies to any job type or mode. A `job_types` name that no layer defines (and is not `task`) is a doctor warning; an unknown `modes` value is a schema error.
 - **Overlays** apply after the base resource is chosen, in layer order, and within the user layer in file name order. Each overlay applies to the output of the previous one.
 - A package or user resource that would shadow a role is refused (doctor error); roles change only by overlay.
 

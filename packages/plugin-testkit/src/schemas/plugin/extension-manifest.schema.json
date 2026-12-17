@@ -23,7 +23,9 @@
         "type": "object", "required": ["file", "roles"], "additionalProperties": false,
         "properties": {
           "file": {"$ref": "#/$defs/relPath"},
-          "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "runtime.schema.json#/$defs/role"}}
+          "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "runtime.schema.json#/$defs/role"}},
+          "job_types": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 64}},
+          "modes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["standard", "interactive", "yolo"]}}
         }
       }
     },

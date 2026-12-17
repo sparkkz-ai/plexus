@@ -125,7 +125,7 @@ function memoryCore(opts = {}) {
 
 /**
  * @param {string} id
- * @param {{ stem: string, roles: string[], text: string }[]} fragments
+ * @param {{ stem: string, roles: string[], job_types?: string[], modes?: string[], text: string }[]} fragments
  * @returns {Layer}
  */
 function memoryPackage(id, fragments) {
@@ -1199,4 +1199,158 @@ test("plan:FU-7-5 a required key that no layer sets names the package layer (con
   assert.equal(err?.pointer, "/plugins/integration-fake/channel");
   assert.equal(err?.layer, "package fake-pack");
   assert.match(String(err?.message), /^package fake-pack: /);
+});
+
+/**
+ * The headings of the text assembled for `role` from one package of fragments.
+ * @param {{ stem: string, roles: string[], job_types?: string[], modes?: string[], text: string }[]} fragments
+ * @param {string} role
+ * @param {{ jobType?: string | null, mode?: string | null }} [context]
+ */
+function headingsWith(fragments, role, context = {}) {
+  const layers = selectLayers({
+    core: memoryCore(),
+    firstParty: [],
+    installed: [memoryPackage("pack-c", fragments)],
+    user: memoryUser([]),
+    plexus: {
+      host: "orca",
+      runtime: "claude-code",
+      plugins: [],
+      packages: ["pack-c"],
+    },
+  });
+  const { text } = assembleRole({
+    resolution: resolveLayers(layers),
+    core: memoryCore(),
+    role,
+    profile: null,
+    footer: /** @type {any} */ (FOOTER)[role],
+    ...context,
+  });
+  return parseResource(text).sections.map((s) => s.heading);
+}
+
+test("behaviour:FRAG-COND-1 a fragment with job_types loads only for a job of one of those types", () => {
+  const f = [
+    {
+      stem: "t",
+      roles: ["worker"],
+      job_types: ["ticket", "alert"],
+      text: "## Typed\n\nT.\n",
+    },
+  ];
+  assert.ok(headingsWith(f, "worker", { jobType: "ticket" }).includes("Typed"));
+  assert.ok(headingsWith(f, "worker", { jobType: "alert" }).includes("Typed"));
+  assert.ok(!headingsWith(f, "worker", { jobType: "fyi" }).includes("Typed"));
+});
+
+test("behaviour:FRAG-COND-2 a fragment with modes loads only for a run in one of those modes", () => {
+  const f = [
+    {
+      stem: "m",
+      roles: ["worker"],
+      modes: ["interactive"],
+      text: "## Moded\n\nM.\n",
+    },
+  ];
+  assert.ok(
+    headingsWith(f, "worker", { mode: "interactive" }).includes("Moded"),
+  );
+  assert.ok(!headingsWith(f, "worker", { mode: "standard" }).includes("Moded"));
+});
+
+test("behaviour:FRAG-COND-3 conditions combine with roles and with each other by AND", () => {
+  const f = [
+    {
+      stem: "both",
+      roles: ["worker"],
+      job_types: ["ticket"],
+      modes: ["standard"],
+      text: "## Both\n\nB.\n",
+    },
+  ];
+  const has = (/** @type {string} */ role, /** @type {any} */ ctx) =>
+    headingsWith(f, role, ctx).includes("Both");
+  assert.equal(has("worker", { jobType: "ticket", mode: "standard" }), true);
+  assert.equal(has("worker", { jobType: "ticket", mode: "yolo" }), false);
+  assert.equal(has("worker", { jobType: "fyi", mode: "standard" }), false);
+  // Right type and mode, but the role is not listed.
+  assert.equal(has("reviewer", { jobType: "ticket", mode: "standard" }), false);
+});
+
+test("behaviour:FRAG-COND-4 without a job or run, a fragment that needs one does not load; one without conditions does", () => {
+  const f = [
+    {
+      stem: "j",
+      roles: ["worker"],
+      job_types: ["ticket"],
+      text: "## J\n\nJ.\n",
+    },
+    { stem: "m", roles: ["worker"], modes: ["standard"], text: "## M\n\nM.\n" },
+    { stem: "plain", roles: ["worker"], text: "## Plain\n\nP.\n" },
+  ];
+  const none = headingsWith(f, "worker");
+  assert.ok(!none.includes("J"));
+  assert.ok(!none.includes("M"));
+  assert.ok(none.includes("Plain"));
+  const nulls = headingsWith(f, "worker", { jobType: null, mode: null });
+  assert.deepEqual(nulls, none);
+});
+
+test("behaviour:FRAG-COND-5 front matter of a custom fragment accepts job_types and modes and refuses unknown ones", async (t) => {
+  const { configDir: config } = await createTempFolders(t);
+  const dir = path.join(config, "custom", "fragments");
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(
+    path.join(dir, "ok.md"),
+    "---\nroles: [worker]\njob_types: [ticket]\nmodes: [yolo, interactive]\n---\n## Ok\n\nOk.\n",
+  );
+  await fs.writeFile(
+    path.join(dir, "bad-mode.md"),
+    "---\nroles: [worker]\nmodes: [sideways]\n---\n## Bad\n\nBad.\n",
+  );
+  await fs.writeFile(
+    path.join(dir, "empty.md"),
+    "---\nroles: [worker]\njob_types: []\n---\n## Empty\n\nEmpty.\n",
+  );
+  const layer = await loadUserLayer(config);
+  const problems = layer.problems ?? [];
+  const ok = layer.fragments?.find((f) => f.stem === "ok");
+  assert.deepEqual(ok?.job_types, ["ticket"]);
+  assert.deepEqual(ok?.modes, ["yolo", "interactive"]);
+  assert.deepEqual(problems.map((p) => p.path).sort(), [
+    "custom/fragments/bad-mode.md",
+    "custom/fragments/empty.md",
+  ]);
+});
+
+test("behaviour:FRAG-COND-6 the resolver warns about a job type no layer defines", () => {
+  const layers = selectLayers({
+    core: memoryCore(),
+    firstParty: [],
+    installed: [
+      memoryPackage("pack-c", [
+        {
+          stem: "u",
+          roles: ["worker"],
+          job_types: ["task", "nonesuch"],
+          text: "## U\n\nU.\n",
+        },
+      ]),
+    ],
+    user: memoryUser([]),
+    plexus: {
+      host: "orca",
+      runtime: "claude-code",
+      plugins: [],
+      packages: ["pack-c"],
+    },
+  });
+  const warns = resolveLayers(layers).findings.filter(
+    (x) => x.rule === "schema fragment",
+  );
+  assert.equal(warns.length, 1);
+  assert.equal(warns[0].severity, "warn");
+  assert.match(warns[0].message, /nonesuch/);
 });

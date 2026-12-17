@@ -328,6 +328,8 @@ function proposedUserLayer(base, files, errors) {
       put(layer.fragments, {
         stem: name(f.path),
         roles: value.roles,
+        ...(value.job_types ? { job_types: value.job_types } : {}),
+        ...(value.modes ? { modes: value.modes } : {}),
         text: f.text,
         path: f.path,
       });

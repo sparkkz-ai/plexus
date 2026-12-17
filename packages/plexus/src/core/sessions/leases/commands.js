@@ -396,10 +396,12 @@ function roleShow(deps) {
     }
     let playbook = null;
     let charter = null;
+    let jobType = null;
     if (args.job) {
       const place = await jobPlace(deps, args.job);
       const job = await loadJob(/** @type {any} */ (deps), place);
       const type = job?.front.type;
+      if (typeof type === "string") jobType = type;
       if (typeof type === "string")
         playbook = await playbookOf(deps, ins, type);
       if (args.role === "job_orchestrator") {
@@ -422,6 +424,12 @@ function roleShow(deps) {
       role: args.role,
       profile,
       playbook,
+      jobType,
+      // The footer omits Mode for a standard run; a run named by the footer exists.
+      mode:
+        args.role === "worker" && values.Run !== "none"
+          ? String(values.Mode ?? "standard")
+          : null,
       charter,
       footer: values,
     });

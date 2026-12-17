@@ -21,6 +21,8 @@ import { normaliseHeading, parseResource, resourceSha256 } from "./sections.js";
  * @typedef {object} FragmentSource
  * @property {string} stem
  * @property {string[]} roles
+ * @property {string[]} [job_types] Load only for a job of one of these types.
+ * @property {string[]} [modes] Load only for a run in one of these modes.
  * @property {string} text
  * @property {string} path
  *
@@ -56,6 +58,8 @@ import { normaliseHeading, parseResource, resourceSha256 } from "./sections.js";
  * @property {string} sha256 Hash of the input to the user layer's overlays.
  * @property {LayerError | null} error Set when rule L5 fails; the text must not be used.
  * @property {string[]} [roles] Fragments only.
+ * @property {string[]} [job_types] Fragments only; absent means any job type.
+ * @property {string[]} [modes] Fragments only; absent means any run mode.
  * @property {unknown} [value] Job types only: the parsed YAML.
  *
  * @typedef {object} OverlayStatus
@@ -269,6 +273,8 @@ export function resolveLayers(layers) {
         }
       }
       r.roles = [...fragment.roles];
+      if (fragment.job_types) r.job_types = [...fragment.job_types];
+      if (fragment.modes) r.modes = [...fragment.modes];
       fragments.push(r);
     }
   }
@@ -398,6 +404,21 @@ export function resolveLayers(layers) {
         layer: r.layer,
         path: r.path,
         message: e.message,
+      });
+    }
+  }
+
+  // A job type may come from any layer, so names are checked once all are in.
+  for (const f of fragments) {
+    for (const type of f.job_types ?? []) {
+      if (type === "task" || jobTypes.has(type)) continue;
+      findings.push({
+        check: null,
+        severity: "warn",
+        rule: "schema fragment",
+        layer: f.layer,
+        path: f.path,
+        message: `job_types names unknown job type ${type}`,
       });
     }
   }

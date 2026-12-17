@@ -17,6 +17,11 @@ import { normaliseLineEndings, splitFrontMatter } from "../layers/sections.js";
  * @property {string} role
  * @property {string | null} [profile] Text of `config/profile.md`; omitted when absent or blank.
  * @property {{ type: string, text: string } | null} [playbook] With a job: the job type's playbook.
+ * @property {string | null} [jobType] The session's job type; null or omitted without a job.
+ *   A fragment with `job_types` loads only when this is one of them.
+ * @property {string | null} [mode] The session's run mode (`standard`, `interactive`,
+ *   `yolo`); null or omitted without a run. A fragment with `modes` loads only
+ *   when this is one of them.
  * @property {{ instructions: string, current_state: string } | null} [charter] With a job, for `job_orchestrator` only.
  * @property {FooterValues} footer The role's footer field values, rendered
  *   by footerLines.
@@ -142,6 +147,8 @@ export function assembleRole({
   role,
   profile,
   playbook,
+  jobType,
+  mode,
   charter,
   footer,
   environment,
@@ -185,7 +192,12 @@ export function assembleRole({
 
   /** @type {Resource[]} */
   const fragments = resolution.fragments.filter(
-    (f) => f.name !== RULES && (f.roles ?? []).includes(role),
+    (f) =>
+      f.name !== RULES &&
+      (f.roles ?? []).includes(role) &&
+      (f.job_types == null ||
+        (jobType != null && f.job_types.includes(jobType))) &&
+      (f.modes == null || (mode != null && f.modes.includes(mode))),
   );
 
   /** @type {string[]} */
