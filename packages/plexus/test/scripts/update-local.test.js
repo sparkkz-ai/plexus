@@ -130,13 +130,13 @@ function setup(over = {}) {
       return replies[key];
     },
     exec: async (file, args, cwd) => {
-      calls.push([file, ...args, ...(cwd ? [`cwd=${cwd}`] : [])]);
+      calls.push([file, ...args, ...(cwd ? [`cwd=${cwd}`] : [])].map(norm));
       if (over.failExec?.(file, args)) throw new Error("exec failed");
     },
-    readFile: (f) => files[f] ?? null,
-    writeFile: (f, t) => writes.push([f, t]),
-    exists: (f) => existing.has(f),
-    removeDir: (d) => calls.push(["rm", d]),
+    readFile: (f) => files[norm(f)] ?? null,
+    writeFile: (f, t) => writes.push([norm(f), t]),
+    exists: (f) => existing.has(norm(f)),
+    removeDir: (d) => calls.push(["rm", norm(d)]),
     makeTempDir: () => "/tmp/px-update-x",
     platform: over.platform ?? "darwin",
     arch: "arm64",
@@ -144,7 +144,7 @@ function setup(over = {}) {
     uid: 501,
     nodePath: "/usr/bin/node",
     npmCli: "/npm/npm-cli.js",
-    log: (l) => out.push(l),
+    log: (l) => out.push(norm(l)),
   };
   const opts = {
     appDir: "/app",
@@ -156,6 +156,9 @@ function setup(over = {}) {
   files["/app/packages/tray/package.json"] = '{"version":"0.1.0"}';
   return { deps, opts, calls, writes, out, files, existing };
 }
+
+// The script joins paths with node:path, so Windows gives backslashes.
+const norm = (s) => s.replaceAll("\\", "/");
 
 const names = (calls) => calls.map((c) => c.join(" "));
 
