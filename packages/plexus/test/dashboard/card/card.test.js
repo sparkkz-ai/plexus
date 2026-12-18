@@ -51,6 +51,7 @@ test("plan:DB-3-1 tile rows: attention and pending in row 1, waiting text, chips
       status: "waiting",
       waiting_on: "CI runner image",
       labels: ["project:build", "ci"],
+      project: "build",
       pending: true,
       attention: "Approve: Open the PR",
       refs: [

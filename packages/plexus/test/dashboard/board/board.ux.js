@@ -1,6 +1,6 @@
 // The board's acceptance scenarios, first part (ux/board.md section 4, plan
 // DB-2a): columns and their order, work columns, filters in the hash, the
-// project label and the New job form. Run by `npm run test:ux`.
+// project filter and the New job form. Run by `npm run test:ux`.
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -188,21 +188,21 @@ test("ux:UX-board-02 a job shows only in the first matching section of board.row
   assert.ok((await headers(page)).includes("Waits 1"));
 });
 
-test("ux:UX-board-08 filters in the hash survive a reload: label goes to board.show, Needs you is applied by the page", {
+test("ux:UX-board-08 filters in the hash survive a reload: project goes to board.show, Needs you is applied by the page", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   /** @type {Record<string, any>[]} */
   const calls = [];
   const all = [
-    { id: "a", labels: ["project:build"], attention: "Approve: open the PR" },
-    { id: "b", labels: ["project:build"], attention: null },
-    { id: "c", labels: ["project:ci"], attention: "Approve: other" },
+    { id: "a", project: "build", attention: "Approve: open the PR" },
+    { id: "b", project: "build", attention: null },
+    { id: "c", project: "ci", attention: "Approve: other" },
   ];
   const handlers = {
     "board.show": async (/** @type {Record<string, any>} */ args) => {
       calls.push(args);
       const shown = all.filter(
-        (c) => args.label === undefined || c.labels.includes(args.label),
+        (c) => args.project === undefined || c.project === args.project,
       );
       return {
         rev: 1,
@@ -226,7 +226,8 @@ test("ux:UX-board-08 filters in the hash survive a reload: label goes to board.s
                   status: "todo",
                   outcome: null,
                   waiting_on: null,
-                  labels: c.labels,
+                  labels: [],
+                  project: c.project,
                   refs: [],
                   pending: false,
                   attention: c.attention,
@@ -254,12 +255,12 @@ test("ux:UX-board-08 filters in the hash survive a reload: label goes to board.s
       "only job a on the board",
     );
     assert.ok(
-      calls.some((c) => c.label === "project:build"),
-      `board.show got the label: ${JSON.stringify(calls)}`,
+      calls.some((c) => c.project === "build"),
+      `board.show got the project: ${JSON.stringify(calls)}`,
     );
     assert.equal(
-      await page.getByRole("combobox", { name: "Label" }).inputValue(),
-      "project:build",
+      await page.getByRole("combobox", { name: "Project" }).inputValue(),
+      "build",
     );
     assert.equal(
       await page
@@ -269,19 +270,19 @@ test("ux:UX-board-08 filters in the hash survive a reload: label goes to board.s
     );
   };
 
-  await page.goto(`${baseUrl}/#/board?label=project:build&needs=1`);
+  await page.goto(`${baseUrl}/#/board?project=build&needs=1`);
   await check();
   calls.length = 0;
   await page.reload();
   await check();
 
-  // Turning Needs you off writes the hash; a reload keeps the label.
+  // Turning Needs you off writes the hash; a reload keeps the project.
   await page.getByRole("button", { name: /Needs you/ }).click();
   await waitFor(
     async () => JSON.stringify(await cards(page)) === '["job:a","job:b"]',
     "jobs a and b",
   );
-  assert.equal(new URL(page.url()).hash, "#/board?label=project:build");
+  assert.equal(new URL(page.url()).hash, "#/board?project=build");
   await page.reload();
   await waitFor(
     async () => JSON.stringify(await cards(page)) === '["job:a","job:b"]',
@@ -298,12 +299,12 @@ test("ux:UX-board-08 filters in the hash survive a reload: label goes to board.s
   await text.press("Escape");
   assert.equal(await text.inputValue(), "");
   await waitFor(
-    async () => new URL(page.url()).hash === "#/board?label=project:build",
+    async () => new URL(page.url()).hash === "#/board?project=build",
     "q gone from the hash",
   );
 });
 
-test("ux:UX-board-09 adding a second project label asks to confirm, then one job.setFields replaces it", {
+test("ux:UX-board-09 a project: label is a plain label added without a confirm; the popup shows the project key", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
@@ -322,44 +323,29 @@ test("ux:UX-board-09 adding a second project label asks to confirm, then one job
   const popup = page.getByTestId("popup");
   const input = popup.getByRole("combobox", { name: "Add label" });
   await input.waitFor();
-  assert.match(String(await popup.textContent()), /Project:\s*build/);
-
-  // Cancel: no call.
-  await input.fill("project:ci");
-  await input.press("Enter");
-  let confirm = page.getByRole("dialog", {
-    name: "Move node22 from project build to project ci?",
-  });
-  await confirm.waitFor();
-  await confirm.getByRole("button", { name: "Cancel" }).click();
-  await confirm.waitFor({ state: "detached" });
-  await sleep(200);
-  assert.equal(sent.length, 0);
+  assert.doesNotMatch(String(await popup.textContent()), /Project:/);
 
   await input.fill("project:ci");
   await input.press("Enter");
-  confirm = page.getByRole("dialog", {
-    name: "Move node22 from project build to project ci?",
-  });
-  await confirm.getByRole("button", { name: "Move" }).click();
   await waitFor(() => sent.length === 1, "job.setFields");
   assert.deepEqual(sent[0], {
     id: "node22",
     add_labels: ["project:ci"],
-    remove_labels: ["project:build"],
     expect_rev: rev,
   });
   await waitFor(
-    async () => /Project:\s*ci/.test(String(await popup.textContent())),
-    "the popup to show project ci",
+    async () =>
+      (await ok(ux, "job.show", { id: "node22" })).labels.length === 2,
+    "the label to be saved",
   );
   assert.deepEqual((await ok(ux, "job.show", { id: "node22" })).labels, [
+    "project:build",
     "project:ci",
   ]);
   await sleep(200);
   assert.equal(sent.length, 1, "one job.setFields");
 
-  // A plain label is added without a confirm; an invalid one shows the message.
+  // An invalid label shows the message.
   await input.fill("ci");
   await input.press("Enter");
   await waitFor(() => sent.length === 2, "the second job.setFields");

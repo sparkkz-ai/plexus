@@ -17,6 +17,7 @@
     "updated": {"type": "string", "format": "date-time", "description": "When the card's source last changed."},
     "status_line": {"type": "string", "maxLength": 200, "description": "A job's Status: line of its Summary, when it has one."},
     "next_line": {"type": "string", "maxLength": 200, "description": "A job's Next: line of its Summary, when it has one."},
+    "project": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 64, "description": "A job card's project key: the id of the job of type project it belongs to. Absent when the job has none."},
     "labels": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._/-]*)?$"}},
     "refs": {
       "type": "array",

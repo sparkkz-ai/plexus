@@ -2,7 +2,7 @@
 // (a link to the For your attention row on the Board), the connection dot
 // and the banners.
 
-import { filterHash, readFilters } from "./board/model.js";
+import { boardProjects, filterHash, readFilters } from "./board/model.js";
 import { h } from "./dom.js";
 import {
   bannerItem,
@@ -106,7 +106,7 @@ export function createHeader(container, actions) {
         new URLSearchParams(location.hash.split("?")[1] ?? ""),
       );
       const value = /** @type {HTMLSelectElement} */ (project).value;
-      location.hash = filterHash({ ...readFilters(query), label: value });
+      location.hash = filterHash({ ...readFilters(query), project: value });
     },
   });
   const projectBox = h(
@@ -181,19 +181,18 @@ export function createHeader(container, actions) {
       else a.removeAttribute("aria-current");
     }
   }
-  /** The project selector: on the board, with the project label in the hash. */
+  /** The project selector: on the board, with the project id in the hash. */
   function drawProject() {
     const onBoard = (location.hash.split(/[/?]/)[1] || "board") === "board";
     const current =
-      new URLSearchParams(location.hash.split("?")[1] ?? "").get("label") ?? "";
-    const chosen = current.startsWith("project:") ? current : "";
+      new URLSearchParams(location.hash.split("?")[1] ?? "").get("project") ??
+      "";
+    const chosen = current;
     const names = [...new Set([...projects, ...(chosen ? [chosen] : [])])];
     projectBox.hidden = !onBoard || names.length === 0;
     project.replaceChildren(
       h("option", { value: "" }, "All"),
-      ...names.map((n) =>
-        h("option", { value: n, selected: n === chosen }, n.slice(8)),
-      ),
+      ...names.map((n) => h("option", { value: n, selected: n === chosen }, n)),
     );
   }
   window.addEventListener("hashchange", () => {
@@ -255,17 +254,7 @@ export function createHeader(container, actions) {
     /** @param {{ needs_you?: NeedsYouItem[], columns?: any[] }} board `board.show`'s result. */
     board(board) {
       items = board.needs_you ?? [];
-      projects = [
-        ...new Set(
-          (board.columns ?? []).flatMap((/** @type {any} */ c) =>
-            (c.cards ?? []).flatMap((/** @type {any} */ card) =>
-              (card.labels ?? []).filter((/** @type {string} */ l) =>
-                l.startsWith("project:"),
-              ),
-            ),
-          ),
-        ),
-      ].sort();
+      projects = boardProjects(board.columns ?? []);
       drawProject();
       updated.textContent = `Last updated ${new Date().toLocaleTimeString([], { hour12: false })}`;
       const state = flagState(items);

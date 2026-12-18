@@ -7,14 +7,13 @@ import { itemRoute, severity } from "../needs-you.js";
 import { targetText } from "../outbox.js";
 
 /**
- * @typedef {{ q: string, label: string, type: string, needs: boolean, pending: boolean }} Filters
+ * @typedef {{ q: string, label: string, project: string, type: string, needs: boolean, pending: boolean }} Filters
  * @typedef {Record<string, any>} Card A card model.
  * @typedef {{ id: string, title: string, kind?: string, cards: Card[] }} Column
  */
 
 const ID_MAX = 40;
 const DAY_MS = 86_400_000;
-const PROJECT = "project:";
 
 /**
  * The job id the New job form suggests for a title (section 1.7).
@@ -38,6 +37,7 @@ export function readFilters(query) {
   return {
     q: query.q ?? "",
     label: query.label ?? "",
+    project: query.project ?? "",
     type: query.type ?? "",
     needs: query.needs === "1",
     pending: query.pending === "1",
@@ -52,6 +52,7 @@ export function filterHash(f) {
   const query = new URLSearchParams();
   if (f.q) query.set("q", f.q);
   if (f.label) query.set("label", f.label);
+  if (f.project) query.set("project", f.project);
   if (f.type) query.set("type", f.type);
   if (f.needs) query.set("needs", "1");
   if (f.pending) query.set("pending", "1");
@@ -68,6 +69,7 @@ export function boardArgs(f) {
   const args = {};
   if (f.q) args.text = f.q;
   if (f.label) args.label = f.label;
+  if (f.project) args.project = f.project;
   if (f.type) args.type = f.type;
   return args;
 }
@@ -89,6 +91,7 @@ export function shownColumns(columns, f) {
   /** @param {Card} c */
   const keepInbox = (c) =>
     !f.label &&
+    !f.project &&
     !f.type &&
     (!text ||
       String(c.title).toLowerCase().includes(text) ||
@@ -388,12 +391,22 @@ export function attentionSeverity(cards) {
 }
 
 /**
- * The project name of a label list, without the prefix; null for none.
- * @param {string[]} labels
+ * The ids of the open projects on the board: the cards of kind `job:project`
+ * that are not done, sorted.
+ * @param {Column[]} columns
+ * @returns {string[]}
  */
-export function projectOf(labels) {
-  const p = labels.find((l) => l.startsWith(PROJECT));
-  return p ? p.slice(PROJECT.length) : null;
+export function boardProjects(columns) {
+  /** @type {Set<string>} */
+  const set = new Set();
+  for (const col of columns) {
+    for (const c of col.cards) {
+      if (c.kind === "job:project" && c.status !== "done") {
+        set.add(String(c.id).replace(/^job:/, ""));
+      }
+    }
+  }
+  return [...set].sort();
 }
 
 /**
@@ -410,23 +423,15 @@ export function boardLabels(columns) {
 }
 
 /**
- * The `job.setFields` label change that adds a label (section 1.6). A
- * second project replaces the first; `replaces` names it so the page can
- * ask first. Null when there is nothing to add.
+ * The `job.setFields` label change that adds a label (section 1.6). Null
+ * when there is nothing to add.
  * @param {string[]} labels
  * @param {string} label
  */
 export function labelChange(labels, label) {
   const add = label.trim();
   if (!add || labels.includes(add)) return null;
-  const old = add.startsWith(PROJECT)
-    ? labels.filter((l) => l.startsWith(PROJECT))
-    : [];
-  return {
-    add_labels: [add],
-    remove_labels: old,
-    replaces: old.length > 0 ? projectOf(old) : null,
-  };
+  return { add_labels: [add] };
 }
 
 /**

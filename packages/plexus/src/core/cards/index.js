@@ -28,6 +28,7 @@ import { compileCustomSchema, validate } from "../schemas/index.js";
  * @property {string} updated
  * @property {string} [status_line] A job's `Status:` line of its Summary.
  * @property {string} [next_line] A job's `Next:` line of its Summary.
+ * @property {string} [project] The id of the job's project, when it has one.
  *
  * @typedef {object} JobInput
  * @property {string} id Job id.
@@ -219,6 +220,7 @@ export function buildJobCard(job, context = {}) {
     rev: job.rev ?? null,
     ext: structuredClone(fm.ext ?? {}),
     updated: job.updated,
+    ...(fm.project ? { project: fm.project } : {}),
     ...(lines.Status ? { status_line: lines.Status } : {}),
     ...(lines.Next ? { next_line: lines.Next } : {}),
   };

@@ -1,0 +1,25 @@
+name: project
+title: Project
+description: A large piece of work with several threads. Its task jobs carry this job's id in their project key; the card holds the plan and the list of what is in flight.
+fields:
+  type: object
+  additionalProperties: false
+  properties:
+    watch:
+      type: object
+      description: The tracker items the project watches.
+      additionalProperties: false
+      required: [system]
+      properties:
+        system:
+          type: string
+          minLength: 1
+        query:
+          type: string
+          minLength: 1
+  required: []
+sections:
+  - name: Plan
+    mode: replace
+  - name: In flight
+    mode: replace

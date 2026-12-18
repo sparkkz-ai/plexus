@@ -95,7 +95,7 @@ This is the only list of event types. Each command records the catalogue types o
 |---|---|---|---|---|
 | `job.created` | `{title, type}` | yes | yes | `created: {title}` |
 | `job.status` | `{from, to, outcome?, waiting_on?}` | yes | yes | `status {from} → {to}`, then `: {waiting_on}` or ` ({outcome})` when set |
-| `job.updated` | `{fields: [name…]}` (title, labels, refs, rank, fields, type) | no | no | — |
+| `job.updated` | `{fields: [name…]}` (title, labels, refs, project, rank, fields, type) | no | no | — |
 | `job.section` | `{section}` | no | no | — |
 | `job.charter` | `{rev}` | no | yes | `charter changed` |
 | `job.log` | `{text}` | yes | yes | `note: {text}` |

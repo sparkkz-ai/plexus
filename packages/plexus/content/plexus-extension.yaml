@@ -18,6 +18,7 @@ job_types:
   - job-types/fyi.yaml
   - job-types/alert.yaml
   - job-types/review.yaml
+  - job-types/project.yaml
 fragments:
   - file: fragments/rules.md
     roles: [orchestrator, job_orchestrator, worker, reviewer, poll]

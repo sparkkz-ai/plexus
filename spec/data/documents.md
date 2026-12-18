@@ -108,7 +108,7 @@ Characters are Unicode code points after normalisation (section 1.3, rule 6).
 
 ### 2.1 Job types the core ships
 
-The core layer provides the job type `task` built in, with no extra sections, and the types `ticket`, `fyi`, `alert` and `review` as job type files (`job-types/<name>.yaml`) listed in the core manifest's `job_types` (instructions `README.md`). `ticket` and `fyi` add no sections; `alert` adds the append section `Investigation`; `review` adds the replace section `Report`. A job type of the same name in a package or in the user layer shadows the core's. `jobs.default_type` stays `task`.
+The core layer provides the job type `task` built in, with no extra sections, and the types `ticket`, `fyi`, `alert`, `review` and `project` as job type files (`job-types/<name>.yaml`) listed in the core manifest's `job_types` (instructions `README.md`). `ticket` and `fyi` add no sections; `alert` adds the append section `Investigation`; `review` adds the replace section `Report`; `project` adds the replace sections `Plan` and `In flight` and the field `watch`. A job type of the same name in a package or in the user layer shadows the core's. `jobs.default_type` stays `task`.
 
 ## 3. Job card (`job.md`)
 
@@ -122,6 +122,7 @@ Schema `schemas/job.schema.json`. Field rules beyond the schema:
 | `status`, `outcome`, `closed`, `waiting_on` | Section 5 of README.md gives the transitions. |
 | `refs` | At most one `role: primary`. No two refs with the same `system`, `kind` and `id`. |
 | `labels` | Kept sorted by byte order, without duplicates. |
+| `project` | Optional: the id of a job of type `project` that exists, is live and is not done when the key is set. Not allowed on a job of type `project` or `review`. Set by `job.create` and `job.setFields`; `job.setFields {project: null}` removes it. When the project is later done or archived, its tasks keep the key. The key replaces the `project:<name>` label convention; existing `project:` labels are plain labels. |
 | `rank` | See README.md, section 5.3. |
 | `fields` | Present only when the job type declares `fields`; validated by that schema. |
 

@@ -1,15 +1,14 @@
-// The label editor (ux/board.md section 1.6): the project and the other
-// labels as chips with ×, and an input with the board's labels as
-// suggestions. Each change is one `job.setFields` with `expect_rev`; a
-// second project replaces the first after a confirm.
+// The label editor (ux/board.md section 1.6): the job's project id, when it
+// has one, and its labels as chips with ×, and an input with the board's
+// labels as suggestions. Each change is one `job.setFields` with
+// `expect_rev`.
 
 import { ApiError } from "../api.js";
 import { reportFields, saveFields } from "../conflict.js";
 import { openDialog } from "../dialog.js";
 import { h } from "../dom.js";
-import { boardLabels, labelChange, projectOf } from "./model.js";
+import { boardLabels, labelChange } from "./model.js";
 
-const PROJECT = "project:";
 let seq = 0;
 
 /**
@@ -53,7 +52,7 @@ export function confirmDialog(title, yes) {
 
 /**
  * The label editor for a job from `job.show`.
- * @param {{ id: string, labels: string[], rev: number }} job
+ * @param {{ id: string, labels: string[], project?: string, rev: number }} job
  * @param {import("../views.js").ViewContext} ctx
  * @param {() => void} changed Called after a change is saved.
  */
@@ -126,23 +125,10 @@ export function labelEditor(job, ctx, changed) {
       input.value = "";
       return;
     }
-    if (change.replaces !== null) {
-      const to = change.add_labels[0].slice(PROJECT.length);
-      const yes = await confirmDialog(
-        `Move ${job.id} from project ${change.replaces} to project ${to}?`,
-        "Move",
-      );
-      if (!yes) return;
-    }
     await save((labels) => {
       const fresh = labelChange(labels, value);
       if (!fresh) return null;
-      /** @type {Record<string, string[]>} */
-      const args = { add_labels: fresh.add_labels };
-      if (fresh.remove_labels.length > 0) {
-        args.remove_labels = fresh.remove_labels;
-      }
-      return args;
+      return { add_labels: fresh.add_labels };
     });
   }
 
@@ -167,22 +153,17 @@ export function labelEditor(job, ctx, changed) {
       ),
     );
 
-  const project = projectOf(job.labels);
-  const others = job.labels.filter((l) => !l.startsWith(PROJECT));
   return h(
     "div",
     { class: "px-labels" },
-    h(
-      "span",
-      { class: "px-label-group" },
-      "Project: ",
-      project === null ? "none" : chip(`${PROJECT}${project}`, project),
-    ),
+    job.project
+      ? h("span", { class: "px-label-group" }, `Project: ${job.project}`)
+      : null,
     h(
       "span",
       { class: "px-label-group" },
       "Labels: ",
-      others.map((l) => chip(l, l)),
+      job.labels.map((l) => chip(l, l)),
       input,
       list,
     ),

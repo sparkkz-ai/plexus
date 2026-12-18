@@ -246,6 +246,7 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     "job-types/fyi.yaml",
     "job-types/alert.yaml",
     "job-types/review.yaml",
+    "job-types/project.yaml",
   ]);
   assert.deepEqual(manifest.fragments, [
     { file: "fragments/rules.md", roles: ROLES },

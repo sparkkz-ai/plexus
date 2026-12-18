@@ -43,7 +43,7 @@ If you keep everything under one parent folder, for example `~/plexus/data`, the
 - **Sessions**: every agent session and who holds the orchestrator role.
 - **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Proposals and Appearance tabs.
 
-Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), a theme select, and on the Board a **Project** select (a label filter). The strip under the title shows each integration's last poll (for example `github: ok 10:04`, or the reason a poll failed).
+Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), a theme select, and on the Board a **Project** select (shows only the jobs that belong to the chosen project, see "Projects"). The strip under the title shows each integration's last poll (for example `github: ok 10:04`, or the reason a poll failed).
 
 ### The board
 
@@ -75,7 +75,7 @@ Jobs in the Incoming row have two buttons. **Dismiss** closes the job with the o
 
 A job is a card on the board with a title, a type, a status and notes. Statuses are `todo`, `active`, `waiting`, `parked` and `done`. A job that is done has an outcome: `completed`, `cancelled` or `dismissed`.
 
-Job types come with Plexus or from your config folder (`plexus job-type list` shows them with their sections): `task` (the general one), `ticket` (tracker work), `fyi` (something to know about; you dismiss it), `alert` (an alert you are on duty for; adds an Investigation section) and `review` (a pull request to review; adds a Report section).
+Job types come with Plexus or from your config folder (`plexus job-type list` shows them with their sections): `task` (the general one), `ticket` (tracker work), `fyi` (something to know about; you dismiss it), `alert` (an alert you are on duty for; adds an Investigation section) `review` (a pull request to review; adds a Report section) and `project` (a large piece of work with several threads; adds Plan and In flight sections).
 ```sh
 plexus job create --id node22 --title "Move services to Node 22"
 plexus job move node22 active
@@ -86,6 +86,14 @@ plexus board
 plexus job list
 plexus job show node22
 ```
+
+**Projects.** A project is a job of type `project`. A job belongs to it through its `project` key, which holds the project job's id. The key replaces the old `project:<name>` label, which is now an ordinary label; to convert one, set the key and remove the label.
+```sh
+plexus job create --id build --title "Build" --type project
+plexus job set-fields node22 --project build
+plexus job set-fields node22 --project null
+```
+The project must be a job of type `project` that is not done. A `project` or `review` job cannot have a project. The Board's Project select and `plexus board --project build` show only the jobs with that key. When a project is done, its jobs keep the key and show as ordinary cards.
 
 The job's files live in the data folder, so you can also edit them in any editor.
 

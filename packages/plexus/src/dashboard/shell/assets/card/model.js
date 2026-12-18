@@ -2,7 +2,6 @@
 // package renderer applies to a kind, the popup's sections, and the zone of
 // a file link. No DOM here, so unit tests run without a browser.
 
-const PROJECT = "project:";
 const MAX_CHIPS = 4;
 const MAX_TEXT = 20000;
 const LOG_ENTRIES = 10;
@@ -55,13 +54,10 @@ export function tileRows(card, nowMs) {
   const job = id.startsWith("job:");
   const kind = String(card.kind);
   const type = kind.startsWith("job:") ? kind.slice(4) : null;
-  const project = (card.labels ?? []).find((/** @type {string} */ l) =>
-    l.startsWith(PROJECT),
-  );
   const refs = /** @type {any[]} */ (card.refs ?? []);
   const primary = refs.find((r) => r.role === "primary");
   const items = [
-    project ? project.slice(PROJECT.length) : null,
+    card.project ? String(card.project) : null,
     type && type !== "task" ? type : null,
     primary ? String(primary.id) : null,
     ...refs.filter((r) => r !== primary).map((r) => String(r.id)),

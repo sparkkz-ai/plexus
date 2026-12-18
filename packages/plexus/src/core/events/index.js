@@ -178,7 +178,15 @@ export const EVENT_CATALOGUE = Object.freeze({
     {
       fields: {
         type: "array",
-        values: ["title", "labels", "refs", "rank", "fields", "type"],
+        values: [
+          "title",
+          "labels",
+          "refs",
+          "project",
+          "rank",
+          "fields",
+          "type",
+        ],
       },
     },
     { envelope: JOB },

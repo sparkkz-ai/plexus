@@ -13,7 +13,7 @@ This unit is the text agents are given: the shared Rules, the five role texts, t
 | `core/fragments/commands.md` | How to call commands and read errors, for every role |
 | `core/roles/<role>.md` | Role text for `orchestrator`, `job_orchestrator`, `worker`, `reviewer`, `poll` |
 | `core/skills/<name>/SKILL.md` | Core skills: `jobs`, `runs`, `send`, `ci`, `inbox`, `propose`, `extend`, `review-outward`, `takeover`, `status` |
-| `core/job-types/<name>.yaml` | Core job types besides the built-in `task`: `ticket`, `fyi`, `alert`, `review` (2.6) |
+| `core/job-types/<name>.yaml` | Core job types besides the built-in `task`: `ticket`, `fyi`, `alert`, `review`, `project` (2.6) |
 | `core/templates/*.md` | Job card, brief, report, charter, journal entry, proposal reason, start prompts, yolo environment |
 | `plugins/<plugin id>/fragments/*.md` | Fragments the first-party host and runtime plugins contribute |
 | `evaluation.md` | Twenty scenarios to check the text works |
@@ -75,7 +75,7 @@ The core ships its manifest as `plexus-extension.yaml` at the root of the core c
 
 ```yaml
 skills: [skills/jobs, skills/runs, skills/send, skills/ci, skills/inbox, skills/propose, skills/extend, skills/review-outward, skills/takeover, skills/status]
-job_types: [job-types/ticket.yaml, job-types/fyi.yaml, job-types/alert.yaml, job-types/review.yaml]
+job_types: [job-types/ticket.yaml, job-types/fyi.yaml, job-types/alert.yaml, job-types/review.yaml, job-types/project.yaml]
 fragments:
   - {file: fragments/rules.md, roles: [orchestrator, job_orchestrator, worker, reviewer, poll]}
   - {file: fragments/commands.md, roles: [orchestrator, job_orchestrator, worker, reviewer, poll]}
@@ -93,7 +93,7 @@ Roles and templates are found by path (`roles/<role>.md`, `templates/<name>.md`)
 
 ### 2.6 Core job types
 
-`job-types/<name>.yaml` files follow the job type schema (data `schemas/job-type.schema.json`) and are listed in the manifest's `job_types`. `ticket` and `fyi` add no section. `alert` adds the section `Investigation`, whose text is appended to. `review` adds the section `Report`, whose text is replaced as a whole. A user or package type of the same name shadows a core type (plugin `layers.md`).
+`job-types/<name>.yaml` files follow the job type schema (data `schemas/job-type.schema.json`) and are listed in the manifest's `job_types`. `ticket` and `fyi` add no section. `alert` adds the section `Investigation`, whose text is appended to. `review` adds the section `Report`, whose text is replaced as a whole. `project` adds the sections `Plan` and `In flight`, whose texts are replaced as a whole, and the field `watch` (`{system, query?}`, the tracker items the project watches). A project job has no playbook yet. A user or package type of the same name shadows a core type (plugin `layers.md`).
 
 ### 2.7 Templates
 
@@ -162,7 +162,7 @@ A third-party host or runtime plugin must contribute fragments covering the same
 | Name | Meaning |
 |---|---|
 | Skill names `jobs`, `runs`, `send`, `ci`, `inbox`, `propose`, `extend`, `review-outward`, `takeover`, `status` | Core skills |
-| Files `core/job-types/ticket.yaml`, `fyi.yaml`, `alert.yaml`, `review.yaml`; manifest key `job_types` | Core job types |
+| Files `core/job-types/ticket.yaml`, `fyi.yaml`, `alert.yaml`, `review.yaml`, `project.yaml`; manifest key `job_types` | Core job types |
 | Fragment ids `core/rules`, `core/commands` | Core fragments |
 | Fragment ids `host-orca/coordinator`, `host-orca/worker`, `host-claude-code/coordinator`, `host-claude-code/worker`, `runtime-claude-code/runtime` | First-party plugin fragments |
 | `plexus-extension.yaml` at the root of the core content folder (`content/` in the `plexus` package; `core/` in this unit), package id `core` | The core manifest |

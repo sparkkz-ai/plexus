@@ -203,19 +203,19 @@ Alt+Left and Alt+Right move the focused card to the previous or next section tha
 | Control | Matches | Applied by | URL parameter |
 |---|---|---|---|
 | Text | Case-insensitive substring of the card text | `board.show {text}` | `q` |
-| Label | One label, including `project:<name>`; options from the labels on the board | `board.show {label}` | `label` |
+| Label | One label; options from the labels on the board | `board.show {label}` | `label` |
+| Project | Job cards whose `project` key is this job id; options are the open jobs of type `project` on the board | `board.show {project}` | `project` |
 | Type | Job type | `board.show {type}` | `type` |
 | Needs you | Cards whose `attention` is not null | The page, on the cards returned | `needs=1` |
 | Pending | Cards whose `pending` is true | The page, on the cards returned | `pending=1` |
 
-The header's Project select (Board only, `README.md` §3) sets the Label filter to a `project:` label. The page applies the Text filter to the inbox cards' title and text; a Label or Type filter hides them all. Filters are kept in the hash (`#/board?label=project:build&needs=1`) so a filtered board can be bookmarked. `Esc` in the text box clears it.
+The header's Project select (Board only, `README.md` §3) sets the Project filter. The page applies the Text filter to the inbox cards' title and text; a Label, Project or Type filter hides them all. Filters are kept in the hash (`#/board?project=build&needs=1`) so a filtered board can be bookmarked. `Esc` in the text box clears it.
 
 ### 1.6 Labels and projects
 
-- A project is the label `project:<name>`. A tile shows the project name without the prefix as its first chip. The popup shows labels in two groups: Project and Labels.
+- A project is a job of type `project`; a job belongs to it through its `project` key (behaviour `jobs.md`, "Projects"). The label `project:<name>` has no special meaning: it is a plain label. A tile shows the job's project id as its first chip. The popup shows "Project: <id>" when the job has one, and the labels.
 - The label editor is in the popup header and in the card menu's Labels… dialog: chips with `×` to remove, and an input with suggestions from the labels on the board. Enter adds. Each change calls `job.setFields {id, add_labels, remove_labels, expect_rev}`.
 - Labels are validated by the server against the data specification's label rule; an `invalid` result shows the message under the input.
-- A job may have at most one `project:` label; adding a second replaces the first in one `job.setFields` call, after a confirm "Move node22 from project build to project ci?".
 
 ### 1.7 New job
 
@@ -260,7 +260,8 @@ The server builds one card model per job in `board.show`. The schema is `schemas
 | `status` | string or null | Job status, inbox status or action state |
 | `outcome` | string or null | `completed`, `cancelled` or `dismissed` for a done job; else null |
 | `waiting_on` | string or null | What a waiting job waits on; else null |
-| `labels` | string[] | Labels; the project is the `project:<name>` label |
+| `labels` | string[] | Labels |
+| `project` | string, optional | The id of the job's project, when it has one (job cards only) |
 | `refs` | ref[] | `{system, kind, id, role}`; title, state and url come from `ref.get` |
 | `pending` | boolean | A request about this card has no answer yet |
 | `attention` | string or null | Why the card needs the user |
@@ -302,7 +303,7 @@ Fields the table does not settle for each source:
 | 1 | `attention`; `⧗ Pending` when `pending` | 1 line, ellipsis |
 | 2 | `title`, bold | 2 lines, ellipsis |
 | 3, 4 | `status_line` as "Status: …" and `next_line` as "Next: …", when present | 1 line each, ellipsis; the whole text is the tooltip |
-| 5 | Job id (or short id); the status as a small outlined pill with a dot in the status colour (job cards only); chips: the project name, the job type from `kind` (omitted for `task`), the id of the first ref with role `primary`, then one chip per other ref; the time since `updated` ("3h"). A done job also shows `✓` for `completed`, `✕` for `cancelled` or `⊘` for `dismissed` (its accessible label is the outcome) | 1 line, wrapping; at most 4 chips, then `+n`; chips never shrink |
+| 5 | Job id (or short id); the status as a small outlined pill with a dot in the status colour (job cards only); chips: the job's `project` id, the job type from `kind` (omitted for `task`), the id of the first ref with role `primary`, then one chip per other ref; the time since `updated` ("3h"). A done job also shows `✓` for `completed`, `✕` for `cancelled` or `⊘` for `dismissed` (its accessible label is the outcome) | 1 line, wrapping; at most 4 chips, then `+n`; chips never shrink |
 | 6 | `tile`; for a waiting job with an empty `tile`, "Waiting on " + `waiting_on`; omitted when both are empty, and omitted when the card has a `status_line` (the Status row 3 is then the job's current state and the Card line is not shown) | 3 lines, ellipsis |
 
 - The `⋯` menu button sits on the job tile (§1.4.1); it is not part of the rows above.
@@ -482,8 +483,8 @@ UX-board-04. Given a tile dropped on a section of status `waiting`, then "Waitin
 UX-board-05. Given a tile dropped on a label section `T`, then `job.move` adds `T`'s label; dropped on a typed section of another type, then one `job.move` carries the new type and the tooltip says "Drop to make this a <type>"; dropped on the Outbox or Needs you section, then nothing is called and the tooltip gives the reason.
 UX-board-06. Given an inbox tile dropped on Tasks, then the Accept form opens and nothing changes until it is submitted; after `inbox.accept`, the page calls `job.move {status: active}`.
 UX-board-07. Given the card menu's moves, then each move it offers calls the same `job.move` a drop would.
-UX-board-08. Given filters `label=project:build&needs=1` in the hash, then reloading the page shows the same filtered board.
-UX-board-09. Given a job with `project:build`, when the user adds `project:ci`, then a confirm shows and one `job.setFields` replaces the label.
+UX-board-08. Given filters `project=build&needs=1` in the hash, then reloading the page shows the same filtered board.
+UX-board-09. Given a job with the label `project:build`, when the user adds `project:ci`, then both are labels and one `job.setFields` call carries `add_labels: [project:ci]` with no confirm; a job with `project: build` shows "Project: build" in the popup.
 UX-board-10. Given the New job form, then the id follows the title until edited, a taken id shows the `conflict` message under the field, and Create opens the new card's popup.
 UX-board-11. Given a card with `pending` true, then the tile has a dashed border and `⧗ Pending`; given `attention`, then the tile has the left border and the attention text in row 1.
 UX-board-12. Given a popup section edit saved with `Ctrl+Enter`, then `job.setSection` carries `expect_rev`; the Sessions and Log sections have no Edit.
