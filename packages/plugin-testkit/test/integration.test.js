@@ -5,7 +5,7 @@ import { interfaceTests } from "./interfaces.js";
 
 interfaceTests(
   "good-integration",
-  Array.from({ length: 11 }, (_, i) => `I${i + 1}`),
+  Array.from({ length: 12 }, (_, i) => `I${i + 1}`),
 );
 
 test("plan:PS-3b interface tests with no scenario input are skipped, never passed", async () => {

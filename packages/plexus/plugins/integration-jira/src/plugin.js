@@ -1,5 +1,5 @@
-// integration-jira (plugin/integration.md 6): refs, poll and actions. The
-// actions are in actions.js.
+// integration-jira (plugin/integration.md 6): refs (with watch), poll and
+// actions. The actions are in actions.js.
 import { createActions } from "./actions.js";
 
 const SYSTEM = "jira";
@@ -13,7 +13,12 @@ const DEFAULT_RETRY_S = 60;
 const LOOKUP_CONCURRENCY = 6;
 const KEY = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/;
 const PROJECT = /^[A-Z][A-Z0-9]{1,9}$/;
-const ISSUE_FIELDS = "summary,status,parent";
+const ISSUE_FIELDS = "summary,status,parent,assignee";
+const WATCH_LEVELS = 5;
+const WATCH_KEYS = 100;
+const DEFAULT_WATCH_MAX = 200;
+const MAX_WATCH_MAX = 500;
+const MAX_QUERY = 2000;
 const OVERLAP_MS = 2 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const POLL_TIMEOUT_MS = 120000;
@@ -235,7 +240,16 @@ export function createPlugin(deps = {}) {
   async function lookup(ctx, key) {
     const r = await read(ctx, `/issue/${key}?fields=${ISSUE_FIELDS}`);
     if ("miss" in r) return r;
-    const fields = isObject(r.body?.fields) ? r.body.fields : {};
+    return { info: infoOf(key, r.body?.fields) };
+  }
+
+  /**
+   * A refInfo without its `ref` from an issue's `fields` (integration.md 2
+   * and 6): shared by `refs.get` and `refs.watch`.
+   * @param {string} key @param {any} rawFields
+   */
+  function infoOf(key, rawFields) {
+    const fields = isObject(rawFields) ? rawFields : {};
     const status = isObject(fields.status) ? fields.status : {};
     const category = String(status.statusCategory?.key ?? "");
     /** @type {Record<string, any>} */
@@ -253,7 +267,12 @@ export function createPlugin(deps = {}) {
     if (typeof parent === "string" && KEY.test(parent)) {
       info.parent = { system: SYSTEM, kind: "issue", id: parent };
     }
-    return { info };
+    const assignee = fields.assignee?.displayName;
+    if (typeof assignee === "string" && assignee) {
+      info.assignee = assignee.slice(0, 120);
+    }
+    if (/blocked/i.test(String(status.name ?? ""))) info.blocked = true;
+    return info;
   }
 
   /** @param {any} who */
@@ -267,10 +286,13 @@ export function createPlugin(deps = {}) {
    * Runs one JQL search and reads every page, up to SEARCH_PAGES. `complete`
    * is false when the pages ran out first. Data Center answers
    * `/search`; Jira Cloud removed it for `/search/jql`.
+   * `opts.fields` replaces the field list; `opts.limit` stops paging once
+   * that many issues are read, with `complete` false when more may exist.
    * @param {Ctx} ctx @param {string} jql @param {boolean} withChanges
+   * @param {{fields?: string, limit?: number}} [opts]
    * @returns {Promise<{miss: Miss, status?: number} | {issues: any[], date: number, complete: boolean}>}
    */
-  async function search(ctx, jql, withChanges) {
+  async function search(ctx, jql, withChanges, opts = {}) {
     /** @type {any[]} */
     const issues = [];
     let date = Number.NaN;
@@ -278,7 +300,7 @@ export function createPlugin(deps = {}) {
     let pageToken = "";
     for (let page = 0; page < SEARCH_PAGES; page++) {
       const q =
-        `jql=${encodeURIComponent(jql)}&fields=${withChanges ? POLL_FIELDS : "summary,status,updated"}` +
+        `jql=${encodeURIComponent(jql)}&fields=${opts.fields ?? (withChanges ? POLL_FIELDS : "summary,status,updated")}` +
         `${withChanges ? "&expand=changelog" : ""}&maxResults=${SEARCH_PAGE}`;
       const r = await read(
         ctx,
@@ -299,6 +321,7 @@ export function createPlugin(deps = {}) {
         complete = true;
         break;
       }
+      if (opts.limit !== undefined && issues.length >= opts.limit) break;
     }
     return { issues, date, complete };
   }
@@ -396,12 +419,14 @@ export function createPlugin(deps = {}) {
     };
   }
 
-  /** @param {{miss: Miss, status?: number}} r @param {string} what */
-  function searchFailure(r, what) {
+  /** @param {{miss: Miss, status?: number}} r @param {string} what @param {string} [field] */
+  function searchFailure(r, what, field = "/config") {
     if (r.status === 400) {
       return invalid(
-        `the tracker rejected the search for ${what}; check assigned_query and projects`,
-        "/config",
+        field === "/config"
+          ? `the tracker rejected the search for ${what}; check assigned_query and projects`
+          : `the tracker rejected the search for ${what}`,
+        field,
       );
     }
     return failed(r.miss);
@@ -417,6 +442,7 @@ export function createPlugin(deps = {}) {
         refs: true,
         poll: true,
         actions: true,
+        watch: true,
         ref_kinds: ["issue"],
       },
       timeouts: { poll: POLL_TIMEOUT_MS },
@@ -695,6 +721,109 @@ export function createPlugin(deps = {}) {
             : { ref, ok: false, code: o.miss.code };
         });
         return { ok: true, items };
+      },
+
+      /**
+       * The descendants of an issue, or the result of a JQL query
+       * (integration.md 2 and 6).
+       * @param {any} params @param {Ctx} ctx
+       */
+      async watch(params, ctx) {
+        const watch = params?.watch;
+        const max = params?.max ?? DEFAULT_WATCH_MAX;
+        if (!Number.isInteger(max) || max < 1 || max > MAX_WATCH_MAX) {
+          return invalid(
+            `max must be an integer from 1 to ${MAX_WATCH_MAX}`,
+            "/max",
+          );
+        }
+        const root = isObject(watch) ? watch.children_of : undefined;
+        const query = isObject(watch) ? watch.query : undefined;
+        if ((root === undefined) === (query === undefined)) {
+          return invalid(
+            "watch must hold exactly one of children_of and query",
+            "/watch",
+          );
+        }
+        if (root !== undefined && !validRef(root)) {
+          return invalid(
+            "children_of must be a jira issue with id <KEY>-<number>",
+            "/watch/children_of",
+          );
+        }
+        if (
+          query !== undefined &&
+          (typeof query !== "string" ||
+            query.trim() === "" ||
+            query.length > MAX_QUERY)
+        ) {
+          return invalid(
+            `query must be text of 1 to ${MAX_QUERY} characters`,
+            "/watch/query",
+          );
+        }
+        const field =
+          root === undefined ? "/watch/query" : "/watch/children_of";
+        /** @type {any[]} */
+        const items = [];
+        const seen = new Set(root === undefined ? [] : [root.id]);
+        let complete = true;
+        let truncated = false;
+        /** @param {string} jql */
+        const run = async (jql) => {
+          const r = await search(ctx, jql, false, {
+            fields: ISSUE_FIELDS,
+            limit: max - items.length + 1,
+          });
+          if ("miss" in r)
+            return { fail: searchFailure(r, "refs.watch", field) };
+          if (!r.complete) complete = false;
+          /** @type {string[]} */
+          const found = [];
+          for (const issue of r.issues) {
+            const key = issue?.key;
+            if (typeof key !== "string" || !KEY.test(key) || seen.has(key)) {
+              continue;
+            }
+            if (items.length >= max) {
+              truncated = true;
+              break;
+            }
+            seen.add(key);
+            found.push(key);
+            items.push({
+              ref: { system: SYSTEM, kind: "issue", id: key },
+              ...infoOf(key, issue.fields),
+            });
+          }
+          return { found };
+        };
+        if (query !== undefined) {
+          const out = await run(query);
+          if (out.fail) return out.fail;
+        } else {
+          let level = [root.id];
+          for (let depth = 0; level.length && !truncated; depth++) {
+            if (depth === WATCH_LEVELS) {
+              complete = false;
+              break;
+            }
+            /** @type {string[]} */
+            const next = [];
+            for (let i = 0; i < level.length && !truncated; i += WATCH_KEYS) {
+              const list = level.slice(i, i + WATCH_KEYS).join(",");
+              const out = await run(
+                cloud()
+                  ? `parent in (${list})`
+                  : `parent in (${list}) OR "Epic Link" in (${list})`,
+              );
+              if (out.fail) return out.fail;
+              next.push(...(out.found ?? []));
+            }
+            level = next;
+          }
+        }
+        return { ok: true, items, complete: complete && !truncated };
       },
     },
 

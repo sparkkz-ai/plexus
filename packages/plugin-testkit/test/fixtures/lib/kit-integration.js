@@ -39,6 +39,7 @@ export function runIntegration(broken) {
         refs: true,
         poll: true,
         actions: true,
+        watch: true,
         ref_kinds: ["item"],
       },
     },
@@ -93,6 +94,21 @@ export function runIntegration(broken) {
         }
         if (broken === "i2") items.reverse();
         return { items };
+      },
+      /** @param {any} p */
+      async watch(p) {
+        const bad = check("refsWatchParams", p);
+        if (bad) return bad;
+        const max = p.max ?? 200;
+        const found = ["KIT-2", "KIT-3", "KIT-4"].map((id) => ({
+          ref: { system: "kit", kind: "item", id },
+          ok: true,
+          title: id,
+          state: "open",
+          url: `https://kit.invalid/items/${id}`,
+        }));
+        const items = found.slice(0, broken === "i12" ? found.length : max);
+        return { items, complete: items.length === found.length };
       },
     },
     /** @param {any} p @param {any} ctx */

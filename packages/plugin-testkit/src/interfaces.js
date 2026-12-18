@@ -15,7 +15,7 @@ import { createAjv, firstError } from "./schemas.js";
 export const INTERFACE_TEST_IDS = Object.freeze({
   host: Object.freeze(Array.from({ length: 11 }, (_, i) => `H${i + 1}`)),
   runtime: Object.freeze(Array.from({ length: 8 }, (_, i) => `R${i + 1}`)),
-  integration: Object.freeze(Array.from({ length: 11 }, (_, i) => `I${i + 1}`)),
+  integration: Object.freeze(Array.from({ length: 12 }, (_, i) => `I${i + 1}`)),
 });
 
 const KIT_FIELDS = Object.freeze([
@@ -896,7 +896,7 @@ async function runtimeTests(ctx, proc, call) {
 }
 
 /**
- * I1 to I11 (integration.md 1 to 4).
+ * I1 to I12 (integration.md 1 to 4).
  * @param {InterfaceContext} ctx @param {any} proc @param {Caller} call @param {Call[]} calls
  * @returns {Promise<Record<string, TestResult>>}
  */
@@ -970,6 +970,38 @@ async function integrationTests(ctx, proc, call, calls) {
   R.I2 = caps.refs
     ? judge(i2Problems, i2Ran > 0, "no refs.get scenario")
     : skip("refs capability is false");
+
+  // I12
+  const i12Problems = [];
+  let i12Ran = 0;
+  for (const e of caps.watch === true ? entries(s["refs.watch"]) : []) {
+    const params = scenarioParams("refs.watch", e);
+    const c = await call(proc, "I12", "refs.watch", params);
+    if (limited(c)) continue;
+    i12Ran++;
+    const items = c.result?.items;
+    if (
+      c.result?.ok !== true ||
+      !Array.isArray(items) ||
+      typeof c.result.complete !== "boolean"
+    ) {
+      i12Problems.push(`refs.watch: ${shown(c)}`);
+      continue;
+    }
+    const max = Number.isInteger(params.max) ? Number(params.max) : 200;
+    if (items.length > max)
+      i12Problems.push(
+        `refs.watch returned ${items.length} items, max is ${max}`,
+      );
+    else if (items.some((it) => it?.ok !== true))
+      i12Problems.push(
+        `refs.watch returned an item that is not ok: ${short(items.find((it) => it?.ok !== true))}`,
+      );
+  }
+  R.I12 =
+    caps.watch === true
+      ? judge(i12Problems, i12Ran > 0, "no refs.watch scenario")
+      : skip("watch capability is not true");
 
   // I3, I4
   const i3Problems = [];

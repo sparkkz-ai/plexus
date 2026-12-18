@@ -11,6 +11,7 @@
         "refs": {"type": "boolean"},
         "poll": {"type": "boolean"},
         "actions": {"type": "boolean"},
+        "watch": {"type": "boolean", "default": false, "description": "The plugin implements refs.watch"},
         "ref_kinds": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}},
         "poll_interval": {"type": "string", "pattern": "^[1-9][0-9]*(m|h)$", "default": "15m", "description": "Default interval of the scheduler entry poll:<plugin-id>"},
         "poll_min_interval_s": {"type": "integer", "minimum": 30, "default": 60}
@@ -48,6 +49,8 @@
           "type": "object", "required": ["reason"], "additionalProperties": false,
           "properties": {"reason": {"type": "string", "maxLength": 120}, "since": {"type": "string", "format": "date-time"}}
         },
+        "assignee": {"type": "string", "maxLength": 120, "description": "Display name of the person the ref is assigned to; absent when unassigned or unknown"},
+        "blocked": {"type": "boolean", "description": "True when the system marks the ref as blocked; absent when it does not say"},
         "detail": {"type": "object", "description": "The integration's own extra fields for the ref; the core stores and returns it unchanged"}
       },
       "if": {"properties": {"ok": {"const": true}}},
@@ -58,6 +61,31 @@
       "oneOf": [
         {"type": "object", "required": ["ok", "items"], "additionalProperties": false,
          "properties": {"ok": {"const": true}, "items": {"type": "array", "items": {"$ref": "#/$defs/refInfo"}}}},
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
+    },
+    "refsWatchParams": {
+      "type": "object", "required": ["watch"], "additionalProperties": false,
+      "properties": {
+        "watch": {
+          "oneOf": [
+            {"type": "object", "required": ["children_of"], "additionalProperties": false,
+             "properties": {"children_of": {"$ref": "protocol.schema.json#/$defs/ref"}}},
+            {"type": "object", "required": ["query"], "additionalProperties": false,
+             "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 2000}}}
+          ]
+        },
+        "max": {"type": "integer", "minimum": 1, "maximum": 500, "default": 200}
+      }
+    },
+    "refsWatchResult": {
+      "oneOf": [
+        {"type": "object", "required": ["ok", "items", "complete"], "additionalProperties": false,
+         "properties": {
+           "ok": {"const": true},
+           "items": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/refInfo"}},
+           "complete": {"type": "boolean", "description": "False when more matching refs exist than were returned"}
+         }},
         {"$ref": "protocol.schema.json#/$defs/fail"}
       ]
     },

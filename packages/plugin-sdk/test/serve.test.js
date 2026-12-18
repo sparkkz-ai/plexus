@@ -824,3 +824,43 @@ serve({
   const code = await new Promise((r) => child.on("close", r));
   assert.equal(code, 0);
 });
+
+test("plan:SDK-refs-watch refs.watch routes to impl.refs.watch, and is unsupported without it", async (t) => {
+  const watching = createTestHarness({
+    describe: { id: "integration-watch", capabilities: { watch: true } },
+    refs: {
+      async watch(/** @type {any} */ params) {
+        return { ok: true, items: [], complete: true, seen: params.watch };
+      },
+    },
+  });
+  t.after(() => watching.close());
+  watching.send({ jsonrpc: "2.0", id: 9, method: "init", params: {} });
+  await watching.waitForResponse(9);
+  watching.send({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "refs.watch",
+    params: { watch: { query: "open" } },
+  });
+  const ok = await watching.waitForResponse(1);
+  assert.equal(ok.result.ok, true);
+  assert.deepEqual(ok.result.seen, { query: "open" });
+
+  const plain = createTestHarness({
+    describe: { id: "integration-nowatch" },
+    refs: { async parse() {} },
+  });
+  t.after(() => plain.close());
+  plain.send({ jsonrpc: "2.0", id: 9, method: "init", params: {} });
+  await plain.waitForResponse(9);
+  plain.send({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "refs.watch",
+    params: { watch: { query: "open" } },
+  });
+  const missing = await plain.waitForResponse(1);
+  assert.equal(missing.result.ok, false);
+  assert.equal(missing.result.code, "unsupported");
+});

@@ -86,7 +86,13 @@ function sentIds(state) {
 runFake({
   id: "integration-fake",
   interface: "integration",
-  capabilities: { refs: true, poll: true, actions: true, ref_kinds: [KIND] },
+  capabilities: {
+    refs: true,
+    poll: true,
+    actions: true,
+    watch: true,
+    ref_kinds: [KIND],
+  },
   absent: (group, caps) => caps[group] === false,
   methods: {
     "refs.parse": {
@@ -122,6 +128,22 @@ runFake({
               : { ref, ok: false, code: "not_found" },
           ),
         };
+      },
+    },
+    "refs.watch": {
+      params: "integration.schema.json#/$defs/refsWatchParams",
+      group: "watch",
+      run(p) {
+        // Three fixed items; `children_of` and `query` select the same set.
+        const all = [2, 3, 4].map((n) => `FAKE-${n}`);
+        const items = all.slice(0, p.max ?? 200).map((id) => ({
+          ref: { system: SYSTEM, kind: KIND, id },
+          ok: true,
+          title: id,
+          state: "open",
+          url: url(id),
+        }));
+        return { items, complete: items.length === all.length };
       },
     },
     poll: {

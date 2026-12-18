@@ -208,6 +208,7 @@ test("plan:PS-4-7 capabilities override the declared capabilities", async (t) =>
     refs: true,
     poll: false,
     actions: true,
+    watch: true,
     ref_kinds: ["item"],
   });
   const poll = await proc.request(
@@ -216,6 +217,24 @@ test("plan:PS-4-7 capabilities override the declared capabilities", async (t) =>
     WAIT_MS,
   );
   assert.equal(poll.response?.result?.code, "unsupported");
+  const noWatch = await withFake(t, "integration-fake", {
+    capabilities: { watch: false },
+  });
+  const watch = await noWatch.proc.request(
+    "refs.watch",
+    { watch: { query: "x" } },
+    WAIT_MS,
+  );
+  assert.equal(watch.response?.result?.code, "unsupported");
+  const watching = await withFake(t, "integration-fake", {});
+  const some = await watching.proc.request(
+    "refs.watch",
+    { watch: { query: "x" }, max: 2 },
+    WAIT_MS,
+  );
+  assert.equal(some.response?.result?.ok, true);
+  assert.equal(some.response.result.items.length, 2);
+  assert.equal(some.response.result.complete, false);
   const host = await withFake(t, "host-fake", {
     capabilities: { wake: "none" },
   });

@@ -35,6 +35,11 @@ export const INTERFACE_METHODS = Object.freeze({
       result: "refsGetResult",
       group: "refs",
     },
+    "refs.watch": {
+      params: "refsWatchParams",
+      result: "refsWatchResult",
+      group: "watch",
+    },
     poll: { params: "pollParams", result: "pollResult", group: "poll" },
     "actions.list": { result: "actionsListResult", group: "actions" },
     "actions.validate": {
