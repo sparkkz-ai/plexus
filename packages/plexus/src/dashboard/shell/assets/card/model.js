@@ -186,6 +186,171 @@ export function projectSections(job) {
   return out;
 }
 
+const GLANCE_LINE = /^(?:[-*]\s+)?(Status|Next):[ \t]*(\S.*)$/;
+
+/**
+ * The popup's at-a-glance lines (section 3.2): the Card line and the first
+ * `Status:` and `Next:` lines of the Summary, each null when missing.
+ * @param {{ sections?: Record<string, string> }} job
+ * @returns {{ card: string | null, status: string | null, next: string | null }}
+ */
+export function glanceLines(job) {
+  const card = String(job.sections?.Card ?? "").trim();
+  /** @type {Record<string, string>} */
+  const found = {};
+  for (const line of String(job.sections?.Summary ?? "").split("\n")) {
+    const m = GLANCE_LINE.exec(line.trim());
+    if (m && !(m[1] in found)) found[m[1]] = m[2].trim();
+  }
+  return {
+    card: card ? card.split("\n")[0].trim() : null,
+    status: found.Status ?? null,
+    next: found.Next ?? null,
+  };
+}
+
+/**
+ * The Summary text without the `Status:` and `Next:` lines the at-a-glance
+ * part already shows.
+ * @param {string} text
+ */
+export function summaryRest(text) {
+  /** @type {Set<string>} */
+  const seen = new Set();
+  return text
+    .split("\n")
+    .filter((line) => {
+      const m = GLANCE_LINE.exec(line.trim());
+      if (!m || seen.has(m[1])) return true;
+      seen.add(m[1]);
+      return false;
+    })
+    .join("\n")
+    .trim();
+}
+
+/** Parts open by default; the rest start collapsed (section 3.2). */
+export const OPEN_PARTS = ["Summary", "In flight"];
+
+/**
+ * Per job type, the parts drawn first (before Summary) and open by default
+ * (section 3.2): a type whose main purpose is a file to open leads with
+ * Files.
+ * @type {Record<string, { lead: string[] }>}
+ */
+export const TYPE_PARTS = {
+  review: { lead: ["Files"] },
+};
+
+/**
+ * Whether a popup part is open: the user's choice for that part name (and
+ * job type, for a type's lead parts) when there is one, else open for
+ * Summary, In flight and the type's lead parts.
+ * @param {string} name
+ * @param {Record<string, unknown>} choices Part key to open (`px.card.parts`).
+ * @param {string} [type] The job type.
+ */
+export function partOpen(name, choices, type = "") {
+  const choice = choices[partKey(name, type)];
+  if (typeof choice === "boolean") return choice;
+  return (
+    OPEN_PARTS.includes(name) || (TYPE_PARTS[type]?.lead ?? []).includes(name)
+  );
+}
+
+/**
+ * The key a part's open or closed choice is kept under: the part name, or
+ * `<type>/<name>` for a part the type leads with, so closing Files on a
+ * review does not close it elsewhere.
+ * @param {string} name
+ * @param {string} [type]
+ */
+export function partKey(name, type = "") {
+  return (TYPE_PARTS[type]?.lead ?? []).includes(name)
+    ? `${type}/${name}`
+    : name;
+}
+
+/**
+ * The order of a job popup's parts after the header and the at-a-glance
+ * part (section 3.2): the type's lead parts (`TYPE_PARTS`), In flight and
+ * Plan for a project, Summary, the card's other sections in its order, then
+ * Links, Outbox, Runs, Notes, Reminders, Files and Charter. A project shows
+ * no Where I am, Next steps or Sessions.
+ * @param {{ type?: string, sections?: Record<string, string> }} job
+ * @returns {string[]}
+ */
+export function partOrder(job) {
+  const project = job.type === "project";
+  const lead = TYPE_PARTS[String(job.type)]?.lead ?? [];
+  const sections = (project ? projectSections(job) : popupSections(job))
+    .map((s) => s.name)
+    .filter((n) => n !== "Card" && n !== "Summary" && n !== "Plan");
+  const order = [
+    ...(project ? ["In flight", "Plan"] : []),
+    "Summary",
+    ...sections,
+    "Links",
+    "Outbox",
+    "Runs",
+    "Notes",
+    "Reminders",
+    "Files",
+    "Charter",
+  ];
+  return [...lead, ...order.filter((n) => !lead.includes(n))];
+}
+
+/**
+ * The first `limit` items, or all of them with `all`; `hidden` counts the
+ * rest.
+ * @template T
+ * @param {T[]} items
+ * @param {number} limit
+ * @param {boolean} all
+ * @returns {{ shown: T[], hidden: number }}
+ */
+export function limited(items, limit, all) {
+  return all || items.length <= limit
+    ? { shown: items, hidden: 0 }
+    : { shown: items.slice(0, limit), hidden: items.length - limit };
+}
+
+/**
+ * The Files part's rows in display order (section 3.3): the job file, the
+ * registered files and the notes first, then each run's report and brief,
+ * the newest run first.
+ * @template {{ kind: string, path: string }} F
+ * @param {F[]} files From `relatedFiles`.
+ * @returns {F[]}
+ */
+export function filesInOrder(files) {
+  const rank = (/** @type {F} */ f) =>
+    f.kind === "job"
+      ? 0
+      : f.kind === "registered"
+        ? 1
+        : f.kind === "note"
+          ? 2
+          : 3;
+  const runOf = (/** @type {F} */ f) => /\/runs\/([^/]+)\//.exec(f.path)?.[1];
+  const ofRuns = files.filter((f) => rank(f) === 3);
+  // Every run has a brief, listed newest first; reports follow the same runs.
+  const runs = [
+    ...new Set([
+      ...ofRuns.filter((f) => f.kind === "brief").map(runOf),
+      ...ofRuns.map(runOf),
+    ]),
+  ];
+  return [
+    ...files.filter((f) => rank(f) < 3).sort((a, b) => rank(a) - rank(b)),
+    ...runs.flatMap((run) => [
+      ...ofRuns.filter((f) => runOf(f) === run && f.kind === "report"),
+      ...ofRuns.filter((f) => runOf(f) === run && f.kind !== "report"),
+    ]),
+  ];
+}
+
 /**
  * The zone of a file (section 3.3): `config`, `server` or `workspace`;
  * null for run attachments, which have no link.

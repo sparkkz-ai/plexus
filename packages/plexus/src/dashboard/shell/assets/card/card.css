@@ -151,7 +151,6 @@
 }
 .px-card-part {
   border-top: 1px solid var(--px-line);
-  margin-top: 8px;
 }
 .px-card-part > header {
   display: flex;
@@ -160,8 +159,173 @@
   justify-content: space-between;
 }
 .px-card-part h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
   font-size: 15px;
-  margin: 6px 0;
+}
+.px-part-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--px-ink);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.px-part-mark::before {
+  content: "▸";
+  display: inline-block;
+  width: 12px;
+  font-size: 13px;
+  color: var(--px-muted);
+}
+.px-part-toggle[aria-expanded="true"] .px-part-mark::before {
+  content: "▾";
+}
+.px-part-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--px-muted);
+}
+.px-part-body {
+  padding: 0 0 8px 18px;
+}
+.px-part-body > :first-child,
+.px-section-text > :first-child {
+  margin-top: 0;
+}
+.px-part-body > :last-child,
+.px-section-text > :last-child {
+  margin-bottom: 0;
+}
+.px-more {
+  margin-top: 4px;
+}
+.px-part-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.px-rows {
+  margin: 0;
+  padding-left: 18px;
+}
+.px-rows li {
+  padding: 2px 0;
+}
+.px-rows .px-chip {
+  margin-left: 6px;
+}
+.px-run-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: center;
+  margin: 2px 0;
+}
+.px-note-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 2px 0;
+}
+.px-card-glance {
+  margin: 8px 0;
+  padding: 8px 12px;
+  background: var(--px-panel);
+  border: 1px solid var(--px-line);
+  border-radius: 6px;
+}
+.px-glance-line {
+  margin: 2px 0;
+}
+.px-glance-card {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.px-glance-card .px-section-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.px-glance-card .px-section-text p {
+  margin: 2px 0;
+}
+.px-card-head .px-field-error:empty {
+  display: none;
+}
+.px-card-id {
+  font-size: 13px;
+}
+.px-card-actions {
+  margin: 8px 0;
+}
+/* The card popup's frame: wider, its own width, and Full screen. */
+.px-popup[data-card-popup] {
+  display: flex;
+  flex-direction: column;
+  width: min(var(--px-card-width, 960px), 100vw);
+  padding: 0;
+  overflow: hidden;
+}
+.px-popup[data-card-popup] > .px-popup-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px 24px;
+  overflow: auto;
+}
+.px-popup[data-card-popup] #px-popup-title {
+  margin-top: 0;
+  padding-right: 64px;
+}
+.px-popup[data-card-popup][data-full] {
+  width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+}
+.px-popup-full {
+  position: absolute;
+  top: 8px;
+  right: 40px;
+  min-width: 24px;
+  min-height: 24px;
+  font-size: 20px;
+  color: var(--px-ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.px-popup-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+.px-popup-handle:hover,
+.px-popup-handle:focus-visible {
+  background: color-mix(in srgb, var(--px-accent) 25%, transparent);
+}
+@media (max-width: 639px) {
+  .px-popup[data-card-popup] {
+    width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+  }
+  .px-popup-full,
+  .px-popup-handle {
+    display: none;
+  }
 }
 .px-card-part textarea,
 .px-card-part input,
@@ -262,4 +426,7 @@
 .px-tile-line b {
   font-weight: 600;
   color: var(--px-ink);
+}
+.px-card-head .px-labels input {
+  width: 110px;
 }

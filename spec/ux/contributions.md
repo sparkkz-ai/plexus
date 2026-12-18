@@ -42,7 +42,7 @@ export function popup(model, ui) {
 | Export | Required | Called with | Returns |
 |---|---|---|---|
 | `tile(model, ui)` | for kinds other than `ref:` | The card model (`schemas/card-model.schema.json`) | A DOM `Node`. It replaces the tile's inner content; the page keeps the tile's frame, focus handling, attention border, drag behaviour and `⋯` menu |
-| `popup(model, ui)` | no | The card model | A DOM `Node`. It replaces the popup body below the header and action row; the header, action row, attention and pending rows, Outbox, Runs and Sessions sections stay core |
+| `popup(model, ui)` | no | The card model | A DOM `Node`. It replaces the popup body below the header and action row; the header, action row, attention and pending rows, the at-a-glance part (`board.md` §3.2), and the Sessions, Outbox, Runs and Files parts stay core |
 | `chip(model, ui)` | for `ref:` kinds | A copy of the card model whose `refs` holds only the ref being drawn | A DOM `Node` shown in place of the core chip for that ref |
 
 Rules:

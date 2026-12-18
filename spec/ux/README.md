@@ -361,7 +361,7 @@ Names that this specification defines itself:
 | Name | Meaning | Where used |
 |---|---|---|
 | Routes `#/board`, `#/card/<id>`, `#/inbox`, `#/outbox`, `#/action/<id>`, `#/sessions`, `#/needs-you` (a redirect), `#/attention/<id>`, `#/settings/<tab>`, `#/proposal/<id>`, `#/cmd/<command>`, `#/setup` | Hash routes of the page | §2 |
-| `localStorage` keys `px.chat.draft`, `px.chat.open`, `px.theme`, `px.banner.<kind>`, `px.setup.seen`, `px.board.rows` | Per-browser conveniences; the page works without them | Chat, Appearance, banners, setup, board rows |
+| `localStorage` keys `px.chat.draft`, `px.chat.open`, `px.theme`, `px.banner.<kind>`, `px.setup.seen`, `px.board.rows`, `px.card.parts`, `px.card.width` | Per-browser conveniences; the page works without them | Chat, Appearance, banners, setup, board rows, card popup parts and width (`board.md` §3.2) |
 | Route `/view?path=<path>` and the `POST /view/edit` form of that page (API `http.md`) | A standalone read-only page for a `.md` or `.txt` file of the data folder, opened by View | `board.md` §3.3 |
 
 ## 15. Spec decisions
