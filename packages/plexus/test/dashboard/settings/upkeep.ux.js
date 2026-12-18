@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { waitFor } from "../../core/server/harness.js";
-import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
+import { openPairedPage, openPart, UX_TIMEOUT_MS } from "../harness/index.js";
 
 const SHA = "a".repeat(64);
 const SIGNED_OUT = "You have been signed out";
@@ -236,6 +236,8 @@ test("ux:UX-settings-10 a 401 while a section edit is unsaved shows the signed-o
   await page.goto(`${baseUrl}/#/card/job:node22`);
   const popup = page.getByTestId("popup");
   const where = popup.locator('[data-section="Where I am"]');
+  // Parts other than Summary and In flight start collapsed (UX-board-popup-08).
+  await openPart(popup, "Where I am");
   await where.getByText("Unit tests pass locally on Node 22.").waitFor();
   await where.getByRole("button", { name: "Edit" }).click();
   const box = where.getByRole("textbox", { name: "Where I am" });

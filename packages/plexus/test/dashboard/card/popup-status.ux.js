@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { waitFor } from "../../core/server/harness.js";
-import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
+import { openPairedPage, openPart, UX_TIMEOUT_MS } from "../harness/index.js";
 
 /**
  * @param {import("../harness/index.js").PairedPage} ux
@@ -258,6 +258,8 @@ test("ux:UX-board-popup-06 the popup's Outbox section asks for submitted, sendin
   await page.goto(`${baseUrl}/#/board`);
   await page.goto(`${baseUrl}/#/card/job:a`);
   const popup = page.getByTestId("popup");
+  // Parts other than Summary and In flight start collapsed (UX-board-popup-08).
+  await openPart(popup, "Outbox");
   await popup.getByRole("link", { name: "Review" }).first().waitFor();
   assert.equal(await popup.getByRole("link", { name: "Review" }).count(), 2);
   assert.equal(await popup.getByText(/\bdraft\b/).count(), 0);

@@ -10,11 +10,18 @@ import {
 } from "../../../src/dashboard/shell/assets/card/links.js";
 import {
   ageShort,
+  filesInOrder,
+  glanceLines,
   latestReportPath,
+  limited,
   matchRenderer,
+  partKey,
+  partOpen,
+  partOrder,
   popupSections,
   relatedFiles,
   runFiles,
+  summaryRest,
   tileRows,
   viewUrl,
   wholeSeconds,
@@ -324,4 +331,115 @@ test("plan:iter-card-status-next tile text: Card shows only without a Status lin
     NOW,
   );
   assert.equal(waiting.text, null);
+});
+
+test("plan:iter-popup-glance the at-a-glance lines are the Card line and the Summary's first Status and Next lines; the Summary drops only those", () => {
+  const job = {
+    sections: {
+      Card: "PR open\nsecond line",
+      Summary: "Intro.\n- Status: built\nNext: rerun\nStatus: older",
+    },
+  };
+  assert.deepEqual(glanceLines(job), {
+    card: "PR open",
+    status: "built",
+    next: "rerun",
+  });
+  assert.equal(summaryRest(job.sections.Summary), "Intro.\nStatus: older");
+  assert.deepEqual(glanceLines({ sections: {} }), {
+    card: null,
+    status: null,
+    next: null,
+  });
+});
+
+test("plan:iter-popup-order parts: In flight and Plan for a project, Summary, the card's sections, then Links to Charter; a review leads with Files", () => {
+  const sections = {
+    Card: "c",
+    Summary: "s",
+    "Where I am": "",
+    "Next steps": "",
+    Report: "r",
+    Decisions: "",
+    Sessions: "- worker",
+    Log: "- x",
+  };
+  const tail = ["Links", "Outbox", "Runs", "Notes", "Reminders"];
+  assert.deepEqual(partOrder({ type: "task", sections }), [
+    "Summary",
+    "Where I am",
+    "Next steps",
+    "Report",
+    "Sessions",
+    "Log",
+    ...tail,
+    "Files",
+    "Charter",
+  ]);
+  assert.deepEqual(partOrder({ type: "review", sections }), [
+    "Files",
+    "Summary",
+    "Where I am",
+    "Next steps",
+    "Report",
+    "Sessions",
+    "Log",
+    ...tail,
+    "Charter",
+  ]);
+  assert.deepEqual(
+    partOrder({ type: "project", sections: { Plan: "p", Log: "- x" } }),
+    [
+      "In flight",
+      "Plan",
+      "Summary",
+      "Decisions",
+      "Log",
+      ...tail,
+      "Files",
+      "Charter",
+    ],
+  );
+});
+
+test("plan:iter-popup-open parts start open only for Summary, In flight and a type's lead parts; a choice wins and a lead part keeps its own key", () => {
+  assert.equal(partOpen("Summary", {}), true);
+  assert.equal(partOpen("In flight", {}), true);
+  assert.equal(partOpen("Files", {}), false);
+  assert.equal(partOpen("Files", {}, "review"), true);
+  assert.equal(partOpen("Summary", { Summary: false }), false);
+  assert.equal(partOpen("Log", { Log: true }), true);
+  assert.equal(partKey("Files", "review"), "review/Files");
+  assert.equal(partKey("Files", "task"), "Files");
+  assert.equal(partOpen("Files", { Files: true }, "review"), true);
+  assert.equal(partOpen("Files", { "review/Files": false }, "review"), false);
+  assert.equal(partOpen("Files", { "review/Files": false }, "task"), false);
+});
+
+test("plan:iter-popup-lists long lists: limited shows the first rows and counts the rest; Files put the job file, registered files and notes before run files, newest run first", () => {
+  assert.deepEqual(limited([1, 2, 3], 2, false), { shown: [1, 2], hidden: 1 });
+  assert.deepEqual(limited([1, 2, 3], 2, true), {
+    shown: [1, 2, 3],
+    hidden: 0,
+  });
+  const files = relatedFiles({
+    id: "j",
+    runs: [
+      { run: "2", status: "running" },
+      { run: "1", status: "done" },
+    ],
+    notes: ["a.md"],
+    sections: { Files: "- Spec: /docs/spec.md" },
+  });
+  assert.deepEqual(
+    filesInOrder(files).map((f) => f.label),
+    [
+      "Job file",
+      "Spec",
+      "Note: a.md",
+      "Run 2 brief",
+      "Run 1 report",
+      "Run 1 brief",
+    ],
+  );
 });

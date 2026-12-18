@@ -164,3 +164,19 @@ export async function openPairedPage(t, options = {}) {
 
   return { h, server, baseUrl, browser, context, page, call, pairingLink };
 }
+
+/**
+ * Opens a card popup part by its toggle, when it is collapsed (ux/board.md
+ * section 3.2: most parts start collapsed).
+ * @param {import("@playwright/test").Locator} popup
+ * @param {string} name The part's `data-section`.
+ */
+export async function openPart(popup, name) {
+  const toggle = popup.locator(
+    `[data-section="${name}"] > header .px-part-toggle`,
+  );
+  await toggle.waitFor();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
+}

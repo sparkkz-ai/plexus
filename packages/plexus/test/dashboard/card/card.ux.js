@@ -9,7 +9,7 @@ import path from "node:path";
 import test from "node:test";
 import { createServerCommands } from "../../../src/core/server/commands/index.js";
 import { waitFor } from "../../core/server/harness.js";
-import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
+import { openPairedPage, openPart, UX_TIMEOUT_MS } from "../harness/index.js";
 
 const UPDATED = "2027-03-03T10:00:00+00:00";
 const RENDERERS = "/assets/card/renderers.js";
@@ -157,6 +157,8 @@ test("ux:UX-board-12 a section edit saved with Ctrl+Enter carries expect_rev; Se
   await page.goto(`${baseUrl}/#/card/job:node22`);
   const popup = page.getByTestId("popup");
   const where = popup.locator('[data-section="Where I am"]');
+  // Parts other than Summary and In flight start collapsed (UX-board-popup-08).
+  await openPart(popup, "Where I am");
   await where.getByText("Unit tests pass locally on Node 22.").waitFor();
   for (const name of ["Sessions", "Log"]) {
     const part = popup.locator(`[data-section="${name}"]`);
@@ -392,6 +394,10 @@ test("ux:UX-board-14 file links show their zone chip, attachments have no link, 
   const zone = async (p) =>
     String(await link(p).locator(".px-zone").textContent()).trim();
 
+  // Parts other than Summary and In flight start collapsed (UX-board-popup-08).
+  for (const name of ["Files", "Log", "Notes", "Runs"]) {
+    await openPart(popup, name);
+  }
   const files = popup.locator('[data-section="Files"]');
   await files.locator('[data-file="jobs/node22/job.md"]').waitFor();
   assert.equal(
@@ -692,6 +698,8 @@ test("ux:UX-board-files-01 the popup lists the job's files with View (new tab, .
   if (!ux) return;
   const { page, baseUrl } = ux;
   await page.goto(`${baseUrl}/#/card/job:rev1`);
+  // Parts other than Summary and In flight start collapsed (UX-board-popup-08).
+  await openPart(page.getByTestId("popup"), "Files");
   const files = page.getByTestId("popup").locator('[data-section="Files"]');
   const row = (/** @type {string} */ p) =>
     files.locator(`[data-file-row="${p}"]`);
@@ -917,6 +925,8 @@ test("ux:UX-board-popup-07 the popup's Sessions line names the mode and the sess
   const sessions = ux.page
     .getByTestId("popup")
     .locator('[data-section="Sessions"]');
+  // Parts other than Summary and In flight start collapsed (UX-board-popup-08).
+  await openPart(ux.page.getByTestId("popup"), "Sessions");
   const lines = sessions.locator("li");
   await lines.first().waitFor();
   const text = (await lines.allTextContents()).map((s) => s.trim());
