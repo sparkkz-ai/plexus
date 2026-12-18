@@ -21,6 +21,7 @@ import { linkRef, rememberUrls, titleContent } from "./links.js";
 import {
   latestReportPath,
   popupSections,
+  projectSections,
   relatedFiles,
   runFiles,
   viewUrl,
@@ -131,10 +132,24 @@ export function jobPopup(el, slug, ctx, failed) {
   const editing = new Set();
   /** @type {string[]} */
   let knownTypes = [];
+  /** A project's popup refreshes its tracker items once, when it opens. */
+  let openRefresh = false;
+  let refreshing = false;
 
   async function load() {
     const reply = await ctx.api.read("job.show", { id: slug });
     const job = reply.result;
+    if (job.type === "project" && !openRefresh) {
+      openRefresh = true;
+      refreshing = true;
+      // Section 3.2.3: the server refresh only; the orchestrator is not asked.
+      void ctx
+        .run("project.refresh", { job: slug, ask: false }, { thing: slug })
+        .then(() => {
+          refreshing = false;
+          refetch();
+        });
+    }
     const [refs, outbox, reminders, pending, types] = await Promise.all([
       job.refs.length > 0
         ? soft(
@@ -989,6 +1004,94 @@ export function jobPopup(el, slug, ctx, failed) {
     );
   }
 
+  /**
+   * A project's In flight list (section 3.2.3): its open jobs, the watched
+   * tickets of the last refresh, then the text its orchestrator wrote.
+   * @param {any} job
+   */
+  function inFlightPart(job) {
+    const flight = job.in_flight ?? {
+      jobs: [],
+      watched: [],
+      watch: {},
+      items: "",
+    };
+    const jobs = /** @type {any[]} */ (flight.jobs ?? []);
+    const watched = /** @type {any[]} */ (flight.watched ?? []);
+    const at = flight.watch?.refreshed;
+    return part(
+      "In flight",
+      [
+        h(
+          "p",
+          { class: "px-muted", "data-testid": "in-flight-seen" },
+          refreshing
+            ? "Refreshing…"
+            : at
+              ? `Tracker items refreshed ${timeText(at, new Date())}${flight.watch?.complete === false ? " (list cut short)" : ""}`
+              : "Tracker items not refreshed yet",
+        ),
+        jobs.length + watched.length === 0 && !flight.items
+          ? h("p", { class: "px-muted" }, "Nothing in flight")
+          : null,
+        jobs.length > 0
+          ? h(
+              "ul",
+              { "data-testid": "in-flight-jobs" },
+              jobs.map((j) =>
+                h(
+                  "li",
+                  { "data-needs-you": j.needs_you ? "" : null },
+                  h("a", { href: `#/card/job:${j.id}` }, j.title ?? j.id),
+                  ` · ${j.status}`,
+                  j.status === "waiting" && j.waiting_on
+                    ? ` on ${j.waiting_on}`
+                    : j.line
+                      ? ` · ${j.line}`
+                      : "",
+                  j.needs_you ? " ⚑ Needs you" : "",
+                ),
+              ),
+            )
+          : null,
+        watched.length > 0
+          ? h(
+              "ul",
+              { "data-testid": "in-flight-watched" },
+              watched.map((w) =>
+                h(
+                  "li",
+                  { "data-blocked": w.blocked ? "" : null },
+                  w.url
+                    ? h(
+                        "a",
+                        { href: w.url, target: "_blank", rel: "noopener" },
+                        w.ref?.id ?? "",
+                      )
+                    : String(w.ref?.id ?? ""),
+                  w.title ? ` ${w.title}` : "",
+                  ` · ${w.state_label ?? w.state ?? ""}`,
+                  w.assignee ? ` · ${w.assignee}` : "",
+                  w.blocked ? " ⚑ Blocked" : "",
+                ),
+              ),
+            )
+          : null,
+        flight.items ? markdown(flight.items) : null,
+      ],
+      [],
+    );
+  }
+
+  /** @param {any} job */
+  function projectBody(job) {
+    const list = projectSections(job);
+    const nodes = list.map((s) => section(job, s));
+    const at = list.findIndex((s) => s.name === "Decisions");
+    nodes.splice(at < 0 ? nodes.length : at, 0, inFlightPart(job));
+    return nodes;
+  }
+
   const screen = ctx.screen({
     container: body,
     load,
@@ -996,6 +1099,24 @@ export function jobPopup(el, slug, ctx, failed) {
     render: ({ job, refs, outbox, reminders, pending }) => {
       rememberUrls(refs);
       title.replaceChildren(titleContent(job.title, linkRef(job)));
+      if (job.type === "project") {
+        return [
+          header(job),
+          actionRow(job),
+          ...flags(outbox, pending),
+          filesPart(job),
+          charter(job),
+          ...projectBody(job),
+          job.waiting_on
+            ? part("Waiting on", [h("p", {}, job.waiting_on)])
+            : null,
+          links(job, refs),
+          outboxPart(outbox),
+          runs(job),
+          notes(job),
+          remindersPart(job, reminders),
+        ].filter((x) => x !== null);
+      }
       const pkg = contributed(job);
       if (pkg && "node" in pkg) {
         return [

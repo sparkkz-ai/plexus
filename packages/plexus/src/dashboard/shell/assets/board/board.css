@@ -414,3 +414,40 @@
   display: block;
   width: 100%;
 }
+
+/* A project's row (ux/board.md section 1.2): the bar has the toggle, the
+   title, the top line, the count, the needs-you marker and Refresh. */
+.px-project-bar {
+  gap: 10px;
+}
+.px-project-title {
+  color: var(--px-ink);
+  text-decoration: none;
+}
+.px-project-title:hover {
+  text-decoration: underline;
+}
+.px-project-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--px-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.px-project-needs {
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--px-attn-ink);
+  background: var(--px-attn-bg);
+  border-radius: 10px;
+}
+.px-project-refresh {
+  margin-left: auto;
+  font-size: 12px;
+}
+.px-project-line + .px-group-count {
+  margin-left: 0;
+}

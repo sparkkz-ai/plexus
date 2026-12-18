@@ -18,6 +18,7 @@ import {
   attentionState,
   boardArgs,
   boardLabels,
+  boardProjects,
   filterHash,
   groupColumns,
   inboxCards,
@@ -131,6 +132,9 @@ export const boardView = {
     let actionsError = null;
     /** @type {Map<string, any>} */
     let questions = new Map();
+    /** Projects whose in-flight data says something needs the user. */
+    /** @type {Map<string, boolean>} */
+    let projectNeeds = new Map();
     /** The For your attention row: open, and the item keys of the last draw. */
     let attention = {
       open: false,
@@ -180,9 +184,41 @@ export const boardView = {
           actionsError
             ? { review: 0, sending: 0, error: actionsError }
             : outboxFooter(actions),
+          projectNeeds,
         ),
       },
     });
+
+    /**
+     * Reads the in-flight data of each open project on the board for its
+     * needs-you marker (D22). True when it changed from the last read.
+     * @param {Reply} reply
+     */
+    async function loadProjectNeeds(reply) {
+      const ids = boardProjects(reply.result?.columns ?? []);
+      const next = new Map(
+        await Promise.all(
+          ids.map(async (id) => {
+            const job = await ctx.api
+              .read("job.show", { id })
+              .then((r) => r.result)
+              .catch(() => null);
+            const flight = job?.in_flight;
+            return /** @type {[string, boolean]} */ ([
+              id,
+              Boolean(
+                flight?.jobs?.some((/** @type {any} */ j) => j.needs_you) ||
+                  flight?.watched?.some((/** @type {any} */ w) => w.blocked),
+              ),
+            ]);
+          }),
+        ),
+      );
+      const changed =
+        JSON.stringify([...next]) !== JSON.stringify([...projectNeeds]);
+      projectNeeds = next;
+      return changed;
+    }
 
     /**
      * The action rows the tiles and the footer use. A failure is kept and
@@ -259,6 +295,7 @@ export const boardView = {
         loadWork(),
         loadHealth(),
       ]);
+      await loadProjectNeeds(reply);
       last = withInbox(reply);
       return last;
     }
@@ -404,7 +441,7 @@ export const boardView = {
         const card = columns()
           .flatMap((c) => c.cards)
           .find((c) => c.id === cardId);
-        const { item, status, labels, type } = plan.accept;
+        const { item, status, labels, type, project } = plan.accept;
         acceptForm(
           ctx,
           { id: item, title: card?.title ?? "" },
@@ -412,6 +449,13 @@ export const boardView = {
             labels,
             type,
             done: async (result) => {
+              if (project) {
+                await ctx.run(
+                  "job.setFields",
+                  { id: result.job.id, project },
+                  { thing: result.job.id },
+                );
+              }
               if (status !== "todo") {
                 await ctx.run(
                   "job.move",
@@ -440,11 +484,33 @@ export const boardView = {
       const before = last;
       last = { ...last, result: { ...last.result, layout: plan.columns } };
       screen.apply(last);
-      const result = await ctx.run("job.move", args, { thing: id });
-      if (result === undefined) {
+      /** @param {boolean} changed A command already ran: read the board. */
+      const putBack = (changed) => {
         last = before;
         screen.apply(before);
-        return;
+        if (changed) void ctx.board().catch(() => {});
+      };
+      // Into a project: set it first, so a refusal leaves the card alone.
+      if (plan.project && "set" in plan.project) {
+        const set = await ctx.run(
+          "job.setFields",
+          { id, project: plan.project.set },
+          { thing: id },
+        );
+        if (set === undefined) return putBack(false);
+      }
+      const result =
+        Object.keys(args).length > 1
+          ? await ctx.run("job.move", args, { thing: id })
+          : {};
+      if (result === undefined) return putBack(plan.project !== null);
+      if (plan.project && "clear" in plan.project) {
+        const cleared = await ctx.run(
+          "job.setFields",
+          { id, project: null },
+          { thing: id },
+        );
+        if (cleared === undefined) return putBack(true);
       }
       // Not awaited, so the next move need not wait for the board.
       void ctx
@@ -860,10 +926,11 @@ export const boardView = {
             h("a", { href: "#/outbox" }, "Outbox history"),
           );
 
-    /** @param {{ id: string, title: string, collapsed: boolean, columns: Column[], cards: number }} g
+    /** @param {{ id: string, title: string, collapsed: boolean, columns: Column[], cards: number, project?: any }} g
      * @param {number} index */
     const group = (g, index) => {
       if (g.id === ATTENTION_ROW) return attentionGroup(g);
+      if (g.project) return projectGroup(g);
       const inner = h(
         "div",
         { class: "px-group-body", id: `px-group-${g.id}` },
@@ -927,6 +994,114 @@ export const boardView = {
         inner,
       );
     };
+
+    /** @type {Set<string>} Projects whose Refresh is running. */
+    const refreshing = new Set();
+
+    /**
+     * A project's row (board.md section 1.2): a bar with the toggle, the
+     * title (opens the project card), its top line, the card count, the
+     * needs-you marker and Refresh, and the Active, Waiting and To do
+     * sections under it.
+     * @param {{ id: string, title: string, collapsed: boolean, columns: Column[], cards: number, project?: { id: string, topLine: string, needsYou: boolean } }} g
+     */
+    function projectGroup(g) {
+      const { id, topLine, needsYou } = /** @type {any} */ (g.project);
+      const inner = h(
+        "div",
+        { class: "px-group-body", id: `px-group-${g.id}` },
+        g.columns.map(column),
+      );
+      const open = !(rowChoices()[g.id] ?? false);
+      inner.hidden = !open;
+      const toggle = h(
+        "button",
+        {
+          type: "button",
+          class: "px-group-toggle",
+          "aria-expanded": String(open),
+          "aria-controls": inner.id,
+          "aria-label": `${g.title}, project row`,
+          onclick: () => {
+            const now = inner.hidden;
+            inner.hidden = !now;
+            toggle.setAttribute("aria-expanded", String(now));
+            storeRowChoice(g.id, !now);
+          },
+        },
+        h("span", { class: "px-chevron", "aria-hidden": "true" }),
+      );
+      const refresh = /** @type {HTMLButtonElement} */ (
+        h(
+          "button",
+          {
+            type: "button",
+            class: "px-project-refresh",
+            "data-px-write": "",
+            "data-testid": "project-refresh",
+            title: "Refresh the tracker items and ask the orchestrator",
+            onclick: async () => {
+              if (refreshing.has(id)) return;
+              refreshing.add(id);
+              refresh.disabled = true;
+              refresh.textContent = "Refreshing…";
+              const out = await ctx.run(
+                "project.refresh",
+                { job: id },
+                { thing: id },
+              );
+              refreshing.delete(id);
+              refresh.disabled = false;
+              refresh.textContent = "Refresh";
+              if (out === undefined || !last) return;
+              showToast(`Refreshed ${g.title}`);
+              if (await loadProjectNeeds(last)) {
+                last = withInbox(last);
+                screen.apply(last);
+              }
+            },
+          },
+          "Refresh",
+        )
+      );
+      return h(
+        "section",
+        {
+          class: "px-group px-project",
+          "data-group": g.id,
+          "data-project": id,
+          "aria-label": g.title,
+        },
+        h(
+          "header",
+          { class: "px-group-head px-project-bar" },
+          toggle,
+          h(
+            "a",
+            {
+              class: "px-group-title px-project-title",
+              href: `#/card/job:${id}`,
+            },
+            g.title,
+          ),
+          topLine ? h("span", { class: "px-project-line" }, topLine) : null,
+          h(
+            "span",
+            { class: "px-group-count" },
+            `${g.cards} ${g.cards === 1 ? "card" : "cards"}`,
+          ),
+          needsYou
+            ? h(
+                "span",
+                { class: "px-project-needs", "data-testid": "project-needs" },
+                "⚑ Needs you",
+              )
+            : null,
+          refresh,
+        ),
+        inner,
+      );
+    }
 
     /**
      * The For your attention row (board.md section 1.2): a bar that is the
@@ -1096,6 +1271,12 @@ export const boardView = {
       }
       last = withInbox(reply);
       screen.apply(last);
+      void loadProjectNeeds(reply).then((changed) => {
+        if (changed && last && !dragging) {
+          last = withInbox(reply);
+          screen.apply(last);
+        }
+      });
     };
     /** Applies a board that came in during a drag. */
     function release() {
