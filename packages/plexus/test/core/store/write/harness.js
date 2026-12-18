@@ -62,9 +62,11 @@ export const BRIEF = "jobs/node22/runs/9/brief.md";
  * and the example `.gitignore` files, the state database, the document
  * store, the git layer and a write path with a manual timer.
  * @param {import("node:test").TestContext} t
+ * @param {{ gitCommits?: boolean }} [options] `gitCommits: false` runs the
+ *   git layer with `git_commits: false`: no commit and no git process per write.
  * @returns {Promise<WriteHarness>}
  */
-export async function openWriteHarness(t) {
+export async function openWriteHarness(t, options = {}) {
   // Not given `t`: the database must close before the folder is removed.
   // `t.after` hooks run in the order added, and on Windows deleting the open
   // state.db fails and `fs.rm` retries at every folder level for minutes.
@@ -157,6 +159,7 @@ export async function openWriteHarness(t) {
       dataDir,
       configDir,
       clock,
+      enabled: options.gitCommits !== false,
       env: { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: globalConfig },
       log: () => {},
       execGit,

@@ -14,6 +14,9 @@ import { BRIEF, OPTS, openSessionsHarness } from "./harness.js";
 
 const CORE = fileURLToPath(new URL("../../../content/", import.meta.url));
 
+// Every test here opens the harness with `gitCommits: false`: the RS-33 tests
+// ran 55 to 80 git processes each, and a process spawn costs about a second on
+// the Windows runner. Nothing asserted here reads commit history.
 /** @param {any} res @param {string} code */
 function refused(res, code) {
   assert.equal(res.ok, false, JSON.stringify(res));
@@ -101,7 +104,7 @@ test(
   "behaviour:RS-33 a user-started interactive run of a task reports to its project's orchestrator",
   OPTS,
   async (t) => {
-    const h = await openSessionsHarness(t);
+    const h = await openSessionsHarness(t, { gitCommits: false });
     await projectWithTasks(h);
     assert.equal(await userStartedReportTo(h, "fix-ci", "interactive"), "user");
     await startOrchestrator(h, "cba");
@@ -122,7 +125,7 @@ test(
   "behaviour:RS-33 a task whose project is done or missing keeps its own box",
   OPTS,
   async (t) => {
-    const h = await openSessionsHarness(t);
+    const h = await openSessionsHarness(t, { gitCommits: false });
     await projectWithTasks(h);
     await startOrchestrator(h, "cba");
     await finish(h, "cba");
@@ -139,7 +142,7 @@ test(
   "behaviour:RS-34 a job orchestrator lease for a task in an open project is refused conflict naming the project",
   OPTS,
   async (t) => {
-    const h = await openSessionsHarness(t);
+    const h = await openSessionsHarness(t, { gitCommits: false });
     await projectWithTasks(h);
     const orch = await h.orchestrator();
     const started = await h.call(
@@ -193,7 +196,7 @@ test(
   "behaviour:RL-10 role.show for a project orchestrator lists the open task ids in the footer; other jobs have no Tasks line",
   OPTS,
   async (t) => {
-    const h = await openSessionsHarness(t);
+    const h = await openSessionsHarness(t, { gitCommits: false });
     const core = await loadLayer(CORE);
     /** @type {any} */ (h.sessions).instructions = {
       resolution: resolveLayers([core]),
