@@ -353,40 +353,45 @@ Click, tap or Enter on a tile opens the popup. The tile is never a drag handle f
 Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list {job}`, `reminder.list {job}`. Clicking the backdrop closes it, as `Esc` and the close button do. For a job:
 
 ```
-┌ Upgrade the build to Node 22                                       [×] ┐
-│ node22 · [task ▾] · (○)(▶)(⧗)(⏸)(✓) · Project: build · Labels: ci ×  [+]│
-│ [Dismiss] [Start work] [Ask orchestrator…]                             │
-│ [Re-review] ← contributed actions                                      │
-├────────────────────────────────────────────────────────────────────────┤
-│ ⚑ Approve: Open the PR for the Node 22 upgrade   [Review]              │
-│ ⧗ Pending: "Create a follow-up job for the runner" (4 min)             │
-├ Summary ──────────────────────────────────────────────── [Edit] ───────┤
-│ …Markdown…                                                             │
-├ Where I am ───────────────────────────────────────────── [Edit] ───────┤
-├ Next steps ───────────────────────────────────────────── [Edit] ───────┤
-├ Waiting on: CI runner image from example-team                          │
-├ Links ─────────────────────────────────────────────────────────────────┤
-│ PR  example-org/app#412  "Node 22 upgrade"  open   primary   ↗         │
-├ Files ─────────────────────────────────────────────────────────────────┤
-│ Job file        jobs/node22/job.md                 [View ↗] [Edit ↗]   │
-│ Run 3 report    jobs/node22/runs/3/report.md       [View ↗] [Edit ↗]   │
-│ Run 4 brief     jobs/node22/runs/4/brief.md        [View ↗] [Edit ↗]   │
-│ Note: ci-images.md  jobs/node22/notes/ci-images.md [View ↗] [Edit ↗]   │
-├ Outbox ────────────────────────────────────────────────────────────────┤
-│ 3W1Z6Y0D  github pr.create  submitted (ask)  10:44   [Review]          │
-├ Runs ──────────────────────────────────────────────────────────────────┤
-│ 3  done     10:02–10:41  default  [Brief] [Report: done] [Files ▾]     │
-│ 4  running  10:50–       deep     [Brief] [Files ▾]                    │
-├ Notes ─────────────────────────────────────────────────────────────────┤
-│ ci-images.md   [Read] [Open ↗]                                         │
-├ Sessions ──────────────────────────────────────────────────────────────┤
-│ worker · run 4 · live · host-orca · since 10:50         [Sessions ↗]   │
-├ Reminders ─────────────────────────────────────────────────────────────┤
-│ Fri 09:00  Check the runner image                   [Done]  [+ Add]    │
-├ Decisions ───────────────────────────────────────────── [+ Add] ───────┤
-├ Log (last 10) ─────────────────────────────────────────────────────────┤
-└────────────────────────────────────────────────────────────────────────┘
+┌ Upgrade the build to Node 22                                          [⤢] [×] ┐
+│ (○)(▶)(⧗)(⏸)(✓) [task ▾] node22  Project: build · Labels: ci × [Add label]     │
+│ [Dismiss] [Start work] [Ask orchestrator…] [Re-review] ← contributed actions    │
+│ ⚑ Approve: Open the PR for the Node 22 upgrade                                  │
+│ ⧗ Pending: "Create a follow-up job for the runner" (4 min)                      │
+│ ┌──────────────────────────────────────────────────────────────────────────┐    │
+│ │ PR #412 open; waiting for the CI runner image                    [Edit]  │    │
+│ │ Status: runner image rebuilt                                             │    │
+│ │ Next: rerun the build on Node 22                                         │    │
+│ │ Waiting on: CI runner image from example-team                            │    │
+│ └──────────────────────────────────────────────────────────────────────────┘    │
+├ ▾ Summary ───────────────────────────────────────────────────────── [Edit] ─────┤
+│   …Markdown, without the Status and Next lines…                                 │
+├ ▸ Where I am ────────────────────────────────────────────────────── [Edit] ─────┤
+├ ▸ Next steps ────────────────────────────────────────────────────── [Edit] ─────┤
+├ ▸ Decisions 3 ────────────────────────────────────────────────────── [+ Add] ───┤
+├ ▸ Sessions 1 live ──────────────────────────────────────────────────────────────┤
+├ ▸ Log last 10 ───────────────────────────────────────────────── [History ↗] ────┤
+├ ▸ Links 1 ──────────────────────────────────────────────────────────────────────┤
+├ ▸ Outbox 1 ─────────────────────────────────────────────────────────────────────┤
+├ ▸ Runs 4 ───────────────────────────────────────────────────────────────────────┤
+├ ▸ Notes 1 ──────────────────────────────────────────────────────────────────────┤
+├ ▸ Reminders 1 ──────────────────────────────────────────────────── [+ Add] ─────┤
+├ ▸ Files 9 ──────────────────────────────────────────────────────────────────────┤
+├ ▸ Charter ─────────────────────────────────────────────────── [Edit] [Open ↗] ──┤
+└─────────────────────────────────────────────────────────────────────────────────┘ ⇔
 ```
+
+**Layout.** The header is two rows: the status row, the type select, the id and the label editor; then the action row. Below them are the attention and pending rows and the **at-a-glance part**: the Card line (with Edit, a one-line field), the Summary's first `Status:` and `Next:` lines (the lines of §2 `status_line` and `next_line`, here not cut), and "Waiting on: <waiting_on>" for a waiting job. The at-a-glance part is left out when none of these exist, and it does not collapse. The Summary part then shows its text without those two lines ("Status and Next only, shown above" when nothing else is left); its Edit edits the whole Summary.
+
+**Part order.** After the at-a-glance part: the type's lead parts (below), Summary, the card's other sections in the card's order (Where I am, Next steps, the type's own sections, Decisions, Sessions, Log), then Links, Outbox, Runs, Notes, Reminders, Files and Charter. A part with nothing to show is left out as before.
+
+**Collapsing.** Each part's name is a toggle button (`aria-expanded`, a ▸ or ▾ mark) that shows or hides its body; its tools (Edit, + Add, History ↗) stay in the header. After the name a count shows how much is inside: Decisions and Links by entries, `last <n>` for the Log, `<n> live` for Sessions, and rows for Outbox, Runs, Notes, Reminders, Files and In flight. By default only Summary and In flight are open, with each type's lead parts. The user's choice is kept in the browser under the part name in `px.card.parts` (as board rows are kept in `px.board.rows`, §1.2), and applies to every popup; the choice for a lead part is kept as `<type>/<part>`, so closing Files on a review does not change it on other types. Edit and + Add on a collapsed part open it for the edit without keeping that choice.
+
+**Lead parts by type.** One table in the page (`TYPE_PARTS`) names, per job type, the parts drawn first and open by default. It holds `review: Files`: a review card exists to open its review file, so Files comes before Summary and is open.
+
+**Long lists.** Files shows its first 8 rows, Runs its 5 newest runs and Notes its first 8 notes; a "Show all (<n>)" button under the list draws the rest in place, and the popup remembers that until it closes. Sessions lists the sessions that have not ended; the ended ones are behind "Show ended (<n>)", and "No live sessions" shows when there are none.
+
+**Width.** The popup is 960 px wide (at most the window). A handle on its right edge drags the width (the popup stays centred; at least 480 px; Left and Right arrows on the focused handle change it by 80 px), and the **Full screen** button (⤢, beside ×; "Exit full screen" when on) makes it fill the window. Both are kept in `px.card.width` as `{width, full}`. The popup frame does not scroll: its body does, so the title, ⤢ and × stay in view. On phones (§1, under 640 px) the popup always fills the screen and has neither control.
 
 | Part | Data | Actions (command) |
 |---|---|---|
@@ -394,11 +399,11 @@ Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list 
 | Action row | A **Review** button for a `review` job; **Dismiss** and **Start work** for a triaged job (§3.2.2); Ask orchestrator…; then contributed actions (`contributions.md`) | Review → §3.2.0; Dismiss and Start → §3.2.2; Ask orchestrator… → §3.2.1 |
 | Attention and pending | The card's `attention` text; pending requests from `mail.read {box: role:orchestrator, include_acked: true}`, requests with this `job` and `resolved_at` null | The attention row is text; the Outbox section below has the Review link. A pending row shows the request text and age |
 | Summary, Where I am, Next steps, and the job type's other editable sections | `sections` of `job.show` as Markdown | Edit opens a text area in place; Save (`Ctrl+Enter`) → `job.setSection {id, section, text, mode: replace, expect_rev}`. The `Card` section is a one-line field. A section shows its text and nothing else (no stray "null" after it). |
-| Waiting on | `waiting_on` | Edited with the status row |
+| At a glance | `sections.Card`; the first `Status:` and `Next:` lines of `sections.Summary`; `waiting_on` | The Card line's Edit → `job.setSection {id, section: Card, text, mode: replace, expect_rev}`; Waiting on is edited with the status row |
 | Links | `refs`, enriched by `ref.get` (`title`, `state`, `url`); `role` | Open the `url` in a new tab |
 | Files | The job's files (§3.3): `job.md`, each finished run's report and each run's brief, the notes, then the registered files of the card's `Files` section | View and Edit on each row |
 | Outbox | `outbox.list {job, state}`: actions in `submitted`, `sending` or `failed` (never `draft`) | Review → `#/action/<id>` |
-| Runs | `Job.runs`: id, status, created, started, ended, tier; `run.show {job, run}` on demand for `brief`, `report` (`result`) and `work` | Brief and Report open as read-only Markdown in the popup; Files lists `work` paths and `attachments` names, each `work` path with Open ↗ (§3.3) |
+| Runs | `Job.runs`, the newest first, one row each as `Run <n> · <status> · <start>–<end> · <tier>` (the start as §1 times, so older runs carry their day): id, status, created, started, ended, tier; `run.show {job, run}` on demand for `brief`, `report` (`result`) and `work` | Brief and Report open as read-only Markdown in the popup, and a second click on the same button closes it; Files lists `work` paths and `attachments` names, each `work` path with Open ↗ (§3.3) |
 | Notes | `notes` (names) | Read → `job.show {id, note}`, shown read-only in the popup; Open ↗ → §3.3 |
 | Sessions | `Job.sessions`: role, run, state, host, started; `Job.runs` `mode`. A session of an interactive or yolo run reads `worker · run 73 · interactive · "<name>" · live · host-orca · since 11:40` (`yolo` for a yolo run; `name` is the session's name) | Link to `#/sessions?job=<id>` |
 | Reminders | `reminder.list {job}` | Done → `reminder.done`; + Add → `reminder.add {job, at, text}` |
@@ -407,7 +412,7 @@ Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list 
 
 **Stale revision on field edits.** The type select and the label editor (here and in the card menu) send `job.setFields` with `expect_rev`. On a `conflict` the page reloads the job (`job.show`), builds the change again from the current job and sends it once with the current `rev`, without a dialog; a second `conflict`, or a change that no longer applies, sends nothing more and shows an error toast ("Not saved: ..."). A failed edit is never silent. Text edits (sections, charter) keep the conflict dialog of README section 10.
 
-Sections are shown in the card's order. Empty sections are hidden, except Where I am and Next steps, which show "Not written yet". The Sessions and Log sections of `job.md` are generated by the server and cannot be edited. The `Files` section text of `job.md` is not shown as a section: the Files part above replaces it. Text of each section is limited to 20,000 characters in the popup; longer text is cut with "Show the rest in the file".
+Sections are shown in the order of **Part order** above. Empty sections are hidden, except Where I am and Next steps, which show "Not written yet". The Sessions and Log sections of `job.md` are generated by the server and cannot be edited. The `Files` section text of `job.md` is not shown as a section: the Files part above replaces it. Text of each section is limited to 20,000 characters in the popup; longer text is cut with "Show the rest in the file".
 
 Inbox, action and reminder popups use the same frame: the inbox popup is the inbox detail (`inbox-outbox.md` §1.2), the action popup is the approval view (`inbox-outbox.md` §3), and the reminder popup shows text, due time, linked job and Done.
 
@@ -415,7 +420,7 @@ A charter, when the job has one (`Job.charter` not null), is shown as the sectio
 
 #### 3.2.3 Project popup
 
-The popup of a job of type `project` shows the header, the action row and the attention and pending rows as above, then, in this order: the Card line (when set), **Summary**, **Plan**, **In flight**, **Decisions** and **Log**, then the Files, Links, Outbox, Runs, Notes and Reminders parts. Where I am and Next steps are not shown. Summary and Plan are editable in place and shown even when empty ("Not written yet"); Plan holds a link to the plan and a short summary, as Markdown. The card's `In flight` section is not a part of its own: its text is the last element of the In flight part.
+The popup of a job of type `project` shows the header, the action row and the attention and pending rows as above, then the at-a-glance part and, in this order: **In flight**, **Plan**, **Summary**, **Decisions** and **Log**, then the Links, Outbox, Runs, Notes, Reminders, Files and Charter parts. Where I am, Next steps and Sessions are not shown. In flight and Summary are open by default (§3.2, Collapsing). Summary and Plan are editable in place and shown even when empty ("Not written yet"); Plan holds a link to the plan and a short summary, as Markdown. The card's `In flight` section is not a part of its own: its text is the last element of the In flight part.
 
 When the popup opens the page calls `project.refresh {job, ask: false}` once, so the tracker items are current without asking the orchestrator (design D25), and reads `job.show` again when it returns. The In flight part draws `job.show` `in_flight`: a line "Refreshing…", "Tracker items refreshed <time>" (with "(list cut short)" when `watch.complete` is false) or "Tracker items not refreshed yet"; the project's open jobs (title linking to its card, status, `waiting_on` or Card line, "⚑ Needs you"); the watched tickets (key linking to the ticket, title, status label, assignee, "⚑ Blocked"); and the `In flight` section text. With none of these it reads "Nothing in flight".
 
@@ -444,7 +449,7 @@ For `alert` and `review` the orchestrator, not the page, starts the work, becaus
 
 ### 3.3 File links
 
-The popup's **Files** part lists every file of the job, one row each: a label, **View** and **Edit**. The path is not shown. A label too long for the row is cut with an ellipsis on one line, and its title tooltip holds the full label; View and Edit keep their size at every width.
+The popup's **Files** part lists every file of the job, one row each: a label, **View** and **Edit**. The rows are in this order: the job file, the registered files, the notes, then each run's report and brief, the newest run first; the first 8 show, and "Show all (<n>)" draws the rest (§3.2, Long lists). The path is not shown. A label too long for the row is cut with an ellipsis on one line, and its title tooltip holds the full label; View and Edit keep their size at every width.
 
 | Row | Path |
 |---|---|
@@ -540,6 +545,10 @@ UX-board-popup-03. Given the popup's type select, then it lists the job types an
 UX-board-popup-04. Given a type change whose `expect_rev` is stale (another writer changed the job after the popup loaded it), then the popup reloads the job and sends the change once more when it still applies; when it no longer applies (the job already has that type), it sends nothing and shows an error toast "Not saved: <id> changed meanwhile and this change no longer applies."
 UX-board-popup-05. Given a label change whose `expect_rev` is stale, then the popup reloads the job, builds the change again from its current labels and sends it once more, without a toast.
 UX-board-popup-06. Given a job with a `draft`, a `submitted` and a `failed` action, then the popup asks `outbox.list {job}` for `submitted`, `sending` and `failed`, and its Outbox section lists two rows and no draft.
+UX-board-popup-08. Given a waiting task with a Card line and a Summary with `Status:` and `Next:` lines, then the at-a-glance part shows the Card line with Edit, the Status, Next and Waiting on lines, and the Summary below shows its text without those lines; the parts follow the order of §3.2 with only Summary open; a project's popup has In flight, Plan and Summary first with In flight and Summary open; a `review` popup has Files first and open.
+UX-board-popup-09. Given a part opened or closed by its toggle, then the choice is in `px.card.parts` under the part name and applies to the next popup and after a reload; Edit on a collapsed part opens it without changing `px.card.parts`.
+UX-board-popup-10. Given a 1400 px window, then the popup is 960 px wide; dragging the edge handle and the arrow keys change the width, Full screen fills the window and hides the handle, Exit full screen returns to the dragged width, and both survive a reload.
+UX-board-popup-11. Given a job with 12 runs, 10 notes and one live and two ended sessions, then Files shows 8 rows (job file and notes first, then each run's report and brief, the newest run first) and "Show all (35)" shows the rest; Runs shows 5 rows, the newest first, and "Show all (12)"; Notes shows 8; Sessions shows the live session, "1 live" in its header and "Show ended (2)".
 UX-board-triage-01. Given a To triage tile, then it has Create job and Dismiss; Create job opens the Accept form with the job types.
 UX-board-triage-02. Given Dismiss on an inbox tile, then a short optional reason is asked and sent with `inbox.dismiss`, and the toast's Undo calls `inbox.restore`.
 UX-board-triage-03. Given a triaged job in the row Incoming, then it has Dismiss and a Start button: an `fyi` is dismissed without a confirm, a `review` asks first, and Start review sends the orchestrator a request and moves nothing.
