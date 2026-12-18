@@ -25,6 +25,7 @@
       "uniqueItems": true,
       "items": { "$ref": "common.schema.json#/$defs/label" }
     },
+    "project": { "$ref": "common.schema.json#/$defs/jobId", "description": "The id of the job of type project this job belongs to. Not allowed on a project or review job (documents.md 3.1)." },
     "waiting_on": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\n]+$" },
     "rank": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[0-9A-Za-z]*[1-9A-Za-z]$" },
     "created": { "$ref": "common.schema.json#/$defs/timestamp" },

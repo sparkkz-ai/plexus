@@ -5,7 +5,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { assembleRole } from "../../assembler/index.js";
-import { findJob, loadJob } from "../../jobs/read.js";
+import { findJob, loadJob, projectTasksOf } from "../../jobs/read.js";
 import { CommandError } from "../../registry/errors.js";
 import { now, readRecord, runPlace } from "../../runs/records.js";
 import { parseDocument } from "../../store/documents/index.js";
@@ -302,13 +302,26 @@ async function footer(deps, role, row, job, runArg) {
         Lease: holderOf(d, "orchestrator") ?? none,
         "Unread mail": mail,
       };
-    case "job_orchestrator":
+    case "job_orchestrator": {
+      // A project's orchestrator also covers its tasks (roles.md).
+      const isProject =
+        place &&
+        (await loadJob(/** @type {any} */ (deps), place))?.front.type ===
+          "project";
+      const tasks = isProject
+        ? await projectTasksOf(
+            /** @type {any} */ (deps),
+            /** @type {string} */ (jobId),
+          )
+        : null;
       return {
         Session: session,
         Job: jobId ?? none,
         Charter: place ? path.join(place.dir, "charter.md") : none,
+        ...(tasks ? { Tasks: tasks.length ? tasks.join(", ") : none } : {}),
         "Unread mail": mail,
       };
+    }
     case "worker": {
       const runId = row ? row.run : runArg;
       const run = place && runId ? runPlace(place.dir, runId) : null;

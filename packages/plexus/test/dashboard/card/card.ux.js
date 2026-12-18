@@ -228,6 +228,72 @@ test("ux:UX-board-13 with no orchestrator lease the Ask dialog says the orchestr
     .waitFor();
 });
 
+test("ux:UX-board-13 Ask orchestrator on a job in an open project sends to that project's job orchestrator box and notes when its lease is free", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  /**
+   * @param {string} id
+   * @param {Record<string, any>} extra
+   */
+  const job = (id, extra) => ({
+    id,
+    type: "task",
+    status: "active",
+    outcome: null,
+    title: `Job ${id}`,
+    labels: [],
+    refs: [],
+    waiting_on: null,
+    rank: "a0V",
+    created: UPDATED,
+    updated: UPDATED,
+    pending: 0,
+    archived: false,
+    rev: "7",
+    fields: {},
+    ext: {},
+    sections: { Summary: "", "Where I am": "", "Next steps": "", Log: "" },
+    runs: [],
+    ...extra,
+  });
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "job.show": async (/** @type {any} */ args) =>
+          args.id === "cba"
+            ? job("cba", { type: "project" })
+            : job(args.id, { project: "cba" }),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  const sent = calls(page, "mail.send");
+  await page.goto(`${baseUrl}/#/card/job:fix-ci`);
+  const popup = page.getByTestId("popup");
+  await popup.getByRole("button", { name: "Ask orchestrator…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ask orchestrator" });
+  await dialog
+    .getByText(
+      "The orchestrator is not running. The request will wait in its mailbox.",
+    )
+    .waitFor();
+  await dialog
+    .getByRole("textbox", {
+      name: "What should the orchestrator do with this card?",
+    })
+    .fill("Chase the certificate");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await waitFor(() => sent.length === 1, "mail.send to be called");
+  assert.deepEqual(sent[0], {
+    to: "role:job_orchestrator:cba",
+    kind: "request",
+    subject: "job:fix-ci",
+    body: "Chase the certificate",
+    job: "fix-ci",
+  });
+});
+
 test("ux:UX-board-14 file links show their zone chip, attachments have no link, and a link under .plexus/ is refused with the invalid message", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {

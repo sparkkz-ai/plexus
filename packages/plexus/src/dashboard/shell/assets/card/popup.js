@@ -408,8 +408,33 @@ export function jobPopup(el, slug, ctx, failed) {
     return popup ? callRenderer(popup, card) : null;
   }
 
+  /**
+   * The mailbox of the orchestrator that covers a job: the job orchestrator
+   * of its open project, else the orchestrator (board.md 3.2.1).
+   * @param {any} job
+   * @returns {Promise<{ to: string, lease: string }>}
+   */
+  async function orchestratorBox(job) {
+    const project = typeof job.project === "string" ? job.project : "";
+    if (project) {
+      const open = await soft(
+        ctx.api.read("job.show", { id: project }),
+        (r) => r.type === "project" && r.status !== "done",
+        false,
+      );
+      if (open) {
+        return {
+          to: `role:job_orchestrator:${project}`,
+          lease: `job_orchestrator:${project}`,
+        };
+      }
+    }
+    return { to: "role:orchestrator", lease: "orchestrator" };
+  }
+
   /** Ask orchestrator (section 3.2.1). @param {any} job */
   async function ask(job) {
+    const box = await orchestratorBox(job);
     const note = h("p", { class: "px-muted", "aria-live": "polite" });
     const text = /** @type {HTMLTextAreaElement} */ (
       h("textarea", {
@@ -420,7 +445,7 @@ export function jobPopup(el, slug, ctx, failed) {
     const send = async () => {
       if (!text.value.trim()) return;
       const sent = await ctx.run("mail.send", {
-        to: "role:orchestrator",
+        to: box.to,
         kind: "request",
         subject: `job:${job.id}`,
         body: text.value,
@@ -458,7 +483,7 @@ export function jobPopup(el, slug, ctx, failed) {
       (r) => r.items ?? [],
       [],
     );
-    if (!holders.some((/** @type {any} */ s) => s.lease === "orchestrator")) {
+    if (!holders.some((/** @type {any} */ s) => s.lease === box.lease)) {
       note.textContent = NOT_RUNNING;
     }
   }
