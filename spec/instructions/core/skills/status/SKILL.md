@@ -17,6 +17,10 @@ Answer from `board.show` and the cards. Do not recall from memory.
 
 `job.show <job>`. Give Status, Next and what waits on the user (a needs-you item for the job, a pending approval or question, or `waiting_on`), in a few lines.
 
+## A project
+
+For a job of type `project`, `job.show <project>` and read `in_flight`: `jobs` (open tasks, with status, `waiting_on` and `needs_you`), `watched` (tickets from the tracker, with assignee and `blocked`) and `items`. Give one line per task as `<title>: <Status>; next: <Next>`, tasks that need the user first, then blocked watched tickets, then the Plan link. Say when the watch was last refreshed (`watch`); run `project.refresh <project>` if the user wants it current.
+
 ## Stale cards
 
 If the Log is newer than Status, or Status contradicts the Log or a live session, say so in the line and update Status and Next (`jobs` skill).

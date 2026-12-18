@@ -686,7 +686,36 @@ test("plan:BD1-triage the inbox skill covers who needs the user, the type from j
   assert.match(role, /`inbox` skill \(decide from the user's playbook/);
 });
 
-test("plan:WT-1-placing the runs skill omits the placement for a run that changes no code and releases only after the report", async () => {
+test("plan:PROJ-6-playbook the project job type names a playbook file that covers tasks, refresh requests and start, and the job orchestrator and skills point to it", async () => {
+  const type = YAML.parse(
+    await fs.readFile(path.join(CONTENT, "job-types", "project.yaml"), "utf8"),
+  );
+  assert.equal(type.playbook, "playbooks/project.md");
+  const playbook = await fs.readFile(
+    path.join(CONTENT, "job-types", type.playbook),
+    "utf8",
+  );
+  for (const part of [
+    "job.create",
+    "--project",
+    "## On start",
+    "## On a refresh request",
+    "`In flight`",
+    "`partial`",
+    "reply-to",
+  ]) {
+    assert.ok(playbook.includes(part), part);
+  }
+  const role = await fs.readFile(
+    path.join(CONTENT, "roles", "job_orchestrator.md"),
+    "utf8",
+  );
+  assert.match(role, /project playbook/);
+  assert.match(await coreSkill("status"), /in_flight/);
+  assert.match(await coreSkill("inbox"), /project/);
+});
+
+test("plan:WT-1-placingthe runs skill omits the placement for a run that changes no code and releases only after the report", async () => {
   const text = await coreSkill("runs");
   assert.match(text, /Omit `--placement`/);
   assert.match(text, /another Plexus/);

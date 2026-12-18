@@ -18,6 +18,7 @@ Raw inbox items are the poll's output: machine titles, Slack markup, bare links.
 | Dismiss | No work for the user: already done, not theirs, noise | `inbox.dismiss <id> --reason "<why>"` |
 | Leave | You cannot tell | Leave it `new` and ask the user |
 
+   - An assigned ticket whose parent chain (`ref.get`, `parent`) reaches the primary ref of a `project` job, or that is in that project's watch (`job.show <project>`, `in_flight`), may be suggested for that project: accept it as a new job, then `job.setFields <job> --project <project>`, and tell the user which project. The user can drag it out. A `review` item never goes in a project.
 3. Accepting adds the item's refs to the job; the first becomes primary when the job has none.
 4. After accepting, write the card's Summary and Next steps from the facts in the item (`jobs` skill). Start work only if the user's profile, a job type playbook or the user says to. Accepting alone starts nothing: the job waits in Incoming (`todo`) until the user starts or dismisses it.
 5. A dismissed item can come back with `inbox.restore <id>`.

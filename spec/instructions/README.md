@@ -93,7 +93,7 @@ Roles and templates are found by path (`roles/<role>.md`, `templates/<name>.md`)
 
 ### 2.6 Core job types
 
-`job-types/<name>.yaml` files follow the job type schema (data `schemas/job-type.schema.json`) and are listed in the manifest's `job_types`. `ticket` and `fyi` add no section. `alert` adds the section `Investigation`, whose text is appended to. `review` adds the section `Report`, whose text is replaced as a whole. `project` adds the sections `Plan` and `In flight`, whose texts are replaced as a whole, and the field `watch` (`{system, query?}`, the tracker items the project watches). A project job has no playbook yet. A user or package type of the same name shadows a core type (plugin `layers.md`).
+`job-types/<name>.yaml` files follow the job type schema (data `schemas/job-type.schema.json`) and are listed in the manifest's `job_types`. `ticket` and `fyi` add no section. `alert` adds the section `Investigation`, whose text is appended to. `review` adds the section `Report`, whose text is replaced as a whole. `project` adds the sections `Plan` and `In flight`, whose texts are replaced as a whole, and the field `watch` (`{system, query?}`, the tracker items the project watches). `project` has a playbook, `job-types/playbooks/project.md`, for its job orchestrator: a task card for each thread that outlasts the sitting, tasks kept current, the project card's Summary, Plan link and `In flight` items, catch-up on start, and the answer to a refresh request. A user or package type of the same name shadows a core type (plugin `layers.md`).
 
 ### 2.7 Templates
 
