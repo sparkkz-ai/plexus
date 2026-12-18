@@ -11,12 +11,12 @@ For a worker whose run has `mode: yolo`, the text is instead the yolo template (
 | Role | Footer |
 |---|---|
 | `orchestrator` | Session id, lease holder of `orchestrator`, unread mail count |
-| `job_orchestrator` | Session id, job id, charter path, unread mail count |
+| `job_orchestrator` | Session id, job id, charter path, the open task ids of a `project` job, unread mail count |
 | `worker` | Session id, job id, run id, brief path, report path, `work/` path, and the run's `mode` when it is not `standard` |
 | `reviewer` | Session id, the action id to decide, and the line `Skill: <name>` naming the reviewer's skill (`reviewers.<name>.skill`) |
 | `poll` | Session id, source id, current cursor |
 
-The footer is one line per field, in table order, `<Label>: <value>`. Labels: `Session`, `Lease`, `Unread mail`, `Job`, `Charter`, `Run`, `Brief`, `Report`, `Work`, `Mode`, `Action`, `Skill`, `Source`, `Cursor`. `Mode` is left out for a `standard` run and when there is no run.
+The footer is one line per field, in table order, `<Label>: <value>`. Labels: `Session`, `Lease`, `Job`, `Charter`, `Tasks`, `Unread mail`, `Run`, `Brief`, `Report`, `Work`, `Mode`, `Action`, `Skill`, `Source`, `Cursor`. `Mode` is left out for a `standard` run and when there is no run. `Tasks` is left out unless the job is of type `project`; it lists the ids of the jobs whose `project` key is that job and whose status is not `done`, comma-separated and sorted, or `none`.
 
 ## Server-side role rules
 
@@ -58,7 +58,7 @@ The static "no" cells (command not available to the role whatever the arguments)
 | Phase | Calls | Server checks and effects |
 |---|---|---|
 | Start | Started by `session.start {role: job_orchestrator, job}`. `plexus role job_orchestrator --job <id>`; read the charter and card; `mail.read`. | The lease `job_orchestrator:<id>` is taken when the session becomes live. |
-| Work | As the orchestrator, scoped to its job: runs, workers, card sections, drafts, notes. `job.setCharter` keeps the charter current. | Writes to another job are allowed and logged with its session as actor. |
+| Work | As the orchestrator, scoped to its job: runs, workers, card sections, drafts, notes. For a `project` job the scope includes the jobs whose `project` key is that job, listed in the footer's `Tasks`. `job.setCharter` keeps the charter current. | Writes to another job are allowed and logged with its session as actor. |
 | Hand-over | `job.setCharter` with the current state; the successor's `session.takeover {role: job_orchestrator, job}`. | The successor reads the role box from its cursor. |
 | Finish | `job.move {status: done, outcome}` when the user agreed; `session.done`; then `session.release` by itself or its parent. | A `notice` goes to `report_to`; release frees the lease. |
 
@@ -98,3 +98,4 @@ RL-06. Given a job orchestrator that calls `session.done` then `session.release`
 RL-07. Given a worker draft, then the action's `drafted_by` is the worker session, and outcome notices go to that session while it lives, then to the job's role box.
 RL-08. Given the end-to-end flow (create a job, run a worker with the fake host and runtime, the worker drafts and submits on an ask outlet, the user approves, the fake integration records the send), then the action snapshot is committed with `state: sent` and `worker_done` reached the coordinator's role box.
 RL-09. Given a job orchestrator, when it calls `run.report` for a run of its job, then it is refused `forbidden`.
+RL-10. Given a `project` job `cba` with open tasks `b-task` and `a-task` and a done task, when its job orchestrator calls `role.show {role: job_orchestrator, job: cba}`, then the footer has `Tasks: a-task, b-task`; for a job that is not a project there is no `Tasks` line.

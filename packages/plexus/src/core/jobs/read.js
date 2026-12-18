@@ -190,6 +190,51 @@ export async function loadJob(deps, place) {
 }
 
 /**
+ * The open project a job belongs to: the id in its `project` key when that
+ * names a live job of type `project` that is not done; null otherwise (no
+ * key, or a done or archived project: the job is then an ordinary card).
+ * @param {JobsDeps} deps
+ * @param {string} id
+ * @returns {Promise<string | null>}
+ */
+export async function openProjectOf(deps, id) {
+  const place = await findJob(deps.dataDir, id);
+  const job = place ? await loadJob(deps, place) : null;
+  const key = job?.front.project;
+  if (typeof key !== "string" || key === "") return null;
+  const target = await findJob(deps.dataDir, key);
+  if (!target || target.archived) return null;
+  const project = await loadJob(deps, target);
+  return project?.front.type === "project" && project.front.status !== "done"
+    ? key
+    : null;
+}
+
+/**
+ * The job whose orchestrator receives news about a job: its open project, or
+ * the job itself (behaviour `runs-sessions.md`, orchestrator box).
+ * @param {JobsDeps} deps
+ * @param {string} id
+ * @returns {Promise<string>}
+ */
+export async function orchestratorJobOf(deps, id) {
+  return (await openProjectOf(deps, id)) ?? id;
+}
+
+/**
+ * The ids of the open jobs whose `project` key is `project`, sorted.
+ * @param {JobsDeps} deps
+ * @param {string} project
+ * @returns {Promise<string[]>}
+ */
+export async function projectTasksOf(deps, project) {
+  return (await loadJobs(deps))
+    .filter((j) => j.front.project === project && j.front.status !== "done")
+    .map((j) => j.id)
+    .sort();
+}
+
+/**
  * Loads every job, skipping cards that no longer parse (a hand edit broke
  * them; `doctor` reports those).
  * @param {JobsDeps} deps

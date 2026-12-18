@@ -408,7 +408,7 @@ A `review` job has a **Review** button (an external-window icon) that opens its 
 
 #### 3.2.1 Ask orchestrator
 
-A text box: "What should the orchestrator do with this card?" Send calls `mail.send {to: role:orchestrator, kind: request, subject: "job:node22", body, job}`. The card shows the pending marker until an `answer` with `reply_to` equal to the request id arrives. If no session holds the orchestrator lease (`session.list {lease: orchestrator}` is empty), the dialog shows "The orchestrator is not running. The request will wait in its mailbox." and Send stays enabled.
+A text box: "What should the orchestrator do with this card?" Send calls `mail.send {to, kind: request, subject: "job:node22", body, job}`, where `to` is the job's orchestrator box (behaviour `runs-sessions.md`): `role:job_orchestrator:<project>` for a job in an open project, else `role:orchestrator`. The card shows the pending marker until an `answer` with `reply_to` equal to the request id arrives. If no session holds the lease of that box (`session.list {lease}` has none for `orchestrator`, or for `job_orchestrator:<project>`), the dialog shows "The orchestrator is not running. The request will wait in its mailbox." and Send stays enabled.
 
 #### 3.2.2 Triaged jobs: Dismiss and Start
 
@@ -487,7 +487,7 @@ UX-board-09. Given a job with `project:build`, when the user adds `project:ci`, 
 UX-board-10. Given the New job form, then the id follows the title until edited, a taken id shows the `conflict` message under the field, and Create opens the new card's popup.
 UX-board-11. Given a card with `pending` true, then the tile has a dashed border and `⧗ Pending`; given `attention`, then the tile has the left border and the attention text in row 1.
 UX-board-12. Given a popup section edit saved with `Ctrl+Enter`, then `job.setSection` carries `expect_rev`; the Sessions and Log sections have no Edit.
-UX-board-13. Given Ask orchestrator with no live orchestrator lease, then the dialog says the orchestrator is not running and Send still sends the request.
+UX-board-13. Given Ask orchestrator with no live orchestrator lease, then the dialog says the orchestrator is not running and Send still sends the request. Given a job whose `project` is an open project, then Send calls `mail.send` with `to: role:job_orchestrator:<project>`, and the not-running note shows when no session holds that lease.
 UX-board-14. Given file links in the popup, then each shows its zone chip (`config`, `server` or `workspace`), attachments have no link, and a link under `.plexus/` is refused with the `invalid` message.
 UX-board-15. Given a package renderer for the card's kind, then the tile frame, attention border, drag behaviour and `⋯` menu stay the core's.
 UX-board-groups-01. Given the rows, then each is collapsible with its card count, Done / Parked starts collapsed, and the user's choice survives a reload (`px.board.rows`).

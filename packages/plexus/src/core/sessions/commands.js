@@ -12,7 +12,7 @@ import path from "node:path";
 import { mintToken, PREFIX, sha256Hex } from "../auth/tokens.js";
 import { appendEvents } from "../events/index.js";
 import { resolveShortId } from "../ids/index.js";
-import { findJob } from "../jobs/read.js";
+import { findJob, openProjectOf, orchestratorJobOf } from "../jobs/read.js";
 import { YOLO_PROFILE } from "../permissions/index.js";
 import { CommandError } from "../registry/errors.js";
 import {
@@ -418,6 +418,24 @@ async function jobPlace(deps, job) {
 }
 
 /**
+ * Refuses a job orchestrator lease on a task that is in an open project: the
+ * project's orchestrator covers it (behaviour `runs-sessions.md`).
+ * @param {SessionsDeps} deps
+ * @param {string | undefined} job
+ */
+export async function refuseTaskLease(deps, job) {
+  if (!job) return;
+  const project = await openProjectOf(/** @type {any} */ (deps), job);
+  if (project) {
+    throw new CommandError(
+      "conflict",
+      `Job ${job} is in project ${project}; its job orchestrator is the one of ${project}, not ${job}.`,
+      { project },
+    );
+  }
+}
+
+/**
  * The run's place and record, or `not_found`.
  * @param {SessionsDeps} deps
  * @param {string} job
@@ -643,6 +661,7 @@ function sessionStart(deps) {
       throw new CommandError("usage", "A worker session needs a run.");
     }
     const job = args.job ? await jobPlace(deps, args.job) : null;
+    if (args.role === "job_orchestrator") await refuseTaskLease(deps, args.job);
     const run =
       args.role === "worker" ? await runOf(deps, args.job, args.run) : null;
     checkStart(db(deps), args, run?.record ?? null, replacing);
@@ -751,13 +770,16 @@ function sessionStart(deps) {
     // A worker of an interactive or yolo run reports to the job
     // orchestrator when the caller holds no lease (the user, or a session
     // without one) and that lease is held: Stuart's runs report to the card.
-    const interactiveBox =
+    const boxJob =
       !callerLease &&
       args.role === "worker" &&
       args.job &&
-      (run?.record.mode === "interactive" || run?.record.mode === "yolo") &&
-      liveHolder(d, `job_orchestrator:${args.job}`)
-        ? `role:job_orchestrator:${args.job}`
+      (run?.record.mode === "interactive" || run?.record.mode === "yolo")
+        ? await orchestratorJobOf(/** @type {any} */ (deps), args.job)
+        : null;
+    const interactiveBox =
+      boxJob && liveHolder(d, `job_orchestrator:${boxJob}`)
+        ? `role:job_orchestrator:${boxJob}`
         : null;
     const reportTo =
       interactiveBox ??
@@ -1169,6 +1191,7 @@ function sessionRegister(deps) {
       );
     }
     if (args.job) await jobPlace(deps, args.job);
+    if (args.role === "job_orchestrator") await refuseTaskLease(deps, args.job);
     if (args.run) await runOf(deps, args.job, args.run);
     const claimed = args.session ? sessionId(deps, args.session) : null;
 
