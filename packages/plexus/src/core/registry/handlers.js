@@ -86,6 +86,7 @@ export const IMPLEMENTED = Object.freeze([
   "package.remove",
   "registry.list",
   ...JOB_COMMANDS,
+  ...PROJECT_COMMANDS,
   "inbox.list",
   "inbox.show",
   "inbox.add",
