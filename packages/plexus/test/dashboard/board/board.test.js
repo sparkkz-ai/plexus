@@ -11,6 +11,7 @@ import {
   attentionState,
   boardArgs,
   boardLabels,
+  boardProjects,
   filterHash,
   groupColumns,
   inboxCards,
@@ -20,7 +21,6 @@ import {
   layoutColumns,
   orchestratedJobs,
   outboxFooter,
-  projectOf,
   readFilters,
   shownColumns,
 } from "../../../src/dashboard/shell/assets/board/model.js";
@@ -47,7 +47,14 @@ const card = (id, extra = {}) => ({
   ...extra,
 });
 
-const NONE = { q: "", label: "", type: "", needs: false, pending: false };
+const NONE = {
+  q: "",
+  label: "",
+  project: "",
+  type: "",
+  needs: false,
+  pending: false,
+};
 
 test("plan:DB-2a-1 the job id follows the title: lower case, non-alphanumerics to -, at most 40 characters", () => {
   assert.equal(
@@ -81,15 +88,21 @@ test("plan:DB-2a-1 the job id follows the title: lower case, non-alphanumerics t
 });
 
 test("plan:DB-2a-2 filters read from the hash query and write back to it", () => {
-  const f = readFilters({ label: "project:build", needs: "1", q: "node" });
+  const f = readFilters({
+    label: "ci",
+    project: "build",
+    needs: "1",
+    q: "node",
+  });
   assert.deepEqual(f, {
     q: "node",
-    label: "project:build",
+    label: "ci",
+    project: "build",
     type: "",
     needs: true,
     pending: false,
   });
-  assert.equal(filterHash(f), "#/board?q=node&label=project:build&needs=1");
+  assert.equal(filterHash(f), "#/board?q=node&label=ci&project=build&needs=1");
   assert.equal(filterHash(readFilters({})), "#/board");
   assert.equal(
     filterHash({ ...NONE, q: "a b", type: "review", pending: true }),
@@ -98,16 +111,17 @@ test("plan:DB-2a-2 filters read from the hash query and write back to it", () =>
   assert.deepEqual(readFilters({ needs: "0", pending: "yes" }), NONE);
 });
 
-test("plan:DB-2a-3 text, label and type go to board.show; empty ones are left out", () => {
+test("plan:DB-2a-3 text, label, project and type go to board.show; empty ones are left out", () => {
   assert.deepEqual(
     boardArgs({
       q: "node",
-      label: "project:build",
+      label: "ci",
+      project: "build",
       type: "task",
       needs: true,
       pending: true,
     }),
-    { text: "node", label: "project:build", type: "task" },
+    { text: "node", label: "ci", project: "build", type: "task" },
   );
   assert.deepEqual(boardArgs({ ...NONE, needs: true }), {});
 });
@@ -165,6 +179,10 @@ test("plan:DB-2a-4 Needs you and Pending filter the cards on the page; label, ty
     ["todo", ["job:a", "job:b", "job:c"]],
   ]);
   assert.deepEqual(ids(shownColumns(columns, { ...NONE, label: "x" })), [
+    ["inbox", []],
+    ["todo", ["job:a", "job:b", "job:c"]],
+  ]);
+  assert.deepEqual(ids(shownColumns(columns, { ...NONE, project: "build" })), [
     ["inbox", []],
     ["todo", ["job:a", "job:b", "job:c"]],
   ]);
@@ -229,9 +247,26 @@ test("plan:DB-2a-5 the inbox column: due unlinked reminders first by at, then ne
   assert.equal(cards[2].tile, "");
 });
 
-test("plan:DB-2a-6 labels: the project name, the board's labels, and adding a second project replaces the first", () => {
-  assert.equal(projectOf(["ci", "project:build"]), "build");
-  assert.equal(projectOf(["ci"]), null);
+test("plan:DB-2a-6 labels: the open projects, the board's labels, and a project: label is a plain label", () => {
+  assert.deepEqual(
+    boardProjects([
+      {
+        id: "todo",
+        title: "To do",
+        cards: [
+          card("p2", { kind: "job:project", status: "todo" }),
+          card("p1", { kind: "job:project", status: "active" }),
+          card("t", { kind: "job:task", project: "p1" }),
+        ],
+      },
+      {
+        id: "done",
+        title: "Done",
+        cards: [card("p0", { kind: "job:project", status: "done" })],
+      },
+    ]),
+    ["p1", "p2"],
+  );
   assert.deepEqual(
     boardLabels([
       {
@@ -249,19 +284,8 @@ test("plan:DB-2a-6 labels: the project name, the board's labels, and adding a se
   );
   assert.deepEqual(labelChange(["project:build", "ci"], "project:ci"), {
     add_labels: ["project:ci"],
-    remove_labels: ["project:build"],
-    replaces: "build",
   });
-  assert.deepEqual(labelChange(["ci"], "project:build"), {
-    add_labels: ["project:build"],
-    remove_labels: [],
-    replaces: null,
-  });
-  assert.deepEqual(labelChange(["ci"], " docs "), {
-    add_labels: ["docs"],
-    remove_labels: [],
-    replaces: null,
-  });
+  assert.deepEqual(labelChange(["ci"], " docs "), { add_labels: ["docs"] });
   assert.equal(labelChange(["ci"], "ci"), null);
   assert.equal(labelChange(["ci"], "  "), null);
 });

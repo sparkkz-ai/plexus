@@ -288,6 +288,7 @@ export function summaryOf(job, extra) {
     ...(fm.outcome === undefined ? {} : { outcome: fm.outcome }),
     title: fm.title,
     labels: [...(fm.labels ?? [])],
+    ...(fm.project === undefined ? {} : { project: fm.project }),
     refs: (fm.refs ?? []).map((/** @type {any} */ r) => ({
       system: r.system,
       kind: r.kind,

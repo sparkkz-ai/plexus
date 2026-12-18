@@ -169,6 +169,46 @@ export const typeLogEvent = (
   data: { text: `type: ${from} -> ${to}` },
 });
 
+/** Job types that never belong to a project (documents.md 3.1). */
+const NO_PROJECT_TYPES = new Set(["project", "review"]);
+
+/**
+ * Refuses a `project` key on a job of a type that cannot have one.
+ * @param {string} type
+ * @param {string | undefined} project
+ */
+export function checkProjectType(type, project) {
+  if (project !== undefined && NO_PROJECT_TYPES.has(type)) {
+    throw new CommandError(
+      "invalid",
+      `A job of type ${type} cannot have a project.`,
+    );
+  }
+}
+
+/**
+ * Checks a `project` key a command sets: the job's type may carry one, and
+ * the target is a live job of type `project` that is not done. Throws
+ * `invalid`.
+ * @param {JobsDeps} deps
+ * @param {{ id: string, type: string, project: string | undefined }} job
+ */
+export async function checkProject(deps, { id, type, project }) {
+  if (project === undefined) return;
+  checkProjectType(type, project);
+  const place = await findJob(deps.dataDir, project);
+  const target = place && !place.archived && (await loadJob(deps, place));
+  if (target?.front.type !== "project" || target.id === id) {
+    throw new CommandError(
+      "invalid",
+      `Job ${project} is not an open job of type project.`,
+    );
+  }
+  if (target.front.status === "done") {
+    throw new CommandError("invalid", `Project ${project} is done.`);
+  }
+}
+
 /**
  * The front matter `job.setFields` produces, and the names of the fields
  * it changes.
@@ -210,6 +250,8 @@ function planFields(deps, args, job) {
 
   const newType = planType(deps, args.type, job);
   if (newType) next.type = newType;
+  if (args.project === null) delete next.project;
+  else if (args.project !== undefined) next.project = args.project;
   if (args.fields !== undefined) {
     const typeName = newType ?? fm.type;
     const type = (deps.jobTypes ?? coreJobTypes)(typeName);
@@ -236,7 +278,9 @@ function planFields(deps, args, job) {
 
   const same = (/** @type {string} */ k) =>
     JSON.stringify(next[k] ?? null) === JSON.stringify(fm[k] ?? null);
-  const changed = ["title", "labels", "refs", "fields"].filter((k) => !same(k));
+  const changed = ["title", "labels", "refs", "project", "fields"].filter(
+    (k) => !same(k),
+  );
   if (newType) changed.push("type");
   return changed.length > 0 ? { next, changed, type: newType } : null;
 }
@@ -266,7 +310,20 @@ function jobSetFields(deps) {
       detail: "fields",
       async check() {
         const job = await liveJob(deps, args.id, args.expect_rev);
-        return { job, plan: planFields(deps, args, job) };
+        const plan = planFields(deps, args, job);
+        if (plan) {
+          // A type change to project or review with an old key is refused;
+          // only a project given in this call is checked against its target.
+          checkProjectType(plan.next.type, plan.next.project);
+          if (typeof args.project === "string") {
+            await checkProject(deps, {
+              id: job.id,
+              type: plan.next.type,
+              project: args.project,
+            });
+          }
+        }
+        return { job, plan };
       },
       async documents(docs, c) {
         const { job, plan } = c.plan;

@@ -4,11 +4,11 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 
 | Command | CLI | Effect, callers | Idempotent | Arguments | Result |
 |---|---|---|---|---|---|
-| `board.show` | `plexus board` | read: agent, reviewer, user | yes | `label`?: Label<br>`type`?: string<br>`text`?: string<br>`include_done`?: boolean | {rev, columns, rows, done_count, needs_you, backup, storage, contributions} |
+| `board.show` | `plexus board` | read: agent, reviewer, user | yes | `label`?: Label<br>`project`?: JobId<br>`type`?: string<br>`text`?: string<br>`include_done`?: boolean | {rev, columns, rows, done_count, needs_you, backup, storage, contributions} |
 | `job.list` | `plexus job list` | read: agent, reviewer, user | yes | `status`?: Status[]<br>`label`?: Label<br>`type`?: string<br>`ref`?: string<br>`archived`?: boolean<br>`limit`?: Limit<br>`cursor`?: Cursor | page of JobSummary |
 | `job.show` | `plexus job show <id>` | read: agent, reviewer, user | yes | `id`: JobId<br>`note`?: string | Job |
-| `job.create` | `plexus job create` | local: agent, user | keyed | `id`: JobId<br>`title`: string<br>`type`?: string<br>`status`?: Status<br>`labels`?: Label[]<br>`refs`?: Ref[]<br>`fields`?: object<br>`card`?: string<br>`summary`?: Markdown | Job |
-| `job.setFields` | `plexus job set-fields <id>` | local: agent, user | yes | `id`: JobId<br>`title`?: string<br>`type`?: string<br>`labels`?: Label[]<br>`add_labels`?: Label[]<br>`remove_labels`?: Label[]<br>`refs`?: Ref[]<br>`add_refs`?: Ref[]<br>`remove_refs`?: string[]<br>`fields`?: object<br>`expect_rev`?: Rev or null | JobSummary |
+| `job.create` | `plexus job create` | local: agent, user | keyed | `id`: JobId<br>`title`: string<br>`type`?: string<br>`status`?: Status<br>`labels`?: Label[]<br>`refs`?: Ref[]<br>`project`?: JobId<br>`fields`?: object<br>`card`?: string<br>`summary`?: Markdown | Job |
+| `job.setFields` | `plexus job set-fields <id>` | local: agent, user | yes | `id`: JobId<br>`title`?: string<br>`type`?: string<br>`labels`?: Label[]<br>`add_labels`?: Label[]<br>`remove_labels`?: Label[]<br>`refs`?: Ref[]<br>`add_refs`?: Ref[]<br>`remove_refs`?: string[]<br>`project`?: JobId or null<br>`fields`?: object<br>`expect_rev`?: Rev or null | JobSummary |
 | `job.move` | `plexus job move <id> <status>` | local: agent, user | yes | `id`: JobId<br>`status`?: Status<br>`outcome`?: Outcome<br>`waiting_on`?: string<br>`before`?: JobId<br>`after`?: JobId<br>`add_labels`?: Label[]<br>`remove_labels`?: Label[]<br>`expect_rev`?: Rev or null<br>`type`?: string | JobSummary |
 | `job.setSection` | `plexus job set-section <id> <section>` | local: agent, user | no | `id`: JobId<br>`section`: string<br>`text`: Markdown<br>`mode`?: replace \| append<br>`expect_rev`?: Rev or null | {id, section, rev} |
 | `job.log` | `plexus job log <id>` | local: agent, user | no | `id`: JobId<br>`text`: string | Event |
@@ -73,6 +73,7 @@ Errors:
 - `conflict`: A live or archived job has this id.
 - `invalid`: The type is not in the job type registry, or fields fail its schema.
 - `invalid`: status is done (create cannot finish a job).
+- `invalid`: project is not an open job of type project, or the job's type is project or review.
 
 Example:
 
@@ -82,7 +83,7 @@ Example:
 
 ## job.setFields
 
-Change a job's title, type, labels, refs or type fields.
+Change a job's title, type, labels, refs, project or type fields.
 
 Labels change here or with job.move. Status and order change only with job.move.
 
@@ -93,6 +94,7 @@ Errors:
 - `usage`: labels is given together with add_labels or remove_labels, or refs together with add_refs or remove_refs.
 - `invalid`: fields fail the job type schema, or type is not a known job type.
 - `invalid`: More than one ref has role primary.
+- `invalid`: project is not an open job of type project, or the job's type is (or becomes) project or review.
 
 Example:
 

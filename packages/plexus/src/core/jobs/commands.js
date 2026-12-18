@@ -9,7 +9,14 @@ import { paginate } from "../registry/paging.js";
 import { isoWithOffset } from "../render/time.js";
 import { compileCustomSchema } from "../schemas/index.js";
 import { dataPath } from "./archive.js";
-import { applyType, archivedConflict, planType, typeLogEvent } from "./edit.js";
+import {
+  applyType,
+  archivedConflict,
+  checkProject,
+  checkProjectType,
+  planType,
+  typeLogEvent,
+} from "./edit.js";
 import { byRank, placeAt } from "./rank.js";
 import {
   CARD_KIND,
@@ -123,6 +130,11 @@ function jobCreate(deps) {
         });
       }
     }
+    await checkProject(deps, {
+      id: args.id,
+      type: typeName,
+      project: args.project,
+    });
     const place = livePlace(deps.dataDir, args.id);
     const kindOptions = kindOptionsOf(type);
     /** @type {LoadedJob | null} */
@@ -149,6 +161,7 @@ function jobCreate(deps) {
           title: args.title,
           refs: args.refs ?? [],
           labels: sortedLabels(args.labels ?? []),
+          ...(args.project === undefined ? {} : { project: args.project }),
           rank: plan.rank,
           created,
           ...(args.fields === undefined ? {} : { fields: args.fields }),
@@ -391,6 +404,7 @@ async function planMove(deps, args, job) {
   if (newType) {
     next.type = newType;
     fields.push("type");
+    checkProjectType(newType, next.project);
   }
   const statusChanged =
     to !== from ||

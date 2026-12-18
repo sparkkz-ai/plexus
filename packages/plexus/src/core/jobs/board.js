@@ -108,6 +108,7 @@ export function boardShow(deps) {
       .filter(
         (card) =>
           (args.label === undefined || card.labels.includes(args.label)) &&
+          (args.project === undefined || card.project === args.project) &&
           (args.type === undefined || card.kind === `job:${args.type}`) &&
           (text === undefined ||
             card.title.toLowerCase().includes(text) ||

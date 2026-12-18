@@ -33,18 +33,29 @@ The move rules are the data specification's (README section 5.1):
 
 ## Creation
 
-`job.create {id?, title, type?, status?, labels?, refs?, fields?, card?, summary?}`, effect local.
+`job.create {id?, title, type?, status?, labels?, refs?, project?, fields?, card?, summary?}`, effect local.
 
 | Rule | Value |
 |---|---|
 | Id | Given, or derived from the title (data README section 4). Given id taken in `jobs/` or `archive/`: `conflict`. Derived id taken: `-2`, `-3`, … appended. |
 | Type | Default `jobs.default_type` (`task`). Must exist in the layer resolver: `invalid` otherwise. `fields` validate against the type. |
+| Project | Optional; the rules of "Projects" below. |
 | Status | Default `todo`. `done` is refused `invalid`. |
 | Rank | After the highest rank among jobs in `jobs/`. |
 | Card | Front matter, then the core sections, the type's sections, Decisions, Sessions, Log (data `documents.md` section 3.2). |
 | Folders | `jobs/<id>/` and `jobs/<id>/notes/`. |
 
 `inbox.accept` creates a job or adds a ref to one (intake.md).
+
+## Projects
+
+A project is a job of type `project`. A job belongs to it through the front-matter key `project`, whose value is the project job's id (data `documents.md` section 3.1).
+
+- `job.create {project}` and `job.setFields {project}` set the key; `job.setFields {project: null}` removes it. The target must be a live job of type `project` whose status is not `done`, else `invalid`.
+- A job of type `project` or `review` cannot have a project: a set that names one, and a type change to `project` or `review` while the key is set, are refused `invalid`. `job.setFields {type, project: null}` does both in one call.
+- The check runs only when the key is set. A project later moved to `done` or archived leaves its tasks' keys as they are; the board shows such a task as an ordinary card.
+- The key replaces the label `project:<name>`, which has no special meaning any more (UX specification, board section 1.6).
+- `board.show {project}` returns only the job cards whose key is that id; `job.show` and `board.show` return the key as `project`.
 
 ## Card sections
 
@@ -99,3 +110,9 @@ JOB-14. Given `job.decide` text "2027-03-02 use Node 22", then it is refused `in
 JOB-15. Given `job.setSection` on `Log` or `Sessions`, then it is refused `invalid`.
 JOB-16. Given two refs with `role: primary`, when `job.setFields` runs, then it is refused `invalid`.
 JOB-17. Given `job.move {before: X}` where X is in the target column, then the job sorts directly before X.
+JOB-18. Given an open job `build` of type `project`, when `job.create {id: node22, project: build}` runs, then the card has `project: build`, and `job.show` and the `board.show` card carry `project: build`.
+JOB-19. Given a `project` that is missing, is not of type `project`, is `done` or is archived, when `job.create` or `job.setFields` sets it, then it is refused `invalid` and nothing changes.
+JOB-20. Given a job of type `project` or `review`, when `job.create` or `job.setFields` sets `project`, then it is refused `invalid`; given a task with a project, when `job.setFields` or `job.move` changes its type to `review`, then it is refused `invalid`, and `job.setFields {type: review, project: null}` succeeds.
+JOB-21. Given a task with `project: build`, when `job.setFields {project: null}` runs, then the key is removed.
+JOB-22. Given a task with `project: build` and `build` is moved to `done`, then the task's key stays and `job.setFields {title}` on the task succeeds.
+JOB-23. Given tasks in projects `build` and `ci`, when `board.show {project: build}` runs, then only the cards with `project: build` come back.

@@ -274,6 +274,10 @@
       "$ref": "#/$defs/Label"
      }
     },
+    "project": {
+     "$ref": "#/$defs/JobId",
+     "description": "The id of the job's project, when it has one."
+    },
     "refs": {
      "type": "array",
      "items": {
@@ -1894,6 +1898,10 @@
      "type": "string",
      "maxLength": 200,
      "description": "A job's Next: line of its Summary, when it has one."
+    },
+    "project": {
+     "$ref": "#/$defs/JobId",
+     "description": "A job card's project key, when the job has one."
     }
    },
    "required": [
@@ -2621,6 +2629,10 @@
      "label": {
       "$ref": "#/$defs/Label"
      },
+     "project": {
+      "$ref": "#/$defs/JobId",
+      "description": "Only the job cards whose project key is this job id."
+     },
      "type": {
       "type": "string"
      },
@@ -3170,6 +3182,10 @@
        "$ref": "#/$defs/Ref"
       }
      },
+     "project": {
+      "$ref": "#/$defs/JobId",
+      "description": "The id of an open job of type project this job belongs to (jobs.md). Not for a job of type project or review."
+     },
      "fields": {
       "type": "object",
       "description": "Type fields."
@@ -3203,6 +3219,10 @@
     {
      "code": "invalid",
      "when": "status is done (create cannot finish a job)"
+    },
+    {
+     "code": "invalid",
+     "when": "project is not an open job of type project, or the job's type is project or review"
     }
    ],
    "idempotent": "keyed",
@@ -3231,7 +3251,7 @@
    "positional": [
     "id"
    ],
-   "summary": "Change a job's title, type, labels, refs or type fields.",
+   "summary": "Change a job's title, type, labels, refs, project or type fields.",
    "effect": "local",
    "transport": [
     "cli",
@@ -3291,6 +3311,17 @@
        "description": "system:kind:id"
       }
      },
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/JobId"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Put the job in this project: an open job of type project. null removes the key. Not for a job of type project or review."
+     },
      "fields": {
       "type": "object",
       "description": "Merged by key; null removes a key."
@@ -3334,6 +3365,10 @@
     {
      "code": "invalid",
      "when": "More than one ref has role primary"
+    },
+    {
+     "code": "invalid",
+     "when": "project is not an open job of type project, or the job's type is (or becomes) project or review"
     }
    ],
    "idempotent": "yes",

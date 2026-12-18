@@ -112,7 +112,7 @@ The route `#/cmd/<command>` shows a confirm view:
 | Tabs | Board, Inbox, Sessions | The current tab is outlined (`aria-current="page"`). There are no Outbox and Needs you tabs: the For your attention row (`board.md` §1.2.1) holds both, and Outbox history is linked from it. |
 | Inbox count | `inbox.list` with `status: new`, count | Hidden at 0 |
 | Needs-you flag `⚑ n` | `board.show`, `needs_you` | A link to `#/board?attention=1`: the Board with the For your attention row expanded and scrolled into view. `n` is the number of items. Colour `--px-danger` when any item has severity `error`, `--px-warn` otherwise. Hidden at 0. |
-| Project select | The `project:` labels on the board | Board only; sets the Board's Label filter (`board.md` §1.5). Hidden when no project exists. |
+| Project select | The open jobs of type `project` on the board | Board only; sets the Board's Project filter (`board.md` §1.5). Hidden when no project exists. |
 | Theme select | System, Light, Dark (stored per browser, §13) | |
 | Refresh | Reloads the open screen, the counts, the board and the chat, then runs the integration polls (§3.2) | |
 | Chat | Toggles the chat panel (`sessions-chat.md` §2) | |
