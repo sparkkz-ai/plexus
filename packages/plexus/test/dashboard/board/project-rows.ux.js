@@ -113,6 +113,29 @@ test("ux:UX-project-01 an open project is a row below In progress with Active, W
   );
   assert.match(String(await bar.textContent()), /2 cards/);
   assert.equal(await row.getByTestId("project-needs").count(), 0);
+
+  // The bar spans the row and sits above the sections, as other rows' bars do.
+  const rowBox = await row.boundingBox();
+  const barBox = await bar.boundingBox();
+  const bodyBox = await row.locator(".px-group-body").boundingBox();
+  assert.ok(rowBox && barBox && bodyBox, "row, bar and sections are laid out");
+  assert.ok(
+    Math.abs(barBox.width - rowBox.width) <= 1,
+    `bar width ${barBox.width} equals row width ${rowBox.width}`,
+  );
+  assert.ok(
+    barBox.y + barBox.height <= bodyBox.y,
+    "the bar is above the sections",
+  );
+  assert.ok(
+    Math.abs(bodyBox.width - rowBox.width) <= 1,
+    "the sections span the row",
+  );
+  assert.equal(
+    await row.evaluate((el) => getComputedStyle(el).display),
+    "block",
+    "the row is not a flex container",
+  );
   assert.equal(
     await bar.locator("a").getAttribute("href"),
     "#/card/job:gateway",

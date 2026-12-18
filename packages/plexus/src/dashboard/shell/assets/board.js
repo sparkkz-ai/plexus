@@ -1067,7 +1067,7 @@ export const boardView = {
       return h(
         "section",
         {
-          class: "px-group px-project",
+          class: "px-group px-project-row",
           "data-group": g.id,
           "data-project": id,
           "aria-label": g.title,
