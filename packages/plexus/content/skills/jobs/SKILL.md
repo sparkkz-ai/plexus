@@ -10,7 +10,7 @@ A job is one piece of work with a card, `jobs/<id>/job.md`. The card is server-o
 - The id is a short lowercase slug the user would recognise (`node22`, `login-timeout`). It never changes.
 - `jobType.list` shows the types and their extra fields. The default type is `task`.
 - Add a ref for each external object: `{"system":"github","kind":"pr","id":"example-org/app#412","role":"primary"}`. `role` is `primary` (the work item this job is), `tracked` (poll it for changes) or `related`. At most one primary. `ref.parse --text "<url or text>"` finds refs for you.
-- A project is a job of type `project`. A job belongs to it through its `project` key: `job.create {project: <id>}` or `job.setFields {project: <id>}`; `project: null` removes it. A `project` or `review` job has none.
+- A project is a job of type `project`. A job belongs to it through its `project` key: `job.create {project: <id>}` or `job.setFields {project: <id>}`; `project: null` removes it. A `project` or `review` job has none. Create a task for each thread that outlasts the sitting. The project's orchestrator keeps them current; the project's Plan and `In flight` sections follow the project playbook.
 
 ## Sections
 
