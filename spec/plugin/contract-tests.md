@@ -72,6 +72,14 @@ integration-github:
 
 `request: <n>` names the fixture interaction whose body must contain the content unchanged.
 
+A plugin that declares `watch: true` adds `refs.watch` entries, each the params of the call (`{watch: {children_of: <ref>} | {query: <text>}, max?}`), for I12:
+
+```yaml
+  refs.watch:
+    - {watch: {children_of: {system: jira, kind: issue, id: ABC-1}}, max: 50}
+    - {watch: {query: "project = ABC AND statusCategory != Done"}}
+```
+
 `fixture` in a scenario entry is a label for readers. Interactions are consumed in order per match key, so the second poll replays the next recorded interaction.
 
 Host and runtime entries:
@@ -142,6 +150,7 @@ Host and runtime entries:
 | I9 | Validating a draft whose target is the previous normalised target returns the same target |
 | I10 | `actions.send` puts the content unchanged in the scenario's request |
 | I11 | A 401 fixture at `init` gives `unauthorized`; a connection failure at `init` still gives `{ok:true}` |
+| I12 | `refs.watch` returns, for each `refs.watch` scenario, `{ok:true, items, complete}` with every item an `ok:true` refInfo, at most `max` items (200 when absent) and `complete` a boolean. Skipped when the plugin does not declare `watch: true`; a plugin that declares `watch: false` gets `refs.watch` called by P6 and must return `unsupported` |
 
 ### M: Manifest
 

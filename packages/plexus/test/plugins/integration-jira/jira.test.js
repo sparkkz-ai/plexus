@@ -36,6 +36,9 @@ const RECORDED = JSON.parse(
 const issueUrl = (key = "ABC-12") =>
   `${API}/issue/${key}?fields=summary,status,parent`;
 
+/** The read `refs.get` makes, which also asks for the assignee. @param {string} key */
+const lookupUrl = (key) => `${issueUrl(key)},assignee`;
+
 /**
  * A temporary replay folder holding `interactions` with no delays.
  * @param {import("node:test").TestContext} t @param {any[]} interactions
@@ -183,6 +186,7 @@ test("plan:IJ-1-3 refs.get maps recorded issues and keeps input order", async (t
         state_label: "In Review",
         url: "https://tracker.example.com/browse/ABC-12",
         parent: { system: "jira", kind: "issue", id: "ABC-1" },
+        assignee: "Ada Example",
       },
       {
         ref: refs[1],
@@ -206,7 +210,7 @@ test("plan:IJ-1-3 refs.get maps recorded issues and keeps input order", async (t
   assert.ok(requests.every((q) => q.method === "GET"));
   assert.deepEqual(
     requests.map((q) => q.url).sort(),
-    ["ABC-12", "ABC-1", "DEF-3", "ABC-404"].map(issueUrl).sort(),
+    ["ABC-12", "ABC-1", "DEF-3", "ABC-404"].map(lookupUrl).sort(),
   );
 });
 
@@ -214,9 +218,9 @@ test("plan:IJ-1-3 refs.get refuses bad refs and maps failures", async (t) => {
   const { plugin, ctx, requests } = await start(t, {
     interactions: [
       ME,
-      reply(issueUrl("ABC-12"), 503),
-      reply(issueUrl("ABC-1"), 401),
-      reply(issueUrl("ABC-2"), 429, {}, { "retry-after": "17" }),
+      reply(lookupUrl("ABC-12"), 503),
+      reply(lookupUrl("ABC-1"), 401),
+      reply(lookupUrl("ABC-2"), 429, {}, { "retry-after": "17" }),
     ],
   });
   requests.length = 0;
@@ -525,6 +529,7 @@ test("plan:IJ-1-7 the plugin declares poll, preview and send", async (t) => {
       refs: true,
       poll: true,
       actions: true,
+      watch: true,
       ref_kinds: ["issue"],
     },
     timeouts: { poll: 120000 },
@@ -1712,4 +1717,257 @@ test("behaviour:JIRA-SEND-13 ADF becomes readable Markdown", async () => {
     }),
     "@Ann see <https://example.com/i>\n\n[media]\n\n| k |\n| --- |\n| v |",
   );
+});
+
+const WATCH_FIELDS = "summary,status,parent,assignee";
+const WATCH_SCHEMA = `${SCHEMA}#/$defs/refsWatchResult`;
+const JIRA_CLOUD = { ...NO_AUTH };
+const CLOUD_SECRETS = { tracker_token: "me@example.com:cloud-token" };
+
+/** A search URL as the plugin builds it. @param {string} jql @param {boolean} cloud */
+const searchUrl = (jql, cloud) =>
+  cloud
+    ? `${API}/search/jql?jql=${encodeURIComponent(jql)}&fields=${WATCH_FIELDS}&maxResults=100`
+    : `${API}/search?jql=${encodeURIComponent(jql)}&fields=${WATCH_FIELDS}&maxResults=100&startAt=0`;
+
+/** @param {string} key @param {Record<string, any>} [fields] */
+const found = (key, fields = {}) => ({
+  key,
+  fields: {
+    summary: `Title ${key}`,
+    status: { name: "To Do", statusCategory: { key: "new" } },
+    ...fields,
+  },
+});
+
+const issueRef = (/** @type {string} */ id) => ({
+  system: "jira",
+  kind: "issue",
+  id,
+});
+
+test("behaviour:JIRA-WATCH-01 children_of reads descendants level by level on Jira Cloud", async (t) => {
+  const level = (/** @type {string} */ keys) =>
+    searchUrl(`parent in (${keys})`, true);
+  const { plugin, ctx, requests } = await start(t, {
+    secrets: CLOUD_SECRETS,
+    config: JIRA_CLOUD,
+    interactions: [
+      ME,
+      reply(level("ABC-1"), 200, {
+        issues: [
+          found("ABC-2", {
+            status: {
+              name: "Blocked by security",
+              statusCategory: { key: "indeterminate" },
+            },
+            assignee: { displayName: "Ada Example" },
+            parent: { key: "ABC-1" },
+          }),
+          found("ABC-3", { parent: { key: "ABC-1" } }),
+        ],
+      }),
+      reply(level("ABC-2,ABC-3"), 200, {
+        issues: [found("ABC-4", { parent: { key: "ABC-2" } })],
+      }),
+      reply(level("ABC-4"), 200, { issues: [] }),
+    ],
+  });
+  requests.length = 0;
+  const r = await plugin.refs.watch(
+    { watch: { children_of: issueRef("ABC-1") } },
+    ctx,
+  );
+  assert.ok(validate(WATCH_SCHEMA, r).ok, JSON.stringify(r));
+  assert.equal(r.complete, true);
+  assert.deepEqual(
+    r.items.map((/** @type {any} */ i) => i.ref.id),
+    ["ABC-2", "ABC-3", "ABC-4"],
+  );
+  assert.deepEqual(r.items[0], {
+    ref: issueRef("ABC-2"),
+    ok: true,
+    title: "Title ABC-2",
+    state: "active",
+    state_label: "Blocked by security",
+    url: "https://tracker.example.com/browse/ABC-2",
+    parent: issueRef("ABC-1"),
+    assignee: "Ada Example",
+    blocked: true,
+  });
+  assert.equal("blocked" in r.items[1], false);
+  assert.equal("assignee" in r.items[1], false);
+  assert.ok(requests.every((q) => q.method === "GET"));
+  assert.equal(requests.length, 3);
+});
+
+test("behaviour:JIRA-WATCH-02 on Data Center a level also matches the Epic Link, and query is sent as JQL unchanged", async (t) => {
+  const jql = 'parent in (ABC-1) OR "Epic Link" in (ABC-1)';
+  const query = 'project = ABC AND labels = "q1" ORDER BY rank';
+  const { plugin, ctx, requests } = await start(t, {
+    interactions: [
+      ME,
+      reply(searchUrl(jql, false), 200, {
+        issues: [found("ABC-2")],
+        total: 1,
+      }),
+      reply(
+        searchUrl(`parent in (ABC-2) OR "Epic Link" in (ABC-2)`, false),
+        200,
+        {
+          issues: [],
+          total: 0,
+        },
+      ),
+      reply(searchUrl(query, false), 200, {
+        issues: [found("DEF-7"), found("ABC-9")],
+        total: 2,
+      }),
+    ],
+  });
+  requests.length = 0;
+  const kids = await plugin.refs.watch(
+    { watch: { children_of: issueRef("ABC-1") } },
+    ctx,
+  );
+  assert.deepEqual(
+    kids.items.map((/** @type {any} */ i) => i.ref.id),
+    ["ABC-2"],
+  );
+  assert.equal(kids.complete, true);
+  const q = await plugin.refs.watch({ watch: { query } }, ctx);
+  assert.ok(validate(WATCH_SCHEMA, q).ok, JSON.stringify(q));
+  assert.deepEqual(
+    q.items.map((/** @type {any} */ i) => i.ref.id),
+    ["DEF-7", "ABC-9"],
+  );
+  assert.equal(new URL(requests[2].url).searchParams.get("jql"), query);
+});
+
+test("behaviour:JIRA-WATCH-03 max cuts the list and sets complete false", async (t) => {
+  const { plugin, ctx } = await start(t, {
+    interactions: [
+      ME,
+      reply(searchUrl("project = ABC", false), 200, {
+        issues: [found("ABC-2"), found("ABC-3"), found("ABC-4")],
+        total: 3,
+      }),
+      reply(searchUrl("project = ABC", false), 200, {
+        issues: [found("ABC-2"), found("ABC-3")],
+        total: 2,
+      }),
+    ],
+  });
+  const cut = await plugin.refs.watch(
+    { watch: { query: "project = ABC" }, max: 2 },
+    ctx,
+  );
+  assert.deepEqual(
+    cut.items.map((/** @type {any} */ i) => i.ref.id),
+    ["ABC-2", "ABC-3"],
+  );
+  assert.equal(cut.complete, false);
+  const exact = await plugin.refs.watch(
+    { watch: { query: "project = ABC" }, max: 2 },
+    ctx,
+  );
+  assert.equal(exact.items.length, 2);
+  assert.equal(exact.complete, true);
+});
+
+test("behaviour:JIRA-WATCH-04 refs.watch refuses bad params and maps tracker failures", async (t) => {
+  const { plugin, ctx, requests } = await start(t, {
+    interactions: [
+      ME,
+      reply(searchUrl("bad ((", false), 400, {
+        errorMessages: ["Error in the JQL Query"],
+      }),
+      reply(
+        searchUrl(`parent in (ABC-9) OR "Epic Link" in (ABC-9)`, false),
+        400,
+        {
+          errorMessages: ["Issue does not exist"],
+        },
+      ),
+      reply(searchUrl("project = ABC", false), 429, {}, { "retry-after": "9" }),
+      reply(searchUrl("project = DEF", false), 503),
+    ],
+  });
+  requests.length = 0;
+  for (const [params, field] of [
+    [{}, "/watch"],
+    [{ watch: {} }, "/watch"],
+    [{ watch: { query: "x", children_of: issueRef("ABC-1") } }, "/watch"],
+    [{ watch: { query: "  " } }, "/watch/query"],
+    [{ watch: { query: 7 } }, "/watch/query"],
+    [{ watch: { query: "x".repeat(2001) } }, "/watch/query"],
+    [
+      { watch: { children_of: { ...issueRef("ABC-1"), system: "github" } } },
+      "/watch/children_of",
+    ],
+    [{ watch: { children_of: issueRef("abc-1") } }, "/watch/children_of"],
+    [{ watch: { query: "x" }, max: 0 }, "/max"],
+    [{ watch: { query: "x" }, max: 501 }, "/max"],
+    [{ watch: { query: "x" }, max: 1.5 }, "/max"],
+  ]) {
+    const r = await plugin.refs.watch(params, ctx);
+    assert.equal(r.code, "invalid", JSON.stringify(params));
+    assert.equal(r.field, field, JSON.stringify(params));
+  }
+  assert.deepEqual(requests, []);
+  const badQuery = await plugin.refs.watch({ watch: { query: "bad ((" } }, ctx);
+  assert.equal(badQuery.code, "invalid");
+  assert.equal(badQuery.field, "/watch/query");
+  const missing = await plugin.refs.watch(
+    { watch: { children_of: issueRef("ABC-9") } },
+    ctx,
+  );
+  assert.equal(missing.code, "invalid");
+  assert.equal(missing.field, "/watch/children_of");
+  const limited = await plugin.refs.watch(
+    { watch: { query: "project = ABC" } },
+    ctx,
+  );
+  assert.equal(limited.code, "rate_limited");
+  assert.equal(limited.retry_after_s, 9);
+  const down = await plugin.refs.watch(
+    { watch: { query: "project = DEF" } },
+    ctx,
+  );
+  assert.equal(down.code, "unavailable");
+});
+
+test("behaviour:JIRA-WATCH-05 refs.get sets blocked from the status name and assignee from the display name", async (t) => {
+  const { plugin, ctx } = await start(t, {
+    interactions: [
+      ME,
+      reply(`${issueUrl("ABC-5")},assignee`, 200, {
+        key: "ABC-5",
+        fields: {
+          summary: "Waiting",
+          status: { name: "BLOCKED", statusCategory: { key: "indeterminate" } },
+          assignee: { displayName: "Ada Example", accountId: "abc" },
+        },
+      }),
+      reply(`${issueUrl("ABC-6")},assignee`, 200, {
+        key: "ABC-6",
+        fields: {
+          summary: "Free",
+          status: {
+            name: "In Progress",
+            statusCategory: { key: "indeterminate" },
+          },
+          assignee: null,
+        },
+      }),
+    ],
+  });
+  const r = await plugin.refs.get(
+    { refs: [issueRef("ABC-5"), issueRef("ABC-6")] },
+    ctx,
+  );
+  assert.equal(r.items[0].blocked, true);
+  assert.equal(r.items[0].assignee, "Ada Example");
+  assert.equal("blocked" in r.items[1], false);
+  assert.equal("assignee" in r.items[1], false);
 });

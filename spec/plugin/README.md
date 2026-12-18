@@ -414,6 +414,7 @@ Names this unit defines that other units use as written here. Names owned by the
 | runtime operation `launch` with `interactive` | Argv for host-started and poll sessions | runtime.md, behaviour |
 | integration capability `poll_interval` | Default interval of `poll:<plugin-id>` | integration.md, data (`config.md` section 4) |
 | ref state `open`, `active`, `closed`; `state_label` | refs.get result | integration.md, UX |
+| integration capability `watch`; method `refs.watch`; refInfo fields `assignee`, `blocked` | Follow the descendants of a ref or the result of a query | integration.md 2 |
 | permission policy rule `{action, effect}`; actions `shell`, `mcp`, `write`, `read`, `read_secret_store`; `folder` `data` or `config`; effects `deny`, `ask`, `allow` | Core policy passed to `permissions` | runtime.md, behaviour |
 | manifest field `x-oauth`; plugin_state key `core.oauth`; commands `plugin.oauthStart`, `plugin.oauthStatus`, `plugin.oauthSignOut` | Managed browser sign-in | here (2.2.1, 3.7) |
 | plugin_state key `core.permissions` | Hashes of written folder permission files | runtime.md, data |

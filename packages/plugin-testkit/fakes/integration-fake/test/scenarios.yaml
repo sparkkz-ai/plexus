@@ -8,6 +8,12 @@ integration-fake:
     - refs:
         - { system: fake, kind: item, id: FAKE-1 }
         - { system: fake, kind: item, id: FAKE-22 }
+  refs.watch:
+    - {
+        watch: { children_of: { system: fake, kind: item, id: FAKE-1 } },
+        max: 2,
+      }
+    - { watch: { query: open items } }
   poll:
     - { fixture: first, cursor: null }
     - { fixture: second, cursor: $previous }

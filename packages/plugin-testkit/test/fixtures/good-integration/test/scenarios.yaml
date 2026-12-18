@@ -30,3 +30,6 @@ integration-kit:
         content: Rebased.,
         request: 11,
       }
+  refs.watch:
+    - { watch: { children_of: { system: kit, kind: item, id: KIT-1 } }, max: 2 }
+    - { watch: { query: open items } }

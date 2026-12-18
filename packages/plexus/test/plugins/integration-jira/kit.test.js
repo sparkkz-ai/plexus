@@ -53,6 +53,7 @@ describe("integration-jira contract kit", () => {
     "I6",
     "I7",
     "I10",
+    "I12",
   ]) {
     test(`kit:${id}`, () => is(id, "pass"));
   }

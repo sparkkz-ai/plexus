@@ -83,6 +83,7 @@ export function runRawPlugin(opts = {}) {
             })),
           }
         : invalid("/refs"),
+    "refs.watch": unsupported,
     poll: unsupported,
     "actions.list": unsupported,
     "actions.validate": unsupported,

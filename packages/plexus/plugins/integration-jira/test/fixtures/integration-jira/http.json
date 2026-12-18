@@ -40,7 +40,7 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent"
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-12?fields=summary,status,parent,assignee"
       },
       "response": {
         "status": 200,
@@ -63,6 +63,9 @@
               "fields": {
                 "summary": "CI upgrades"
               }
+            },
+            "assignee": {
+              "displayName": "Ada Example"
             }
           }
         }
@@ -72,7 +75,7 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-1?fields=summary,status,parent"
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-1?fields=summary,status,parent,assignee"
       },
       "response": {
         "status": 200,
@@ -98,7 +101,7 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/DEF-3?fields=summary,status,parent"
+        "url": "https://tracker.example.com/rest/api/2/issue/DEF-3?fields=summary,status,parent,assignee"
       },
       "response": {
         "status": 200,
@@ -124,7 +127,7 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://tracker.example.com/rest/api/2/issue/ABC-404?fields=summary,status,parent"
+        "url": "https://tracker.example.com/rest/api/2/issue/ABC-404?fields=summary,status,parent,assignee"
       },
       "response": {
         "status": 404,
@@ -1912,6 +1915,50 @@
             "custom": true
           }
         ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://tracker.example.com/rest/api/2/search?jql=project%20%3D%20ABC%20AND%20statusCategory%20!%3D%20Done&fields=summary,status,parent,assignee&maxResults=100&startAt=0"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": {
+          "total": 2,
+          "issues": [
+            {
+              "key": "ABC-2",
+              "fields": {
+                "summary": "Add the Node 22 matrix",
+                "status": {
+                  "name": "Blocked",
+                  "statusCategory": {
+                    "key": "indeterminate",
+                    "name": "In Progress"
+                  }
+                },
+                "parent": { "key": "ABC-1" },
+                "assignee": { "displayName": "Ada Example" }
+              }
+            },
+            {
+              "key": "ABC-3",
+              "fields": {
+                "summary": "Update the runner image",
+                "status": {
+                  "name": "To Do",
+                  "statusCategory": { "key": "new", "name": "To Do" }
+                },
+                "parent": { "key": "ABC-1" }
+              }
+            }
+          ]
+        }
       },
       "delay_ms": 0
     }
