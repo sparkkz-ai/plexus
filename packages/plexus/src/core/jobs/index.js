@@ -9,6 +9,7 @@ import { createReminderCommands } from "./reminders.js";
 import { createTypeCommands } from "./types.js";
 
 export { runArchive } from "./archive.js";
+export { createProjectCommands } from "./project.js";
 export { byRank, placeAt } from "./rank.js";
 export { coreJobTypes, findJob, loadJob, loadJobs } from "./read.js";
 
@@ -38,6 +39,9 @@ export const JOB_COMMANDS = Object.freeze([
   "reminder.done",
   "jobType.list",
 ]);
+
+/** The project commands, which `createHandlers` wires to the table's `ref.get` and `mail.send`. */
+export const PROJECT_COMMANDS = Object.freeze(["project.refresh"]);
 
 /**
  * Handlers for the board, job, ref, reminder and job type commands.

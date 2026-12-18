@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createUlidGenerator } from "../../ids/index.js";
 
 /** Format version of `state.db`; equals `PRAGMA user_version` set by `schema.sql`. */
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 
 /** Absolute path of the bundled copy of `spec/data/sql/schema.sql`. */
 export const SCHEMA_SQL_PATH = fileURLToPath(
@@ -32,6 +32,7 @@ export const STATE_TABLES = Object.freeze([
   "role_leases",
   "schedules",
   "sessions",
+  "watch_cache",
   "worktrees",
 ]);
 

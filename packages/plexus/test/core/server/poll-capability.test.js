@@ -53,7 +53,7 @@ async function started(t, o = {}) {
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 2\nmigrations: [0001-initial, 0002-ref-cache-detail]\ngit_commits: true\nplugins:\n  - integration-other\n",
+      "format_version: 3\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache]\ngit_commits: true\nplugins:\n  - integration-other\n",
       "seed plugins",
     );
   }

@@ -8,7 +8,12 @@ import {
 } from "../config/commands/index.js";
 import { createDoctorCommands } from "../doctor/index.js";
 import { createInboxCommands } from "../intake/items/index.js";
-import { createJobHandlers, JOB_COMMANDS } from "../jobs/index.js";
+import {
+  createJobHandlers,
+  createProjectCommands,
+  JOB_COMMANDS,
+  PROJECT_COMMANDS,
+} from "../jobs/index.js";
 import { createDelivery } from "../mail/delivery.js";
 import { createMailCommands, MAIL_COMMANDS } from "../mail/index.js";
 import { OAUTH_COMMANDS } from "../oauth/index.js";
@@ -81,6 +86,7 @@ export const IMPLEMENTED = Object.freeze([
   "package.remove",
   "registry.list",
   ...JOB_COMMANDS,
+  ...PROJECT_COMMANDS,
   "inbox.list",
   "inbox.show",
   "inbox.add",
@@ -245,6 +251,16 @@ export function createHandlers(options) {
   else for (const name of OAUTH_COMMANDS) table[name] = notImplemented(name);
   if (options.jobs) Object.assign(table, createJobHandlers(options.jobs));
   else for (const name of JOB_COMMANDS) table[name] = notImplemented(name);
+  if (options.jobs) {
+    Object.assign(
+      table,
+      createProjectCommands(options.jobs, {
+        refGet: (args, ctx) => table["ref.get"](args, ctx),
+        sendMail: (args, ctx) => table["mail.send"](args, ctx),
+      }),
+    );
+  } else
+    for (const name of PROJECT_COMMANDS) table[name] = notImplemented(name);
   if (options.jobs) Object.assign(table, createRunHandlers(options.jobs));
   else for (const name of RUN_COMMANDS) table[name] = notImplemented(name);
   if (options.secrets) {

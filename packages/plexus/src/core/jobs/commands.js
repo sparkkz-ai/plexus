@@ -17,6 +17,7 @@ import {
   planType,
   typeLogEvent,
 } from "./edit.js";
+import { inFlightOf } from "./project.js";
 import { byRank, placeAt } from "./rank.js";
 import {
   CARD_KIND,
@@ -235,6 +236,7 @@ function jobList(deps) {
           (args.label === undefined ||
             (j.front.labels ?? []).includes(args.label)) &&
           (args.type === undefined || j.front.type === args.type) &&
+          (args.project === undefined || j.front.project === args.project) &&
           (args.ref === undefined || hasRef(j, args.ref)),
       )
       .map((j) => ({
@@ -298,7 +300,10 @@ function jobShow(deps) {
       }
       note = { name: args.note, text: read.text };
     }
-    return jobView(deps, job, note);
+    const view = await jobView(deps, job, note);
+    return job.front.type === "project"
+      ? { ...view, in_flight: await inFlightOf(deps, job) }
+      : view;
   };
 }
 

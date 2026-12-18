@@ -26,7 +26,7 @@ const other = new Set(['job.md', 'run.json', 'report.md', 'brief.md', 'charter.m
   'data.bundle', 'config.bundle', 'STATE.md', 'CHANGES.md', 'SKILL.md', 'plan.md', 'README.md', 'runtime.md', 'host.md',
   'layers.md', 'cli.md', 'http.md', 'acceptance.md', 'state.md', 'config.md', 'documents.md', 'operations.md',
   'actions.list', 'actions.validate', 'actions.preview', 'actions.send', 'card.js', 'review-tone.md', 'example.com',
-  'retention.mail_days']);
+  'retention.mail_days', 'refs.watch']);
 
 const problems = [];
 function topLevel(t){let d=0,o='';for(const c of t){if(c==='{')d++;else if(c==='}')d--;else if(d===0)o+=c;}return o;}

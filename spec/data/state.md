@@ -36,6 +36,7 @@ Machine state lives in one SQLite database, `.plexus/state.db`, opened with `nod
 | `schedules` | one scheduler entry | `id` | `running_since` is the no-overlap lock; a stale lock (older than the entry's timeout, or set by a previous server process) is cleared at start-up. |
 | `reminders` | a dated note | `id` | `job` optional. |
 | `ref_cache` | cached `refs.get` result | `key` = `<system>:<kind>:<id>` | `detail` is the JSON object of the integration's extra fields, or null. |
+| `watch_cache` | one ref a project's tracker watch returned at its last refresh | `(project, ref)` | `project` is the project job's id; `ref` is the ref key. `info` is the `refInfo` object `refs.watch` returned, without `ok`. A refresh (`project.refresh`) replaces all of a project's rows in one transaction, so every row of a project has the same `seen_at`; a failed watch call leaves the rows as they were. The result of the last successful refresh is also in `meta` key `watch:<project>`, JSON `{at, complete}`: `at` is the refresh time in milliseconds and `complete` is the `complete` flag `refs.watch` returned. |
 | `plugin_state` | one key of the server's records about a plugin | `(plugin, key)` | Written and read by the server only; plugins never see it (README.md, section 3). Key `core.oauth` holds a plugin's browser sign-in state: the signed-in user id, when the access token expires and the last refresh error (config.md, section 7). |
 | `worktrees` | a worktree Plexus created | `path` | The record that allows Plexus to delete it, under the design's rule that Plexus deletes only what it created. `root` is set by the core when it asks the host for a `new_worktree`: the folder `<repo name>.worktrees` beside the repository (`/src/app` gives `/src/app.worktrees`). For `host-orca` the root is advisory: Orca chooses the folder, and the core records the path from the host's `ref.worktree`. |
 | `browser_sessions` | one signed-in browser | `id_sha256` | The cookie (`plexus_session`) value is never stored. Sliding expiry: 30 days after `last_seen_at`. |
@@ -167,9 +168,10 @@ The scheduled entry `core:retention` runs daily (config.md, section 4) and delet
 | `sessions` | `ended` longer ago than the limit and not named by a lease | `sessions_days` (90) |
 | `worktrees` | `removed_at` older than the limit | `sessions_days` (90) |
 | `ref_cache` | fetched longer ago than `cache_days` and not referenced by any job | `cache_days` (30) |
+| `watch_cache` (and `meta` keys `watch:<project>`) | `seen_at` (for the `meta` key, its `at`) older than the limit: a project that has not been refreshed for that long loses its cached watch | `cache_days` (30) |
 | `actions` in `draft` | not changed for longer than the limit and the drafting session is not `starting`, `live` or `lost`: discarded (actor `server`, reason "Never submitted"), not deleted; counted as `drafts` | `outbox.draft_ttl_hours` in settings (24 hours) |
 | `browser_sessions` | expired | — |
 
-The `actions` row of a draft is discarded, never deleted (behaviour `actions.md`, "Draft clean-up"). Never deleted by retention: cards, charters, history, notes, work files, briefs, reports, run.json, action snapshots, journal, everything in the config folder, `actions`, `actions_log`, `proposals`, `cursors`, `schedules`, `plugin_state`, `role_leases`, `acks`, `meta`.
+The `actions` row of a draft is discarded, never deleted (behaviour `actions.md`, "Draft clean-up"). Never deleted by retention: cards, charters, history, notes, work files, briefs, reports, run.json, action snapshots, journal, everything in the config folder, `actions`, `actions_log`, `proposals`, `cursors`, `schedules`, `plugin_state`, `role_leases`, `acks`, `meta` (except the `watch:<project>` keys above).
 
 Deleted database pages are reused by SQLite, not returned to the disk. The entry records `retention.run` with counts.

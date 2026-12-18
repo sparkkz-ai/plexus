@@ -444,6 +444,199 @@
        "type": "null"
       }
      ]
+    },
+    "project": {
+     "$ref": "#/$defs/JobId"
+    },
+    "in_flight": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "Only for a job of type project: what is in flight in it (behaviour jobs.md, In flight).",
+     "properties": {
+      "jobs": {
+       "type": "array",
+       "description": "The project's jobs that are not done, in rank order.",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "id": {
+          "$ref": "#/$defs/JobId"
+         },
+         "title": {
+          "type": "string"
+         },
+         "status": {
+          "$ref": "#/$defs/Status"
+         },
+         "waiting_on": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "line": {
+          "type": "string",
+          "description": "The job's Card line; empty when it has none."
+         },
+         "needs_you": {
+          "type": "boolean",
+          "description": "True when the job has an approval waiting, an unresolved request, or an open question or permission request from one of its sessions."
+         }
+        },
+        "required": [
+         "id",
+         "title",
+         "status",
+         "waiting_on",
+         "line",
+         "needs_you"
+        ]
+       }
+      },
+      "watched": {
+       "type": "array",
+       "description": "The tickets the project's watch returned at its last refresh, except those that are a ref of a job that is not done.",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "system": {
+            "type": "string"
+           },
+           "kind": {
+            "type": "string"
+           },
+           "id": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "system",
+           "kind",
+           "id"
+          ]
+         },
+         "title": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "state": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "state_label": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "url": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "assignee": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "blocked": {
+          "type": "boolean"
+         },
+         "seen": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "Time of the refresh that stored the item."
+         }
+        },
+        "required": [
+         "ref",
+         "title",
+         "state",
+         "state_label",
+         "url",
+         "assignee",
+         "blocked",
+         "seen"
+        ]
+       }
+      },
+      "watch": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "refreshed": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/Timestamp"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "complete": {
+         "anyOf": [
+          {
+           "type": "boolean"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "refreshed",
+        "complete"
+       ],
+       "description": "The last successful watch refresh: its time, and whether the tracker listed every item (false: the list was cut at the limit). Both null when the project has never been refreshed or watches nothing."
+      },
+      "items": {
+       "$ref": "#/$defs/Markdown",
+       "description": "The text of the card's In flight section."
+      }
+     },
+     "required": [
+      "jobs",
+      "watched",
+      "watch",
+      "items"
+     ]
     }
    },
    "required": [
@@ -2981,6 +3174,10 @@
      },
      "cursor": {
       "$ref": "#/$defs/Cursor"
+     },
+     "project": {
+      "$ref": "#/$defs/JobId",
+      "description": "Only jobs whose project key is this job."
      }
     },
     "required": []
@@ -3137,7 +3334,8 @@
     "agent",
     "reviewer",
     "user"
-   ]
+   ],
+   "notes": "For a job of type project, `in_flight` holds its open jobs, the watched tickets of its last refresh and the text of its In flight section (behaviour `jobs.md`, In flight)."
   },
   {
    "name": "job.create",
@@ -4676,6 +4874,153 @@
      "path": "/home/dev/plexus-data/jobs/node22/job.md"
     }
    }
+  },
+  {
+   "name": "project.refresh",
+   "group": "jobs",
+   "cli": "project refresh",
+   "positional": [
+    "job"
+   ],
+   "summary": "Refresh a project: run its tracker watch, refresh its refs, and ask its live orchestrator to refresh the In flight items.",
+   "effect": "local",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "job": {
+      "$ref": "#/$defs/JobId"
+     },
+     "ask": {
+      "type": "boolean",
+      "description": "Send the project's orchestrator the request to refresh the In flight items. Default true. Only the user's call sends it."
+     }
+    },
+    "required": [
+     "job"
+    ]
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "job": {
+      "$ref": "#/$defs/JobId"
+     },
+     "refreshed": {
+      "$ref": "#/$defs/Timestamp"
+     },
+     "watch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "status": {
+        "enum": [
+         "ok",
+         "none",
+         "failed"
+        ],
+        "description": "ok: the tracker was queried and the cache replaced; none: the project watches nothing and the cache was cleared; failed: the cache is unchanged."
+       },
+       "count": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Items stored."
+       },
+       "complete": {
+        "anyOf": [
+         {
+          "type": "boolean"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "error": {
+        "anyOf": [
+         {
+          "type": "string",
+          "description": "The plugin's error code, or a reason, when status is failed."
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "status",
+       "count",
+       "complete",
+       "error"
+      ]
+     },
+     "refs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Refs of the project job that were fetched again without error."
+     },
+     "request": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Id of the request sent to the project's orchestrator; null when none was sent."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "job",
+     "refreshed",
+     "watch",
+     "refs",
+     "request"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The job does not exist"
+    },
+    {
+     "code": "invalid",
+     "when": "The job is not of type project"
+    }
+   ],
+   "idempotent": "yes",
+   "paginated": false,
+   "since": "1.0.0",
+   "example": {
+    "input": {
+     "job": "build"
+    },
+    "output": {
+     "job": "build",
+     "refreshed": "2027-03-02T09:00:00+13:00",
+     "watch": {
+      "status": "ok",
+      "count": 14,
+      "complete": true,
+      "error": null
+     },
+     "refs": 1,
+     "request": "01JQ8X2K7M3N4P5Q6R7S8T9V0W"
+    }
+   },
+   "callers": [
+    "agent",
+    "user"
+   ],
+   "notes": "Runs the project's `fields.watch` through the integration's `refs.watch` (plugin spec `integration.md`) and replaces the project's `watch_cache` rows with the result; a failed call leaves them. Fetches the project job's own refs again (`ref.get {refresh: true}`). Then, when the caller is the user, `ask` is not false and a live session holds the lease `job_orchestrator:<project>`, sends that role box a `request` with subject `job:<project>`, as the card's Ask orchestrator… does (ux `board.md` 3.2.1). With no live orchestrator only the first two steps run. A failure of one step does not stop the others. It polls nothing and writes no inbox items."
   },
   {
    "name": "run.create",

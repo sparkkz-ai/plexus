@@ -266,6 +266,15 @@ export async function runRetention(deps, writePath, limits) {
         }
       }
 
+      const watchCut = before(limits.cache_days);
+      deleted.watch_cache = del(
+        "DELETE FROM watch_cache WHERE seen_at < ?",
+        watchCut,
+      );
+      db.prepare(
+        "DELETE FROM meta WHERE key LIKE 'watch:%' AND json_extract(value, '$.at') < ?",
+      ).run(watchCut);
+
       deleted.browser_sessions = del(
         "DELETE FROM browser_sessions WHERE expires_at <= ?",
         now,

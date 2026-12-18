@@ -38,6 +38,8 @@ export const CARD_KIND = "Job card";
  * @property {() => string[]} ids
  * @property {(id: string) => { interface: string, state: string }} info
  * @property {(id: string, method: string, params: Record<string, unknown>) => Promise<Record<string, any>>} call
+ * @property {(id: string) => Record<string, unknown>} [capabilities] The
+ *   `capabilities` a plugin's last `describe` returned.
  *
  * @typedef {object} JobPlace Where a job's folder is.
  * @property {string} id

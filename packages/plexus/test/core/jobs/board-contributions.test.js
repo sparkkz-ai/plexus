@@ -52,7 +52,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 2\nmigrations: [0001-initial, 0002-ref-cache-detail]\ngit_commits: true\npackages:\n  - id: pack\n",
+      "format_version: 3\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache]\ngit_commits: true\npackages:\n  - id: pack\n",
       "seed packages",
     );
     const server = await h.start();

@@ -17,13 +17,25 @@ const BATCH = 50;
  * Ids of the integration plugins that are ready.
  * @param {JobsDeps} deps
  */
-function integrations(deps) {
+export function integrations(deps) {
   const plugins = deps.plugins;
   if (!plugins) return [];
   return plugins.ids().filter((id) => {
     const info = plugins.info(id);
     return info.interface === "integration" && info.state === "ready";
   });
+}
+
+/**
+ * The ready integration plugin of a system (plugin id `integration-<system>`).
+ * @param {JobsDeps} deps
+ * @param {string} system
+ * @returns {string | undefined}
+ */
+export function readyIntegration(deps, system) {
+  return integrations(deps).find(
+    (id) => id.slice(id.indexOf("-") + 1) === system,
+  );
 }
 
 /**
@@ -34,7 +46,7 @@ function integrations(deps) {
  * @param {Record<string, unknown>} params
  * @returns {Promise<Record<string, any>>}
  */
-async function call(deps, id, method, params) {
+export async function call(deps, id, method, params) {
   try {
     const res = await /** @type {any} */ (deps.plugins).call(
       id,
