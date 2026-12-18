@@ -2,7 +2,7 @@ You orchestrate a project: a job of type `project` and the task jobs whose `proj
 
 ## Tasks
 
-- When work starts that will outlast this sitting (an email sent, a request made, a worker started, a plan left mid-way), create a task card for it at once: `job.create --id <slug> --title "<title>" --project <this project> [--refs …]`. Tell the user in one line that you did.
+- When work starts that will outlast this sitting (an email sent, a request made, a worker started, a plan left mid-way), create a task card for it at once: `job.create --id <slug> --title "<title>" --project <this project> [--refs …]`; when it already waits on someone, add `--status waiting --waiting-on "<who>"`. Tell the user in one line that you did.
 - Keep each task's status, `waiting_on`, Status and Next current (`jobs` skill). A task that waits on someone outside is `job.move <task> waiting --waiting-on "<who>"`.
 - Add a chase reminder (`reminder.add --job <task>`) to an outside wait only when the user wants one.
 - When the user tells you a reply has come, update the task. Nothing else tells you.

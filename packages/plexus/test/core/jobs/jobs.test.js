@@ -118,6 +118,43 @@ test("behaviour:JOB-04", OPTS, async (t) => {
   assert.equal((await h.front("a1")).status, "active");
 });
 
+test("behaviour:JOB-29", OPTS, async (t) => {
+  const h = await openJobsHarness(t);
+  const res = await h.ok("job.create", {
+    id: "w1",
+    title: "W",
+    status: "waiting",
+    waiting_on: "CI runner image",
+  });
+  assert.equal(res.status, "waiting");
+  assert.equal(res.waiting_on, "CI runner image");
+  const front = await h.front("w1");
+  assert.equal(front.status, "waiting");
+  assert.equal(front.waiting_on, "CI runner image");
+  const rev = h.rev();
+  refused(
+    await h.call("job.create", { id: "w2", title: "W", status: "waiting" }),
+    "invalid",
+  );
+  refused(
+    await h.call("job.create", { id: "w3", title: "W", waiting_on: "x" }),
+    "invalid",
+  );
+  refused(
+    await h.call("job.create", {
+      id: "w4",
+      title: "W",
+      status: "active",
+      waiting_on: "x",
+    }),
+    "invalid",
+  );
+  assert.equal(h.rev(), rev);
+  for (const id of ["w2", "w3", "w4"]) {
+    assert.equal(await h.w.read(`jobs/${id}/job.md`), null);
+  }
+});
+
 test("behaviour:JOB-05", OPTS, async (t) => {
   const h = await openJobsHarness(t);
   assert.equal(

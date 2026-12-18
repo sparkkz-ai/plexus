@@ -6,7 +6,8 @@ A job is one piece of work with a card, `jobs/<id>/job.md`. The card is server-o
 
 ## Create
 
-- `job.create --id <slug> --title "<title>" [--type <type>] [--labels …] [--refs '<ref json>'] [--project <project id>] [--card "<tile line>"] [--summary "<scope>"]`.
+- `job.create --id <slug> --title "<title>" [--type <type>] [--status <status>] [--waiting-on "<who or what>"] [--labels …] [--refs '<ref json>'] [--project <project id>] [--card "<tile line>"] [--summary "<scope>"]`.
+- A job that starts out waiting is created with `--status waiting --waiting-on "<who or what>"`; do not create it and then move it. `--waiting-on` goes only with `--status waiting`.
 - The id is a short lowercase slug the user would recognise (`node22`, `login-timeout`). It never changes.
 - `jobType.list` shows the types and their extra fields. The default type is `task`.
 - Add a ref for each external object: `{"system":"github","kind":"pr","id":"example-org/app#412","role":"primary"}`. `role` is `primary` (the work item this job is), `tracked` (poll it for changes) or `related`. At most one primary. `ref.parse --text "<url or text>"` finds refs for you.

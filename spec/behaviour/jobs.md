@@ -33,14 +33,14 @@ The move rules are the data specification's (README section 5.1):
 
 ## Creation
 
-`job.create {id?, title, type?, status?, labels?, refs?, project?, fields?, card?, summary?}`, effect local.
+`job.create {id?, title, type?, status?, waiting_on?, labels?, refs?, project?, fields?, card?, summary?}`, effect local.
 
 | Rule | Value |
 |---|---|
 | Id | Given, or derived from the title (data README section 4). Given id taken in `jobs/` or `archive/`: `conflict`. Derived id taken: `-2`, `-3`, … appended. |
 | Type | Default `jobs.default_type` (`task`). Must exist in the layer resolver: `invalid` otherwise. `fields` validate against the type. |
 | Project | Optional; the rules of "Projects" below. |
-| Status | Default `todo`. `done` is refused `invalid`. |
+| Status | Default `todo`. `done` is refused `invalid`. `waiting` needs `waiting_on` (1–200 characters), and `waiting_on` is given only with `waiting`, else `invalid` (the same rules as `job.move`). |
 | Rank | After the highest rank among jobs in `jobs/`. |
 | Card | Front matter, then the core sections, the type's sections, Decisions, Sessions, Log (data `documents.md` section 3.2). |
 | Folders | `jobs/<id>/` and `jobs/<id>/notes/`. |
@@ -140,3 +140,4 @@ JOB-25. Given a project with two open jobs, a done job and an unrelated job, and
 JOB-26. Given a project, when `project.refresh` runs by the user with no live session holding `job_orchestrator:<project>`, then no message is sent; with a live holder, one `request` with subject `job:<project>` and the project as `job` is in `role:job_orchestrator:<project>` and its id is the result's `request`; with `ask: false`, or by an agent, none is sent.
 JOB-27. Given a refreshed watch, when the integration then fails, or its system has no ready integration, then `project.refresh` succeeds with `status` `failed` in its `watch` and the error, `watch_cache` is unchanged, and the refs are still fetched; given a job that is not a project it is refused `invalid`, and a missing job `not_found`.
 JOB-28. Given jobs in project `build` and outside it, when `job.list {project: build}` runs, then only the jobs with that key come back.
+JOB-29. Given no job `node22`, when `job.create {id: node22, title: …, status: waiting, waiting_on: "CI runner image"}` runs, then the card has `status: waiting` and `waiting_on`; given `status: waiting` without `waiting_on`, or `waiting_on` with another status, it is refused `invalid` and no job is created.

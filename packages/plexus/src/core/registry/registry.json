@@ -3368,6 +3368,11 @@
      "status": {
       "$ref": "#/$defs/Status"
      },
+     "waiting_on": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
      "labels": {
       "type": "array",
       "items": {
@@ -3420,13 +3425,17 @@
     },
     {
      "code": "invalid",
+     "when": "status is waiting and waiting_on is missing, or waiting_on is given and status is not waiting"
+    },
+    {
+     "code": "invalid",
      "when": "project is not an open job of type project, or the job's type is project or review"
     }
    ],
    "idempotent": "keyed",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "Default status todo. The rank places the job last in its column. Keyed on id: a repeat call with the same id fails with conflict and changes nothing.",
+   "notes": "Default status todo. A job created waiting needs waiting_on, as in job.move. The rank places the job last in its column. Keyed on id: a repeat call with the same id fails with conflict and changes nothing.",
    "example": {
     "input": {
      "id": "node22",
