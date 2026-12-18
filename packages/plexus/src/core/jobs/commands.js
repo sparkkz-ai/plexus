@@ -117,6 +117,18 @@ function jobCreate(deps) {
     if (args.status === "done") {
       throw new CommandError("invalid", "A job cannot be created done.");
     }
+    if (args.waiting_on !== undefined && args.status !== "waiting") {
+      throw new CommandError(
+        "invalid",
+        "waiting_on is given only for the waiting status.",
+      );
+    }
+    if (args.status === "waiting" && args.waiting_on === undefined) {
+      throw new CommandError(
+        "invalid",
+        "Creating a waiting job needs waiting_on.",
+      );
+    }
     if (args.fields !== undefined) {
       if (!type.fields) {
         throw new CommandError(
@@ -159,6 +171,9 @@ function jobCreate(deps) {
         const front = {
           type: typeName,
           status: args.status ?? "todo",
+          ...(args.waiting_on === undefined
+            ? {}
+            : { waiting_on: args.waiting_on }),
           title: args.title,
           refs: args.refs ?? [],
           labels: sortedLabels(args.labels ?? []),
