@@ -187,9 +187,11 @@ export function fakePlugins(host) {
  *   Null leaves it out.
  * @param {(session: string) => string | null} [options.pollSource]
  * @param {Record<string, any>} [options.handlers] Replace handlers.
+ * @param {boolean} [options.gitCommits] False: writes are not committed, so
+ *   no git process runs per write. For tests that do not read history.
  */
 export async function openSessionsHarness(t, options = {}) {
-  const w = await openWriteHarness(t);
+  const w = await openWriteHarness(t, { gitCommits: options.gitCommits });
   /** @type {Record<string, any>} */
   const settings = structuredClone(SETTINGS_DEFAULTS);
   settings.timezone = "UTC";
