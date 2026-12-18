@@ -5,15 +5,17 @@
 import { stepTarget } from "../moves.js";
 
 /**
- * @typedef {{ id: string, title: string, status: string | null, kind?: string, labels?: string[], refs?: { system: string, kind: string }[] }} Card
- * @typedef {{ id: string, title: string, kind?: string, match?: Record<string, string[]>, cards: Card[] }} Column
+ * @typedef {{ id: string, title: string, status: string | null, kind?: string, project?: string, labels?: string[], refs?: { system: string, kind: string }[] }} Card
+ * @typedef {{ id: string, title: string, menuTitle?: string, kind?: string, project?: string, match?: Record<string, string[]>, cards: Card[] }} Column
  * @typedef {{ id: string, title?: string, match?: Record<string, string[]> }} WorkColumn
  *   A work column of the `board.columns` config.
  * @typedef {import("../moves.js").Target} Target
  * @typedef {{ refused: string }} Refused
- * @typedef {{ accept: { item: string, status: string, labels: string[], type?: string } }} Accept
+ * @typedef {{ accept: { item: string, status: string, labels: string[], type?: string, project?: string } }} Accept
  * @typedef {{ args: Record<string, any>, prompt: "waiting" | "done" | null,
+ *   project: { set: string } | { clear: true } | null,
  *   columns: Column[], column: string, position: number, total: number }} Move
+ *   `project` is a `job.setFields` change made with the `job.move` (board.md 1.4).
  */
 
 export const RULE_TEXT =
@@ -25,6 +27,8 @@ const UNPLACED_TEXT =
   "These jobs match no section; edit the card or the board rows";
 const ACCEPT_FIRST = "Accept the item into To do, Active or Parked first";
 const NOT_MOVABLE = "This card does not move";
+const REVIEW_TEXT = "A review stays in Reviews; it cannot be in a project";
+const PROJECT_TEXT = "A project cannot be in a project";
 
 /** @param {string} cardId */
 const slug = (cardId) => cardId.replace(/^job:/, "");
@@ -131,7 +135,9 @@ function landing(card, to, work, columns) {
   if (to.kind === "section") {
     const match = to.match ?? {};
     const type = String(card.kind ?? "").replace(/^job:/, "");
-    const newType = typeFor(card, type, to, match, columns);
+    if (to.project && type === "review") return { refused: REVIEW_TEXT };
+    if (to.project && type === "project") return { refused: PROJECT_TEXT };
+    const newType = to.project ? null : typeFor(card, type, to, match, columns);
     if (!meetsOthers({ ...card, kind: `job:${newType ?? type}` }, match)) {
       return { refused: NOT_MATCHED };
     }
@@ -195,6 +201,7 @@ export function planDrop(columns, work, cardId, target) {
         ...(to.kind === "section" && matchOf(to, work)?.type?.[0]
           ? { type: matchOf(to, work)?.type?.[0] }
           : {}),
+        ...(to.project ? { project: to.project } : {}),
       },
     };
   }
@@ -224,6 +231,14 @@ export function planDrop(columns, work, cardId, target) {
       nextLabels = nextLabels.filter((l) => l !== fromLabel);
     }
   }
+  /** @type {Move["project"]} */
+  const project = to.project
+    ? card.project === to.project
+      ? null
+      : { set: to.project }
+    : from.column.project
+      ? { clear: /** @type {const} */ (true) }
+      : null;
   const prompt =
     args.status === "waiting"
       ? "waiting"
@@ -246,16 +261,19 @@ export function planDrop(columns, work, cardId, target) {
     if (after) args.before = slug(after.id);
     else if (before) args.after = slug(before.id);
   }
-  if (Object.keys(args).length === 1) return null;
+  if (Object.keys(args).length === 1 && !project) return null;
+  const { project: _from, ...bare } = card;
   list.splice(index, 0, {
-    ...card,
+    ...(project && "clear" in project ? bare : card),
     status: land.status,
     labels: nextLabels,
+    ...(project && "set" in project ? { project: project.set } : {}),
     ...(args.type ? { kind: `job:${args.type}` } : {}),
   });
   return {
     args,
     prompt,
+    project,
     columns: next,
     column: to.title,
     position: index + 1,
@@ -324,7 +342,11 @@ export function boardMenu(columns, work, cardId) {
     const target = { column: c.id, index: c.cards.length };
     const plan = planDrop(columns, work, cardId, target);
     if (plan && !("refused" in plan))
-      out.push({ label: `Move to ${c.title}`, target, group: "column" });
+      out.push({
+        label: `Move to ${c.menuTitle ?? c.title}`,
+        target,
+        group: "column",
+      });
   }
   for (const [label, step] of [
     ["Move to top", "top"],

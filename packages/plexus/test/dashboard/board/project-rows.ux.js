@@ -1,0 +1,245 @@
+// The board's project rows (ux/board.md sections 1.2, 1.4 and 3.2.3): a row
+// per open project below In progress, its bar, Refresh, drops into and out of
+// it, and the project popup's refresh on open. Run by `npm run test:ux`.
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { waitFor } from "../../core/server/harness.js";
+import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
+
+/**
+ * @param {import("../harness/index.js").PairedPage} ux
+ * @param {string} name
+ * @param {Record<string, any>} [args]
+ */
+async function ok(ux, name, args = {}) {
+  const { status, body } = await ux.call(name, args);
+  assert.equal(body?.ok, true, `${name}: ${status} ${JSON.stringify(body)}`);
+  return body.result;
+}
+
+/**
+ * @param {import("@playwright/test").Page} page
+ * @param {string[]} names
+ */
+function record(page, names) {
+  /** @type {{ name: string, args: any }[]} */
+  const sent = [];
+  page.on("request", (req) => {
+    const m = /\/api\/cmd\/([\w.]+)/.exec(req.url());
+    if (m && names.includes(m[1])) {
+      sent.push({ name: m[1], args: JSON.parse(String(req.postData())) });
+    }
+  });
+  return sent;
+}
+
+/**
+ * Drags one element onto another by dispatching the drag events.
+ * @param {import("@playwright/test").Page} page
+ * @param {import("@playwright/test").Locator} from
+ * @param {import("@playwright/test").Locator} to
+ */
+async function drag(page, from, to) {
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await from.dispatchEvent("dragstart", { dataTransfer });
+  await to.dispatchEvent("dragover", { dataTransfer });
+  await to.dispatchEvent("drop", { dataTransfer });
+  await from.dispatchEvent("dragend", { dataTransfer });
+}
+
+/** @param {import("@playwright/test").Page} page @param {string} column */
+const shown = (page, column) =>
+  page
+    .locator(`[data-column="${column}"] [data-card]`)
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-card")));
+
+test("ux:UX-project-01 an open project is a row below In progress with Active, Waiting and To do; its tasks are in it, its bar shows the title, top line, count and a needs-you marker", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", {
+    id: "gateway",
+    title: "Gateway",
+    type: "project",
+    status: "active",
+    card: "Certificate waits on security",
+  });
+  await ok(ux, "job.create", {
+    id: "build",
+    title: "Build",
+    status: "active",
+    project: "gateway",
+  });
+  await ok(ux, "job.create", {
+    id: "cert",
+    title: "Certificate",
+    status: "todo",
+    project: "gateway",
+  });
+  await ok(ux, "job.move", {
+    id: "cert",
+    status: "waiting",
+    waiting_on: "security",
+  });
+  await ok(ux, "job.create", { id: "plain", title: "Plain", status: "active" });
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  const row = page.locator('[data-group="project:gateway"]');
+  await row.waitFor();
+
+  const groups = await page
+    .locator("[data-group]")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-group")));
+  assert.equal(
+    groups[groups.indexOf("progress") + 1],
+    "project:gateway",
+    `the row follows In progress: ${groups}`,
+  );
+  assert.deepEqual(await shown(page, "project:gateway:active"), ["job:build"]);
+  assert.deepEqual(await shown(page, "project:gateway:waiting"), ["job:cert"]);
+  assert.deepEqual(await shown(page, "project:gateway:todo"), []);
+  assert.deepEqual(await shown(page, "tasks"), ["job:plain"]);
+  assert.equal(await page.locator('[data-card="job:gateway"]').count(), 0);
+
+  const bar = row.locator(".px-project-bar");
+  assert.match(String(await bar.textContent()), /Gateway/);
+  assert.match(
+    String(await bar.textContent()),
+    /Certificate waits on security/,
+  );
+  assert.match(String(await bar.textContent()), /2 cards/);
+  assert.equal(await row.getByTestId("project-needs").count(), 0);
+  assert.equal(
+    await bar.locator("a").getAttribute("href"),
+    "#/card/job:gateway",
+  );
+
+  // An unanswered request about a task marks the bar.
+  await ok(ux, "mail.send", {
+    to: "role:orchestrator",
+    kind: "request",
+    subject: "job:build",
+    body: "What next?",
+    job: "build",
+  });
+  await row.getByTestId("project-needs").waitFor();
+
+  // The triangle collapses the row.
+  const toggle = row.locator(".px-group-toggle");
+  await toggle.click();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(await row.locator(".px-group-body").isHidden(), true);
+});
+
+test("ux:UX-project-02 Refresh calls project.refresh and the popup calls it with ask false when it opens", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", {
+    id: "gateway",
+    title: "Gateway",
+    type: "project",
+    status: "active",
+  });
+  await ok(ux, "job.create", {
+    id: "build",
+    title: "Build",
+    status: "active",
+    project: "gateway",
+  });
+  const sent = record(page, ["project.refresh"]);
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  const row = page.locator('[data-group="project:gateway"]');
+  await row.getByTestId("project-refresh").click();
+  await waitFor(() => sent.length === 1, "project.refresh from the button");
+  assert.deepEqual(sent[0].args, { job: "gateway" });
+
+  await row.locator(".px-project-title").click();
+  await page.getByTestId("popup").waitFor();
+  await waitFor(() => sent.length === 2, "project.refresh on open");
+  assert.deepEqual(sent[1].args, { job: "gateway", ask: false });
+  const popup = page.getByTestId("popup");
+  for (const name of ["Summary", "Plan", "In flight", "Decisions"]) {
+    await popup.locator(`[data-section="${name}"]`).waitFor();
+  }
+  assert.match(
+    String(await popup.locator('[data-section="In flight"]').textContent()),
+    /Build/,
+  );
+});
+
+test("ux:UX-project-03 a drop into a project row sets project then status; a drop out clears the project; a review is refused", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", {
+    id: "gateway",
+    title: "Gateway",
+    type: "project",
+    status: "active",
+  });
+  await ok(ux, "job.create", { id: "loose", title: "Loose", status: "todo" });
+  await ok(ux, "job.create", {
+    id: "rev",
+    title: "A review",
+    type: "review",
+    status: "todo",
+  });
+  const sent = record(page, ["job.setFields", "job.move"]);
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  const loose = page.locator('[data-card="job:loose"]');
+  await loose.waitFor();
+
+  const target = page.locator(
+    '[data-column="project:gateway:active"] .px-column-head',
+  );
+  await drag(page, loose, target);
+  await waitFor(() => sent.length === 2, "setFields and move");
+  assert.deepEqual(sent[0], {
+    name: "job.setFields",
+    args: { id: "loose", project: "gateway" },
+  });
+  assert.equal(sent[1].name, "job.move");
+  assert.equal(sent[1].args.status, "active");
+  await waitFor(
+    async () =>
+      (await shown(page, "project:gateway:active")).includes("job:loose"),
+    "the task in the row",
+  );
+  await waitFor(
+    async () => (await ok(ux, "job.show", { id: "loose" })).status === "active",
+    "the move to be saved",
+  );
+  assert.equal((await ok(ux, "job.show", { id: "loose" })).project, "gateway");
+
+  await drag(
+    page,
+    page.locator('[data-card="job:loose"]'),
+    page.locator('[data-column="todo"] .px-column-head'),
+  );
+  await waitFor(() => sent.length === 4, "move and clear");
+  assert.equal(sent[2].name, "job.move");
+  assert.deepEqual(sent[3], {
+    name: "job.setFields",
+    args: { id: "loose", project: null },
+  });
+  await waitFor(
+    async () => (await ok(ux, "job.show", { id: "loose" })).project == null,
+    "the project cleared",
+  );
+
+  await drag(page, page.locator('[data-card="job:rev"]'), target);
+  assert.equal(sent.length, 4, "no call for a review");
+});

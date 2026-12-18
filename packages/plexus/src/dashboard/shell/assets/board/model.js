@@ -466,20 +466,140 @@ function rowsOf(result) {
   }));
 }
 
+/** The statuses a project row shows, as its sections (section 1.2). */
+export const PROJECT_SECTIONS = [
+  { status: "active", title: "Active" },
+  { status: "waiting", title: "Waiting" },
+  { status: "todo", title: "To do" },
+];
+
+/** The id of a project row, and of its section for a status. @param {string} project */
+export const projectRowId = (project) => `project:${project}`;
+/** @param {string} project @param {string} status */
+export const projectSectionId = (project, status) =>
+  `project:${project}:${status}`;
+
+/**
+ * Moves the cards of open projects out of the rows of `board.show` and into
+ * a row of their own per project, placed after the row `progress` (else
+ * after the first row). A card goes in a project row when its `project` is
+ * an open project job on the board and its status is active, waiting or todo;
+ * the project's own card is replaced by the row's bar. Other cards (done,
+ * parked, or a project the board does not hold) stay where the section
+ * rules put them (section 1.2).
+ * @param {any[]} rows
+ * @param {Map<string, boolean>} [needs] Projects whose in-flight data
+ *   (`job.show` `in_flight`) says something needs the user.
+ * @returns {any[]}
+ */
+export function withProjectRows(rows, needs = new Map()) {
+  /** @type {Map<string, Card>} */
+  const projects = new Map();
+  for (const row of rows) {
+    for (const s of row.sections) {
+      for (const c of s.cards ?? []) {
+        if (c.kind === "job:project" && c.status !== "done") {
+          projects.set(String(c.id).replace(/^job:/, ""), c);
+        }
+      }
+    }
+  }
+  if (projects.size === 0) return rows;
+  const shown = new Set(PROJECT_SECTIONS.map((s) => s.status));
+  /** @type {Map<string, Card[]>} */
+  const members = new Map([...projects.keys()].map((id) => [id, []]));
+  /** @param {Card} c */
+  const taken = (c) =>
+    (c.kind === "job:project" && projects.has(String(c.id).slice(4))) ||
+    (typeof c.project === "string" &&
+      members.has(c.project) &&
+      shown.has(String(c.status)));
+  const stripped = rows.map((row) => ({
+    ...row,
+    sections: row.sections.map((/** @type {any} */ s) => {
+      for (const c of s.cards ?? []) {
+        if (taken(c) && c.kind !== "job:project") {
+          /** @type {Card[]} */ (members.get(c.project)).push(c);
+        }
+      }
+      return {
+        ...s,
+        cards: (s.cards ?? []).filter((/** @type {Card} */ c) => !taken(c)),
+      };
+    }),
+  }));
+  const rank = (/** @type {Card} */ a, /** @type {Card} */ b) =>
+    a.rank === b.rank
+      ? a.id < b.id
+        ? -1
+        : 1
+      : a.rank === null
+        ? 1
+        : b.rank === null
+          ? -1
+          : a.rank < b.rank
+            ? -1
+            : 1;
+  const projectRows = [...projects.entries()]
+    .sort(([, a], [, b]) => rank(a, b))
+    .map(([id, card]) => {
+      const mine = members.get(id) ?? [];
+      return {
+        id: projectRowId(id),
+        title: card.title,
+        collapsed: false,
+        project: {
+          id,
+          card,
+          topLine: String(card.status_line || card.tile || ""),
+          needsYou:
+            needs.get(id) === true ||
+            mine.some((c) => c.attention != null || c.pending === true),
+        },
+        sections: PROJECT_SECTIONS.map(({ status, title }) => ({
+          id: projectSectionId(id, status),
+          title,
+          menuTitle: `${card.title}: ${title}`,
+          project: id,
+          match: { status: [status] },
+          cards: mine.filter((c) => c.status === status).sort(rank),
+        })),
+      };
+    });
+  const at = stripped.findIndex((r) => r.id === "progress");
+  const after = at >= 0 ? at + 1 : Math.min(1, stripped.length);
+  return [
+    ...stripped.slice(0, after),
+    ...projectRows,
+    ...stripped.slice(after),
+  ];
+}
+
 /**
  * The page's flat list of columns, each tagged with its row: the sections
  * of the rows in order, the Inbox as the "To triage" strip at the top of the
  * first row, and the Outbox as a row of its own before the row `done` (else
- * last). A section's `kind` is `section`.
+ * last). A section's `kind` is `section`. A project's row carries `project`
+ * (`withProjectRows`).
  * @param {Record<string, any> | undefined} result A `board.show` result.
  * @param {Card[]} inbox Cards of `inboxCards`.
  * @param {{ outbox: Card[], needs: Card[] }} attention Cards of `attentionCards`.
  * @param {{ review: number, sending: number, error?: string | null }} [footer]
  *   The Outbox section's footer.
+ * @param {Map<string, boolean>} [projectNeeds] See `withProjectRows`.
  * @returns {(Column & { row: string, rowTitle: string, rowCollapsed: boolean, newJob?: boolean, footer?: { review: number, sending: number, error?: string | null } })[]}
  */
-export function layoutColumns(result, inbox, attention, footer) {
-  const rows = rowsOf(result).filter((r) => r.sections.length > 0);
+export function layoutColumns(
+  result,
+  inbox,
+  attention,
+  footer,
+  projectNeeds = new Map(),
+) {
+  const rows = withProjectRows(
+    rowsOf(result).filter((r) => r.sections.length > 0),
+    projectNeeds,
+  );
   /** @type {any[]} */
   const out = [];
   const total = attention.outbox.length + attention.needs.length;
@@ -520,6 +640,7 @@ export function layoutColumns(result, inbox, attention, footer) {
       const match = section.match ?? {};
       const plainTodo =
         newJob &&
+        !section.project &&
         (section.kind === "status"
           ? section.id === "todo"
           : Array.isArray(match.status) &&
@@ -534,6 +655,7 @@ export function layoutColumns(result, inbox, attention, footer) {
         row: row.id,
         rowTitle: row.title,
         rowCollapsed: row.collapsed === true,
+        ...(row.project ? { rowProject: row.project } : {}),
         ...(plainTodo ? { newJob: true } : {}),
       });
     }
@@ -544,11 +666,11 @@ export function layoutColumns(result, inbox, attention, footer) {
 /**
  * The rows of the page, in order: each with its columns (sections) and the
  * number of cards in them. A column keeps the order it has in `columns`.
- * @param {(Column & { row?: string, rowTitle?: string, rowCollapsed?: boolean })[]} columns
- * @returns {{ id: string, title: string, collapsed: boolean, columns: any[], cards: number }[]}
+ * @param {(Column & { row?: string, rowTitle?: string, rowCollapsed?: boolean, rowProject?: any })[]} columns
+ * @returns {{ id: string, title: string, collapsed: boolean, columns: any[], cards: number, project?: any }[]}
  */
 export function groupColumns(columns) {
-  /** @type {Map<string, { id: string, title: string, collapsed: boolean, columns: any[], cards: number }>} */
+  /** @type {Map<string, { id: string, title: string, collapsed: boolean, columns: any[], cards: number, project?: any }>} */
   const rows = new Map();
   for (const col of columns) {
     const id = col.row ?? "board";
@@ -560,6 +682,7 @@ export function groupColumns(columns) {
         collapsed: col.rowCollapsed === true,
         columns: [],
         cards: 0,
+        ...(col.rowProject ? { project: col.rowProject } : {}),
       };
       rows.set(id, row);
     }

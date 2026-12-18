@@ -33,6 +33,10 @@ The board is drawn as **rows**, top to bottom. A row holds **sections** side by 
 │ ┌ Tickets 2 ──────────────────────┐ ┌ Tasks 2 ────────────────────────┐                                 │
 │ │ tile  tile                      │ │ tile  tile                      │                                 │
 │ └─────────────────────────────────┘ └─────────────────────────────────┘                                 │
+├ ▾ Gateway  3 cards  Certificate waits on security  ⚑ Needs you  [Refresh] ──────────────────────────────┤
+│ ┌ Active 1 ───────────────────────┐ ┌ Waiting 1 ──────────────────────┐ ┌ To do 1 ──────────────────────┐ │
+│ │ tile                            │ │ tile                            │ │ tile                          │ │
+│ └─────────────────────────────────┘ └─────────────────────────────────┘ └───────────────────────────────┘ │
 ├ ▾ To do  5 cards ─────────────────────────────────────────────────────────────────────────────────────────┤
 │ ┌ To do 3  + ─────────────────────┐ ┌ Pending 2 ──────────────────────┐                                 │
 │ └─────────────────────────────────┘ └─────────────────────────────────┘                                 │
@@ -57,10 +61,15 @@ The page adds the rest:
 
 | Part | Holds | Order |
 |---|---|---|
+| Project rows | One row per open project, below the row `progress` (else after the first row), described in the next paragraphs | The project job's `rank` |
 | To triage strip | Inbox items with status `new` (`inbox.list`), and reminders not linked to a job that are due within 24 h (`reminder.list`). The page builds their cards (§2). It is the first section of the first row and is shown only while it holds a card: there is no empty "Nothing here". | Due reminders first by `at`, then items by `received` descending |
 | Job sections | The sections of `board.show` `rows`, in row and section order | `rank` ascending |
 | Other | A section `unplaced` added by the server to the last row for jobs no section matches, so no job is hidden | `rank` |
 | For your attention row | The first row, never hidden (§1.2.1). Two sections, **Outbox** and **Needs you**, built from `board.show` `needs_you`. Neither takes a drop. | First |
+
+**Project rows.** An open project is a job of type `project` whose status is not `done` and that is on the board. Each has a row, built by the page from the cards of `board.show`: the project's card is the row's bar and is not drawn as a tile, and every card whose `project` key is the project's id and whose status is `active`, `waiting` or `todo` is taken out of the sections of §1.3 and drawn in the row's sections **Active**, **Waiting** and **To do** (section ids `project:<id>:<status>`), by status, in `rank` order. A card of the project that is `parked` or `done`, or any card of a project that is done or not on the board (for example while the Project filter selects tasks only), stays where the section rules put it. The project sections have no `+`.
+
+The row's bar has, left to right: the toggle (a triangle, `aria-expanded`; the row starts open and the choice is kept under the row id `project:<id>` in `px.board.rows`), the project's title (a link to `#/card/job:<id>`), its top line (the `Status:` line of its Summary, else its Card line), the number of cards in the row, the marker "⚑ Needs you" and the **Refresh** button. The marker shows when a card of the row has `attention` or `pending`, or when `job.show` of the project (`in_flight`) has a job with `needs_you` or a watched ticket that is `blocked` (project-tracking design D22); the page reads `job.show` of each open project when it loads and when the board changes. Refresh calls `project.refresh {job}` (the server refreshes the tracker items and asks the project's live orchestrator), shows "Refreshing…" while it runs and the toast "Refreshed <title>" when it succeeds, and reads `in_flight` again. Phones: the bar is hidden like the other row bars.
 
 The To do section carries the `+` that opens the New job form (§1.7); it is the first section whose rule is plain `todo` with no type or label criterion.
 
@@ -148,10 +157,13 @@ A drop on a section sets the job's status to the first value of the section's `m
 | Job tile | A section whose rule takes it | `job.move {id, before?, after?, status?, type?, add_labels?, remove_labels?}` | `status` as above. If the job leaves a label section, that label is removed in the same call (`remove_labels`); dropping on a label section adds its label. `type` changes the job's type as below. |
 | Job tile | A section whose status is `waiting` | Prompt "Waiting on", then `job.move {id, before?, after?, status: waiting, waiting_on}` | `waiting_on` is required; Cancel aborts the move |
 | Job tile | A section whose status is `done` | Dialog: outcome `Completed` (default), `Cancelled` or `Dismissed`; Cancelled needs a confirm, Dismissed none. Then `job.move {id, status: done, outcome}` | No neighbour is sent |
+| Job tile | A project section | `job.setFields {id, project}` when the card is not in that project, then `job.move` with the section's status and the drop position (none when neither changes) | The drop does not change the type. A `review` or `project` job is refused: "A review stays in Reviews; it cannot be in a project" or "A project cannot be in a project" |
+| Job tile in a project section | Any other section that takes it | `job.move` as for that section, then `job.setFields {id, project: null}` | A card that is in no project row (a parked task, for example) keeps its `project` when moved |
 | Job tile | A section the card cannot match | Not allowed | Tooltip: "The card does not match this column's rule" |
 | Job tile | Other | Not allowed | Tooltip: "These jobs match no section; edit the card or the board rows" |
 | Job tile | To triage strip | Not allowed | Tooltip: "Only new items and due reminders show in the Inbox" |
 | Job tile | Outbox or Needs you | Not allowed | Tooltip: "The For your attention row shows what waits for you" |
+| Inbox tile | A project section | As the next row, and after `inbox.accept` the page calls `job.setFields {id, project}` | |
 | Inbox tile | A section whose status is `todo`, `active` or `parked` | Opens the Accept form (`inbox-outbox.md` §1.3) prefilled with the section's label and, for a typed section, its first type; after `inbox.accept`, the page calls `job.move {id, status}` when the target status is not `todo` | Nothing changes until the form is submitted. A section of another status is refused: "Accept the item into To do, Active or Parked first". |
 | Done tile | Any other section | As a job tile; `job.move` clears the outcome | |
 
@@ -164,7 +176,7 @@ A drop on a section sets the job's status to the first value of the section's `m
 The tile's `⋯` button (accessible name "Actions for <id>", key `m`) and a right-click on a job tile (not with Shift) open one dropdown menu (`role=menu`) under the button or at the pointer. It lists, in groups separated by a rule:
 
 1. Move… (`aria-haspopup="menu"`), which opens a submenu (`role=menu`, named "Move…") beside it holding two groups separated by a rule:
-   - Move to <each other section that takes the card>, by the same rules as a drop. The menu offers no section that refuses the card.
+   - Move to <each other section that takes the card>, by the same rules as a drop (a project's section is named "<project title>: <section>"). The menu offers no section that refuses the card.
    - Move to top, Move up, Move down, Move to bottom (`job.move` with the new neighbours). A step that has no effect (Move up on the first card) is not offered.
 
    The item is absent when the card has no move to offer.
@@ -401,6 +413,12 @@ Inbox, action and reminder popups use the same frame: the inbox popup is the inb
 
 A charter, when the job has one (`Job.charter` not null), is shown as the section "Charter" with Edit → `job.setCharter {id, text, expect_rev}`.
 
+#### 3.2.3 Project popup
+
+The popup of a job of type `project` shows the header, the action row and the attention and pending rows as above, then, in this order: the Card line (when set), **Summary**, **Plan**, **In flight**, **Decisions** and **Log**, then the Files, Links, Outbox, Runs, Notes and Reminders parts. Where I am and Next steps are not shown. Summary and Plan are editable in place and shown even when empty ("Not written yet"); Plan holds a link to the plan and a short summary, as Markdown. The card's `In flight` section is not a part of its own: its text is the last element of the In flight part.
+
+When the popup opens the page calls `project.refresh {job, ask: false}` once, so the tracker items are current without asking the orchestrator (design D25), and reads `job.show` again when it returns. The In flight part draws `job.show` `in_flight`: a line "Refreshing…", "Tracker items refreshed <time>" (with "(list cut short)" when `watch.complete` is false) or "Tracker items not refreshed yet"; the project's open jobs (title linking to its card, status, `waiting_on` or Card line, "⚑ Needs you"); the watched tickets (key linking to the ticket, title, status label, assignee, "⚑ Blocked"); and the `In flight` section text. With none of these it reads "Nothing in flight".
+
 #### 3.2.0 Status row and Review
 
 The status is one row of five small icon buttons: To do (○), Active (▶), Waiting (⧗), Parked (⏸) and Done (✓). Each has the status as its accessible name and tooltip; the current one is pressed (`aria-pressed`). A click calls `job.move {id, status}`: Waiting asks "Waiting on" (required; Cancel makes no call), Done asks the outcome as a drop does (§1.4). There are no separate Park, Done or Move buttons.
@@ -491,6 +509,9 @@ UX-board-12. Given a popup section edit saved with `Ctrl+Enter`, then `job.setSe
 UX-board-13. Given Ask orchestrator with no live orchestrator lease, then the dialog says the orchestrator is not running and Send still sends the request. Given a job whose `project` is an open project, then Send calls `mail.send` with `to: role:job_orchestrator:<project>`, and the not-running note shows when no session holds that lease.
 UX-board-14. Given file links in the popup, then each shows its zone chip (`config`, `server` or `workspace`), attachments have no link, and a link under `.plexus/` is refused with the `invalid` message.
 UX-board-15. Given a package renderer for the card's kind, then the tile frame, attention border, drag behaviour and `⋯` menu stay the core's.
+UX-project-01. Given an open project with tasks that are active, waiting and todo, a parked task, a done task and a task of no project, then below In progress there is a row with the project's title, top line, "3 cards" and Active, Waiting and To do sections holding the three tasks; the project's card is not a tile; the other tasks stay in their ordinary sections; the marker "⚑ Needs you" shows once a task has an unanswered request; the triangle collapses the row.
+UX-project-02. Given a project row, then Refresh calls `project.refresh {job}`, and opening the project's popup calls `project.refresh {job, ask: false}`; the popup shows Summary, Plan, In flight and Decisions.
+UX-project-03. Given a task dropped on a project section, then `job.setFields {id, project}` is sent and then `job.move` with the section's status; dropped from the row on another section, then `job.move` and `job.setFields {id, project: null}` are sent; a `review` dropped on a project section sends nothing.
 UX-board-groups-01. Given the rows, then each is collapsible with its card count, Done / Parked starts collapsed, and the user's choice survives a reload (`px.board.rows`).
 UX-board-groups-02. Given a job with a live job orchestrator, then its tile is tagged "Job orchestrator"; the first row's bar shows each integration's last poll, and a failed poll's error.
 UX-board-groups-03. Given a job with a live worker session of an interactive run and another job with one of a yolo run, then their tiles carry the tags "Interactive" and "Yolo", the Yolo tag is in `--px-warn`, and a job whose live worker is of a standard run has neither.

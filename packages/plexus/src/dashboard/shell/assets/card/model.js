@@ -160,6 +160,33 @@ export function popupSections(job) {
 }
 
 /**
+ * The sections of a project's popup (section 3.2.3): the Card line when it
+ * has one, then Summary, Plan, Decisions and Log, each shown even when empty
+ * except the Card line and the Log. The In flight list is drawn apart from
+ * the card's `In flight` section.
+ * @param {{ sections?: Record<string, string> }} job
+ * @returns {PopupSection[]}
+ */
+export function projectSections(job) {
+  const have = popupSections(job);
+  /** @type {PopupSection[]} */
+  const out = [];
+  for (const name of ["Card", "Summary", "Plan", "Decisions", "Log"]) {
+    const found = have.find((s) => s.name === name);
+    if (found) out.push(found);
+    else if (["Summary", "Plan", "Decisions"].includes(name)) {
+      out.push({
+        name,
+        text: "",
+        cut: false,
+        edit: name === "Decisions" ? "decide" : "section",
+      });
+    }
+  }
+  return out;
+}
+
+/**
  * The zone of a file (section 3.3): `config`, `server` or `workspace`;
  * null for run attachments, which have no link.
  * @param {string} path Relative to the folder, with `/`.
