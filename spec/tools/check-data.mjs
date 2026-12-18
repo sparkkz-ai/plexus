@@ -153,12 +153,12 @@ let loaded = true;
 try { db.exec(read(join(root, 'sql/schema.sql'))); } catch (e) { loaded = false; console.log(e.message); }
 ok('schema.sql loads', loaded);
 const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(r => r.name);
-ok('tables', JSON.stringify(tables) === JSON.stringify(['acks', 'actions', 'actions_log', 'browser_sessions', 'cursors', 'deliveries', 'events', 'intake_events', 'intake_items', 'messages', 'meta', 'plugin_state', 'proposals', 'ref_cache', 'reminders', 'role_leases', 'schedules', 'sessions', 'worktrees']), tables.join(','));
+ok('tables', JSON.stringify(tables) === JSON.stringify(['acks', 'actions', 'actions_log', 'browser_sessions', 'cursors', 'deliveries', 'events', 'intake_events', 'intake_items', 'messages', 'meta', 'plugin_state', 'proposals', 'ref_cache', 'reminders', 'role_leases', 'schedules', 'sessions', 'watch_cache', 'worktrees']), tables.join(','));
 const cols = (t) => db.prepare(`SELECT name FROM pragma_table_info('${t}')`).all().map(r => r.name);
 ok('messages has no delivery or resolution column; has session', !cols('messages').includes('delivery') && !cols('messages').includes('resolution') && cols('messages').includes('session'));
 ok('sessions has token_sha256 and done_at, no reviewer_token_sha256', cols('sessions').includes('token_sha256') && cols('sessions').includes('done_at') && !cols('sessions').includes('reviewer_token_sha256'));
 ok('actions has awaiting', cols('actions').includes('awaiting'));
-ok('user_version 2', db.prepare('PRAGMA user_version').get().user_version === 2);
+ok('user_version 3', db.prepare('PRAGMA user_version').get().user_version === 3);
 const id = (n) => ('01JQ' + String(n).padStart(22, '0')).replace(/[ILOU]/g, '0');
 const tries = (sql, args = []) => { try { db.prepare(sql).run(...args); return true; } catch { return false; } };
 const msg = "INSERT INTO messages (id, mailbox, kind, from_actor, reply_to, created_at, resolved_at) VALUES (?,?,?,?,?,?,?)";

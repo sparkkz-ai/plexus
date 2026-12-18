@@ -23,7 +23,7 @@ CREATE TABLE meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 ) STRICT;
--- Keys: created_at, last_backup_at, last_backup_dir, last_size_report (JSON).
+-- Keys: created_at, last_backup_at, last_backup_dir, last_size_report (JSON), watch:<project> (JSON).
 
 CREATE TABLE sessions (
   id                    TEXT PRIMARY KEY CHECK (length(id) = 26),
@@ -323,4 +323,12 @@ CREATE TABLE proposals (
 ) STRICT;
 CREATE INDEX proposals_open ON proposals (state) WHERE state = 'proposed';
 
-PRAGMA user_version = 2;
+CREATE TABLE watch_cache (
+  project   TEXT NOT NULL,                  -- job id of the project that watches the ref
+  ref       TEXT NOT NULL,                  -- '<system>:<kind>:<id>'
+  info      TEXT NOT NULL CHECK (json_valid(info)),  -- the refInfo `refs.watch` returned, JSON object
+  seen_at   INTEGER NOT NULL,               -- time of the refresh that stored the row
+  PRIMARY KEY (project, ref)
+) STRICT;
+
+PRAGMA user_version = 3;

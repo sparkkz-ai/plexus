@@ -95,6 +95,8 @@ plexus job set-fields node22 --project null
 ```
 The project must be a job of type `project` that is not done. A `project` or `review` job cannot have a project. The Board's Project select and `plexus board --project build` show only the jobs with that key. When a project is done, its jobs keep the key and show as ordinary cards.
 
+A project can follow other people's tickets without a card for each one. Set the project's `watch` field to the tracker system (`plexus job set-fields build --fields '{"watch": {"system": "jira"}}'`). By default the project watches the descendants of its primary ref (an epic's children and their sub-tasks); give `query` (JQL for Jira) to watch the result of a query instead. `plexus project refresh build` reads the tracker, refreshes the project's refs and, when the project's orchestrator is running, asks it to refresh the In flight items. Nothing refreshes on a schedule. `plexus job show build` then returns `in_flight`: the project's open jobs with what each waits on, the watched tickets (assignee, status, blocked) that are not already a ref of a job, and the In flight section the orchestrator writes. `plexus project refresh build --ask false` skips the request to the orchestrator.
+
 The job's files live in the data folder, so you can also edit them in any editor.
 
 Reminders:

@@ -43,7 +43,7 @@ function metaTime(value) {
  * @param {JobsDeps} deps
  * @returns {ActionView[]}
  */
-function openActions(deps) {
+export function openActions(deps) {
   const tz = timezoneOf(deps);
   return deps.state.db
     .prepare(

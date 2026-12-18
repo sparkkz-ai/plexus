@@ -5,7 +5,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | Command | CLI | Effect, callers | Idempotent | Arguments | Result |
 |---|---|---|---|---|---|
 | `board.show` | `plexus board` | read: agent, reviewer, user | yes | `label`?: Label<br>`project`?: JobId<br>`type`?: string<br>`text`?: string<br>`include_done`?: boolean | {rev, columns, rows, done_count, needs_you, backup, storage, contributions} |
-| `job.list` | `plexus job list` | read: agent, reviewer, user | yes | `status`?: Status[]<br>`label`?: Label<br>`type`?: string<br>`ref`?: string<br>`archived`?: boolean<br>`limit`?: Limit<br>`cursor`?: Cursor | page of JobSummary |
+| `job.list` | `plexus job list` | read: agent, reviewer, user | yes | `status`?: Status[]<br>`label`?: Label<br>`type`?: string<br>`ref`?: string<br>`archived`?: boolean<br>`limit`?: Limit<br>`cursor`?: Cursor<br>`project`?: JobId | page of JobSummary |
 | `job.show` | `plexus job show <id>` | read: agent, reviewer, user | yes | `id`: JobId<br>`note`?: string | Job |
 | `job.create` | `plexus job create` | local: agent, user | keyed | `id`: JobId<br>`title`: string<br>`type`?: string<br>`status`?: Status<br>`labels`?: Label[]<br>`refs`?: Ref[]<br>`project`?: JobId<br>`fields`?: object<br>`card`?: string<br>`summary`?: Markdown | Job |
 | `job.setFields` | `plexus job set-fields <id>` | local: agent, user | yes | `id`: JobId<br>`title`?: string<br>`type`?: string<br>`labels`?: Label[]<br>`add_labels`?: Label[]<br>`remove_labels`?: Label[]<br>`refs`?: Ref[]<br>`add_refs`?: Ref[]<br>`remove_refs`?: string[]<br>`project`?: JobId or null<br>`fields`?: object<br>`expect_rev`?: Rev or null | JobSummary |
@@ -23,6 +23,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `reminder.done` | `plexus reminder done <id>` | local: agent, user | yes | `id`: IdIn | Reminder |
 | `jobType.list` | `plexus job-type list` | read: agent, reviewer, user | yes | — | {types} |
 | `file.open` | — | user: user | no | `path`: string<br>`folder`?: data \| config | {path} |
+| `project.refresh` | `plexus project refresh <job>` | local: agent, user | yes | `job`: JobId<br>`ask`?: boolean | {job, refreshed, watch, refs, request} |
 
 ## board.show
 
@@ -51,6 +52,8 @@ Example:
 ## job.show
 
 One job: front matter, sections, charter, note names, runs and sessions; optionally one note's text.
+
+For a job of type project, `in_flight` holds its open jobs, the watched tickets of its last refresh and the text of its In flight section (behaviour `jobs.md`, In flight).
 
 Errors:
 
@@ -313,5 +316,22 @@ Example:
 
 ```json
 { "input": { "path": "jobs/node22/job.md" }, "output": { "path": "/home/dev/plexus-data/jobs/node22/job.md" } }
+```
+
+## project.refresh
+
+Refresh a project: run its tracker watch, refresh its refs, and ask its live orchestrator to refresh the In flight items.
+
+Runs the project's `fields.watch` through the integration's `refs.watch` (plugin spec `integration.md`) and replaces the project's `watch_cache` rows with the result; a failed call leaves them. Fetches the project job's own refs again (`ref.get {refresh: true}`). Then, when the caller is the user, `ask` is not false and a live session holds the lease `job_orchestrator:<project>`, sends that role box a `request` with subject `job:<project>`, as the card's Ask orchestrator… does (ux `board.md` 3.2.1). With no live orchestrator only the first two steps run. A failure of one step does not stop the others. It polls nothing and writes no inbox items.
+
+Errors:
+
+- `not_found`: The job does not exist.
+- `invalid`: The job is not of type project.
+
+Example:
+
+```json
+{ "input": { "job": "build" }, "output": { "job": "build", "refreshed": "2027-03-02T09:00:00+13:00", "watch": { "status": "ok", "count": 14, "complete": true, "error": null }, "refs": 1, "request": "01JQ8X2K7M3N4P5Q6R7S8T9V0W" } }
 ```
 

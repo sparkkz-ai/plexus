@@ -380,6 +380,36 @@ test(
 );
 
 test(
+  "behaviour:ST-watch-cache retention deletes a project's cached watch past cache_days and keeps a fresher one",
+  OPTS,
+  async (t) => {
+    const h = await openJobsHarness(t);
+    const db = h.w.state.db;
+    const put = db.prepare(
+      "INSERT INTO watch_cache (project, ref, info, seen_at) VALUES (?, ?, '{}', ?)",
+    );
+    put.run("old", "jira:issue:A-1", ago(h, 31));
+    put.run("old", "jira:issue:A-2", ago(h, 31));
+    put.run("new", "jira:issue:B-1", ago(h, 29));
+    const meta = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)");
+    meta.run("watch:old", JSON.stringify({ at: ago(h, 31), complete: true }));
+    meta.run("watch:new", JSON.stringify({ at: ago(h, 29), complete: true }));
+
+    const deleted = await runRetention(h.deps, h.w.wp, LIMITS);
+
+    assert.deepEqual(
+      ids(h, "SELECT project || ':' || ref AS id FROM watch_cache"),
+      ["new:jira:issue:B-1"],
+    );
+    assert.deepEqual(
+      ids(h, "SELECT key AS id FROM meta WHERE key LIKE 'watch:%'"),
+      ["watch:new"],
+    );
+    assert.equal(deleted.watch_cache, 2);
+  },
+);
+
+test(
   "plan:FU-20-9 retention keeps scratch a live session uses, and scratch used within the limit",
   OPTS,
   async (t) => {

@@ -56,6 +56,25 @@ A project is a job of type `project`. A job belongs to it through the front-matt
 - The check runs only when the key is set. A project later moved to `done` or archived leaves its tasks' keys as they are; the board shows such a task as an ordinary card.
 - The key replaces the label `project:<name>`, which has no special meaning any more (UX specification, board section 1.6).
 - `board.show {project}` returns only the job cards whose key is that id; `job.show` and `board.show` return the key as `project`.
+- `job.list {project}` returns only the jobs whose key is that id.
+
+### Refresh and In flight
+
+A project's `watch` field (under `fields`) is `{system, query?}` (job type `project`). `project.refresh {job}` (for a job of type `project`, else `invalid`) does three things, and a failure of one does not stop the others:
+
+1. **Watch.** With a `query`, it calls the `system`'s integration `refs.watch {watch: {query}}`. With no `query` it calls `refs.watch {watch: {children_of: <the project's primary ref>}}`, when the project has a primary ref of that `system`. It replaces the project's `watch_cache` rows with the items returned and records the refresh time and `complete` (data `state.md`, `watch_cache`). A project with no `watch`, or one with neither a query nor a primary ref of the system, watches nothing: the call is not made and the project's rows are cleared (`status` `none` in the result's `watch`). A call that fails, or a system with no ready integration, leaves the rows as they were (`status` `failed` in the result's `watch`, with the error). The refresh stores the result and writes no inbox item and no notice; the poll never calls `refs.watch`.
+2. **Refs.** It fetches the project job's own refs again (`ref.get {refresh: true}`).
+3. **Orchestrator.** When the caller is the user, `ask` is not `false` and a live session holds the lease `job_orchestrator:<project>`, it sends that role box a `request` with subject `job:<project>`, as the card's Ask orchestrator… does (UX specification, board section 3.2.1), asking it to refresh the In flight items. With no live orchestrator nothing is sent: only the first two steps run. A call by an agent never sends it, because only the user sends a `request`.
+
+Nothing refreshes on a schedule: the cache is as old as the last `project.refresh`.
+
+`job.show` of a job of type `project` adds `in_flight`, built on each read with no tracker call. It has three kinds of line, as the card's In flight list:
+
+1. `jobs`: each job of the project that is not done, in rank order: `id`, `title`, `status`, `waiting_on`, `line` (its Card line) and `needs_you`, true when the job has an approval waiting, an unresolved request, or an open question or permission request from one of its sessions.
+2. `watched`: each ticket in the project's `watch_cache` that is not a ref of any job that is not done, with `ref`, `title`, `state`, `state_label`, `url`, `assignee`, `blocked` and `seen` (the time of the refresh).
+3. `items`: the text of the card's `In flight` section, which the project's orchestrator writes.
+
+The `watch` key of `in_flight` gives the time of the last successful watch refresh and its `complete` flag (false when the tracker listed more than the limit); both are null before the first one.
 
 ## Card sections
 
@@ -116,3 +135,8 @@ JOB-20. Given a job of type `project` or `review`, when `job.create` or `job.set
 JOB-21. Given a task with `project: build`, when `job.setFields {project: null}` runs, then the key is removed.
 JOB-22. Given a task with `project: build` and `build` is moved to `done`, then the task's key stays and `job.setFields {title}` on the task succeeds.
 JOB-23. Given tasks in projects `build` and `ci`, when `board.show {project: build}` runs, then only the cards with `project: build` come back.
+JOB-24. Given a project with `watch: {system: jira}` and a primary Jira ref, when `project.refresh` runs, then the integration receives `refs.watch {children_of: <the primary ref>}`, `watch_cache` holds exactly the items returned (replacing earlier rows, `ok` removed), the project's refs are fetched again, and the result names the status, count and `complete`; given a `query`, the integration receives it unchanged; given neither a query nor a primary ref of the system, no call is made and the rows are cleared.
+JOB-25. Given a project with two open jobs, a done job and an unrelated job, and a refreshed watch where one ticket is a ref of an open job, when `job.show` runs on the project, then the `jobs` of `in_flight` list the two open jobs in rank order with `waiting_on`, `line` and `needs_you`, `watched` lists only the other ticket with `assignee`, `blocked` and `seen`, `watch` gives the refresh time and `complete`, `items` is the `In flight` section text, and `job.show` of a task has no `in_flight`.
+JOB-26. Given a project, when `project.refresh` runs by the user with no live session holding `job_orchestrator:<project>`, then no message is sent; with a live holder, one `request` with subject `job:<project>` and the project as `job` is in `role:job_orchestrator:<project>` and its id is the result's `request`; with `ask: false`, or by an agent, none is sent.
+JOB-27. Given a refreshed watch, when the integration then fails, or its system has no ready integration, then `project.refresh` succeeds with `status` `failed` in its `watch` and the error, `watch_cache` is unchanged, and the refs are still fetched; given a job that is not a project it is refused `invalid`, and a missing job `not_found`.
+JOB-28. Given jobs in project `build` and outside it, when `job.list {project: build}` runs, then only the jobs with that key come back.
