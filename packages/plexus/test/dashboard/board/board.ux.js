@@ -559,3 +559,42 @@ test("ux:UX-board-groups-03 a job with a live interactive or yolo worker is tagg
   assert.equal(await colour("risky", "--px-warn"), true);
   assert.equal(await colour("inter", "--px-warn"), false);
 });
+
+test("ux:UX-board-groups-04 a click on the blank part of a row's title bar toggles the row, as does its title text", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", { id: "act", title: "Act", status: "active" });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  const card = page.locator('[data-card="job:act"]');
+  await card.waitFor();
+
+  const row = page.locator('[data-group="progress"]');
+  const head = row.locator(".px-group-head");
+  const toggle = row.locator(".px-group-toggle");
+  const box = await head.boundingBox();
+  assert.ok(box, "the bar is laid out");
+  const blank = { x: box.width - 8, y: box.height / 2 };
+
+  await head.click({ position: blank });
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(await card.isVisible(), false);
+  await head.click({ position: blank });
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+  await card.waitFor();
+
+  await row.locator(".px-group-title").click();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  await page.reload();
+  assert.equal(
+    await page
+      .locator('[data-group="progress"] .px-group-toggle')
+      .getAttribute("aria-expanded"),
+    "false",
+    "the choice is kept",
+  );
+});

@@ -575,6 +575,28 @@ export const boardView = {
     }
 
     /**
+     * Puts a reference to a card in the chat box and focuses it: the card
+     * menu's "Chat about this" and a project row's chat button.
+     * @param {string} cardId
+     * @param {string} [title]
+     */
+    function chatAboutCard(cardId, title) {
+      ctx.chatAbout(`About ${cardId} (${title ?? ""}): `);
+    }
+
+    /**
+     * A click on a bar's blank part toggles its row; links and buttons keep
+     * their own action.
+     * @param {HTMLElement} toggle
+     * @returns {(event: MouseEvent) => void}
+     */
+    const barToggle = (toggle) => (event) => {
+      const target = /** @type {Element} */ (event.target);
+      if (target.closest("a, button")) return;
+      toggle.click();
+    };
+
+    /**
      * The card menu, under `⋯` or at the pointer (right-click).
      * @param {string} cardId
      * @param {{ x: number, y: number }} at
@@ -623,8 +645,7 @@ export const boardView = {
           {
             label: "Chat about this",
             write: false,
-            run: () =>
-              ctx.chatAbout(`About ${cardId} (${model?.title ?? ""}): `),
+            run: () => chatAboutCard(cardId, model?.title),
           },
         ],
         focusMenuItems(ctx, focusFor(slug(cardId)), slug(cardId)),
@@ -983,7 +1004,7 @@ export const boardView = {
         { class: "px-group", "data-group": g.id, "aria-label": g.title },
         h(
           "header",
-          { class: "px-group-head" },
+          { class: "px-group-head", onclick: barToggle(toggle) },
           toggle,
           index === 0 && health.length > 0
             ? h(
@@ -1090,7 +1111,10 @@ export const boardView = {
         },
         h(
           "header",
-          { class: "px-group-head px-project-bar" },
+          {
+            class: "px-group-head px-project-bar",
+            onclick: barToggle(toggle),
+          },
           toggle,
           h(
             "a",
@@ -1114,6 +1138,18 @@ export const boardView = {
                 "⚑ Needs you",
               )
             : null,
+          h(
+            "button",
+            {
+              type: "button",
+              class: "px-project-chat",
+              "data-testid": "project-chat",
+              title: `Chat about ${g.title}`,
+              "aria-label": `Chat about ${g.title}`,
+              onclick: () => chatAboutCard(`job:${id}`, g.title),
+            },
+            "Chat",
+          ),
           refresh,
         ),
         inner,
@@ -1167,6 +1203,7 @@ export const boardView = {
             class: "px-group-head px-attention-bar",
             "data-state": state,
             "data-testid": "attention-bar",
+            onclick: barToggle(toggle),
           },
           toggle,
           h(
