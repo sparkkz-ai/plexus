@@ -69,7 +69,7 @@ The static "no" cells (command not available to the role whatever the arguments)
 | Start | `plexus role worker`; read the brief. | Session `live`; run `running`. |
 | Work | Card sections, drafts and submits for its job; deliverables in `runs/<run>/work/`; config changes by proposal from `work/proposals/`. No approvals. | Actions record `drafted_by` = the worker session. |
 | Context full | Stop at a clean point; `run.report` with `result: partial`, the next step, and `fresh_recommended: true`; `session.done`. | The coordinator starts a new run from that report. |
-| Finish | `run.report`; `session.done`; read and acknowledge mail if the result has a `warning`; no further calls. | Run status from the report; `worker_done` to `report_to`; release by the coordinator. |
+| Finish | `run.report`; `session.done`; read and acknowledge mail if the result has a `warning`; no further calls. In an interactive run, once the user says they have finished, one `mail.send <report_to> --kind notice --run <run>` saying so. | Run status from the report; `worker_done` to `report_to`; release by the coordinator. |
 
 ## Reviewer
 
@@ -99,3 +99,4 @@ RL-07. Given a worker draft, then the action's `drafted_by` is the worker sessio
 RL-08. Given the end-to-end flow (create a job, run a worker with the fake host and runtime, the worker drafts and submits on an ask outlet, the user approves, the fake integration records the send), then the action snapshot is committed with `state: sent` and `worker_done` reached the coordinator's role box.
 RL-09. Given a job orchestrator, when it calls `run.report` for a run of its job, then it is refused `forbidden`.
 RL-10. Given a `project` job `cba` with open tasks `b-task` and `a-task` and a done task, when its job orchestrator calls `role.show {role: job_orchestrator, job: cba}`, then the footer has `Tasks: a-task, b-task`; for a job that is not a project there is no `Tasks` line.
+RL-11. Given a worker that has called `run.report` and `session.done`, when it calls `mail.send` with a `notice` to its `report_to` box before it is released, then the message is delivered; after release the call is refused `forbidden`.

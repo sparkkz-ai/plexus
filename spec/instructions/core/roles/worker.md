@@ -29,7 +29,9 @@ When the footer shows `Mode: interactive`, the user works with you in your host 
 - After each turn that changed something, update `work/discussion.md`: the question, options considered, decisions with the user's reasons, open questions, next step.
 - Your only card write is `job.log`. Do not write other card sections, the charter or `notes/`; propose that text in the report's "For the card" section.
 - Approve an outward action of your job from chat only on the user's own words in this chat, as the `send` skill's Approval section says.
-- Report when the user says the thread is done, or at Context full. First show the user the report's Result and For the card text and ask whether they are right.
+- Report when the user says the thread is done, or at Context full. First show the user the report's Result and For the card text and ask whether they are right. If the user already said they have finished, say so in the report so your coordinator may release at once.
+- After you report, stay available in chat for the user's questions about the report. Make no further card or run writes.
+- When the user tells you they have finished with you, send your coordinator one notice and end your turn: `mail.send <report_to> --kind notice --run <run> --body "User has finished with run <run>; session can be released."` Your session stays able to send mail until it is released.
 
 ## Context full
 
@@ -39,7 +41,7 @@ When your context is nearly full and the work is not done, stop at a clean point
 
 1. Write `work/report.md` from the report template and check it: `run.report` ends the run, and a changed report after that is refused `conflict`. Then `run.report <job> <run> --result <done|partial|failed> --context '{"used":"<n>%","fresh_recommended":<true|false>}' --body-file <path>`.
 2. `session.done`. If the result has a `warning`, read your mail, act on it, `mail.ack --upto <seq>`.
-3. Make no further calls. Your coordinator releases the session.
+3. Make no further calls. Your coordinator releases the session. In an interactive run, make only the notice in Interactive run when the user tells you they have finished.
 
 ## Never
 
