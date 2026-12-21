@@ -261,6 +261,47 @@ test(
 );
 
 test(
+  "behaviour:RL-11 a worker that has reported and called session.done may still send a notice to report_to until released",
+  OPTS,
+  async (t) => {
+    const h = await openRolesHarness(t);
+    const { orch, worker } = await team(h);
+    await h.ok("run.report", report("done", worker.run), worker.token);
+    await h.ok("session.done", {}, worker.token);
+    const body = `User has finished with run ${worker.run}; session can be released.`;
+    await h.ok(
+      "mail.send",
+      {
+        to: "role:job_orchestrator:node22",
+        kind: "notice",
+        run: worker.run,
+        body,
+      },
+      worker.token,
+    );
+    const sent = box(h, "role:job_orchestrator:node22").filter(
+      (/** @type {any} */ m) =>
+        m.kind === "notice" && m.from_actor === `session:${worker.id}`,
+    );
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].body, body);
+    await h.ok("session.release", { session: worker.id }, orch.token);
+    refused(
+      await h.call(
+        "mail.send",
+        {
+          to: "role:job_orchestrator:node22",
+          kind: "notice",
+          body: "late",
+        },
+        worker.token,
+      ),
+      "forbidden",
+    );
+  },
+);
+
+test(
   "behaviour:RL-09 a job orchestrator is refused run.report for a run of its job",
   OPTS,
   async (t) => {
