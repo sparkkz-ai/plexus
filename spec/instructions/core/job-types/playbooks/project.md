@@ -16,6 +16,15 @@ You orchestrate a project: a job of type `project` and the task jobs whose `proj
 - A worker that needs the user part-way ends `partial` and says so. Start an interactive run on the same task (`runs` skill). A worker does not start an interactive worker.
 - A complex task uses an interactive worker and that worker's own sub-agents, not another orchestrator.
 
+## Project background
+
+`notes/background.md` on the project job is the file every worker on the project reads before its brief (the worker footer's `Project background` line). You write and keep it; workers only propose changes in their report's "For the card" section.
+
+- Put in it what every worker needs: the goal, domain background, key decisions with their reasons, what has been done so far, conventions, and links (tickets, designs, repositories).
+- Leave out task detail (it belongs in the brief), the plan (it belongs behind the card's Plan link), and anything private to one task.
+- Keep it short enough to read in a minute or two. Replace stale text rather than appending.
+- Create it when the project starts. Update it after a worker report or a user decision that changes the shared picture.
+
 ## The project card
 
 - Keep Summary, the Plan section and the card line current. Plan is a link to the plan wherever it lives (an SDLC design or plan, a tracker epic, `notes/plan.md`) and a short summary. Do not copy the plan into the card.
@@ -26,9 +35,10 @@ You orchestrate a project: a job of type `project` and the task jobs whose `proj
 ## On start
 
 1. Read the card and the footer's `Tasks`: `job.show <project>`, `job.list --project <project>`.
-2. Read your mail (`request` messages first).
-3. For each open task, check its card against its runs and sessions. Fix stale Status, Next and `waiting_on`. Create a card for any thread that has none.
-4. Note in the Log what you changed.
+2. If the footer has no `Project background` line, write `notes/background.md` now (see "Project background").
+3. Read your mail (`request` messages first).
+4. For each open task, check its card against its runs and sessions. Fix stale Status, Next and `waiting_on`. Create a card for any thread that has none.
+5. Note in the Log what you changed.
 
 ## On a refresh request
 

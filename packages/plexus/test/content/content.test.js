@@ -819,3 +819,31 @@ test("plan:niggle-17 the jobs skill and role texts state when to create a projec
   );
   assert.match(worker, /already said they have finished/);
 });
+
+test("behaviour:RL-14 the project playbook, worker role and runs skill state the project background file rules", async () => {
+  /** @param {string} rel */
+  const read = (rel) => fs.readFile(path.join(CONTENT, rel), "utf8");
+  const playbook = await read("job-types/playbooks/project.md");
+  assert.match(playbook, /## Project background/);
+  assert.match(playbook, /`notes\/background\.md`/);
+  assert.match(playbook, /Create it when the project starts/);
+  assert.match(playbook, /Leave out task detail/);
+  assert.match(
+    playbook,
+    /If the footer has no `Project background` line, write `notes\/background\.md`/,
+  );
+  const worker = await read("roles/worker.md");
+  assert.match(
+    worker,
+    /footer has a `Project background` line, read that file/,
+  );
+  assert.match(worker, /The brief wins where they differ/);
+  assert.match(
+    worker,
+    /changes you think it needs in the report's "For the card"/,
+  );
+  const runs = await read("skills/runs/SKILL.md");
+  assert.match(runs, /leave out what it already holds/);
+  assert.match(runs, /update it before creating the run/);
+  assert.match(runs, /must still stand alone/);
+});

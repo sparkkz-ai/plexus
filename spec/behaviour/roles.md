@@ -11,12 +11,12 @@ For a worker whose run has `mode: yolo`, the text is instead the yolo template (
 | Role | Footer |
 |---|---|
 | `orchestrator` | Session id, lease holder of `orchestrator`, unread mail count |
-| `job_orchestrator` | Session id, job id, charter path, the open task ids of a `project` job, unread mail count |
-| `worker` | Session id, job id, run id, brief path, report path, `work/` path, and the run's `mode` when it is not `standard` |
+| `job_orchestrator` | Session id, job id, charter path, the open task ids of a `project` job, the project background path of a `project` job that has one, unread mail count |
+| `worker` | Session id, job id, run id, brief path, report path, `work/` path, the project background path when the job's open project has one, and the run's `mode` when it is not `standard` |
 | `reviewer` | Session id, the action id to decide, and the line `Skill: <name>` naming the reviewer's skill (`reviewers.<name>.skill`) |
 | `poll` | Session id, source id, current cursor |
 
-The footer is one line per field, in table order, `<Label>: <value>`. Labels: `Session`, `Lease`, `Job`, `Charter`, `Tasks`, `Unread mail`, `Run`, `Brief`, `Report`, `Work`, `Mode`, `Action`, `Skill`, `Source`, `Cursor`. `Mode` is left out for a `standard` run and when there is no run. `Tasks` is left out unless the job is of type `project`; it lists the ids of the jobs whose `project` key is that job and whose status is not `done`, comma-separated and sorted, or `none`.
+The footer is one line per field, in table order, `<Label>: <value>`. Labels: `Session`, `Lease`, `Job`, `Charter`, `Tasks`, `Project background`, `Unread mail`, `Run`, `Brief`, `Report`, `Work`, `Mode`, `Action`, `Skill`, `Source`, `Cursor`. `Mode` is left out for a `standard` run and when there is no run. `Tasks` is left out unless the job is of type `project`; it lists the ids of the jobs whose `project` key is that job and whose status is not `done`, comma-separated and sorted, or `none`. `Project background` is the absolute path of `jobs/<project>/notes/background.md`. A worker's line shows when its job has a `project` key naming an open `project` job and that file exists; a project's job orchestrator's line shows when the file exists on its own job. Otherwise the line is left out. The file is written and kept current by the project's job orchestrator; the worker role text tells workers to read it before the brief and to propose changes in the report's "For the card" section.
 
 ## Server-side role rules
 
@@ -100,3 +100,5 @@ RL-08. Given the end-to-end flow (create a job, run a worker with the fake host 
 RL-09. Given a job orchestrator, when it calls `run.report` for a run of its job, then it is refused `forbidden`.
 RL-10. Given a `project` job `cba` with open tasks `b-task` and `a-task` and a done task, when its job orchestrator calls `role.show {role: job_orchestrator, job: cba}`, then the footer has `Tasks: a-task, b-task`; for a job that is not a project there is no `Tasks` line.
 RL-11. Given a worker that has called `run.report` and `session.done`, when it calls `mail.send` with a `notice` to its `report_to` box before it is released, then the message is delivered; after release the call is refused `forbidden`.
+RL-12. Given a `project` job `cba` with a task `fix-ci`, when a worker of a run of `fix-ci` calls `role.show` and `cba` has `notes/background.md`, then the footer has `Project background: <data>/jobs/cba/notes/background.md`; with no such file, or for a job with no project, there is no `Project background` line.
+RL-13. Given a `project` job `cba` that has `notes/background.md`, when its job orchestrator calls `role.show {role: job_orchestrator, job: cba}`, then the footer has the same `Project background` line; without the file it has none.

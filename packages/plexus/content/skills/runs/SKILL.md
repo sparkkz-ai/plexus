@@ -9,7 +9,7 @@ A run is one unit of delegated work: a brief in, a report out. Runs live in `job
 Fill the brief template. A fresh session with no other context must be able to do the run from the brief alone.
 
 - **Goal:** the result, in one to three sentences. Name the repository, branch and worktree when code changes.
-- **Context:** only what the worker cannot find quickly: links, file paths, decisions already made, what was tried.
+- **Context:** only what the worker cannot find quickly: links, file paths, decisions already made, what was tried. For a task in a project, workers also read the project's `notes/background.md` (the footer's `Project background` line), so leave out what it already holds. If it is stale, update it before creating the run. The brief must still stand alone when read with that file.
 - **Constraints:** limits on scope, files the worker may change, what it must not do.
 - **Output:** what to deliver and where: files in `work/`, actions drafted, card sections to update.
 - **Definition of done:** checks the worker runs before reporting `done`. An interactive brief does not use "report when done" as its Definition of done: the worker reports when the user ends the thread. For a code change that ends in a pull request, say whether the worker submits its own `github push` and `github pr.create`, and whether it waits for green CI and a mergeable state (`ci` skill). Base the branch on `origin/main`.
