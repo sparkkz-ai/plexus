@@ -444,9 +444,12 @@
   background: var(--px-attn-bg);
   border-radius: 10px;
 }
+.px-project-chat,
 .px-project-refresh {
-  margin-left: auto;
   font-size: 12px;
+}
+.px-project-chat {
+  margin-left: auto;
 }
 .px-project-line + .px-group-count {
   margin-left: 0;

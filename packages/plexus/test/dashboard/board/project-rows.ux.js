@@ -266,3 +266,64 @@ test("ux:UX-project-03 a drop into a project row sets project then status; a dro
   await drag(page, page.locator('[data-card="job:rev"]'), target);
   assert.equal(sent.length, 4, "no call for a review");
 });
+
+test("ux:UX-project-04 a click on the blank part of a project bar toggles the row; the title, Refresh and Chat keep their own action; Chat puts the project in the chat box", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", {
+    id: "gateway",
+    title: "Gateway",
+    type: "project",
+    status: "active",
+  });
+  await ok(ux, "job.create", {
+    id: "build",
+    title: "Build",
+    status: "active",
+    project: "gateway",
+  });
+  const sent = record(page, ["project.refresh"]);
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  const row = page.locator('[data-group="project:gateway"]');
+  const bar = row.locator(".px-project-bar");
+  const toggle = row.locator(".px-group-toggle");
+  await bar.waitFor();
+  const box = await bar.boundingBox();
+  assert.ok(box, "the bar is laid out");
+
+  // The right part of the bar, left of the buttons, is empty space.
+  await bar.click({ position: { x: box.width - 400, y: box.height / 2 } });
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(await row.locator(".px-group-body").isHidden(), true);
+  await bar.click({ position: { x: box.width - 400, y: box.height / 2 } });
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+
+  // Refresh does not toggle.
+  await row.getByTestId("project-refresh").click();
+  await waitFor(() => sent.length === 1, "project.refresh from the button");
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+
+  // Chat does not toggle and puts the project in the chat box.
+  const chat = row.getByTestId("project-chat");
+  assert.equal(await chat.getAttribute("aria-label"), "Chat about Gateway");
+  assert.equal(await chat.getAttribute("title"), "Chat about Gateway");
+  await chat.click();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+  const input = page.getByRole("textbox", { name: "Message the orchestrator" });
+  await input.waitFor();
+  assert.equal(await input.inputValue(), "About job:gateway (Gateway): ");
+  assert.equal(
+    await input.evaluate((el) => el === document.activeElement),
+    true,
+  );
+
+  // The title opens the project card and does not toggle.
+  await row.locator(".px-project-title").click();
+  await page.getByTestId("popup").waitFor();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+});
