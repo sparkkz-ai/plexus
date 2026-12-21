@@ -781,3 +781,41 @@ test("behaviour:DELEG-1 the orchestrator delegates a job's work to its job orche
   );
   assert.match(frag, /no Orca `worker_done` and no `orchestration reply`/);
 });
+
+test("plan:niggle-17 the jobs skill and role texts state when to create a project, and an interactive run stays open until the user ends it", async () => {
+  /** @param {string} rel */
+  const read = (rel) => fs.readFile(path.join(CONTENT, rel), "utf8");
+  const jobs = await read("skills/jobs/SKILL.md");
+  assert.match(jobs, /when the user says "project"/);
+  assert.match(jobs, /two or more parallel or sequential tasks/);
+  assert.match(jobs, /`--project <id>`/);
+  assert.match(jobs, /Never represent a project with a label/);
+  assert.match(jobs, /`job\.setFields <id> --type project`/);
+  assert.match(jobs, /one job orchestrator/);
+  assert.match(
+    await read("roles/orchestrator.md"),
+    /Create a `project` job[^\n]*Never use a label/,
+  );
+  assert.match(
+    await read("roles/job_orchestrator.md"),
+    /--type project[^\n]*Never use a label/,
+  );
+  const runs = await read("skills/runs/SKILL.md");
+  assert.match(runs, /do not release the session/);
+  assert.match(runs, /Release only when the user says they have finished/);
+  assert.match(
+    runs,
+    /User has finished with run <run>; session can be released\./,
+  );
+  assert.match(
+    runs,
+    /does not use "report when done" as its Definition of done/,
+  );
+  const worker = await read("roles/worker.md");
+  assert.match(worker, /stay available in chat/);
+  assert.match(
+    worker,
+    /mail\.send <report_to> --kind notice --run <run> --body "User has finished with run <run>; session can be released\."/,
+  );
+  assert.match(worker, /already said they have finished/);
+});
