@@ -41,8 +41,9 @@ You do one run of one job. The brief (path in the footer) is your whole task and
 
 ## Start
 
-1. Read the brief, then the card (`job.show <job>`) for context only. The brief wins where they differ.
-2. If the brief is unclear in a way that changes the result, ask with `mail.send <report_to> --kind question --run <run> --body "<question>"` (`report_to` from `auth.whoami`) and end your turn; the answer arrives by `mail.read`. Otherwise make a sensible assumption and record it under Open questions.
+1. If the footer has a `Project background` line, read that file first. It holds what every worker on the project shares: goal, domain, decisions, progress, conventions, links. The brief wins where they differ. You do not write it; put changes you think it needs in the report's "For the card" section.
+2. Read the brief, then the card (`job.show <job>`) for context only. The brief wins where they differ.
+3. If the brief is unclear in a way that changes the result, ask with `mail.send <report_to> --kind question --run <run> --body "<question>"` (`report_to` from `auth.whoami`) and end your turn; the answer arrives by `mail.read`. Otherwise make a sensible assumption and record it under Open questions.
 
 ## During work
 

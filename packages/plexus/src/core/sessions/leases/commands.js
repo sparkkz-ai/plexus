@@ -5,7 +5,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { assembleRole } from "../../assembler/index.js";
-import { findJob, loadJob, projectTasksOf } from "../../jobs/read.js";
+import {
+  findJob,
+  loadJob,
+  openProjectOf,
+  projectTasksOf,
+} from "../../jobs/read.js";
 import { CommandError } from "../../registry/errors.js";
 import { now, readRecord, runPlace } from "../../runs/records.js";
 import { parseDocument } from "../../store/documents/index.js";
@@ -278,6 +283,26 @@ async function readOptional(file) {
 }
 
 /**
+ * The footer entry for a project's background file: its absolute path when
+ * `notes/background.md` exists on the project job, else nothing.
+ * @param {LeaseDeps} deps
+ * @param {string | null} project The project job id, or null.
+ * @returns {Promise<Record<string, string>>}
+ */
+async function backgroundField(deps, project) {
+  const place = project ? await findJob(deps.dataDir, project) : null;
+  if (!place) return {};
+  const file = path.join(place.dir, "notes", "background.md");
+  try {
+    if (!(await fs.stat(file)).isFile()) return {};
+  } catch (err) {
+    if (/** @type {any} */ (err)?.code === "ENOENT") return {};
+    throw err;
+  }
+  return { "Project background": file };
+}
+
+/**
  * The footer values of a role (behaviour `roles.md`); `none` for what the
  * caller has no value for, such as the user reading a worker's text.
  * @param {LeaseDeps} deps
@@ -319,6 +344,7 @@ async function footer(deps, role, row, job, runArg) {
         Job: jobId ?? none,
         Charter: place ? path.join(place.dir, "charter.md") : none,
         ...(tasks ? { Tasks: tasks.length ? tasks.join(", ") : none } : {}),
+        ...(await backgroundField(deps, isProject ? (jobId ?? null) : null)),
         "Unread mail": mail,
       };
     }
@@ -333,6 +359,10 @@ async function footer(deps, role, row, job, runArg) {
         Brief: run?.brief ?? none,
         Report: run?.report ?? none,
         Work: run ? path.join(run.dir, "work") : none,
+        ...(await backgroundField(
+          deps,
+          jobId ? await openProjectOf(/** @type {any} */ (deps), jobId) : null,
+        )),
         ...(record?.mode && record.mode !== "standard"
           ? { Mode: record.mode }
           : {}),

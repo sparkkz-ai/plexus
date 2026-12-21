@@ -239,7 +239,7 @@ The agent workspace (zone 3) has three folders per job. Sessions of the job writ
 
 | Folder | Tracked | Holds | Names |
 |---|---|---|---|
-| `jobs/<job-id>/notes/` | yes | Notes about the job that outlive one run; `proposals/` holds a coordinator's config proposals (section 13). | Files matching `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`; no subfolders, except `proposals/`. |
+| `jobs/<job-id>/notes/` | yes | Notes about the job that outlive one run; on a `project` job, `background.md` is the background every worker on the project reads (behaviour `roles.md`); `proposals/` holds a coordinator's config proposals (section 13). | Files matching `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`; no subfolders, except `proposals/`. |
 | `jobs/<job-id>/runs/<run-id>/work/` | yes | The run's deliverables: specs, plans, drafts, proposed config files (`proposals/`, section 13). | Relative paths of segments matching the same pattern; subfolders allowed. |
 | `jobs/<job-id>/runs/<run-id>/attachments/` | no | Transcripts, screenshots, large or binary files. | Any. |
 

@@ -46,8 +46,23 @@ const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 /** Footer labels per role, in table order (behaviour roles.md). */
 const FOOTER_LABELS = new Map([
   ["orchestrator", ["Session", "Lease", "Unread mail"]],
-  ["job_orchestrator", ["Session", "Job", "Charter", "Tasks", "Unread mail"]],
-  ["worker", ["Session", "Job", "Run", "Brief", "Report", "Work", "Mode"]],
+  [
+    "job_orchestrator",
+    ["Session", "Job", "Charter", "Tasks", "Project background", "Unread mail"],
+  ],
+  [
+    "worker",
+    [
+      "Session",
+      "Job",
+      "Run",
+      "Brief",
+      "Report",
+      "Work",
+      "Project background",
+      "Mode",
+    ],
+  ],
   ["reviewer", ["Session", "Action", "Skill"]],
   ["poll", ["Session", "Source", "Cursor"]],
 ]);
@@ -55,9 +70,10 @@ const FOOTER_LABELS = new Map([
 /**
  * Labels that are left out when the value is absent: a worker's `Mode` shows
  * only for a non-standard run, and a job orchestrator's `Tasks` only for a
- * project (behaviour roles.md).
+ * project; `Project background` shows only when the project has the file
+ * (behaviour roles.md).
  */
-const OPTIONAL_LABELS = new Set(["Mode", "Tasks"]);
+const OPTIONAL_LABELS = new Set(["Mode", "Tasks", "Project background"]);
 
 /** The fragment a yolo worker keeps (instructions README 2.2). */
 const COMMANDS = "core/commands";

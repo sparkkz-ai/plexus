@@ -223,3 +223,82 @@ test(
     assert.ok(!/^Tasks: /m.test(plain.text), plain.text);
   },
 );
+
+/**
+ * Creates a standard run of `job` and returns the worker's `role.show` text.
+ * @param {any} h @param {string} job
+ */
+async function workerText(h, job) {
+  const { run } = await h.ok("run.create", { job, brief: BRIEF });
+  return (await h.ok("role.show", { role: "worker", job, run })).text;
+}
+
+/** @param {any} h */
+async function useCoreInstructions(h) {
+  const core = await loadLayer(CORE);
+  /** @type {any} */ (h.sessions).instructions = {
+    resolution: resolveLayers([core]),
+    core,
+    configDir: h.w.configDir,
+  };
+}
+
+test(
+  "behaviour:RL-12 a worker's footer names the project background file only when its open project has one",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, { gitCommits: false });
+    await useCoreInstructions(h);
+    await projectWithTasks(h);
+    const file = path.join(
+      h.w.dataDir,
+      "jobs",
+      "cba",
+      "notes",
+      "background.md",
+    );
+    assert.ok(
+      !/^Project background: /m.test(await workerText(h, "fix-ci")),
+      "no file",
+    );
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "# Background\n");
+    const text = await workerText(h, "fix-ci");
+    assert.ok(text.split("\n").includes(`Project background: ${file}`), text);
+    assert.ok(
+      !/^Project background: /m.test(await workerText(h, "loose")),
+      "no project",
+    );
+    await finish(h, "cba");
+    assert.ok(
+      !/^Project background: /m.test(await workerText(h, "fix-ci")),
+      "done project",
+    );
+  },
+);
+
+test(
+  "behaviour:RL-13 a project orchestrator's footer names the background file only when it exists",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, { gitCommits: false });
+    await useCoreInstructions(h);
+    await projectWithTasks(h);
+    const show = async (/** @type {string} */ job) =>
+      (await h.ok("role.show", { role: "job_orchestrator", job })).text;
+    assert.ok(!/^Project background: /m.test(await show("cba")));
+    const file = path.join(
+      h.w.dataDir,
+      "jobs",
+      "cba",
+      "notes",
+      "background.md",
+    );
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "# Background\n");
+    assert.ok(
+      (await show("cba")).split("\n").includes(`Project background: ${file}`),
+    );
+    assert.ok(!/^Project background: /m.test(await show("loose")));
+  },
+);
