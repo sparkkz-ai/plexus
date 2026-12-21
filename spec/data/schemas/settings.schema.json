@@ -116,7 +116,10 @@
     "backup": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "warn_after_days": { "type": "integer", "minimum": 1 } }
+      "properties": {
+        "warn_after_days": { "type": "integer", "minimum": 1 },
+        "keep": { "type": ["integer", "null"], "minimum": 0 }
+      }
     },
     "storage": {
       "type": "object",

@@ -22,6 +22,7 @@ export function openBackup(ctx, done) {
   const dir = /** @type {HTMLInputElement} */ (
     h("input", {
       id: "px-backup-dir",
+      class: "px-backup-path",
       type: "text",
       autocomplete: "off",
       required: true,
@@ -34,7 +35,47 @@ export function openBackup(ctx, done) {
   const go = /** @type {HTMLButtonElement} */ (
     h("button", { type: "submit", "data-px-write": true }, "Back up")
   );
+  const choose = /** @type {HTMLButtonElement} */ (
+    h(
+      "button",
+      { type: "button", "data-px-write": true, onclick: () => void pick() },
+      "Choose…",
+    )
+  );
   const body = h("div");
+
+  // The folder of the last backup, once the board has loaded; a typed or
+  // chosen value is never replaced.
+  void (async () => {
+    try {
+      const last = (await ctx.board()).result.backup?.dir;
+      if (last && dir.value === "") dir.value = last;
+    } catch {
+      // The field stays empty.
+    }
+  })();
+
+  async function pick() {
+    choose.disabled = true;
+    try {
+      const start = dir.value.trim();
+      const r = (
+        await ctx.api.write("backup.pickFolder", start ? { start } : {})
+      ).result;
+      if (r.dir) dir.value = r.dir;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "unavailable") {
+        choose.title = err.message;
+        return;
+      }
+      if (err instanceof ApiError && err.status !== 401) {
+        status.replaceChildren(
+          h("p", { class: "px-warn-text" }, errorText(err)),
+        );
+      }
+    }
+    choose.disabled = false;
+  }
 
   async function run() {
     const folder = dir.value.trim();
@@ -76,6 +117,23 @@ export function openBackup(ctx, done) {
           ? "Attachments are included."
           : "Attachments are not included.",
       ),
+      r.pruned?.length
+        ? h(
+            "div",
+            {},
+            h("p", {}, "Older backups deleted:"),
+            h(
+              "ul",
+              {},
+              r.pruned.map((/** @type {string} */ p) =>
+                h("li", {}, h("code", {}, p)),
+              ),
+            ),
+          )
+        : null,
+      ...(r.warnings ?? []).map((/** @type {string} */ w) =>
+        h("p", { class: "px-warn-text" }, w),
+      ),
       h(
         "div",
         { class: "px-dialog-actions" },
@@ -95,10 +153,16 @@ export function openBackup(ctx, done) {
         },
       },
       h("p", {}, "A backup covers both the data and the config folders."),
-      h("div", {}, h("label", { for: "px-backup-dir" }, "Folder"), dir),
+      h(
+        "div",
+        { class: "px-backup-folder" },
+        h("label", { for: "px-backup-dir" }, "Folder"),
+        dir,
+        choose,
+      ),
       h(
         "label",
-        { for: "px-backup-attachments" },
+        { for: "px-backup-attachments", class: "px-backup-attachments" },
         attachments,
         " Include attachments",
       ),

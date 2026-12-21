@@ -162,10 +162,10 @@ The bar is a stacked bar with a text legend; each area's value is also in the le
 
 ### 1.5 Backup
 
-Data: `board.show` `backup {last, warn}`; `config.show {key: backup.warn_after_days}`.
+Data: `board.show` `backup {last, warn, dir}`; `config.show {key: backup.warn_after_days}`.
 
 - Shows the last backup time, or "No backup yet" in `--px-warn`.
-- "Back up now" opens `{dir, include attachments ☑}` and calls `backup.create {dir, no_attachments}`. Progress is shown as a running state; the result shows the backup folder and the file names it holds (`bundle`, `config_bundle`, `database`). A backup covers both the data and the config folders.
+- "Back up now" opens `{dir, include attachments ☑}` and calls `backup.create {dir, no_attachments}`. The Folder field is prefilled with the `dir` of `board.show` `backup` and fills the dialog's width, with a gap after its label; a Choose… button beside it calls `backup.pickFolder {start: <field value>}` and puts the returned `dir` in the field (nothing changes on `null`). When that call fails `unavailable`, the button is disabled with the message as its tooltip; the field stays editable. Progress is shown as a running state; the result shows the backup folder, the file names it holds (`bundle`, `config_bundle`, `database`) and the older backups it deleted (`pruned`) and any `warnings`. A backup covers both the data and the config folders.
 - Threshold field (`[7] days`) saved with `config.set {key: backup.warn_after_days, value}`.
 - "Restore" is not offered; the page states that `plexus restore <dir>` restores into empty data and config folders from a terminal.
 
@@ -261,6 +261,7 @@ UX-settings-03. Given Add package, then the preview shows plugins, secrets, each
 UX-settings-04. Given the Credentials tab, then no token value is shown or copyable, and a secret value is cleared from the page after `secret.set` returns.
 UX-settings-05. Given Rotate user token, then the confirm says every browser is signed out, and after `auth.rotate` this page shows the signed-out modal.
 UX-settings-06. Given Back up now, then `backup.create` is called with the chosen folder and the result lists the files; Restore is not offered.
+UX-settings-backup-01. Given a `dir` in `board.show` `backup`, then the dialog's Folder field holds it; Choose… fills the field with the folder `backup.pickFolder` returns, leaves it alone on `null`, and is disabled with a tooltip when the command fails `unavailable`; a result with `pruned` lists those folders.
 UX-settings-07. Given doctor findings, then they sort error, warn, info, and Copy copies a `fix` without running it.
 UX-settings-08. Given a valid pairing link, then the cookie is set and the address bar holds no code; given a used or expired link, then the expired text shows and no cookie is set.
 UX-settings-09. Given the sign-in screen, then a pasted link with another origin or a path other than `/pair` is refused.

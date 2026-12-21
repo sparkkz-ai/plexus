@@ -825,6 +825,7 @@ export async function startServer(options) {
         plexusVersion: version,
         gitEnv: options.gitEnv,
         execGit: options.execGit,
+        platform,
       },
       review,
       registry,

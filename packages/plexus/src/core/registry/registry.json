@@ -3009,11 +3009,23 @@
        },
        "warn": {
         "type": "boolean"
+       },
+       "dir": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The folder of the last successful backup.create (the dir argument), or null."
        }
       },
       "required": [
        "last",
-       "warn"
+       "warn",
+       "dir"
       ]
      },
      "storage": {
@@ -3118,7 +3130,8 @@
      ],
      "backup": {
       "last": null,
-      "warn": true
+      "warn": true,
+      "dir": null
      },
      "storage": {
       "total": 442000000,
@@ -10925,16 +10938,18 @@
     "properties": {
      "dir": {
       "type": "string",
-      "description": "Absolute path outside the data folder. A leading ~ is not expanded."
+      "description": "Absolute path outside the data folder. A leading ~ is not expanded. Default: the folder of the last successful backup (the `dir` in board.show's `backup`)."
      },
      "no_attachments": {
       "type": "boolean",
       "description": "Default false."
+     },
+     "no_prune": {
+      "type": "boolean",
+      "description": "Skip pruning older backups for this call. Default false."
      }
     },
-    "required": [
-     "dir"
-    ]
+    "required": []
    },
    "result": {
     "type": "object",
@@ -10961,6 +10976,20 @@
      },
      "config_bundle": {
       "type": "string"
+     },
+     "pruned": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Absolute paths of the older backups deleted from dir."
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Problems that did not fail the backup, for example a backup that could not be pruned."
      }
     },
     "required": [
@@ -10970,13 +10999,15 @@
      "database",
      "attachments",
      "bytes",
-     "at"
+     "at",
+     "pruned",
+     "warnings"
     ]
    },
    "errors": [
     {
      "code": "invalid",
-     "when": "dir is relative, or inside the data or config folder"
+     "when": "dir is relative, or inside the data or config folder, or is missing and no backup has been made before"
     },
     {
      "code": "not_found",
@@ -10997,13 +11028,78 @@
      "database": "state.db",
      "attachments": true,
      "bytes": 52428800,
-     "at": "2027-03-03T10:45:00+00:00"
+     "at": "2027-03-03T10:45:00+00:00",
+     "pruned": [
+      "/Volumes/Backup/plexus-backup-20270224T093000Z"
+     ],
+     "warnings": []
     }
    },
    "callers": [
     "user"
    ],
-   "notes": "Last backup time and the warning are in board.show and doctor."
+   "notes": "Last backup time, warning and folder are in board.show and doctor. After a successful backup the server deletes older backups in dir, keeping the newest backup.keep (default 2), unless no_prune is true or backup.keep is 0 or null (behaviour storage.md, Backup)."
+  },
+  {
+   "name": "backup.pickFolder",
+   "group": "storage",
+   "cli": "backup pick",
+   "positional": [],
+   "summary": "Open the operating system's folder dialog on the machine running the server and return the chosen folder.",
+   "effect": "user",
+   "transport": [
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "start": {
+      "type": "string",
+      "description": "Absolute folder the dialog opens at. Default: the folder of the last successful backup. Ignored when it is not an existing folder."
+     }
+    },
+    "required": []
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "dir": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Absolute path chosen, or null when the user cancelled the dialog."
+     }
+    },
+    "required": [
+     "dir"
+    ]
+   },
+   "errors": [
+    {
+     "code": "unavailable",
+     "when": "No folder dialog can be shown: the program is missing or the machine has no display"
+    }
+   ],
+   "idempotent": "no",
+   "paginated": false,
+   "since": "1.0.0",
+   "example": {
+    "input": {},
+    "output": {
+     "dir": "/Volumes/Backup"
+    }
+   },
+   "callers": [
+    "user"
+   ],
+   "notes": "Used by the Back up now dialog's Choose button, because a browser cannot give a page a real folder path. The server runs osascript on macOS, powershell.exe with a FolderBrowserDialog on Windows and zenity elsewhere, with an argument array and never through a shell. The call returns when the user closes the dialog."
   },
   {
    "name": "storage.report",

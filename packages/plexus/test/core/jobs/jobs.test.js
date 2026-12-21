@@ -636,7 +636,7 @@ test(
       command: "outbox.approve",
     });
     // No backup yet: the backup item and warning.
-    assert.deepEqual(board.backup, { last: null, warn: true });
+    assert.deepEqual(board.backup, { last: null, warn: true, dir: null });
     assert.ok(
       board.needs_you.some((/** @type {any} */ n) => n.kind === "backup"),
     );
@@ -654,6 +654,7 @@ test(
     assert.deepEqual(later.backup, {
       last: "2027-03-02T10:02:00+00:00",
       warn: false,
+      dir: null,
     });
     assert.ok(
       !later.needs_you.some((/** @type {any} */ n) => n.kind === "backup"),

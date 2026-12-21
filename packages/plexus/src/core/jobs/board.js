@@ -126,6 +126,7 @@ export function boardShow(deps) {
     const backup = {
       last: lastBackup === null ? null : isoWithOffset(lastBackup, tz),
       warn: lastBackup === null || now - lastBackup > warnDays * DAY_MS,
+      dir: meta(deps, "last_backup_dir") ?? null,
     };
     let total = 0;
     try {

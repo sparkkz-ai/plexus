@@ -77,7 +77,7 @@ export const SETTINGS_DEFAULTS = deepFreeze({
   server: { port: 7420 },
   jobs: { archive_after_days: 14, default_type: "task" },
   board: { columns: [] },
-  backup: { warn_after_days: 7 },
+  backup: { warn_after_days: 7, keep: 2 },
   storage: { warn_size_gb: 2 },
   review: { decision_timeout_minutes: 30 },
   outbox: { draft_ttl_hours: 24 },
