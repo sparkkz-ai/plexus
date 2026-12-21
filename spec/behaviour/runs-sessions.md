@@ -154,6 +154,16 @@ The session stays `live` until released. If the host's `completion_push` is true
 
 Unacknowledged messages in the session's box stay there and become overdue as usual (mailbox.md).
 
+### session.focus
+
+`session.focus {session}`. Allowed callers: the user; the `orchestrator` lease holder. Others: `forbidden`.
+
+1. A session that is `ended`, or has no `host_ref`, is `not_found`.
+2. When the host plugin does not declare the `focus` capability, the call is `unsupported` and the plugin is not called.
+3. Call `focus(ref)` with the session's `host_ref`, whose `worktree` defaults to the session's `cwd` when the ref has none. The answer `{focused}` is `session` or `workspace` (plugin `host.md` 2.6). A plugin answer `not_found` is `not_found`, `unsupported` is `unsupported`, and any other failure is `unavailable`.
+
+Nothing in Plexus changes and no event is written.
+
 ### Reconciliation
 
 `core:sessions-reconcile` runs every minute, and once at start-up after plugins are ready. For each host plugin that is `ready` and supports `list`:
@@ -255,3 +265,7 @@ RS-31. Given a live job orchestrator J holding `job_orchestrator:<job>`, when a 
 RS-32. Given an `interactive` or `yolo` run and a live `job_orchestrator:node22`, when the user starts its worker, then the worker's `report_to` is `role:job_orchestrator:node22`; with no live holder it is `user`; for a `standard` run it is `user`; when the starting caller holds a lease, it is that caller's role box.
 RS-33. Given an `interactive` or `yolo` run of task `fix-ci` whose `project` is the open project `cba`, and a live `job_orchestrator:cba`, when the user starts its worker, then `report_to` is `role:job_orchestrator:cba`; with no live holder it is `user`; when `cba` is `done`, the task is an ordinary job and the box is `role:job_orchestrator:fix-ci`.
 RS-34. Given task `fix-ci` in open project `cba`, when `session.start {role: job_orchestrator, job: fix-ci}` or `session.register {role: job_orchestrator, job: fix-ci}` is called, then it is refused `conflict` with `details.project` `cba`; with `cba` `done`, it is allowed.
+RS-35. Given a live session in a host with the `focus` capability, when the user calls `session.focus`, then the plugin gets its `host_ref` (with `worktree` set to the session's `cwd` when the ref has none) and the result is `{session, focused}`.
+RS-36. Given a live worker W and the orchestrator O, when O calls `session.focus` on W it succeeds, and when W calls it, it is refused `forbidden`.
+RS-37. Given a host without the `focus` capability, when `session.focus` is called, then it is refused `unsupported` and the plugin is not called.
+RS-38. Given a host whose `focus` answers `not_found` or `unavailable`, or an ended session, then `session.focus` is refused `not_found`, `unavailable` and `not_found`.

@@ -5,6 +5,7 @@
 
 import { ApiError } from "../api.js";
 import { askOutcome, askWaiting } from "../board/ask.js";
+import { focusButtons, loadFocusTargets } from "../board/focus.js";
 import { labelEditor } from "../board/labels.js";
 import { buttonText, jobButtons, runTriage } from "../board/triage.js";
 import { renderMarkdown } from "../chat/markdown.js";
@@ -630,7 +631,7 @@ export function jobPopup(el, slug, ctx, failed) {
 
   /** @param {any} job */
   function actionRow(job) {
-    return h(
+    const row = h(
       "div",
       { class: "px-card-actions" },
       job.type === "review" ? reviewPill(job) : null,
@@ -659,6 +660,11 @@ export function jobPopup(el, slug, ctx, failed) {
       ),
       ...actionButtons(model(job)),
     );
+    // Go to session shows when the job has a live session the host can focus.
+    void loadFocusTargets(ctx.api, job.id)
+      .then((targets) => row.append(...focusButtons(ctx, targets, job.id)))
+      .catch(() => {});
+    return row;
   }
 
   /**

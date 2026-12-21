@@ -182,9 +182,16 @@ The tile's `⋯` button (accessible name "Actions for <id>", key `m`) and a righ
    The item is absent when the card has no move to offer.
 3. Start interactive run… and Start yolo session… (§1.4.2).
 4. Labels… (a dialog with the label editor, §1.6) and Chat about this (opens the Chat panel and adds `About job:<id> (<title>): ` to the message box).
-5. The actions that packages contribute (`contributions.md`).
+5. Go to session, when the job has a live session and the host can focus (§1.4.3).
+6. The actions that packages contribute (`contributions.md`).
 
-Arrow keys move through the items, Home and End go to the ends, Enter runs one, Escape and a click outside close the menu, Tab closes it, and focus returns to `⋯`. On Move…, Right, Enter or a click opens the submenu and focuses its first item; Left or Escape closes only the submenu and focus returns to Move…; a click on a submenu item or Enter on it runs it and closes the whole menu. There is no "Open workspace": no command shows a session's workspace.
+Arrow keys move through the items, Home and End go to the ends, Enter runs one, Escape and a click outside close the menu, Tab closes it, and focus returns to `⋯`. On Move…, Right, Enter or a click opens the submenu and focuses its first item; Left or Escape closes only the submenu and focus returns to Move…; a click on a submenu item or Enter on it runs it and closes the whole menu.
+
+### 1.4.3 Go to session
+
+The card menu, the project row bar (§1.2) and the popup action row (§3.2) offer Go to session when the job has a live session and `host.status` `capabilities.focus` is true. The sessions are those `session.list {state: [live], job}` returns: each worker, named "Worker of run <n>", and the job orchestrator. With one session the control reads "Go to session"; with several, the menu entry is a submenu "Go to session…" and the row and popup show one button each, "Go to worker of run <n>" and "Go to job orchestrator". With no live session, or a host that cannot focus, the control is absent.
+
+Choosing one calls `session.focus {session}`. The host brings the session's workspace forward; it may not be able to select the session's own chat (`plugin/host.md` 2.6, 6). A failed call shows its error as a toast.
 
 ### 1.4.2 Start interactive run and Start yolo session
 
@@ -538,6 +545,10 @@ UX-board-menu-05. Given a `session.start` that fails, then the dialog stays open
 UX-board-menu-06. Given the Start yolo session… dialog, then Where offers Default folder (selected), Existing worktree, New worktree and Folder; Folder sends `placement {kind: folder, path}`, New worktree sends `{kind: new_worktree, repo, branch, base}` and keeps Start disabled until the repository is filled, and Existing worktree lists the worktrees of the job's sessions.
 UX-board-menu-07. Given a `session.start` that fails with a placement, then Start calls `session.start` again, with no second `run.create`, once the placement is corrected.
 UX-board-menu-08. Given the menu, then Move… opens a submenu with the moves on Right, Enter or a click, Left and Escape close only the submenu and return focus to Move…, and choosing a move runs it and closes the menu.
+UX-board-menu-09. Given a job with one live session and a host that can focus, then the card menu offers Go to session, and choosing it calls `session.focus {session}`.
+UX-board-menu-10. Given a job with a live worker and a live job orchestrator, then Go to session… opens a submenu with Worker of run <n> and Job orchestrator, and each calls `session.focus` with its session.
+UX-board-menu-11. Given a job with no live session, or a host whose `focus` capability is false, then the card menu, the project row and the popup have no Go to session control.
+UX-board-menu-12. Given `session.focus` fails, then the failure shows as a toast.
 UX-board-popup-07. Given a live session of an interactive run, then the popup's Sessions line reads `worker · run <n> · interactive · "<name>" · live · …`.
 UX-board-popup-01. Given a popup section, then it shows its text and nothing else.
 UX-board-popup-02. Given the popup's status row, then one button per status changes it, Waiting and Done still ask, and a click on the backdrop closes the popup.

@@ -741,3 +741,26 @@ export function orchestratedJobs(sessions) {
       .filter((j) => typeof j === "string"),
   );
 }
+
+/**
+ * The live sessions of a job the user can go to (ux/board.md 1.8): each
+ * worker (labelled by its run) and the job orchestrator, workers first by
+ * run number.
+ * @param {{ id: string, role: string, state: string, job: string | null, run?: string | null }[]} sessions
+ * @param {string} job
+ * @returns {{ id: string, label: string }[]}
+ */
+export function focusTargets(sessions, job) {
+  const mine = sessions.filter((s) => s.job === job && s.state === "live");
+  const workers = mine
+    .filter((s) => s.role === "worker")
+    .sort((a, b) => Number(a.run) - Number(b.run))
+    .map((s) => ({
+      id: s.id,
+      label: s.run ? `Worker of run ${s.run}` : "Worker",
+    }));
+  const orchestrators = mine
+    .filter((s) => s.role === "job_orchestrator")
+    .map((s) => ({ id: s.id, label: "Job orchestrator" }));
+  return [...workers, ...orchestrators];
+}

@@ -62,6 +62,10 @@ A session the core started whose host cannot set `env` (section 6) also calls `s
 
 `session.register` returns a token bound to the new session. The CLI or MCP server that called it caches the token in an owner-only file keyed by `ref.id` and finds it there on later calls from the same host session, by the `whoami_env` values or by `pid` (API `cli.md` section 2). The host plugin takes no part in this.
 
+### 2.6 focus
+
+Optional. Params `{ref}`. Brings the session's own view forward in the host so the user can type into it. Result `{ok:true, focused}`, where `focused` is `session` when the host selected the session's chat or terminal, or `workspace` when it could only bring forward the folder or worktree the session runs in. Failures: `not_found` (the host has no such session or workspace), `unavailable` (the host is not running or the command failed), `unsupported` (the plugin has no `focus`; the core also refuses without calling when the `focus` capability is not `true`).
+
 ## 3. Capabilities and degradation
 
 | Capability | Values | Core behaviour |
@@ -71,6 +75,7 @@ A session the core started whose host cannot set `env` (section 6) also calls `s
 | `completion_push` | boolean | Section 3.1 |
 | `runtime_launch` | `argv`, `agent` | Which runtime output the core asks for (runtime.md 4) |
 | `runtimes` | runtime names | The core refuses to start if the selected runtime is not listed; doctor reports it |
+| `focus` | boolean, optional, default `false` | Section 2.6. `false`: the core never calls `focus` and the dashboard hides Go to session |
 
 Any other operation the plugin lacks returns `unsupported`. `list` returning `unsupported` disables lost-session detection; doctor reports it.
 
@@ -135,6 +140,7 @@ Every `orca` command in this section runs with `--json`, and the plugin reads Or
 | release, `worktree: remove` | `orca worktree rm --worktree path:<ref.worktree> --json` (no `--force`, no `--delete-branch`) |
 | list | `orca orchestration worker-list --json --full`, following `page.nextCursor` until it is null. One entry per worker. A row whose `resource.ownerDispatchId` is another dispatch is superseded and omitted; every other row is returned with `ref.id` = `resource.originDispatchId` (else its `dispatchId`), liveness from that row, and `data.chat` = the Orca session id in `resource.endpointIncarnation` when that is `structured:<id>`. Each returned row's `projection.liveness.verdict` `exited` → `exited`; `live` with `projection.stage.activity` `working` → `running`; any other `live` row → `idle`. `name`: the id |
 | whoami | First, when `ORCA_TERMINAL_HANDLE` is set, look it up in `orca orchestration worker-list --json --full` (following `page.nextCursor`) by each row's `agentTerminalHandle`; on a match, return ref `{id: <that row's resource.originDispatchId, else its dispatchId>}`, the id `spawn` returned, with `name`: the id, and `data.chat` as in `list`. Otherwise `ORCA_AGENT_SESSION_ID` → ref `{id: <that>, data: {kind: "chat", handle}}`; else `ORCA_TERMINAL_HANDLE` → `{id: <that>, data: {kind: "terminal", handle: <that>}}`. `name`: the id |
+| focus | `orca worktree activate --worktree path:<ref.worktree> --json`, then `orca window focus main --json`. Orca has no command that selects one agent chat's tab or pane (checked 2026-12-22: `agent show` only reports `places`, `terminal switch` takes terminal handles, `bot chats open` takes bot chats), so the result is `focused: "workspace"` for every session. A ref without `worktree` returns `not_found`. A failed `worktree activate` returns `not_found` for `selector_not_found` and `unavailable` otherwise; a failed `window focus` returns `unavailable` |
 | takeover | `orca orchestration run-use --id <takeover_of.data.run> --from <new session's handle>`; the new ref keeps `data.run` |
 
 `ref` from spawn: `{host: "orca", id: <receipt dispatchId>, name, worktree?: <receipt workspace after the first "::">, data: {run: <receipt runId>, task: <receipt taskId>, from: <parent's Orca handle>, handle: <receipt terminal>, chat?: <Orca session id>}}`, with `worktree` only for `new_worktree` and `chat` only for a worker that runs as a chat (spawn row above). `processIncarnation` and `endpointIncarnation` are not in Orca's `--help`; without them the plugin wakes through the dispatch. A ref's `data.handle` is what the plugin passes as `--from` when that session is the `parent` of a new spawn. For a `whoami` ref, `handle` is `orca_session_id:<ORCA_AGENT_SESSION_ID>`.

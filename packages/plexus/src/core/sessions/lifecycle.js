@@ -1,5 +1,5 @@
 // The session registry, second part: `session.done`, `session.release`,
-// `session.list` (api `commands/sessions.md`, behaviour `runs-sessions.md`
+// `session.focus`, `session.list` (api `commands/sessions.md`, behaviour `runs-sessions.md`
 // "session.done", "session.release", "Reconciliation", "Worktree removal"),
 // and the reconciliation of sessions with each host's `list` (plugin
 // `host.md` 2.3, 2.4, 3.2), run by `core:sessions-reconcile` and start-up R8.
@@ -493,6 +493,70 @@ function sessionRelease(deps) {
 }
 
 /**
+ * `session.focus`: brings the session's view forward in its host (plugin
+ * `host.md` 2.6). The user, or the orchestrator, may call it.
+ * @param {Deps} deps
+ * @returns {Handler}
+ */
+function sessionFocus(deps) {
+  return async (args, ctx) => {
+    const id = sessionId(deps, args.session);
+    const row = rowOf(deps, id);
+    if (ctx.caller.credential !== "user") {
+      const me = ctx.caller.session;
+      if (me === undefined || me !== holderOf(db(deps), "orchestrator")) {
+        throw new CommandError(
+          "forbidden",
+          "Only the user or the orchestrator may focus a session.",
+        );
+      }
+    }
+    const stored = refOf(row);
+    // A session placed in a folder has no worktree in its ref; its cwd is the folder.
+    const ref =
+      stored && !stored.worktree && row.cwd
+        ? { ...stored, worktree: row.cwd }
+        : stored;
+    if (row.state === "ended" || ref?.id === undefined) {
+      throw new CommandError(
+        "not_found",
+        `Session ${id} has no live view in ${row.host}.`,
+      );
+    }
+    const caps = await deps.plugins.call(row.host, "describe", {
+      protocol: 1,
+      plexus_version: deps.plexusVersion ?? "0.0.0",
+    });
+    if (caps?.ok !== true || caps.capabilities?.focus !== true) {
+      throw new CommandError(
+        "unsupported",
+        `${row.host} cannot focus sessions.`,
+      );
+    }
+    /** @type {Record<string, any>} */
+    let res;
+    try {
+      res = await deps.plugins.call(row.host, "focus", { ref });
+    } catch (err) {
+      throw new CommandError(
+        "unavailable",
+        `${row.host} focus failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    if (res?.ok !== true) {
+      if (res?.code === "not_found") {
+        throw new CommandError(
+          "not_found",
+          `${row.host} focus failed: ${res.reason ?? res.code}`,
+        );
+      }
+      throw pluginError(row.host, "focus", res ?? {});
+    }
+    return { session: id, focused: res.focused };
+  };
+}
+
+/**
  * @param {Deps} deps
  * @returns {Handler}
  */
@@ -539,6 +603,7 @@ function sessionList(deps) {
 export const LIFECYCLE_COMMANDS = Object.freeze([
   "session.done",
   "session.release",
+  "session.focus",
   "session.list",
 ]);
 
@@ -550,6 +615,7 @@ export function createLifecycleCommands(deps) {
   return {
     "session.done": sessionDone(deps),
     "session.release": sessionRelease(deps),
+    "session.focus": sessionFocus(deps),
     "session.list": sessionList(deps),
   };
 }

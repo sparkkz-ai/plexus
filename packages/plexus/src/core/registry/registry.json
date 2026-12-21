@@ -6109,6 +6109,87 @@
    ]
   },
   {
+   "name": "session.focus",
+   "group": "sessions",
+   "cli": "session focus",
+   "positional": [
+    "session"
+   ],
+   "summary": "Bring a session's chat or workspace forward in the host.",
+   "effect": "local",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "session": {
+      "$ref": "#/$defs/IdIn"
+     }
+    },
+    "required": [
+     "session"
+    ]
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "session": {
+      "$ref": "#/$defs/IdIn"
+     },
+     "focused": {
+      "enum": [
+       "session",
+       "workspace"
+      ]
+     }
+    },
+    "required": [
+     "session",
+     "focused"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The session does not exist, has ended, or the host has no such session or workspace"
+    },
+    {
+     "code": "forbidden",
+     "when": "The caller is an agent that does not hold the orchestrator lease"
+    },
+    {
+     "code": "unsupported",
+     "when": "The host plugin has no focus operation or its focus capability is not true"
+    },
+    {
+     "code": "unavailable",
+     "when": "The host plugin is not enabled, not running or failed"
+    }
+   ],
+   "idempotent": "yes",
+   "paginated": false,
+   "since": "1.0.0",
+   "notes": "Calls the host plugin's focus (plugin host.md 2.6) for the session's host_ref. focused is session when the host selected the session's own chat or terminal, workspace when it could only bring forward the folder or worktree the session runs in (host-orca always returns workspace). Changes nothing in Plexus and writes no event.",
+   "example": {
+    "input": {
+     "session": "6W4Y1A9C"
+    },
+    "output": {
+     "session": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C",
+     "focused": "workspace"
+    }
+   },
+   "callers": [
+    "agent",
+    "user"
+   ]
+  },
+  {
    "name": "session.list",
    "group": "sessions",
    "cli": "session list",
@@ -9009,6 +9090,10 @@
        "completion_push": {
         "type": "boolean"
        },
+       "focus": {
+        "type": "boolean",
+        "description": "The host plugin can bring a session's view forward (session.focus)."
+       },
        "whoami_env": {
         "type": "array",
         "items": {
@@ -9048,6 +9133,7 @@
       "spawn": "cli",
       "wake": "live",
       "completion_push": true,
+      "focus": true,
       "whoami_env": [
        "ORCA_TERMINAL"
       ]

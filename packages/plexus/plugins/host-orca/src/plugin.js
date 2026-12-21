@@ -817,6 +817,7 @@ export function createPlugin({ env, platform }) {
         spawn: "cli",
         wake: "live",
         completion_push: true,
+        focus: true,
         runtime_launch: "agent",
         runtimes: [...RUNTIMES],
       },
@@ -1067,6 +1068,37 @@ export function createPlugin({ env, platform }) {
       ]);
       if (!("result" in sent)) return notFoundOr(sent);
       return { ok: true };
+    },
+
+    /**
+     * Brings the session's workspace forward (host.md 2.6, 6): opens its
+     * worktree or folder in Orca, then focuses the main window. Orca has no
+     * command that selects one chat's tab, so the answer is always
+     * `workspace`.
+     * @param {any} params @param {Ctx} ctx
+     * @returns {Promise<any>}
+     */
+    async focus(params, ctx) {
+      if (!isObject(params)) return invalid("params must be an object");
+      if (!isRef(params.ref))
+        return invalid("ref must be a session ref", "/ref");
+      const where = params.ref.worktree;
+      if (!isText(where))
+        return failure("not_found", "the session has no worktree or folder");
+      const opened = await orca(ctx, [
+        "worktree",
+        "activate",
+        "--worktree",
+        `path:${where}`,
+        "--json",
+      ]);
+      if (!("result" in opened))
+        return opened.orca === "selector_not_found"
+          ? failure("not_found", opened.reason)
+          : failure("unavailable", opened.reason);
+      const shown = await orca(ctx, ["window", "focus", "main", "--json"]);
+      if (!("result" in shown)) return failure("unavailable", shown.reason);
+      return { ok: true, focused: "workspace" };
     },
 
     /**
