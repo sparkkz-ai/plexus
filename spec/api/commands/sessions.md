@@ -10,6 +10,7 @@ Generated from `registry.json` by `tools/render.mjs`. Do not edit. Schemas, exam
 | `session.register` | `plexus session register` | local: agent, user | no | `role`: Role<br>`job`?: JobId<br>`run`?: RunId<br>`session`?: IdIn<br>`env`: object<br>`pids`?: integer[]<br>`takeover`?: boolean | {session, lease, token, environment, pid} |
 | `session.done` | `plexus session done` | local: agent, user | yes | `session`?: IdIn | SessionDone |
 | `session.release` | `plexus session release <session>` | local: agent, user | yes | `session`: IdIn<br>`children`?: keep \| release | Session |
+| `session.focus` | `plexus session focus <session>` | local: agent, user | yes | `session`: IdIn | {session, focused} |
 | `session.list` | `plexus session list` | read: agent, reviewer, user | yes | `state`?: SessionState[]<br>`role`?: Role<br>`job`?: JobId<br>`limit`?: Limit<br>`cursor`?: Cursor<br>`id`?: IdIn[]<br>`lease`?: boolean | page of Session |
 | `session.takeover` | `plexus session takeover` | local: agent, user | no | `role`: orchestrator \| job_orchestrator<br>`job`?: JobId | {lease, previous, acked_seq} |
 | `role.show` | `plexus role <role>` | read: agent, reviewer, user | yes | `role`: Role<br>`job`?: JobId<br>`run`?: RunId | {role, text, sha256} |
@@ -129,6 +130,25 @@ Example:
 
 ```json
 { "input": { "session": "6W4Y1A9C" }, "output": "(Session, state ended)" }
+```
+
+## session.focus
+
+Bring a session's chat or workspace forward in the host.
+
+Calls the host plugin's focus (plugin host.md 2.6) for the session's host_ref. focused is session when the host selected the session's own chat or terminal, workspace when it could only bring forward the folder or worktree the session runs in (host-orca always returns workspace). Changes nothing in Plexus and writes no event.
+
+Errors:
+
+- `not_found`: The session does not exist, has ended, or the host has no such session or workspace.
+- `forbidden`: The caller is an agent that does not hold the orchestrator lease.
+- `unsupported`: The host plugin has no focus operation or its focus capability is not true.
+- `unavailable`: The host plugin is not enabled, not running or failed.
+
+Example:
+
+```json
+{ "input": { "session": "6W4Y1A9C" }, "output": { "session": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C", "focused": "workspace" } }
 ```
 
 ## session.list

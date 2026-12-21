@@ -12,7 +12,8 @@
         "wake": {"enum": ["live", "none"]},
         "completion_push": {"type": "boolean"},
         "runtime_launch": {"enum": ["argv", "agent"], "description": "argv: the host runs runtime.argv; agent: the host starts the runtime by its agent name"},
-        "runtimes": {"type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true}
+        "runtimes": {"type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true},
+        "focus": {"type": "boolean", "description": "The plugin implements focus (host.md 2.6); default false"}
       }
     },
     "placement": {
@@ -128,6 +129,25 @@
         "children": {"enum": ["keep", "stop"]},
         "worktree": {"enum": ["keep", "remove"]}
       }
+    },
+    "focusParams": {
+      "type": "object",
+      "required": ["ref"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": {"$ref": "protocol.schema.json#/$defs/sessionRef"}
+      }
+    },
+    "focusResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["ok", "focused"],
+          "additionalProperties": false,
+          "properties": {"ok": {"const": true}, "focused": {"enum": ["session", "workspace"]}}
+        },
+        {"$ref": "protocol.schema.json#/$defs/fail"}
+      ]
     },
     "listResult": {
       "type": "object",

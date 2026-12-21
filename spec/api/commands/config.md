@@ -99,7 +99,7 @@ Selected host and runtime plugins and their capabilities.
 Example:
 
 ```json
-{ "input": {}, "output": { "host": "host-orca", "runtime": "runtime-claude-code", "capabilities": { "spawn": "cli", "wake": "live", "completion_push": true, "whoami_env": [ "ORCA_TERMINAL" ] }, "state": "ready" } }
+{ "input": {}, "output": { "host": "host-orca", "runtime": "runtime-claude-code", "capabilities": { "spawn": "cli", "wake": "live", "completion_push": true, "focus": true, "whoami_env": [ "ORCA_TERMINAL" ] }, "state": "ready" } }
 ```
 
 ## host.use

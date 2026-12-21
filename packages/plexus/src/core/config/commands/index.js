@@ -94,6 +94,7 @@ const NO_CAPABILITIES = Object.freeze({
   spawn: "none",
   wake: "none",
   completion_push: false,
+  focus: false,
 });
 
 /**
@@ -491,6 +492,7 @@ export function createConfigCommands(deps) {
           wake: caps.wake ?? NO_CAPABILITIES.wake,
           completion_push:
             caps.completion_push ?? NO_CAPABILITIES.completion_push,
+          focus: caps.focus ?? NO_CAPABILITIES.focus,
           whoami_env: host === null ? [] : (deps.whoamiEnv?.(host) ?? []),
         },
         state,
