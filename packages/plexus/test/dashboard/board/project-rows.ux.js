@@ -293,14 +293,19 @@ test("ux:UX-project-04 a click on the blank part of a project bar toggles the ro
   const bar = row.locator(".px-project-bar");
   const toggle = row.locator(".px-group-toggle");
   await bar.waitFor();
-  const box = await bar.boundingBox();
-  assert.ok(box, "the bar is laid out");
+  /** @type {{ width: number, height: number } | null} */
+  let box = null;
+  await waitFor(async () => {
+    box = await bar.boundingBox();
+    return box !== null;
+  }, "the bar to be laid out");
+  const { width, height } = /** @type {any} */ (box);
 
   // The right part of the bar, left of the buttons, is empty space.
-  await bar.click({ position: { x: box.width - 400, y: box.height / 2 } });
+  await bar.click({ position: { x: width - 400, y: height / 2 } });
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
   assert.equal(await row.locator(".px-group-body").isHidden(), true);
-  await bar.click({ position: { x: box.width - 400, y: box.height / 2 } });
+  await bar.click({ position: { x: width - 400, y: height / 2 } });
   assert.equal(await toggle.getAttribute("aria-expanded"), "true");
 
   // Refresh does not toggle.
