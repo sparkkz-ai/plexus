@@ -30,12 +30,18 @@ const GIT_TIMEOUT_MS = 30000;
  * @typedef {object} StorageHarness
  * @property {WriteHarness} w
  * @property {string} rootDir A folder outside both repositories.
+ * @property {Record<string, any>} settings The effective settings; a test may change them.
  * @property {(name: string, input: unknown) => Promise<any>} call
  * @property {(name: string, input: unknown) => Promise<any>} ok
  * @property {ReturnType<typeof createMaintenance>} maintenance
  * @property {{ beforeGit?: (args: string[]) => Promise<void> | void }} hooks
  *   Called before every git command the storage module runs.
- * @property {{ copyFile?: (src: string, dst: string) => Promise<void> }} inject
+ * @property {{
+ *   copyFile?: (src: string, dst: string) => Promise<void>,
+ *   removeFolder?: (folder: string) => Promise<void>,
+ *   platform?: string,
+ *   execFile?: (file: string, args: string[]) => Promise<{ stdout: string }>,
+ * }} inject
  * @property {(key: string) => string | null} meta
  * @property {(key: string, value: string) => void} setMeta
  * @property {(dir: string, args: string[]) => Promise<string>} git
@@ -141,6 +147,17 @@ export async function openStorageHarness(t) {
       execGit,
       copyFile: (/** @type {string} */ src, /** @type {string} */ dst) =>
         inject.copyFile ? inject.copyFile(src, dst) : fs.copyFile(src, dst),
+      removeFolder: (/** @type {string} */ folder) =>
+        inject.removeFolder
+          ? inject.removeFolder(folder)
+          : fs.rm(folder, { recursive: true, force: true }),
+      get platform() {
+        return inject.platform;
+      },
+      execFile: (/** @type {string} */ file, /** @type {string[]} */ args) =>
+        /** @type {NonNullable<StorageHarness["inject"]["execFile"]>} */ (
+          inject.execFile
+        )(file, args),
     },
   });
   const invoke = createInvoke({
@@ -157,6 +174,7 @@ export async function openStorageHarness(t) {
   const h = {
     w,
     rootDir,
+    settings,
     maintenance,
     hooks,
     inject,

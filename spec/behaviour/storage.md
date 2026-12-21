@@ -17,7 +17,7 @@ Retention deletes only ignored files and expired SQLite rows; it never deletes a
 
 ## Backup
 
-`backup.create {dir, no_attachments?}`, effect user, run from the dashboard or tray.
+`backup.create {dir?, no_attachments?, no_prune?}`, effect user, run from the dashboard or tray. Without `dir` it uses `meta.last_backup_dir`; with neither, it refuses `invalid`.
 
 | # | Step | Failure |
 |---|---|---|
@@ -28,7 +28,12 @@ Retention deletes only ignored files and expired SQLite rows; it never deletes a
 | 5 | `VACUUM INTO` the database as `state.db`. | Same |
 | 6 | Unless `no_attachments`: copy every `runs/*/attachments/` folder at its relative path. | Same |
 | 7 | Copy `config/local.yaml`. Write `manifest.json` with the SHA-256 of every file. | Same |
-| 8 | Rename to drop `.partial`. Set `meta.last_backup_at` and `meta.last_backup_dir`. Record `backup.created`. | — |
+| 8 | Rename to drop `.partial`. Set `meta.last_backup_at` and `meta.last_backup_dir` (the `dir` argument, not the stamped folder). Record `backup.created`. | — |
+| 9 | Prune (below). The result lists the deleted folders in `pruned`. | A failure is a string in `warnings`; the backup still succeeded |
+
+**Pruning.** Unless `no_prune` is true or `backup.keep` is 0 or null, step 9 deletes backups in `dir` older than the newest `backup.keep` (default 2, so the one just written and the one before). A folder is a backup only when its name is `plexus-backup-<UTC yyyymmddThhmmssZ>` and it holds a `manifest.json`; they are ordered by that name. Nothing else in `dir` is touched: other names, files, `.partial` folders and folders without a manifest stay. The backup just written is never deleted.
+
+**Folder dialog.** `backup.pickFolder {start?}` (effect user, so an agent cannot open a dialog on the user's screen; HTTP only) opens the operating system's folder dialog on the server's machine, starting at `start` or `meta.last_backup_dir` when that folder exists, and returns `{dir}` (`null` when the user cancels). macOS runs `osascript` (`choose folder`), Windows runs `powershell.exe -STA` with a `FolderBrowserDialog`, other systems run `zenity --file-selection --directory`. Arguments are an array, never a shell string. When the program is missing or fails (no display), the command fails `unavailable`.
 
 A backup never holds `.plexus/agent.token`, `server.json`, `server.lock`, logs, caches or any secret value.
 
@@ -85,6 +90,12 @@ ST-05. Given a data folder of 2.1 GB, when the size report runs, then `board.sho
 ST-06. Given `backup.create`, then the folder holds `data.bundle`, `config.bundle`, `state.db`, `attachments/`, `config/local.yaml` and a manifest whose hashes match, no `agent.token`, and `meta.last_backup_at` is set.
 ST-07. Given `no_attachments: true`, then the backup has no `attachments/` and the manifest says so.
 ST-08. Given a failure while copying attachments, then no `.partial` folder remains and `meta.last_backup_at` is unchanged.
+ST-16. Given `backup.create {dir}` after a successful backup, then `meta.last_backup_dir` is `dir` (not the stamped folder), the `dir` in `board.show` `backup` equals it, and `backup.create {}` writes into it.
+ST-17. Given `dir` holds four `plexus-backup-<stamp>` folders with a manifest, when `backup.create` succeeds, then the new one and the previous newest remain and the older three are deleted and listed in `pruned`.
+ST-18. Given `dir` also holds other folders, a `.partial` backup and a `plexus-backup-` folder without a manifest, then pruning leaves them all.
+ST-19. Given `backup.keep` of 5, `0` or `null`, or `no_prune: true`, then pruning keeps five, or deletes nothing.
+ST-20. Given a prune that fails, then the backup is written, `meta.last_backup_at` is set and `warnings` says what failed.
+ST-21. Given `backup.pickFolder`, then on macOS, Windows and other systems the matching program runs with an argument array, a chosen folder is returned without a trailing separator, a cancelled dialog returns `{dir: null}`, and a missing program or display fails `unavailable`.
 ST-09. Given a non-empty restore target, then restore refuses and writes nothing.
 ST-10. Given a backup with one altered file, then restore refuses and names it.
 ST-11. Given a successful restore, then both git logs equal the bundles', `state.db` opens, a new agent file token exists, and every session token from the backup is refused.

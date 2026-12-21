@@ -177,6 +177,20 @@
 .px-backup input[type="number"] {
   width: 6em;
 }
+.px-backup-folder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+.px-backup-folder > .px-backup-path {
+  flex: 1;
+  min-width: 0;
+}
+.px-backup-attachments {
+  display: block;
+  margin-bottom: 8px;
+}
 .px-findings,
 .px-setup-checks {
   list-style: none;

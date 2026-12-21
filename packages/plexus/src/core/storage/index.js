@@ -2,7 +2,7 @@
 // compaction (OP-1b).
 
 import { readPlexus } from "../server/assembly.js";
-import { createBackup } from "./backup.js";
+import { createBackup, createPickFolder } from "./backup.js";
 import { createCompaction } from "./compact.js";
 import { RETENTION_ENTRY, runRetention } from "./retention.js";
 import { runSizeReport, SIZE_REPORT_ENTRY } from "./size.js";
@@ -19,16 +19,19 @@ export { createMaintenance, MAINTENANCE_MESSAGE } from "./maintenance.js";
 /** The commands `createBackupHandlers` answers. */
 export const BACKUP_COMMANDS = Object.freeze([
   "backup.create",
+  "backup.pickFolder",
   "storage.compactHistory",
 ]);
 
 /**
- * The `backup.create` and `storage.compactHistory` handlers.
+ * The `backup.create`, `backup.pickFolder` and `storage.compactHistory`
+ * handlers.
  * @param {import("./backup.js").StorageDeps} deps
  */
 export function createBackupHandlers(deps) {
   return {
     "backup.create": createBackup(deps),
+    "backup.pickFolder": createPickFolder(deps),
     "storage.compactHistory": createCompaction(deps),
   };
 }

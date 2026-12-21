@@ -114,7 +114,7 @@ A backup (`backup.create`, a user-effect command done from the dashboard or tray
 | `config/local.yaml` | Copied from the config folder, so a restore on the same machine keeps the port and paths |
 | `manifest.json` | `schemas/server-files.schema.json#/$defs/backupManifest`; `files` maps each file's relative path to its SHA-256 |
 
-Outside writes in both repositories are committed before the bundles are made. On success, `meta.last_backup_at` and `meta.last_backup_dir` are set.
+Outside writes in both repositories are committed before the bundles are made. On success, `meta.last_backup_at` and `meta.last_backup_dir` (the `dir` argument, not the folder created in it) are set. Older `plexus-backup-*` folders in `dir` that hold a `manifest.json` are then deleted, keeping the newest `backup.keep` (default 2); other entries are never touched (behaviour `storage.md`, Backup).
 
 ### 3.2 Restore
 

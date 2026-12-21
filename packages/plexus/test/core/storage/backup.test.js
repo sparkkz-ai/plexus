@@ -125,7 +125,7 @@ test(
       );
     }
     assert.equal(h.meta("last_backup_at"), String(h.w.clock.nowMs()));
-    assert.equal(h.meta("last_backup_dir"), folder);
+    assert.equal(h.meta("last_backup_dir"), dir);
     const events = h.w.all(
       "SELECT type, data FROM events WHERE type = 'backup.created'",
     );

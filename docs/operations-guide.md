@@ -77,6 +77,10 @@ plexus backup /Volumes/Backup
 
 Use a folder outside both Plexus folders. The backup holds a git bundle of each folder, the database, attachments, `config/local.yaml` and a checksum manifest, in `plexus-backup-<time>/`. It never holds tokens or secret values. Add `--no-attachments` to leave out run attachments.
 
+In the dashboard (Settings, Backup), the Back up now dialog opens with the folder of the last backup. **Choose…** opens the operating system's folder dialog on the machine running the server (macOS, Windows, and Linux with `zenity` installed); the path can also be typed. `plexus backup` without a folder reuses the last one.
+
+After a backup succeeds, Plexus deletes older `plexus-backup-<time>/` folders in the same folder and keeps the newest two. It deletes only folders with that name that hold a `manifest.json`. Set `backup.keep` in `settings.yaml` to keep more; `0` or `null` turns pruning off. `--no-prune` skips pruning for one backup.
+
 `plexus doctor` warns when the last backup is more than 7 days old. Back up before a large cleanup or an upgrade.
 
 ## Restore
