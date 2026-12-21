@@ -576,7 +576,12 @@ test("ux:UX-board-groups-04 a click on the blank part of a row's title bar toggl
   const row = page.locator('[data-group="progress"]');
   const head = row.locator(".px-group-head");
   const toggle = row.locator(".px-group-toggle");
-  const box = await head.boundingBox();
+  /** @type {any} */
+  let box = null;
+  await waitFor(async () => {
+    box = await head.boundingBox();
+    return box !== null;
+  }, "the bar to be laid out");
   assert.ok(box, "the bar is laid out");
   const blank = { x: box.width - 8, y: box.height / 2 };
 

@@ -115,9 +115,18 @@ test("ux:UX-project-01 an open project is a row below In progress with Active, W
   assert.equal(await row.getByTestId("project-needs").count(), 0);
 
   // The bar spans the row and sits above the sections, as other rows' bars do.
-  const rowBox = await row.boundingBox();
-  const barBox = await bar.boundingBox();
-  const bodyBox = await row.locator(".px-group-body").boundingBox();
+  /** @type {any} */
+  let rowBox = null;
+  /** @type {any} */
+  let barBox = null;
+  /** @type {any} */
+  let bodyBox = null;
+  await waitFor(async () => {
+    rowBox = await row.boundingBox();
+    barBox = await bar.boundingBox();
+    bodyBox = await row.locator(".px-group-body").boundingBox();
+    return Boolean(rowBox && barBox && bodyBox);
+  }, "row, bar and sections to be laid out");
   assert.ok(rowBox && barBox && bodyBox, "row, bar and sections are laid out");
   assert.ok(
     Math.abs(barBox.width - rowBox.width) <= 1,
