@@ -71,6 +71,7 @@ export function labelEditor(job, ctx, changed) {
       "aria-label": "Add label",
       placeholder: "Add label",
       "data-px-write": "",
+      "data-px-draft": "",
       onkeydown: (/** @type {KeyboardEvent} */ e) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
@@ -115,6 +116,7 @@ export function labelEditor(job, ctx, changed) {
       return;
     }
     reportFields(out, job.id);
+    if (out.status !== "failed") input.value = "";
     changed();
   }
 
