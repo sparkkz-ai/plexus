@@ -203,16 +203,44 @@ test(
       await commitFile(wt, "change.txt", "x\n", "work");
       h.w.state.db
         .prepare(
-          `INSERT INTO ref_cache (key, system, kind, ref_id, title, state, url, fetched_at)
-           VALUES (?, 'github', 'pr', 'example-org/app#412', 'PR', ?, NULL, 0)`,
+          `INSERT INTO ref_cache (key, system, kind, ref_id, title, state, url, detail, fetched_at)
+           VALUES (?, 'github', 'pr', 'example-org/app#412', 'PR', ?, NULL, ?, 0)`,
         )
-        .run("github:pr:example-org/app#412", state);
+        .run(
+          "github:pr:example-org/app#412",
+          state === "merged" ? "closed" : "open",
+          JSON.stringify(state === "merged" ? { merged: true } : {}),
+        );
       await h.ok("session.release", { session: session.id }, orch.token);
       const told = h.plugins.params("release")[0].worktree;
       assert.equal(told, state === "merged" ? "remove" : "keep", state);
       if (state === "open") {
         assert.ok(h.logged.some((l) => /W4/.test(l.message)));
       }
+    }
+  },
+);
+
+test(
+  "iter:DIRECT-WORK-1 a merged pull request for another branch of the job does not release the worktree",
+  OPTS,
+  async (t) => {
+    for (const branch of ["feature/other", "feature/node22"]) {
+      const h = await openSessionsHarness(t);
+      const { orch, session, wt } = await plexusWorktree(h);
+      await commitFile(wt, "change.txt", "x\n", "work");
+      h.w.state.db
+        .prepare(
+          `INSERT INTO ref_cache (key, system, kind, ref_id, title, state, url, detail, fetched_at)
+           VALUES ('github:pr:example-org/app#412', 'github', 'pr', 'example-org/app#412', 'PR', 'closed', NULL, ?, 0)`,
+        )
+        .run(JSON.stringify({ branch, merged: true }));
+      await h.ok("session.release", { session: session.id }, orch.token);
+      assert.equal(
+        h.plugins.params("release")[0].worktree,
+        branch === "feature/node22" ? "remove" : "keep",
+        branch,
+      );
     }
   },
 );

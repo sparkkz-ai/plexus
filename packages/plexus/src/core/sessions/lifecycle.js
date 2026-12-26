@@ -179,21 +179,26 @@ function realPath(p) {
 }
 
 /**
- * True when the job has a `pr` ref whose cached state is `merged` (W4).
+ * True when the job's card has a `pr` ref that is merged and is for the
+ * worktree's branch (W4), as the integration's cached `detail` says. A ref
+ * whose integration does not name the branch counts for any branch.
  * @param {Deps} deps
  * @param {string} job
+ * @param {string} branch
  */
-async function prMerged(deps, job) {
+async function prMerged(deps, job, branch) {
   const place = await findJob(deps.dataDir, job);
   const card = place
     ? await loadJob({ ...deps, plugins: undefined }, place).catch(() => null)
     : null;
-  const state = db(deps).prepare("SELECT state FROM ref_cache WHERE key = ?");
-  return (card?.front.refs ?? []).some(
-    (/** @type {any} */ r) =>
-      r.kind === "pr" &&
-      /** @type {any} */ (state.get(refKey(r)))?.state === "merged",
-  );
+  const cached = db(deps).prepare("SELECT detail FROM ref_cache WHERE key = ?");
+  return (card?.front.refs ?? []).some((/** @type {any} */ r) => {
+    if (r.kind !== "pr") return false;
+    const row = /** @type {any} */ (cached.get(refKey(r)));
+    const detail = row?.detail ? JSON.parse(row.detail) : {};
+    if (detail.merged !== true) return false;
+    return !detail.branch || detail.branch === branch;
+  });
 }
 
 /**
@@ -260,7 +265,7 @@ async function worktreeFailures(deps, wt, target) {
         wt.branch,
         wt.base,
       ])) !== null) ||
-    (await prMerged(deps, wt.created_by_job)) ||
+    (await prMerged(deps, wt.created_by_job, wt.branch)) ||
     (await prCreatedMerged(deps, wt));
   if (!merged) failed.push("W4");
   return failed;
