@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mintToken, PREFIX } from "../../../src/core/auth/tokens.js";
@@ -11,8 +12,10 @@ const SID = "S-1-5-21-1111-2222-3333-1001";
 /** @param {{ file: string, args: string[] }[]} calls */
 function fakeExec(calls) {
   return async (/** @type {string} */ file, /** @type {string[]} */ args) => {
-    calls.push({ file, args });
-    if (file === "whoami.exe") return { stdout: `"host\\user","${SID}"\r\n` };
+    assert.ok(path.win32.isAbsolute(file), `${file} is looked up on PATH`);
+    const name = path.win32.basename(file);
+    calls.push({ file: name, args });
+    if (name === "whoami.exe") return { stdout: `"host\\user","${SID}"\r\n` };
     return { stdout: "" };
   };
 }

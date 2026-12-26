@@ -337,7 +337,7 @@ The package `plexus-plugin-sdk` exports `serve(impl)`. It must:
 - implement framing, `describe` (from `impl.describe`, a plain object), `ping` and `shutdown`;
 - call `impl.init(params)` and then route each method name to `impl[method]` (dots become nesting: `actions.send` → `impl.actions.send`);
 - turn a missing method into `{ok:false, code:"unsupported"}`, a thrown error into `{ok:false, code:"internal", reason: err.message}`, and a returned value without `ok` into `{ok:true, ...value}`;
-- give each method a second argument `ctx = {log, http, exec}`: `log.info|warn|error(msg, fields)` writes JSON lines to stderr; `http(url, options)` is `fetch`, and `exec(argv, {cwd, env, stdin})` runs a command without a shell and resolves `{exit, stdout, stderr}`; when `init.test.replay_dir` is set, both answer from recorded fixtures (contract-tests.md 3) and never reach the network or run a command;
+- give each method a second argument `ctx = {log, http, exec}`: `log.info|warn|error(msg, fields)` writes JSON lines to stderr; `http(url, options)` is `fetch`, and `exec(argv, {cwd, env, stdin})` runs a command without a shell and resolves `{exit, stdout, stderr}` (on Windows a bare name is also found as a `.cmd` or `.bat` on PATH, and an npm shim for an executable is run as that executable; `resolveCommand` of `plexus-plugin-sdk/command`); when `init.test.replay_dir` is set, both answer from recorded fixtures (contract-tests.md 3) and never reach the network or run a command;
 - never write to stdout except protocol messages (it replaces `console.log` with a stderr writer).
 
 ```js

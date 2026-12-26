@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { cmdLine } from "./cmd-line.js";
+import { resolveCommand } from "./command.js";
 import {
   createExecReplayManager,
   createHttpReplayManager,
@@ -258,28 +258,19 @@ export function createContext(initParams = {}, options = {}) {
     }
 
     // 2. Live / Record mode
-    let cmd = argv[0];
-    let args = argv.slice(1);
-    let verbatim = false;
-
-    // On Windows, handle .cmd and .bat files via cmd.exe /d /s /c
-    if (process.platform === "win32") {
-      const lower = cmd.toLowerCase();
-      if (lower.endsWith(".cmd") || lower.endsWith(".bat")) {
-        args = ["/d", "/s", "/c", cmdLine(cmd, args)];
-        verbatim = true;
-        cmd = process.env.ComSpec || "cmd.exe";
-      }
-    }
-
-    const child = spawn(cmd, args, {
+    const env = execOptions.env
+      ? { ...process.env, ...execOptions.env }
+      : process.env;
+    const { command, args, windowsVerbatimArguments } = resolveCommand(
+      argv,
+      env,
+    );
+    const child = spawn(command, args, {
       cwd: execOptions.cwd,
-      env: execOptions.env
-        ? { ...process.env, ...execOptions.env }
-        : process.env,
+      env,
       shell: false,
       windowsHide: true,
-      windowsVerbatimArguments: verbatim,
+      windowsVerbatimArguments,
     });
 
     // EPIPE when the command is missing or exits before reading stdin.
@@ -292,11 +283,11 @@ export function createContext(initParams = {}, options = {}) {
     let stdout = "";
     let stderrOut = "";
 
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk.toString("utf8");
+    child.stdout.setEncoding("utf8").on("data", (chunk) => {
+      stdout += chunk;
     });
-    child.stderr.on("data", (chunk) => {
-      stderrOut += chunk.toString("utf8");
+    child.stderr.setEncoding("utf8").on("data", (chunk) => {
+      stderrOut += chunk;
     });
 
     const exitCode = await new Promise((resolve) => {

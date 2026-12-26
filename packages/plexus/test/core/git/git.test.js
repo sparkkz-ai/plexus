@@ -280,8 +280,9 @@ test("data:commit-repository", async (t) => {
     "-1",
     "--format=%an <%ae> %cn <%ce> %aI %cI",
   ]);
+  // Older git versions write UTC as +00:00, newer ones as Z.
   assert.equal(
-    stdout.trim(),
+    stdout.trim().replaceAll("+00:00", "Z"),
     "Plexus <plexus@localhost> Plexus <plexus@localhost> 2027-03-04T05:06:07Z 2027-03-04T05:06:07Z",
   );
   assert.equal((await gitLog(dataDir)).length, 1);

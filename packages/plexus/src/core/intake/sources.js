@@ -6,6 +6,7 @@
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import { resolveCommand } from "plexus-plugin-sdk/command";
 import { mintToken, PREFIX, sha256Hex } from "../auth/tokens.js";
 import { endRows, stateEvent } from "../sessions/commands.js";
 
@@ -174,9 +175,15 @@ export function createSources(deps) {
      */
     async function runChild(run, id, argv, launch, token) {
       const stdin = typeof launch.stdin === "string" ? launch.stdin : null;
-      const child = spawn(argv[0], argv.slice(1), {
+      const env = { ...process.env, ...launch.env, PLEXUS_TOKEN: token };
+      const { command, args, windowsVerbatimArguments } = resolveCommand(
+        argv,
+        env,
+      );
+      const child = spawn(command, args, {
         cwd: deps.dataDir,
-        env: { ...process.env, ...launch.env, PLEXUS_TOKEN: token },
+        env,
+        windowsVerbatimArguments,
         stdio: [stdin === null ? "ignore" : "pipe", "ignore", "ignore"],
         signal: run.signal,
         windowsHide: true,
