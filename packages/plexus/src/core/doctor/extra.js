@@ -3,6 +3,7 @@
 // agent_mcp, overlays, delivery, schedules, backup, and proposals under `schema`. Each
 // reads only; the live ones read the running server's database.
 
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
@@ -143,6 +144,40 @@ export async function checkVersion(c, version) {
       "warn",
       `The CLI is version ${version}; server.json names version ${info.version}`,
       "plexus restart",
+    ),
+  ];
+}
+
+/**
+ * `plugin_state`: agents run the `plexus` command by name, so it must be on
+ * the PATH they inherit from the server.
+ * @param {Record<string, string | undefined>} env The server's environment.
+ * @param {string} platform
+ * @returns {Finding[]}
+ */
+export function checkAgentCommand(env, platform) {
+  const win = platform === "win32";
+  const key = Object.keys(env).find(
+    (k) => k === "PATH" || (win && k.toLowerCase() === "path"),
+  );
+  if (!key) return [];
+  const command = PLEXUS_COMMAND[0];
+  const names = win
+    ? [".exe", ".cmd", ".bat"].map((ext) => command + ext)
+    : [command];
+  const found = String(env[key])
+    .split(win ? ";" : ":")
+    .map((dir) => dir.replaceAll('"', "").trim())
+    .some(
+      (dir) => dir !== "" && names.some((n) => existsSync(path.join(dir, n))),
+    );
+  if (found) return [];
+  return [
+    finding(
+      "plugin_state",
+      "warn",
+      `No ${command} command on the server's PATH, so agents cannot reach Plexus.`,
+      "Install the plexus command globally, then run plexus restart",
     ),
   ];
 }

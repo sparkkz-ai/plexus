@@ -184,6 +184,37 @@ test(
 );
 
 test(
+  "behaviour:DR-13 doctor in a running server names the agent files the runtime refused",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(
+      h.configDir,
+      "plexus.yaml",
+      plexusYaml("fake", "broken", ["host-fake", "runtime-broken"]),
+      "seed",
+    );
+    const server = await h.start({
+      secrets: createMemorySecretStore(),
+      plugins: [agent("host-fake", "host"), agent("runtime-broken", "runtime")],
+    });
+    const res = await call(server.port, "doctor.run", {
+      only: ["plugin_state"],
+    });
+    assert.equal(res.ok, true, JSON.stringify(res));
+    const messages = res.result.findings.map(
+      (/** @type {any} */ f) => f.message,
+    );
+    assert.ok(
+      messages.includes(
+        "runtime-broken: installing skills failed: unavailable: broken",
+      ),
+      messages.join("\n"),
+    );
+  },
+);
+
+test(
   "plan:FU-17-2 package.add regenerates the agent files once and the permission files take the package's policy",
   OPTS,
   async (t) => {

@@ -204,6 +204,56 @@ test("behaviour:DR-05 a plugin disabled after three crashes: plugin_state prints
   assert.equal(r.ok, false);
 });
 
+test("behaviour:DR-13 plugin_state reports skills the runtime could not install", async (t) => {
+  const f = await install(t);
+  const message = "runtime-claude-code: installing skills failed: ENOENT";
+  const { "doctor.run": handler } = createDoctorCommands({
+    dataDir: f.dataDir,
+    configDir: f.configDir,
+    env: {},
+    platform: process.platform,
+    secrets: f.secrets,
+    agentFileFailures: () => [message],
+  });
+  const r = /** @type {any} */ (
+    await handler({ only: ["plugin_state"] }, /** @type {any} */ ({}))
+  );
+  assert.deepEqual(r.findings, [
+    {
+      check: "plugin_state",
+      severity: "error",
+      message,
+      fix: "plexus restart",
+    },
+  ]);
+  assert.equal(r.ok, false);
+});
+
+test("behaviour:DR-14 plugin_state warns when no plexus command is on the server's PATH", async (t) => {
+  const f = await install(t);
+  const bin = path.join(f.dataDir, "..", "agent-bin");
+  await fs.mkdir(bin);
+  t.after(() => fs.rm(bin, { recursive: true, force: true }));
+  const { "doctor.run": handler } = createDoctorCommands({
+    dataDir: f.dataDir,
+    configDir: f.configDir,
+    env: { PATH: bin },
+    platform: process.platform,
+    secrets: f.secrets,
+  });
+  const run = async () =>
+    /** @type {any} */ (
+      await handler({ only: ["plugin_state"] }, /** @type {any} */ ({}))
+    ).findings;
+  const missing = await run();
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].severity, "warn");
+  assert.match(missing[0].message, /PATH/);
+  const name = process.platform === "win32" ? "plexus.cmd" : "plexus";
+  await fs.writeFile(path.join(bin, name), "");
+  assert.deepEqual(await run(), []);
+});
+
 test("behaviour:DR-06 an overlay whose target heading was removed: overlays names the overlay and the heading", async (t) => {
   const f = await install(t);
   const worker = await fs.readFile(CORE_WORKER, "utf8");
