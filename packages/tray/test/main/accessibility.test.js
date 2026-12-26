@@ -1,4 +1,4 @@
-// TR-3: accessibility of the tray menu and icon (spec/ux/tray.md section 8).
+// TR-3: accessibility of the tray menu and icon (ux/tray.md section 8).
 // The window rules (Tab order, light and dark) are checked in the
 // renderer in ../windows/windows.ux.js.
 

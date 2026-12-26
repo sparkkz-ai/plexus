@@ -7,7 +7,7 @@ import { createUlidGenerator } from "../../ids/index.js";
 /** Format version of `state.db`; equals `PRAGMA user_version` set by `schema.sql`. */
 export const FORMAT_VERSION = 3;
 
-/** Absolute path of the bundled copy of `spec/data/sql/schema.sql`. */
+/** Absolute path of the bundled copy of `data/sql/schema.sql`. */
 export const SCHEMA_SQL_PATH = fileURLToPath(
   new URL("./schema.sql", import.meta.url),
 );
@@ -56,7 +56,7 @@ const WAL_AUTOCHECKPOINT_PAGES = 1000;
 
 /**
  * Error raised by the state database module. `code` is an API error code
- * (`spec/api/README.md` section 1.3).
+ * (`api/README.md` section 1.3).
  */
 export class StateDbError extends Error {
   /**
@@ -312,7 +312,7 @@ function rollbackQuietly(db) {
  */
 
 /**
- * Opens the state database (`spec/data/state.md` section 1). A new, empty
+ * Opens the state database (`data/state.md` section 1). A new, empty
  * database gets `schema.sql`; an existing one must be at FORMAT_VERSION.
  *
  * @param {OpenStateDbOptions} options

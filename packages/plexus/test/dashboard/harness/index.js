@@ -1,7 +1,7 @@
 // The harness for the UX acceptance scenarios (`UX-<file>-<nn>`, plan DB-0).
 // `openPairedPage(t)` starts a real server in temporary folders with the fake
 // host, runtime and integration plugins, pairs a headless Chromium page with
-// it through `/pair` (spec/api/http.md 5), and resolves once the page is on
+// it through `/pair` (api/http.md 5), and resolves once the page is on
 // the dashboard root. Everything closes after the test: the browser first,
 // then the server, then the folders.
 //

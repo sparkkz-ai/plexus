@@ -16,7 +16,7 @@ import {
 
 const EXAMPLES = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../../../spec/data/examples",
+  "../../../fixtures/examples",
 );
 
 /** @param {string} rel */

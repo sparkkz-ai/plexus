@@ -2,7 +2,7 @@
 // silently, reads the Start Menu shortcut's AppUserModelID and
 // ToastActivatorCLSID back, checks the exe is a GUI program and that the app
 // started by itself when the installer finished (and stays running), then
-// uninstalls. From spikes/SP-6/run-windows.mjs.
+// uninstalls. From spike SP-6.
 //   node packages/tray/build/verify-windows.mjs
 
 import { execFile } from "node:child_process";

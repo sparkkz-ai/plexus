@@ -23,7 +23,7 @@ import {
 
 const EXAMPLES = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../../spec/data/examples/commit-messages.txt",
+  "../../fixtures/examples/commit-messages.txt",
 );
 
 async function examples() {

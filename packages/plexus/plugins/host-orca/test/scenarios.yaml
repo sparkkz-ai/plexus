@@ -1,5 +1,5 @@
 # Commands in test/fixtures/host-orca/exec.json, in the shapes SP-2 recorded
-# on Orca 1.4.278 (spikes/SP-2/FINDINGS.md 4.2, 4.4, 4.5, 4.7, 4.8).
+# on Orca 1.4.278 (spike SP-2 4.2, 4.4, 4.5, 4.7, 4.8).
 host-orca:
   spawn:
     # H1, H2: a worker in a folder, started from its coordinator.
@@ -141,7 +141,7 @@ host-orca:
           - --from
           - structworker_d3e4f506-1728-4394-a5b6-c7d8e9f0a1b2
           - --json
-  # H7 and H8 (spikes/SP-2/FINDINGS.md 4.6, 4.7). Orca's refusal of
+  # H7 and H8 (spike SP-2 4.6, 4.7). Orca's refusal of
   # worker-abandon was not recorded live; the fixture uses Orca's error
   # envelope.
   release:

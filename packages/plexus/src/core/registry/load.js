@@ -1,4 +1,4 @@
-// Loads the registry copy (`registry.json`, checked against `spec/api/` by
+// Loads the registry copy (`registry.json`, checked against `api/` by
 // PD2) and compiles each command's `args` schema.
 
 import fs from "node:fs";

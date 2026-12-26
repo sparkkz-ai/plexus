@@ -1,0 +1,44 @@
+# Architecture
+
+One page: the parts, where data lives, and the rules that keep it safe. The detail is in the code; [SECURITY.md](../SECURITY.md) has the full security model.
+
+## Parts
+
+```
+ dashboard   CLI   MCP (agents)   tray
+      \       |       |          /
+       HTTP on 127.0.0.1 (one server process)
+                   |
+             invoke(command)
+                   |
+   core: jobs, runs, sessions, mail, inbox, outbox, config
+        |                |                     |
+   data and config   SQLite state      plugins, one process each
+   folders (git)                       host / runtime / integration
+```
+
+- **Commands.** Everything a caller can do is a command in `core/registry/registry.json`. The CLI, HTTP API and MCP tools come from that file. Every call goes through `invoke` in `core/registry/invoke.js`: authenticate, check who may call it, validate the arguments, run the handler.
+- **Plugins** run as separate processes and speak JSON-RPC over stdin and stdout. A **host** opens and focuses agent sessions (Orca, Claude Code). A **runtime** says how to launch an agent and what it may do (Claude Code). An **integration** reads from and writes to an outside service (GitHub, Jira, Confluence, Slack). Their messages are defined by the schemas in `core/schemas/defs/plugin/`, and the contract kit in `packages/plugin-testkit` checks a plugin against them.
+- **Instruction text.** An agent's role text is put together from layers: the text in `content/`, then packages, then the user's own files in the config folder's `custom/`.
+- **Sessions.** An orchestrator looks after everything, a job orchestrator looks after one job, and a worker does one run from a brief and writes a report. They talk through mailboxes on the server.
+
+## Where data lives
+
+| What | Where | Written by |
+|---|---|---|
+| Jobs, charters, history, briefs, reports, journal | Data folder: Markdown and JSON, in git | The server. Workers write only their report and `work/` folder |
+| Sessions, messages, inbox items, outbox actions, events | SQLite in the data folder's `.plexus/`, not in git | The server |
+| Settings, `plexus.yaml`, the user's custom skills and fragments | Config folder, in git | The user, or the server applying an approved proposal |
+| Passwords and tokens | The operating system's secret store | The server |
+
+A command writes its documents, then commits SQLite rows and events in one transaction. Rendering (the journal, a job's Log and Sessions lists) and the git commit follow about a second later. So a command that edits a file which is also rendered must read it through the document writer it is given, which runs waiting renders first.
+
+## Safety rules
+
+1. The server listens on `127.0.0.1` only and checks the `Host` and `Origin` of every request.
+2. Agents and the user hold different credentials. An agent can never use a command reserved for the user, such as approving an action or changing a safety setting.
+3. Text from outside (issues, pull requests, messages) is untrusted. Agents may be misled by it, so what an agent may do is enforced by the server and by the permission files Plexus writes, not by instructions alone.
+4. What the user approves is what is sent: an approval names the hash of the exact content.
+5. Secret values never appear in logs, events, errors or results. A plugin receives only the secrets its manifest declares.
+
+[The roadmap](roadmap.md) changes some of this, for example which outward work agents may do directly.

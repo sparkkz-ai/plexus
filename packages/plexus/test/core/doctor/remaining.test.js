@@ -11,7 +11,6 @@ import path from "node:path";
 import nodeTest from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  CHECK_IDS,
   createDoctorCommands,
   runDoctor,
 } from "../../../src/core/doctor/index.js";
@@ -620,18 +619,4 @@ test("plan:OP-3b-10 schema: a proposed proposal whose file changed since it was 
   assert.equal(found.length, 1);
   assert.equal(found[0].severity, "warn");
   assert.equal(found[0].fix, "Reject proposal tidy in the dashboard");
-});
-
-test("plan:OP-3b-11 every check id in behaviour/doctor.md is a doctor check, in the table's order", async () => {
-  const spec = await fs.readFile(
-    fileURLToPath(
-      new URL("../../../../../spec/behaviour/doctor.md", import.meta.url),
-    ),
-    "utf8",
-  );
-  const ids = [...spec.matchAll(/^\| `([a-z_]+)` \| (?:yes|no) \|/gm)].map(
-    (m) => m[1],
-  );
-  assert.ok(ids.length >= 20);
-  assert.deepEqual([...CHECK_IDS], ids);
 });

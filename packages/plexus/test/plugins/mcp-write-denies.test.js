@@ -1,19 +1,16 @@
 // MCP-3: the first-party integrations deny the write tools of their system's
 // MCP server through `agent_policy` (plugin runtime.md 4.1), for every role.
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { validateManifest } from "plexus-plugin-testkit";
-import { parse } from "yaml";
 import { createPlugin } from "../../plugins/runtime-claude-code/src/plugin.js";
 import { corePolicy, ROLES } from "../../src/core/permissions/index.js";
 import { createTempFolders } from "../helpers/index.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGINS = path.resolve(HERE, "../../plugins");
-const EXAMPLES = path.resolve(HERE, "../../../../spec/plugin/examples");
 const OPTS = { timeout: 120000 };
 
 /** Per package: the Claude Code rule prefixes of its server names, one write tool and one read tool. */
@@ -54,21 +51,14 @@ const mcpRules = (pkg) =>
 
 for (const p of PACKAGES) {
   test(
-    `plan:MCP-3-1 ${p.id} denies ${p.writes} write tools under each server name, as the spec example does`,
+    `plan:MCP-3-1 ${p.id} denies ${p.writes} write tools under each server name`,
     OPTS,
     () => {
       const pkg = installed(p.id);
-      const example = parse(
-        fs.readFileSync(
-          path.join(EXAMPLES, p.id, "plexus-extension.yaml"),
-          "utf8",
-        ),
-      );
       const rules = mcpRules(pkg);
       assert.equal(rules.length, p.writes * p.servers.length);
       assert.ok(rules.every((/** @type {any} */ r) => r.effect === "deny"));
       assert.ok(rules.every((/** @type {any} */ r) => !r.roles));
-      assert.deepEqual(mcpRules(example), rules);
       const tools = new Set(rules.map((/** @type {any} */ r) => r.action.tool));
       assert.ok(tools.has(p.write));
       assert.ok(!tools.has(p.read));

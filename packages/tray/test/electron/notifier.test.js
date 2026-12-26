@@ -1,6 +1,6 @@
 // TR-4a: the notification host. macOS uses `Notification` `actions`; Windows
 // uses `toastXml` and `Notification.handleActivation`, where `arguments` tells
-// a button from a click on the toast body (spikes/SP-6/FINDINGS.md).
+// a button from a click on the toast body (spike SP-6).
 
 import assert from "node:assert/strict";
 import test from "node:test";

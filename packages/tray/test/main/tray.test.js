@@ -1,4 +1,4 @@
-// TR-1a: the tray's main process against a fake server (spec/ux/tray.md
+// TR-1a: the tray's main process against a fake server (ux/tray.md
 // sections 1, 2, 6 and 9).
 
 import assert from "node:assert/strict";

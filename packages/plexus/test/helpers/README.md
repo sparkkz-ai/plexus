@@ -31,7 +31,7 @@ import {
 
 ### 1. Platform Helpers (`platform.js`)
 
-Per `spec/plan/execution.md` §4.3 (`tests-frozen`), `platform.js` is the **only** file in the repository permitted to pass `{ skip: ... }` to `node:test`.
+`platform.js` is the **only** file in the repository permitted to pass `{ skip: ... }` to `node:test`.
 
 - `onlyOn(platforms, name, fn, [currentPlatform])`: Runs a test only on matching platform(s); skips on all others.
 - `skipOn(platforms, name, fn, [currentPlatform])`: Skips a test on matching platform(s); runs on all others.
@@ -72,7 +72,7 @@ console.log(clock.toISOString()); // '2026-01-01T00:00:01.000Z'
 
 ### 3. Injected ULID Generator (`ids.js`)
 
-- `createIdGenerator(options)`: Produces deterministic, monotonically increasing 26-character Crockford Base32 ULID strings (`[0-9A-HJKMNP-TV-Z]{26}`) matching `spec/data/schemas/common.schema.json`. Zero `crypto.randomBytes` or `Math.random()`.
+- `createIdGenerator(options)`: Produces deterministic, monotonically increasing 26-character Crockford Base32 ULID strings (`[0-9A-HJKMNP-TV-Z]{26}`) matching `common.schema.json`. Zero `crypto.randomBytes` or `Math.random()`.
   - `next()`: Returns the next ULID string and advances the counter.
   - `peek()`: Returns the next ULID string without advancing the counter.
   - `reset(seed)`: Resets generator state.

@@ -1,5 +1,5 @@
 // Writes one payload to a Claude Code session socket: a Unix domain socket on
-// macOS and Linux, a named pipe on Windows (spikes/SP-3/FINDINGS.md 4.2).
+// macOS and Linux, a named pipe on Windows (spike SP-3 4.2).
 
 import net from "node:net";
 

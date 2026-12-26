@@ -2,7 +2,6 @@
 // 4.1, README SD20). The code-host CLI write commands join the core policy,
 // so the generated worker settings deny them.
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,7 +11,6 @@ import {
   scenarioParams,
   validateManifest,
 } from "plexus-plugin-testkit";
-import { parse } from "yaml";
 import { createPlugin } from "../../../plugins/runtime-claude-code/src/plugin.js";
 import { corePolicy, ROLES } from "../../../src/core/permissions/index.js";
 import { createTempFolders } from "../../helpers/index.js";
@@ -20,10 +18,6 @@ import { createTempFolders } from "../../helpers/index.js";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = path.resolve(HERE, "../../../plugins/integration-github");
 const RUNTIME = path.resolve(HERE, "../../../plugins/runtime-claude-code");
-const SPEC_EXAMPLE = path.resolve(
-  HERE,
-  "../../../../../spec/plugin/examples/integration-github/plexus-extension.yaml",
-);
 const OPTS = { timeout: 120000 };
 
 /** The code-host CLI write commands the package denies. */
@@ -52,12 +46,10 @@ function installed() {
 }
 
 test(
-  "plan:IG-3-1 the manifest declares the code-host agent_policy of the spec example",
+  "plan:IG-3-1 the manifest denies the code-host write commands for every role",
   OPTS,
   () => {
     const pkg = installed();
-    const example = parse(fs.readFileSync(SPEC_EXAMPLE, "utf8"));
-    assert.deepEqual(pkg.agent_policy, example.agent_policy);
     assert.deepEqual(
       pkg.agent_policy
         .filter((/** @type {any} */ r) => r.effect === "deny" && r.action.shell)

@@ -1,4 +1,4 @@
-// The HTTP front end (spec/api/http.md sections 1 to 3 and 7): routes, the
+// The HTTP front end (api/http.md sections 1 to 3 and 7): routes, the
 // envelope, statuses, the H1 to H4 request checks, `/health` and static
 // files. The server runs on 127.0.0.1 port 0 over RG-1a's `invoke` and its
 // test credential source.

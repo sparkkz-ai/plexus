@@ -34,7 +34,7 @@ function parseFrontMatter(text) {
 }
 
 test("schema:DS-2-02 data folder examples validate through validate()", () => {
-  const dataEx = path.join(REPO_ROOT, "spec/data/examples");
+  const dataEx = path.join(REPO_ROOT, "packages/plexus/test/fixtures/examples");
   const configEx = path.join(dataEx, "config-folder");
 
   // 1. job.md
@@ -193,7 +193,7 @@ secrets: []`);
 });
 
 test("schema:DS-2-03 plugin extension manifests validate through validate()", () => {
-  const pluginExDir = path.join(REPO_ROOT, "spec/plugin/examples");
+  const pluginExDir = path.join(REPO_ROOT, "packages/plexus/plugins");
   for (const pkgName of fs.readdirSync(pluginExDir)) {
     const manifestPath = path.join(
       pluginExDir,
@@ -219,7 +219,7 @@ test("schema:DS-2-03 plugin extension manifests validate through validate()", ()
 });
 
 test("schema:DS-2-config-01 config.schema.json compiles with compileCustomSchema", () => {
-  const pluginExDir = path.join(REPO_ROOT, "spec/plugin/examples");
+  const pluginExDir = path.join(REPO_ROOT, "packages/plexus/plugins");
   for (const pkgName of fs.readdirSync(pluginExDir)) {
     const configSchemaPath = path.join(
       pluginExDir,
@@ -271,7 +271,10 @@ test("schema:DS-2-overlay-01 overlay and job-type schemas validate", () => {
 });
 
 test("schema:DS-2-04 ux schema examples and API CardModel validate through validate()", () => {
-  const uxSchemasDir = path.join(REPO_ROOT, "spec/ux/schemas");
+  const uxSchemasDir = path.join(
+    REPO_ROOT,
+    "packages/plexus/src/core/schemas/defs/ux",
+  );
 
   // card-model examples
   const cardModelSchema = JSON.parse(
@@ -314,7 +317,10 @@ test("schema:DS-2-04 ux schema examples and API CardModel validate through valid
 
   // API registry board.show example card
   const reg = JSON.parse(
-    fs.readFileSync(path.join(REPO_ROOT, "spec/api/registry.json"), "utf8"),
+    fs.readFileSync(
+      path.join(REPO_ROOT, "packages/plexus/src/core/registry/registry.json"),
+      "utf8",
+    ),
   );
   const boardShowCmd = reg.commands.find((c) => c.name === "board.show");
   assert.ok(boardShowCmd, "board.show command must exist in registry");
@@ -328,13 +334,12 @@ test("schema:DS-2-04 ux schema examples and API CardModel validate through valid
 });
 
 test("schema:DS-2-05 check-plugin negative cases rejected with correct pointer", () => {
-  const hostMd = fs.readFileSync(
-    path.join(REPO_ROOT, "spec/plugin/host.md"),
-    "utf8",
+  const spawnMsg = JSON.parse(
+    fs.readFileSync(
+      path.join(REPO_ROOT, "packages/plexus/test/fixtures/host-spawn.json"),
+      "utf8",
+    ),
   );
-  const spawnMsgMatch = hostMd.match(/```json\n([\s\S]*?)```/);
-  assert.ok(spawnMsgMatch, "host.md spawn JSON example match");
-  const spawnMsg = JSON.parse(spawnMsgMatch[1]);
 
   // 1. spawn with purpose -> rejected, pointer "/purpose"
   const resSpawnPurpose = validate("host.schema.json#/$defs/spawnParams", {
@@ -474,7 +479,7 @@ test("schema:DS-2-05 check-plugin negative cases rejected with correct pointer",
 });
 
 test("schema:DS-2-06 check-data negative cases rejected with correct pointer", () => {
-  const dataEx = path.join(REPO_ROOT, "spec/data/examples");
+  const dataEx = path.join(REPO_ROOT, "packages/plexus/test/fixtures/examples");
   const configEx = path.join(dataEx, "config-folder");
 
   // 1. settings: removed delivery.retry_max rejected -> pointer "/delivery/retry_max"
@@ -578,7 +583,7 @@ test("schema:DS-2-06 check-data negative cases rejected with correct pointer", (
 });
 
 test("schema:DS-2-doctor-01 card status validation failure returns pointer /status", () => {
-  const dataEx = path.join(REPO_ROOT, "spec/data/examples");
+  const dataEx = path.join(REPO_ROOT, "packages/plexus/test/fixtures/examples");
   const [jobFm] = parseFrontMatter(
     fs.readFileSync(path.join(dataEx, "jobs/node22/job.md"), "utf8"),
   );

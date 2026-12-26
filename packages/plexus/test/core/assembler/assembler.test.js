@@ -32,7 +32,7 @@ import { createTempFolders } from "../../helpers/index.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..", "..", "..", "..");
-const SPEC = path.join(REPO, "spec");
+const PACKAGE = path.join(REPO, "packages", "plexus");
 const FIXTURES = path.join(HERE, "fixtures");
 
 const ALL_ROLES = [
@@ -193,7 +193,7 @@ test("plan:LY-2-golden-worker assembled worker text for the example layers equal
   const { rootDir, configDir } = await createTempFolders(t);
 
   const coreDir = path.join(rootDir, "core");
-  await copyTree(path.join(SPEC, "instructions", "core"), coreDir);
+  await copyTree(path.join(PACKAGE, "content"), coreDir);
   await write(
     path.join(coreDir, "plexus-extension.yaml"),
     [
@@ -238,14 +238,7 @@ test("plan:LY-2-golden-worker assembled worker text for the example layers equal
       await write(
         path.join(dir, "fragments", `${stem}.md`),
         await fs.readFile(
-          path.join(
-            SPEC,
-            "instructions",
-            "plugins",
-            id,
-            "fragments",
-            `${stem}.md`,
-          ),
+          path.join(PACKAGE, "plugins", id, "fragments", `${stem}.md`),
           "utf8",
         ),
       );
@@ -257,7 +250,7 @@ test("plan:LY-2-golden-worker assembled worker text for the example layers equal
     firstParty.push(await loadLayer(dir));
   }
 
-  const example = path.join(SPEC, "data", "examples", "config-folder");
+  const example = path.join(PACKAGE, "test/fixtures/examples/config-folder");
   await copyTree(path.join(example, "custom"), path.join(configDir, "custom"));
   const profile = await fs.readFile(
     path.join(example, "config", "profile.md"),

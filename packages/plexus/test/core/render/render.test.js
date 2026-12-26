@@ -21,11 +21,11 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLE_JOURNAL = path.resolve(
   __dirname,
-  "../../../../../spec/data/examples/journal/2027-03-03.md",
+  "../../fixtures/examples/journal/2027-03-03.md",
 );
 
 /**
- * The events behind spec/data/examples/journal/2027-03-03.md, each with the
+ * The events behind test/fixtures/examples/journal/2027-03-03.md, each with the
  * time it happens.
  * @type {[string, Record<string, unknown>][]}
  */

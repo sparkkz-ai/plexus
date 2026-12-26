@@ -1,4 +1,4 @@
-// Checkpoint I1 (spec/plan/execution.md section 3): one command through the
+// Checkpoint I1 (plan/execution.md section 3): one command through the
 // CLI, the MCP server and HTTP gives equal results. The real server runs on a
 // temporary data folder at 127.0.0.1 port 0 with the test credential source.
 // Test-only; written by the I1 integrator for a later item to adopt.

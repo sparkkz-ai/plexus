@@ -62,7 +62,7 @@ const CONFIG_TOP_FOLDERS = new Set(["config", "custom"]);
 
 /**
  * Error raised by the document store. `code` is an API error code
- * (`spec/api/README.md` section 1.3).
+ * (`api/README.md` section 1.3).
  */
 export class StoreError extends Error {
   /**

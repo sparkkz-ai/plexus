@@ -1,5 +1,5 @@
 // HO-1b: host-orca send, release with the children rules, and takeover
-// (plugin/host.md 2.2, 2.3, 4, 6; spikes/SP-2/FINDINGS.md 4.5 to 4.7), with
+// (plugin/host.md 2.2, 2.3, 4, 6; spike SP-2 4.5 to 4.7), with
 // an injected exec and environment.
 import assert from "node:assert/strict";
 import { test } from "node:test";

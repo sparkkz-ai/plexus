@@ -1,6 +1,6 @@
 # Plexus plugin author guide
 
-Steps from an empty folder to an installed integration plugin. The example adds read-only refs for a fictional status page at `status.example.com`. The plugin rules are in `spec/plugin/`; each step names the section that defines it.
+Steps from an empty folder to an installed integration plugin. The example adds read-only refs for a fictional status page at `status.example.com`. The exact shape of the manifest and of every message is in the JSON schemas in [`packages/plexus/src/core/schemas/defs/plugin/`](../packages/plexus/src/core/schemas/defs/plugin/), the contract kit checks a plugin against them, and the bundled plugins in [`packages/plexus/plugins/`](../packages/plexus/plugins/) are working examples.
 
 **1. Create the package.**
 
@@ -10,7 +10,7 @@ npm init -y
 npm install plexus-plugin-sdk
 ```
 
-**2. Write the manifest** (plugin/README.md 2.2). `plexus-extension.yaml`:
+**2. Write the manifest** (`extension-manifest.schema.json`). `plexus-extension.yaml`:
 
 ```yaml
 id: integration-statuspage
@@ -23,7 +23,7 @@ config_schema: config.schema.json
 secrets: [{name: statuspage_token, description: "Read-only API token"}]
 ```
 
-**3. Write the config schema** (plugin/layers.md 4). The dashboard draws a settings form for your plugin from this file (strings, numbers, booleans, enums, lists of scalars, nested objects and key/value maps; `description` becomes the help text, `default` the placeholder, `required` is marked; anything else becomes a YAML box), and shows your declared `secrets` as Set, Replace and Remove rows, so write clear descriptions. `config.schema.json`:
+**3. Write the config schema**. The dashboard draws a settings form for your plugin from this file (strings, numbers, booleans, enums, lists of scalars, nested objects and key/value maps; `description` becomes the help text, `default` the placeholder, `required` is marked; anything else becomes a YAML box), and shows your declared `secrets` as Set, Replace and Remove rows, so write clear descriptions. `config.schema.json`:
 
 ```json
 {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object",
@@ -31,7 +31,7 @@ secrets: [{name: statuspage_token, description: "Read-only API token"}]
  "properties": {"page_id": {"type": "string"}}}
 ```
 
-**4. Implement the plugin** (plugin/README.md 5, plugin/integration.md 2). `src/index.js`:
+**4. Implement the plugin** (`integration.schema.json`). `src/index.js`:
 
 ```js
 import { serve } from "plexus-plugin-sdk";
@@ -62,7 +62,7 @@ serve({
 });
 ```
 
-**5. Record fixtures and write scenarios** (plugin/contract-tests.md 3, 4). Run once against the real API with recording on:
+**5. Record fixtures and write scenarios**. Run once against the real API with recording on:
 
 ```sh
 npx plexus-plugin-testkit . --record
@@ -70,7 +70,7 @@ npx plexus-plugin-testkit . --record
 
 This writes `test/fixtures/integration-statuspage/http.json`. Add `test/config.yaml` (`{integration-statuspage: {page_id: abc}}`), `test/secrets.yaml` (`{statuspage_token: fake}`) and `test/scenarios.yaml` with `refs.parse` samples.
 
-**6. Run the contract kit** (plugin/contract-tests.md 5).
+**6. Run the contract kit**.
 
 ```sh
 npx plexus-plugin-testkit .
@@ -78,7 +78,7 @@ npx plexus-plugin-testkit .
 
 Fix every failure. Tests reported as skipped need scenario input.
 
-**7. Install** (plugin/README.md 2.6). Installing needs the user credential, so it happens in the dashboard. The command prints the dashboard link:
+**7. Install**. Installing needs the user credential, so it happens in the dashboard. The command prints the dashboard link:
 
 ```sh
 plexus package add ./integration-statuspage
@@ -90,7 +90,7 @@ The dashboard shows the install preview: the plugin, its interface and the secre
 
 **9. Publish** (optional). Publish to npm with provenance (`npm publish --provenance`). Users install it with `plexus package add integration-statuspage`.
 
-To add actions, implement `actions.list`, `validate`, `preview` and `send` (plugin/integration.md 4), add `actions.valid`, `actions.invalid` and `actions.send` scenarios, and add any CLI write commands your system has to `agent_policy` (plugin/runtime.md 4.1).
+To add actions, implement `actions.list`, `validate`, `preview` and `send` (`integration.schema.json`), add `actions.valid`, `actions.invalid` and `actions.send` scenarios, and add any CLI write commands your system has to `agent_policy`.
 
 **Browser sign-in** (optional, integrations only). If the system uses OAuth with PKCE, add an `x-oauth` key to the package manifest instead of asking the user to paste a token. Plexus runs the flow (a one-shot listener on `127.0.0.1`, state check, five minute limit), stores the tokens, refreshes the access token before it expires and restarts the plugin with the new one:
 

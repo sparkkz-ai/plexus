@@ -1,6 +1,6 @@
 // HC-1b: host-claude-code send through the session socket, release without
 // `claude rm`, worktree add and remove without `--force`, and takeover
-// (plugin/host.md 2.2, 2.3, 4, 7; spikes/SP-3/FINDINGS.md). The socket
+// (plugin/host.md 2.2, 2.3, 4, 7; spike SP-3). The socket
 // writer, exec, environment and home folder are injected.
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";

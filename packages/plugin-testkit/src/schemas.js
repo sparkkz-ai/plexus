@@ -16,15 +16,35 @@ const addFormats =
     ? addFormatsModule
     : addFormatsModule.default;
 
-const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "schemas");
+// The published kit holds its own copy (scripts/copy-schemas.js, run by
+// `npm pack`); in the repository the kit reads the main package's files.
+const BUNDLED = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "schemas",
+);
+const CORE = path.resolve(BUNDLED, "../../../plexus/src/core");
+const DIRS = fs.existsSync(BUNDLED)
+  ? {
+      api: path.join(BUNDLED, "api"),
+      data: path.join(BUNDLED, "data"),
+      plugin: path.join(BUNDLED, "plugin"),
+    }
+  : {
+      api: path.join(CORE, "registry"),
+      data: path.join(CORE, "schemas/defs/data"),
+      plugin: path.join(CORE, "schemas/defs/plugin"),
+    };
 
 export const PLUGIN_BASE = "https://plexus.dev/schemas/plugin/";
 export const JOB_TYPE_ID =
   "https://plexus.local/schemas/1/job-type.schema.json";
 
-/** @param {string} rel */
-function readJson(rel) {
-  return JSON.parse(fs.readFileSync(path.join(DIR, rel), "utf8"));
+/**
+ * @param {"api" | "data" | "plugin"} kind
+ * @param {string} file
+ */
+function readJson(kind, file) {
+  return JSON.parse(fs.readFileSync(path.join(DIRS[kind], file), "utf8"));
 }
 
 /** @type {any} */
@@ -41,12 +61,12 @@ export function createAjv() {
 export function getAjv() {
   if (!ajv) {
     ajv = createAjv();
-    for (const file of fs.readdirSync(path.join(DIR, "plugin")).sort()) {
+    for (const file of fs.readdirSync(DIRS.plugin).sort()) {
       if (file.endsWith(".schema.json"))
-        ajv.addSchema(readJson(`plugin/${file}`));
+        ajv.addSchema(readJson("plugin", file));
     }
-    ajv.addSchema(readJson("data/common.schema.json"));
-    ajv.addSchema(readJson("data/job-type.schema.json"));
+    ajv.addSchema(readJson("data", "common.schema.json"));
+    ajv.addSchema(readJson("data", "job-type.schema.json"));
   }
   return ajv;
 }
@@ -93,9 +113,9 @@ export function firstError(ref, value) {
 /** @type {any} */
 let registry;
 
-/** The bundled copy of the API registry (spec/api/registry.json). */
+/** The command registry. */
 export function getRegistry() {
-  if (!registry) registry = readJson("api/registry.json");
+  if (!registry) registry = readJson("api", "registry.json");
   return registry;
 }
 
@@ -122,7 +142,7 @@ const raw = new Map();
 function readCached(file) {
   let doc = raw.get(file);
   if (!doc) {
-    doc = readJson(`plugin/${file}`);
+    doc = readJson("plugin", file);
     raw.set(file, doc);
   }
   return doc;

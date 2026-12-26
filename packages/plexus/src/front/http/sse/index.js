@@ -1,4 +1,4 @@
-// The event stream, `GET /api/events` (spec/api/http.md section 4): one
+// The event stream, `GET /api/events` (api/http.md section 4): one
 // `change` frame per committed write transaction carrying the global
 // revision and the events' ids, never their contents; replay after
 // `Last-Event-ID`; `reset` when retention removed what a client missed.

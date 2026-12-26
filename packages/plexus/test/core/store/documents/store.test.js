@@ -13,10 +13,7 @@ import { createClock, createTempFolders } from "../../../helpers/index.js";
 import { skipOn } from "../../../helpers/platform.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const EXAMPLES = path.resolve(
-  __dirname,
-  "../../../../../../spec/data/examples",
-);
+const EXAMPLES = path.resolve(__dirname, "../../../fixtures/examples");
 
 const HOUR = 60 * 60 * 1000;
 

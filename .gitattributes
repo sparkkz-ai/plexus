@@ -1,5 +1,4 @@
 * text=auto eol=lf
-spec/data/examples/** -text
 **/test/fixtures/** -text
 *.png binary
 *.ico binary

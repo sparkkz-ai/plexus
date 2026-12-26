@@ -1,6 +1,6 @@
 // A fake `claude` for the HC-2 smoke script tests. It keeps its state under
 // $HOME (USERPROFILE on Windows): session records and key files in
-// .claude/sessions as Claude Code writes them (spikes/SP-3/FINDINGS.md 4.2),
+// .claude/sessions as Claude Code writes them (spike SP-3 4.2),
 // and its own files in fake-claude/: calls.jsonl (every argv), received.jsonl
 // (every frame written to a session socket), stopped.json and mode.json
 // ({"untrusted": true}, {"ignoreMessages": true} or {"slowLogs": true}).

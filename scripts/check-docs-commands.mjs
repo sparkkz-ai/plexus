@@ -1,5 +1,5 @@
 // Docs command check. Every `plexus <words>` in a code span or fenced block of docs/*.md
-// must be a CLI form in spec/api/registry.json (or `help`).
+// must be a CLI form in registry.json (or `help`).
 // Usage: node scripts/check-docs-commands.mjs [<docs dir>]
 import fs from "node:fs";
 import path from "node:path";
@@ -52,7 +52,8 @@ function commandsIn(line) {
 export function checkDocs(options = {}) {
   const docsDir = options.docsDir ?? path.join(ROOT, "docs");
   const forms = cliForms(
-    options.registryPath ?? path.join(ROOT, "spec", "api", "registry.json"),
+    options.registryPath ??
+      path.join(ROOT, "packages/plexus/src/core/registry/registry.json"),
   );
   const errors = [];
   let checked = 0;

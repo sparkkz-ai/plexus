@@ -22,8 +22,8 @@ Why two checkouts of one repository: the dev checkout and its worktrees change a
 
 1. **Ask.** Describe the change to the orchestrator in Chat, or write a job (a `ticket` or `task` for the Plexus repository). The orchestrator or you start a worker with a brief. A worker that changes code is placed in a git worktree (`new_worktree` placement); it must never be placed in the app checkout, the live data folder or the orchestrator's folder.
 2. **Branch.** In the worker's worktree: `git worktree add ../px-<name> -b iter/<id>-<slug> origin/main` by hand, or a `new_worktree` placement, where the host creates the worktree and branch and chooses the folder (Orca decides where its worktrees go; the host plugin's `worktree_root` setting only limits which paths Plexus accepts, it does not move them). One concern per branch.
-3. **Change, with tests.** Code, tests, the spec text and the docs that describe the behaviour, in the same branch (`AGENTS.md`, rules 1 to 3). After a change to `spec/api/registry.json` run `npm run sync:registry`.
-4. **Check.** `npm run lint`, `npm run typecheck`, `npm test`, `npm run check:spec`, `npm run check:docs`; `npm run test:ux` for dashboard work.
+3. **Change, with tests.** Code, tests and the docs that describe the behaviour, in the same branch (`AGENTS.md`).
+4. **Check.** `npm run lint`, `npm run typecheck`, `npm test`, `npm run check:docs`; `npm run test:ux` for dashboard work.
 5. **Pull request.** Commits are signed off (`git commit -s`) and carry `Assisted-by: <model id>`. Open the pull request, wait for every CI check, rerun a known flake if one fails (`AGENTS.md`), then squash-merge with `gh pr merge <n> --squash --delete-branch`.
 6. **Update the app.** After the merge:
 
@@ -58,7 +58,7 @@ Why two checkouts of one repository: the dev checkout and its worktrees change a
 | Everything unit and acceptance | `npm test` |
 | One test by id | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.js"` |
 | Dashboard in a real browser | `npm run test:ux` |
-| Spec, registry copies, docs commands, scenario coverage | `npm run check:spec`, `npm run check:docs`, `npm run check:coverage` |
+| Commands named in the docs, changelog fragments | `npm run check:docs`, `npm run check:changes` |
 | Lint and types | `npm run lint`, `npm run typecheck` |
 | Plugin contract kit on a plugin folder | `npx plexus-plugin-testkit <folder>` |
 
@@ -76,7 +76,6 @@ Tests use an injected clock and id generator, temporary folders and an in-memory
 - Agents work in their own worktrees and scratch folders. They do not edit the app checkout, the live data or config folders, the OS secret store, the tray app or the launchd agents. Those are changed by you, by the update steps above.
 - Pull requests are opened by an agent when its brief says so; merging is a decision of the maintainer or a coordinator with a brief that says to merge.
 - A worker's report is the record. Release a worker only after its run has a report.
-- The spec is changed in the same branch as the code (or a spec branch merged first); `spec-frozen` only guards `item/*` branches.
 
 ## Releasing
 
