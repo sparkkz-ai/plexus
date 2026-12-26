@@ -106,8 +106,9 @@ test(
     const h = await openAuthHarness(t, {
       platform: "win32",
       async execFile(file, args) {
-        calls.push({ file, args });
-        if (file === "whoami.exe") {
+        const name = path.win32.basename(file);
+        calls.push({ file: name, args });
+        if (name === "whoami.exe") {
           return { stdout: `"host\\user","${sid}"\r\n` };
         }
         return { stdout: "" };

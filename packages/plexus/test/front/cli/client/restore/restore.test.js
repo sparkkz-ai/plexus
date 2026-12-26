@@ -69,7 +69,7 @@ async function setup(t) {
         // Windows: the owner-only ACL reads the SID with whoami, then runs icacls.
         execFile: async (/** @type {string} */ file) => ({
           stdout:
-            file === "whoami.exe"
+            path.win32.basename(file) === "whoami.exe"
               ? '"host\\user","S-1-5-21-1-2-3-1001"\r\n'
               : "",
         }),

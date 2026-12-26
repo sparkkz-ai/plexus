@@ -357,8 +357,9 @@ test("plan:RG-2-7 on Windows the cache is made owner-only with icacls", async (t
   const calls = [];
   /** @param {string} file @param {string[]} args */
   const execFile = async (file, args) => {
-    calls.push([file, ...args]);
-    return file === "whoami.exe"
+    const name = path.win32.basename(file);
+    calls.push([name, ...args]);
+    return name === "whoami.exe"
       ? { stdout: '"host\\dev","S-1-5-21-1-2-3-1001"\r\n' }
       : { stdout: "" };
   };

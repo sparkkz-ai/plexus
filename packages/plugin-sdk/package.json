@@ -13,6 +13,7 @@
   },
   "exports": {
     ".": "./src/index.js",
+    "./command": "./src/command.js",
     "./protocol": "./src/protocol/index.js"
   },
   "files": [
