@@ -37,6 +37,8 @@ Plexus helps one person keep track of several projects, interruptions and small 
 
 ## Phase 1: Clear the ground
 
+**Done, 27 December 2026.**
+
 First, because it makes every later change cheaper.
 
 - **Fix the known bugs:**

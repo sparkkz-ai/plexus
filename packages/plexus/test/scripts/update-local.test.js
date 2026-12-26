@@ -132,6 +132,7 @@ function setup(over = {}) {
     exec: async (file, args, cwd) => {
       calls.push([file, ...args, ...(cwd ? [`cwd=${cwd}`] : [])].map(norm));
       if (over.failExec?.(file, args)) throw new Error("exec failed");
+      return args.includes("restart") ? (over.restartOut ?? "") : "";
     },
     readFile: (f) => files[norm(f)] ?? null,
     writeFile: (f, t) => writes.push([norm(f), t]),
@@ -340,5 +341,17 @@ test("plan:UL-14 a failed build leaves the install, the record and the server al
     !names(s.calls).some(
       (c) => c.includes("launchctl") || c.includes("restart"),
     ),
+  );
+});
+
+test("update-local gives the dashboard link when the restart needs the user", async () => {
+  const link = "http://127.0.0.1:7420/#/cmd/server.restart";
+  const s = setup({
+    platform: "win32",
+    restartOut: `Run this in the dashboard: ${link}\n`,
+  });
+  assert.equal(
+    await updateLocal(s.opts, s.deps),
+    `app 2490d3d -> 442febc; tray step skipped (not macOS); server still runs the old code, restart it: ${link}`,
   );
 });
