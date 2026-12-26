@@ -42,10 +42,12 @@ const REPOS = ["data", "config"];
  * @property {any} plan What `check` returned.
  * @property {any} plugins What `plugins` returned.
  *
- * @typedef {Pick<WriteSet, "write" | "update" | "setSection" | "move">} DocumentWriter
+ * @typedef {Pick<WriteSet, "write" | "update" | "setSection" | "move"> & Pick<DocumentStore, "read">} DocumentWriter
  *   Step 3 writes. `setSection` refuses a file that does not exist, so a job
  *   card is only ever created with `write`. `move` moves a job folder; the
- *   files at its source are recorded as deleted.
+ *   files at its source are recorded as deleted. `read` runs the queued
+ *   renders first: a command that writes back what it read must use it, or
+ *   it overwrites what an earlier command's render adds.
  *
  * @typedef {object} RowsResult
  * @property {unknown} [result] The reply's `result`.
@@ -250,6 +252,10 @@ export function createWritePath(options) {
     }
     /** @type {DocumentWriter} */
     const docs = {
+      async read(file) {
+        if (queue.length > 0) await runFlush();
+        return store.read(file);
+      },
       write: (file, content, kind, opts) =>
         docWrite(() => set.write(file, content, kind, opts)),
       update: (file, kind, fn, opts) =>

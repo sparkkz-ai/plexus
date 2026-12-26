@@ -395,7 +395,7 @@ async function appendEntry(deps, docs, job, section, entry, limits) {
   );
   if (moved.length > 0) {
     const historyPath = path.join(job.dir, "history.md");
-    const history = await deps.store.read(historyPath);
+    const history = await docs.read(historyPath);
     const next = historyWithEntries(
       history?.text ?? null,
       job.id,
@@ -694,10 +694,12 @@ function jobSetCharter(deps) {
             { current_rev: currentRev },
           );
         }
-        return { file, current };
+        return { file };
       },
       async documents(docs, c) {
-        const { file, current } = c.plan;
+        const { file } = c.plan;
+        // Read again: a queued render may just have changed Sessions.
+        const current = await docs.read(file);
         const old = current ? parseDocument(current.text, CHARTER_KIND) : null;
         const given = parseDocument(args.text, "Note");
         // Sessions is generated: the current body stays.

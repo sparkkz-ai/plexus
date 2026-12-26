@@ -904,11 +904,20 @@ export function createPlugin({ now }) {
         ]);
       }
       if (watch.includes("assigned")) {
-        queries.push([
-          "assigned",
-          "assigned",
-          (who) => `is:open assignee:${who}`,
-        ]);
+        // One search per kind: GitHub rejects a search with neither
+        // `is:issue` nor `is:pr` for some tokens (422).
+        queries.push(
+          [
+            "assigned issues",
+            "assigned",
+            (who) => `is:issue is:open assignee:${who}`,
+          ],
+          [
+            "assigned pull requests",
+            "assigned",
+            (who) => `is:pr is:open assignee:${who}`,
+          ],
+        );
       }
       if (cutoff !== null && watch.includes("own_prs")) {
         const from = isoSecond(cutoff);
@@ -939,19 +948,30 @@ export function createPlugin({ now }) {
         const found = [];
         /** @type {Record<string, any> | null} */
         let failure = null;
+        /** Searches GitHub rejected (422). @type {Record<string, any>[]} */
+        const rejected = [];
         for (const [label, set, query] of queries) {
           const r = await search(ctx, query(who) + scope, account);
           if ("miss" in r) {
-            failure =
-              r.status === 422
-                ? {
-                    ok: false,
-                    code: "invalid",
-                    reason: `GitHub rejected the search for ${label} (422); check me and repos in the config`,
-                    field: "/config",
-                  }
-                : pollFailure(r.miss);
-            break;
+            if (r.status !== 422) {
+              failure = pollFailure(r.miss);
+              break;
+            }
+            // A rejection is about this search alone: the others still
+            // count, and its set keeps its last membership.
+            const reason = `GitHub rejected the search for ${label} (422); check me and repos in the config`;
+            rejected.push({
+              ok: false,
+              code: "invalid",
+              reason,
+              field: "/config",
+            });
+            if (set) incomplete.add(set);
+            ctx.log?.warn?.("a GitHub search was rejected", {
+              secret: account.secret,
+              reason,
+            });
+            continue;
           }
           // GitHub's clock positions the cursor, so local clock skew cannot
           // open a gap between polls.
@@ -967,6 +987,9 @@ export function createPlugin({ now }) {
             if (!seen.has(s.item.key)) seen.set(s.item.key, s);
           }
           if (set) found.push([set, keys, r.complete]);
+        }
+        if (rejected.length > 0 && rejected.length === queries.length) {
+          failure ??= rejected[0];
         }
         if (failure) {
           failed.add(account);

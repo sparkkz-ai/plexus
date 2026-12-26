@@ -353,6 +353,8 @@ export async function startServer(options) {
    * @type {(reload?: boolean) => Promise<void>}
    */
   let regenerateAgentFiles = async () => {};
+  /** What the last write of the agent files could not do. @type {string[]} */
+  let agentFileFailures = [];
   /** Stops the sign-in timers and listener. */
   let stopOAuth = () => {};
   let port = 0;
@@ -781,7 +783,7 @@ export async function startServer(options) {
       } catch (err) {
         log(`reloading packages and skills: ${errorText(err)}`, err);
       }
-      await syncAgentFiles({
+      agentFileFailures = await syncAgentFiles({
         dataDir,
         runtime,
         state: db,
@@ -844,6 +846,7 @@ export async function startServer(options) {
       }),
       version,
       installedVersion: options.installedVersion,
+      agentFileFailures: () => agentFileFailures,
       auth: auth.commands,
       server: {
         stop: close,

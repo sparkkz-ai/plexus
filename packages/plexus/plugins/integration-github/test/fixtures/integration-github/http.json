@@ -421,7 +421,7 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://api.github.com/search/issues?q=is%3Aopen%20assignee%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
+        "url": "https://api.github.com/search/issues?q=is%3Aissue%20is%3Aopen%20assignee%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
       },
       "response": {
         "status": 200,
@@ -451,6 +451,25 @@
               "closed_at": null
             }
           ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/issues?q=is%3Apr%20is%3Aopen%20assignee%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sun, 29 Nov 2026 09:00:00 GMT"
+        },
+        "body": {
+          "total_count": 0,
+          "incomplete_results": false,
+          "items": []
         }
       },
       "delay_ms": 0
@@ -522,7 +541,7 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://api.github.com/search/issues?q=is%3Aopen%20assignee%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
+        "url": "https://api.github.com/search/issues?q=is%3Aissue%20is%3Aopen%20assignee%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
       },
       "response": {
         "status": 200,
@@ -552,6 +571,25 @@
               "closed_at": null
             }
           ]
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/issues?q=is%3Apr%20is%3Aopen%20assignee%3Aocto-me%20repo%3Aexample-org%2Fapp%20repo%3Aexample-org%2Ftools&sort=updated&order=desc&per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Sun, 29 Nov 2026 09:15:00 GMT"
+        },
+        "body": {
+          "total_count": 0,
+          "incomplete_results": false,
+          "items": []
         }
       },
       "delay_ms": 0
