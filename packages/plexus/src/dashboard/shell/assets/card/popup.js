@@ -1588,19 +1588,14 @@ export function jobPopup(el, slug, ctx, failed) {
     },
   });
   void screen.refetch();
-  const offRenderers = onRenderers(() => {
-    if (!editing()) refetch();
-  });
+  const offRenderers = onRenderers(refetch);
 
   return {
     unmount: offRenderers,
     unsaved,
-    refetch: () => {
-      if (!editing()) refetch();
-    },
+    refetch,
     events(events) {
       if (
-        !editing() &&
         events.some(
           (e) =>
             e.job === slug &&
