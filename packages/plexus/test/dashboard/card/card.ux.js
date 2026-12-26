@@ -937,3 +937,86 @@ test("ux:UX-board-popup-07 the popup's Sessions line names the mode and the sess
   assert.match(text[1], /^worker · run 5 · live/);
   assert.doesNotMatch(text[1], /interactive|yolo/);
 });
+
+test("ux:UX-board-popup-12 a live update keeps text typed in the charter, a decision, a reminder and the label box", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  const charter = await ux.call("job.setCharter", {
+    id: "node22",
+    text: "## Goal\n\nBuild on Node 22.\n",
+  });
+  assert.equal(charter.body.ok, true, JSON.stringify(charter.body));
+  await page.goto(`${baseUrl}/#/card/job:node22`);
+  const popup = page.getByTestId("popup");
+  /** @type {[string, string, string][]} */
+  const forms = [
+    ["Charter", "Edit", "Charter"],
+    ["Decisions", "+ Add", "Decision"],
+    ["Reminders", "+ Add", "Reminder"],
+  ];
+  let n = 0;
+  /** Another client records a decision; its event reaches this page. */
+  const update = async () => {
+    const res = await ux.call("job.decide", { id: "node22", text: `u${++n}` });
+    assert.equal(res.body.ok, true, JSON.stringify(res.body));
+    // Long enough for the change frame and the refetch it would start.
+    await page.waitForTimeout(1500);
+  };
+  for (const [part, button, name] of forms) {
+    await openPart(popup, part);
+    const at = popup.locator(`[data-section="${part}"]`);
+    await at.getByRole("button", { name: button, exact: true }).click();
+    const box = at.getByRole("textbox", { name, exact: true });
+    await box.fill("half typed");
+    await update();
+    assert.equal(await box.inputValue(), "half typed", part);
+    await at.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(await box.count(), 0, part);
+  }
+  const label = popup.getByRole("combobox", { name: "Add label" });
+  await label.fill("half");
+  await update();
+  assert.equal(await label.inputValue(), "half");
+  await label.fill("");
+  // Once nothing is being edited, updates are drawn again.
+  await update();
+  await popup
+    .locator('[data-section="Decisions"]')
+    .getByText(`u${n}`)
+    .waitFor({ state: "attached" });
+});
+
+test("ux:UX-board-popup-13 Escape, × and the backdrop ask before typed text is lost, and not otherwise", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/card/job:node22`);
+  const popup = page.getByTestId("popup");
+  await openPart(popup, "Where I am");
+  const where = popup.locator('[data-section="Where I am"]');
+  await where.getByRole("button", { name: "Edit" }).click();
+  const box = where.getByRole("textbox", { name: "Where I am" });
+  await box.fill("half typed");
+  const ask = page.getByRole("dialog", { name: "Discard what you typed?" });
+
+  await page.keyboard.press("Escape");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(await box.inputValue(), "half typed");
+  await popup.getByRole("button", { name: "Close", exact: true }).click();
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await page.mouse.click(5, 5);
+  await ask.getByRole("button", { name: "Discard" }).click();
+  await popup.waitFor({ state: "detached" });
+
+  // An edit opened and not changed closes at once.
+  await page.goto(`${baseUrl}/#/card/job:node22`);
+  await openPart(popup, "Where I am");
+  await where.getByRole("button", { name: "Edit" }).click();
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "detached" });
+});

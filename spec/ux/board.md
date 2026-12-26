@@ -357,7 +357,7 @@ Click, tap or Enter on a tile opens the popup. The tile is never a drag handle f
 
 ### 3.2 Popup
 
-Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list {job}`, `reminder.list {job}`. Clicking the backdrop closes it, as `Esc` and the close button do. For a job:
+Route `#/card/<card-id>`. Data: `job.show {id}`, `ref.get {refs}`, `outbox.list {job}`, `reminder.list {job}`. Clicking the backdrop closes it, as `Esc` and the close button do; each asks first when typed text would be lost. While an edit is open the popup is not redrawn, and it fetches again when the edit ends. For a job:
 
 ```
 ┌ Upgrade the build to Node 22                                          [⤢] [×] ┐
@@ -571,3 +571,5 @@ UX-board-links-01. Given a job of any type with a ref url, or a raw inbox item w
 UX-board-links-02. Given a `ticket` or `review` card, then its title links to the issue or pull request and the tile's type chip is not cut short.
 UX-board-files-01. Given a job with runs and notes, then the popup lists its files with View (new tab, `.md` and `.txt` only) and Edit (`file.open`), shows no path, cuts a long label to one line with the full label in its title, and a `review` job has a Review button for its newest report.
 UX-board-status-01. Given a Summary with `Status:` and `Next:` lines, then the tile shows each under the title, one line, cut to the tile, with the whole text as its tooltip.
+UX-board-popup-12. Given text typed in the charter, a new decision, a new reminder or the label box, when another session changes the job, then the text stays, and after Cancel the popup shows the change.
+UX-board-popup-13. Given typed text in a popup edit, when Escape, the close button or the backdrop is used, then the popup asks before it discards the text; with nothing typed it closes at once.
