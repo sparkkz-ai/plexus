@@ -58,7 +58,8 @@ async function started(routes, config) {
 const search = (q) =>
   `GET ${API}/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=100`;
 const REVIEW = search("is:pr is:open review-requested:octo-me");
-const ASSIGNED = search("is:open assignee:octo-me");
+const ASSIGNED = search("is:issue is:open assignee:octo-me");
+const ASSIGNED_PRS = search("is:pr is:open assignee:octo-me");
 const AUTHOR = search(`is:pr author:octo-me updated:>=${CUTOFF}`);
 /** @param {number} n */
 const timeline = (n) =>
@@ -93,19 +94,25 @@ const poll = (plugin, ctx, config, cursor, jobs = []) =>
   plugin.poll({ config, cursor, jobs }, ctx);
 
 describe("GH-1 watch", () => {
-  test("GH-1 without watch the three searches run and both sets are reported", async () => {
+  test("GH-1 without watch every search runs and both sets are reported", async () => {
     const config = { me: "octo-me" };
     const { plugin, ctx, requests } = await started(
       {
         [REVIEW]: found([item(1)]),
         [ASSIGNED]: found([]),
+        [ASSIGNED_PRS]: found([]),
         [AUTHOR]: found([]),
         [timeline(1)]: events([]),
       },
       config,
     );
     const r = await poll(plugin, ctx, config, CURSOR);
-    assert.deepEqual(requests.slice(0, 3), [REVIEW, ASSIGNED, AUTHOR]);
+    assert.deepEqual(requests.slice(0, 4), [
+      REVIEW,
+      ASSIGNED,
+      ASSIGNED_PRS,
+      AUTHOR,
+    ]);
     assert.deepEqual(Object.keys(r.sets), ["review_requested", "assigned"]);
   });
 

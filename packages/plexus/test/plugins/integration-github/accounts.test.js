@@ -162,7 +162,7 @@ const found = (items) => ({
 /** @param {string} who @param {string} scope */
 const setSearches = (who, scope) => ({
   review: search(`is:pr is:open review-requested:${who}${scope}`),
-  assigned: search(`is:open assignee:${who}${scope}`),
+  assigned: search(`is:issue is:open assignee:${who}${scope}`),
   author: search(`is:pr author:${who} updated:>=${CUTOFF}${scope}`),
 });
 
