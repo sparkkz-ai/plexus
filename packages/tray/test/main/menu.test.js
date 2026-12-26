@@ -1,4 +1,4 @@
-// TR-1b: the tray menu against a fake server (spec/ux/tray.md sections 3
+// TR-1b: the tray menu against a fake server (ux/tray.md sections 3
 // and 6) and start at login through the core (section 9, constraint 6).
 
 import assert from "node:assert/strict";

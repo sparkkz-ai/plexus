@@ -28,7 +28,7 @@ export function jcsSha256(value) {
 }
 
 /**
- * Computes content_sha256 per spec/api/README.md section 3.
+ * Computes content_sha256 per api/README.md section 3.
  * Lowercase hex SHA-256 of the UTF-8 bytes of RFC 8785 canonical JSON of:
  * {"integration": "<id>", "action": "<name>", "target": {...}, "content": <string or JSON value>}
  *

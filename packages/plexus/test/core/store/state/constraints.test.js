@@ -3,7 +3,7 @@ import test from "node:test";
 import { openStateDb } from "../../../../src/core/store/state/index.js";
 import { id, openTempStateDb } from "./helpers.js";
 
-// Every SQL CHECK case from spec/tools/check-data.mjs, run through the
+// Every SQL CHECK case from the data model, run through the
 // module's write transaction. A rejected case must roll back and leave the
 // queue usable for the next case.
 

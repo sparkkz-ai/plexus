@@ -1,4 +1,4 @@
-// The MCP front end (spec/api/mcp.md): JSON-RPC over stdio, tools built from
+// The MCP front end (api/mcp.md): JSON-RPC over stdio, tools built from
 // the bundled registry and filtered by credential, tool calls sent as HTTP
 // requests to a fake Plexus server on 127.0.0.1 port 0.
 

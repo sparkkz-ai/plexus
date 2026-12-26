@@ -1,6 +1,6 @@
 # runtime-claude-code
 
-Claude Code as the Plexus agent runtime (`spec/plugin/runtime.md` section 6). Capabilities `{interactive: true, agent: "claude"}`.
+Claude Code as the Plexus agent runtime. Capabilities `{interactive: true, agent: "claude"}`.
 
 | Method          | Mapping                                                                                                                                                                                                                                                                                                                        |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -7,10 +7,10 @@
       "package.json",
       "biome.json",
       "tsconfig.json",
-      "!spec",
       "!**/.tmp",
       "!node_modules",
-      "!packages/plexus/src/core/registry/registry.json",
+      "!packages/plexus/src/core/registry/*.json",
+      "!packages/plexus/test/fixtures/examples",
       "!packages/plexus/src/core/schemas/defs",
       "!packages/plexus/content/**/*.md",
       "!packages/plexus/plugins/*/fragments"

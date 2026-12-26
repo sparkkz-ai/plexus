@@ -1,4 +1,4 @@
-// Command args from a query string or a JSON body (spec/api/http.md 1.1, 1.2).
+// Command args from a query string or a JSON body (api/http.md 1.1, 1.2).
 
 /** Largest request body, in bytes: 5 MB. */
 export const MAX_BODY_BYTES = 5000000;

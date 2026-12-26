@@ -15,10 +15,7 @@ import {
 } from "../../helpers/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const SPEC_EXAMPLES = path.resolve(
-  __dirname,
-  "../../../../../spec/data/examples",
-);
+export const SPEC_EXAMPLES = path.resolve(__dirname, "../../fixtures/examples");
 
 /** Session ids whose short forms are the ones in the node22 examples. */
 export const ORCH_SESSION = "01JQ8M2Z7VK3R9TX5B3QZ1A9GF";
@@ -113,7 +110,7 @@ export async function openCardHarness(t, options = {}) {
   return h;
 }
 
-/** @param {string} rel Path below spec/data/examples. */
+/** @param {string} rel Path below test/fixtures/examples. */
 export function example(rel) {
   return fs.readFile(path.join(SPEC_EXAMPLES, ...rel.split("/")), "utf8");
 }

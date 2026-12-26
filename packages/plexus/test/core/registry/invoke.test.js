@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { isValidUlid } from "../../../src/core/ids/index.js";
 import {
   CommandError,
@@ -28,9 +26,6 @@ import {
   TEST_TIMEOUT_MS,
 } from "./harness.js";
 
-const SPEC_API = fileURLToPath(
-  new URL("../../../../../spec/api/", import.meta.url),
-);
 const OPTS = { timeout: TEST_TIMEOUT_MS };
 
 /**
@@ -67,23 +62,6 @@ const EFFECT_CALLERS = Object.freeze({
   local: ["agent", "user"],
   review: ["reviewer", "user"],
   user: ["user"],
-});
-
-test("api:R1", OPTS, async () => {
-  const { code, stdout } = await new Promise((resolve) => {
-    execFile(
-      process.execPath,
-      ["tools/render.mjs"],
-      { cwd: SPEC_API, timeout: 60000, windowsHide: true },
-      (err, out, errOut) =>
-        resolve({
-          code: err ? (err.code ?? 1) : 0,
-          stdout: `${out}${errOut}`,
-        }),
-    );
-  });
-  assert.equal(code, 0, stdout);
-  assert.match(stdout, /^ok: \d+ commands/m);
 });
 
 test("api:R2", OPTS, async (t) => {

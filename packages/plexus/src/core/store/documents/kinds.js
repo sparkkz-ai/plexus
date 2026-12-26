@@ -1,5 +1,5 @@
 /**
- * Document kinds of `spec/data/documents.md` section 2 that use the
+ * Document kinds of `data/documents.md` section 2 that use the
  * front matter and section grammar. Kind names are the spec's Kind column.
  *
  * @typedef {"required" | "optional" | "none"} FrontMatterRule

@@ -19,12 +19,9 @@ import {
 import { createTempFolders } from "../../helpers/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, "../../../../../");
 const EXAMPLE_DIR = path.join(
-  REPO_ROOT,
-  "spec",
-  "data",
-  "examples",
+  __dirname,
+  "../../fixtures/examples",
   "config-folder",
 );
 // Platform whose path rules match the temporary folders this test run creates.

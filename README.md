@@ -48,7 +48,6 @@ git clone https://github.com/sparkkz-ai/plexus.git
 cd plexus
 npm ci
 npm test
-npm run check:spec
 ```
 
 Working on Plexus itself: keep the clone on `main` and make each change in a git worktree on an `iter/*` branch. The live install's app folder is a detached worktree of the same repository; it only moves to a merged `origin/main` (there is no build step) and the server is then restarted. [CONTRIBUTING.md](CONTRIBUTING.md) has the checkout table, and [docs/development.md](docs/development.md) the full loop, restarts, scratch servers and releases.
@@ -90,15 +89,15 @@ Follow these steps to initialize and run Plexus:
    ```
    Runs diagnostic health checks on Node.js, git, daemon connectivity, configuration schemas, and runtime permission files.
 
-## Documentation & specifications
+## Documentation
 
 - **[User guide](docs/user-guide.md):** everyday use: the dashboard, jobs, agents, the inbox and triage, Slack and GitHub, troubleshooting.
 - **[Operations guide](docs/operations-guide.md):** install layout, start at login, the tray app, backup, restore, update, uninstall.
 - **[Development guide](docs/development.md):** working on Plexus through Plexus: worktrees, the live install, testing, releasing.
 - **[Plugin author guide](docs/plugin-author-guide.md):** from an empty folder to an installed plugin.
-- **[System Design](docs/design.html):** System design document covering architecture, data model, trust boundaries, plugins, and v1 scope (viewable in any web browser).
-- **[Specification Set](spec/README.md):** Formal specification index, reading order, JSON Schemas, API registry, and check scripts.
-- **[Build Plan](spec/plan/README.md):** 124 work items, milestones, lane charters, multi-agent execution guide, and brief templates.
+- **[Architecture](docs/architecture.md):** the parts, where data lives and the safety rules, on one page.
+- **[Roadmap](docs/roadmap.md):** what is changing and why.
+- **[Original system design](docs/design.html):** the design the first version was built from. Kept for background; it is not updated.
 - **[Security Policy](SECURITY.md):** Threat model, trust boundaries, credential separation, and private vulnerability reporting.
 
 ## Licence

@@ -1,4 +1,4 @@
-// TR-2: the tray windows' acceptance scenarios (spec/ux/tray.md section 10:
+// TR-2: the tray windows' acceptance scenarios (ux/tray.md section 10:
 // UX-tray-05 to 07, 09 and 10), run by `npm run test:ux`. A real server in
 // temporary folders, a tray connected to it with the user token, and the
 // tray's windows in Chromium through browser-host.js, which plays Electron's

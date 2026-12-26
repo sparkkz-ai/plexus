@@ -1,6 +1,0 @@
-name: alert
-title: Alert
-description: An alert the user is on duty for; the investigation is recorded on the card.
-sections:
-  - name: Investigation
-    mode: append

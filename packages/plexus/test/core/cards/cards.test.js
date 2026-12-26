@@ -29,12 +29,18 @@ const REPO_ROOT = path.resolve(__dirname, "../../../../../");
 
 const uxSchema = JSON.parse(
   fs.readFileSync(
-    path.join(REPO_ROOT, "spec/ux/schemas/card-model.schema.json"),
+    path.join(
+      REPO_ROOT,
+      "packages/plexus/src/core/schemas/defs/ux/card-model.schema.json",
+    ),
     "utf8",
   ),
 );
 const registry = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "spec/api/registry.json"), "utf8"),
+  fs.readFileSync(
+    path.join(REPO_ROOT, "packages/plexus/src/core/registry/registry.json"),
+    "utf8",
+  ),
 );
 const apiCardValidator = compileCustomSchema({
   $defs: registry.$defs,
@@ -142,8 +148,7 @@ function action(over = {}) {
   };
 }
 
-// The card model examples spec/tools/check-ux.mjs checks: the two examples of
-// ux/schemas/card-model.schema.json and the board.show example card.
+// The two examples of card-model.schema.json and the board.show example card.
 
 test("ux:card-model-example-0 job node22 with a pending approval", () => {
   const input = job(

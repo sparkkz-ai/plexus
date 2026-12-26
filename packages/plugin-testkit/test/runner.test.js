@@ -10,7 +10,6 @@ import { FAST, fixture, runFixture } from "./helpers.js";
 
 const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = path.join(KIT, "bin", "plexus-plugin-testkit.js");
-const REPO = path.resolve(KIT, "..", "..");
 
 /**
  * On Windows, libuv's `uv_spawn` (make_program_env in src/win/process.c) adds
@@ -237,43 +236,6 @@ test("plan:PS-3a-7 fixture and scenarios files are read in the documented format
     secrets: {},
     scenarios: {},
   });
-});
-
-test("plan:PS-3a-8 bundled schemas are exact copies of spec/", () => {
-  const pairs = [
-    ["spec/plugin/schemas", "src/schemas/plugin"],
-    [
-      "spec/data/schemas/job-type.schema.json",
-      "src/schemas/data/job-type.schema.json",
-    ],
-    [
-      "spec/data/schemas/common.schema.json",
-      "src/schemas/data/common.schema.json",
-    ],
-    ["spec/api/registry.json", "src/schemas/api/registry.json"],
-  ];
-  for (const [from, to] of pairs) {
-    const src = path.join(REPO, from);
-    const dst = path.join(KIT, to);
-    const files = fs.statSync(src).isDirectory()
-      ? fs.readdirSync(src).map((f) => [path.join(src, f), path.join(dst, f)])
-      : [[src, dst]];
-    if (fs.statSync(src).isDirectory()) {
-      assert.deepEqual(
-        fs
-          .readdirSync(dst)
-          .filter((f) => f.endsWith(".json") && f !== "biome.json")
-          .sort(),
-        fs.readdirSync(src).sort(),
-      );
-    }
-    for (const [a, b] of files) {
-      assert.ok(
-        fs.readFileSync(a).equals(fs.readFileSync(b)),
-        `${b} differs from ${a}`,
-      );
-    }
-  }
 });
 
 test("plan:PS-3a-9 --record sets record_dir instead of replay_dir", async () => {

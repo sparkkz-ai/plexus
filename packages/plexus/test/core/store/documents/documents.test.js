@@ -16,10 +16,7 @@ import {
 import { createTempFolders } from "../../../helpers/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const EXAMPLES = path.resolve(
-  __dirname,
-  "../../../../../../spec/data/examples",
-);
+const EXAMPLES = path.resolve(__dirname, "../../../fixtures/examples");
 
 /** @param {string} rel */
 function readExample(rel) {

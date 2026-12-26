@@ -1,4 +1,4 @@
-// The event stream (spec/api/http.md section 4; ux/README.md section 9):
+// The event stream (api/http.md section 4; ux/README.md section 9):
 // `GET /api/events` with `hello`, `change` and `reset` frames that carry only
 // the revision, replay after `Last-Event-ID`, and `: ping` on quiet. The
 // front end runs on 127.0.0.1 port 0 over a real state database; keep-alive

@@ -111,7 +111,7 @@ function canonicalSocketPath(socketPath, platform) {
 
 /**
  * The name of a session's peer key file, `<pid>.<sha256 of the canonical
- * socket path>.key` (spikes/SP-3/FINDINGS.md 4.2, 7.4).
+ * socket path>.key` (spike SP-3 4.2, 7.4).
  * @param {number} pid @param {string} socketPath
  * @param {NodeJS.Platform} [platform]
  */

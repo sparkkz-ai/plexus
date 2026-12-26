@@ -232,7 +232,7 @@ send_policy:
         require: [pushed_by_job]
 ```
 
-`*` stops at `/`; `**` does not. `require` limits a rule to branches the job owns: `plexus_worktree` holds when Plexus created the push's worktree for the action's job (a worktree made by hand does not count), and `pushed_by_job` when the same job has already pushed the branch (the PR's `head`) through the outbox. An action with no job, or a target without those fields, fails the condition and waits for you. Only your credential can change `plexus.yaml`. The data specification (`spec/data/config.md`, section 2) has the full rules.
+`*` stops at `/`; `**` does not. `require` limits a rule to branches the job owns: `plexus_worktree` holds when Plexus created the push's worktree for the action's job (a worktree made by hand does not count), and `pushed_by_job` when the same job has already pushed the branch (the PR's `head`) through the outbox. An action with no job, or a target without those fields, fails the condition and waits for you. Only your credential can change `plexus.yaml`. The exact shape is in `packages/plexus/src/core/schemas/defs/data/plexus-yaml.schema.json`.
 
 ## Inbox, cards and triage
 

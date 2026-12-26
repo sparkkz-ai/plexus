@@ -1,4 +1,4 @@
-// TR-3: tray notifications (spec/ux/tray.md section 7) against a fake
+// TR-3: tray notifications (ux/tray.md section 7) against a fake
 // notification host: which needs-you items notify, the text and click target
 // of each, once per item for 7 days, one notification per 10 seconds with
 // grouping, and the Sent and Applied notifications after a window action.

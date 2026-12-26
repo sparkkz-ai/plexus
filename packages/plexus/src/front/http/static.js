@@ -1,4 +1,4 @@
-// Static files for `GET /` and `GET /assets/<file>` (spec/api/http.md 1).
+// Static files for `GET /` and `GET /assets/<file>` (api/http.md 1).
 
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -45,7 +45,7 @@ function segments(rest) {
 
 /**
  * The package and file `GET /ext/<package>/<file>` names, or null when the
- * path names none (spec/api/http.md 1).
+ * path names none (api/http.md 1).
  * @param {string} pathname The URL path, still percent-encoded.
  * @returns {{ pkg: string, file: string } | null}
  */

@@ -1,4 +1,4 @@
-// TR-2: the tray's windows (spec/ux/tray.md sections 3 to 5 and 9) against
+// TR-2: the tray's windows (ux/tray.md sections 3 to 5 and 9) against
 // a fake Electron host and a fake server: how each window is created, the
 // headers the main process adds, the Content-Security-Policy, navigation and
 // window.open, and the menu items that open them. The renderer half runs in

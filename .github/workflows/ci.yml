@@ -36,8 +36,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
 
-  check-spec:
-    name: "check:spec"
+  check-docs:
+    name: "check:docs"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -47,9 +47,8 @@ jobs:
           node-version: '22.x'
           cache: 'npm'
       - run: npm ci
-      - run: npm run check:spec
       - run: npm run check:docs
-      - run: npm run check:coverage
+      - run: npm run check:changes
 
   unit:
     name: unit (${{ matrix.os }}, Node ${{ matrix.node-version }})
@@ -64,7 +63,7 @@ jobs:
     steps:
       # Pull requests schedule only Node 22.13.0 on Linux and Windows, and skip
       # the tests when the change is only Markdown or text files (the lint,
-      # check:spec, spec-frozen and dco jobs still run). Every push to main runs
+      # check:docs and dco jobs still run). Every push to main runs
       # five legs: macOS runs only Node 22.13.0, to reduce demand on scarce
       # macOS runners. A macOS leg cancelled with no steps and "The job was not
       # acquired by Runner of type hosted" never started: GitHub had no macOS
@@ -98,49 +97,6 @@ jobs:
         run: npm run typecheck
       - if: steps.gate.outputs.run == 'true'
         run: npm test
-      - if: steps.gate.outputs.run == 'true'
-        run: npm run check:spec
-
-  spec-frozen:
-    name: spec-frozen
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.x'
-          cache: 'npm'
-      - run: npm ci
-      - name: Check spec-frozen
-        env:
-          GITHUB_HEAD_REF: ${{ github.head_ref }}
-          GITHUB_BASE_REF: ${{ github.base_ref }}
-        run: node scripts/ci/spec-frozen.js
-
-  tests-frozen:
-    name: tests-frozen
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.x'
-          cache: 'npm'
-      - run: npm ci
-      - name: Check tests-frozen
-        env:
-          GITHUB_HEAD_REF: ${{ github.head_ref }}
-          GITHUB_BASE_REF: ${{ github.base_ref }}
-          GITHUB_PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        run: node scripts/ci/tests-frozen.js
 
   contract-kit:
     name: contract-kit
@@ -199,4 +155,3 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:ux
-      - run: node scripts/check-ux-coverage.js

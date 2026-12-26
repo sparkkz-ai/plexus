@@ -31,7 +31,7 @@ test("data:RANK-01 isValidRank validates rank strings", () => {
   assert.equal(isValidRank(123), false);
 });
 
-test("data:RANK-02 between matches table cases in spec/data/README.md 5.3", () => {
+test("data:RANK-02 between matches table cases in data/README.md 5.3", () => {
   assert.equal(between(null, null), "V");
   assert.equal(between("V", null), "k");
   assert.equal(between(null, "V"), "F");

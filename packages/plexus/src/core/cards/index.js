@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { compileCustomSchema, validate } from "../schemas/index.js";
 
 /**
- * Card models (`spec/ux/board.md` section 2; registry `$defs/CardModel`) and
+ * Card models (`ux/board.md` section 2; registry `$defs/CardModel`) and
  * board column placement (`board.md` sections 1.2 and 1.3). Pure functions:
  * callers pass the job documents and API views; nothing is read or written.
  *

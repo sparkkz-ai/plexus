@@ -57,23 +57,13 @@ test("plan:SK-3-02 workflow defines all required jobs", () => {
   const requiredJobKeys = [
     "lint",
     "typecheck",
-    "check-spec",
+    "check-docs",
     "unit",
-    "spec-frozen",
-    "tests-frozen",
     "contract-kit",
   ];
   for (const key of requiredJobKeys) {
     assert.ok(ci.jobs[key], `ci.jobs must define job '${key}'`);
   }
-
-  // check-spec must have name "check:spec" for status check matching
-  const checkSpecJob = ci.jobs["check-spec"];
-  assert.equal(
-    checkSpecJob.name,
-    "check:spec",
-    "check-spec job display name must be 'check:spec'",
-  );
 });
 
 test("plan:SK-3-03 workflow unit job matrix: pull requests run Node 22.13.0 on Linux and Windows, main runs five legs (Linux and Windows on both Node versions, macOS on 22.13.0), fail-fast false", () => {
@@ -152,74 +142,6 @@ test("plan:SK-3-05 workflow contains no expression interpolation in run blocks",
       }
     }
   }
-});
-
-test("plan:SK-3-06 workflow spec-frozen and tests-frozen gate configurations", () => {
-  const ci = loadCiWorkflow();
-
-  const specFrozen = ci.jobs["spec-frozen"];
-  assert.ok(specFrozen, "spec-frozen job must exist");
-  assert.equal(
-    specFrozen.if,
-    "github.event_name == 'pull_request'",
-    "spec-frozen job must run only on pull_request",
-  );
-  const sfSteps = specFrozen.steps || [];
-  const sfCheckout = sfSteps.find((s) =>
-    s.uses?.startsWith("actions/checkout"),
-  );
-  assert.ok(sfCheckout, "spec-frozen must use actions/checkout");
-  assert.equal(
-    sfCheckout.with?.["fetch-depth"],
-    0,
-    "spec-frozen checkout must specify fetch-depth: 0",
-  );
-  const sfRun = sfSteps.find((s) =>
-    s.run?.includes("scripts/ci/spec-frozen.js"),
-  );
-  assert.ok(sfRun, "spec-frozen must execute scripts/ci/spec-frozen.js");
-  assert.ok(
-    sfRun.env?.GITHUB_HEAD_REF,
-    "spec-frozen must pass GITHUB_HEAD_REF in env",
-  );
-  assert.ok(
-    sfRun.env?.GITHUB_BASE_REF,
-    "spec-frozen must pass GITHUB_BASE_REF in env",
-  );
-
-  const testsFrozen = ci.jobs["tests-frozen"];
-  assert.ok(testsFrozen, "tests-frozen job must exist");
-  assert.equal(
-    testsFrozen.if,
-    "github.event_name == 'pull_request'",
-    "tests-frozen job must run only on pull_request",
-  );
-  const tfSteps = testsFrozen.steps || [];
-  const tfCheckout = tfSteps.find((s) =>
-    s.uses?.startsWith("actions/checkout"),
-  );
-  assert.ok(tfCheckout, "tests-frozen must use actions/checkout");
-  assert.equal(
-    tfCheckout.with?.["fetch-depth"],
-    0,
-    "tests-frozen checkout must specify fetch-depth: 0",
-  );
-  const tfRun = tfSteps.find((s) =>
-    s.run?.includes("scripts/ci/tests-frozen.js"),
-  );
-  assert.ok(tfRun, "tests-frozen must execute scripts/ci/tests-frozen.js");
-  assert.ok(
-    tfRun.env?.GITHUB_HEAD_REF,
-    "tests-frozen must pass GITHUB_HEAD_REF in env",
-  );
-  assert.ok(
-    tfRun.env?.GITHUB_BASE_REF,
-    "tests-frozen must pass GITHUB_BASE_REF in env",
-  );
-  assert.ok(
-    tfRun.env?.GITHUB_PR_LABELS,
-    "tests-frozen must pass GITHUB_PR_LABELS in env",
-  );
 });
 
 test("plan:SK-3-07 workflow contract-kit job runs npm run test:contract", () => {

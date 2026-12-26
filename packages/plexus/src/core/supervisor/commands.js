@@ -6,7 +6,7 @@
 import { oauthSummary } from "../oauth/index.js";
 
 /**
- * A command failure with an API error code (`spec/api/README.md` 1.3).
+ * A command failure with an API error code (`api/README.md` 1.3).
  */
 export class PluginCommandError extends Error {
   /**

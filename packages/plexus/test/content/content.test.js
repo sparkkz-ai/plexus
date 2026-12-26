@@ -29,9 +29,7 @@ import { createTempFolders } from "../helpers/index.js";
 const run = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE = path.resolve(HERE, "..", "..");
-const REPO = path.resolve(PACKAGE, "..", "..");
-const SPEC = path.join(REPO, "spec");
-const SOURCE = path.join(SPEC, "instructions");
+const CHECK = path.join(HERE, "check-instructions.mjs");
 const CONTENT = path.join(PACKAGE, "content");
 const PLUGINS = path.join(PACKAGE, "plugins");
 
@@ -171,54 +169,6 @@ async function fragmentLayer(id) {
   };
 }
 
-test("plan:CT-1-parity every copied file equals its spec/instructions source byte for byte", async () => {
-  const core = (await files(path.join(SOURCE, "core"))).map((rel) => [
-    path.join(SOURCE, "core", ...rel.split("/")),
-    path.join(CONTENT, ...rel.split("/")),
-  ]);
-  assert.ok(core.length >= 21, "core files found");
-  /** @type {[string, string][]} */
-  const pairs = /** @type {[string, string][]} */ ([
-    ...core,
-    [
-      path.join(SOURCE, "evaluation.md"),
-      path.join(CONTENT, "eval", "evaluation.md"),
-    ],
-  ]);
-  for (const id of FIRST_PARTY) {
-    const src = path.join(SOURCE, "plugins", id, "fragments");
-    const names = await files(src);
-    assert.deepEqual(
-      await files(path.join(PLUGINS, id, "fragments")),
-      names,
-      `${id}/fragments holds exactly the spec's fragments`,
-    );
-    for (const name of names) {
-      pairs.push([
-        path.join(src, name),
-        path.join(PLUGINS, id, "fragments", name),
-      ]);
-    }
-  }
-  for (const [from, to] of pairs) {
-    const a = await fs.readFile(from);
-    const b = await fs.readFile(to);
-    assert.ok(
-      a.equals(b),
-      `${path.relative(REPO, to)} differs from ${path.relative(REPO, from)}`,
-    );
-  }
-  assert.deepEqual(
-    await files(CONTENT),
-    [
-      ...(await files(path.join(SOURCE, "core"))),
-      "eval/evaluation.md",
-      "plexus-extension.yaml",
-    ].sort(),
-    "content/ holds only the core files, the manifest and the evaluation set",
-  );
-});
-
 test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 and 2.4 give", async () => {
   const manifest = YAML.parse(
     await fs.readFile(path.join(CONTENT, "plexus-extension.yaml"), "utf8"),
@@ -260,11 +210,6 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
 test("plan:CT-1-check check-instructions.mjs passes on content/ and the plugin fragments", async (t) => {
   const { rootDir } = await createTempFolders(t);
   const unit = path.join(rootDir, "instructions");
-  await fs.mkdir(path.join(unit, "tools"), { recursive: true });
-  await fs.copyFile(
-    path.join(SOURCE, "tools", "check-instructions.mjs"),
-    path.join(unit, "tools", "check-instructions.mjs"),
-  );
   await copyTree(
     CONTENT,
     path.join(unit, "core"),
@@ -276,21 +221,13 @@ test("plan:CT-1-check check-instructions.mjs passes on content/ and the plugin f
       path.join(unit, "plugins", id, "fragments"),
     );
   }
-  const { stdout } = await run(process.execPath, [
-    path.join(unit, "tools", "check-instructions.mjs"),
-    SPEC,
-  ]);
+  const { stdout } = await run(process.execPath, [CHECK, unit]);
   assert.match(stdout, /instructions: ok/);
 });
 
 test("plan:CT-1-role-budget check-instructions.mjs fails when one role's start text is over 2,000 words", async (t) => {
   const { rootDir } = await createTempFolders(t);
   const unit = path.join(rootDir, "instructions");
-  await fs.mkdir(path.join(unit, "tools"), { recursive: true });
-  await fs.copyFile(
-    path.join(SOURCE, "tools", "check-instructions.mjs"),
-    path.join(unit, "tools", "check-instructions.mjs"),
-  );
   await copyTree(
     CONTENT,
     path.join(unit, "core"),
@@ -304,10 +241,7 @@ test("plan:CT-1-role-budget check-instructions.mjs fails when one role's start t
   }
   const role = path.join(unit, "core", "roles", "reviewer.md");
   await fs.appendFile(role, `\n${"word ".repeat(2000)}\n`);
-  const failed = await run(process.execPath, [
-    path.join(unit, "tools", "check-instructions.mjs"),
-    SPEC,
-  ]).then(
+  const failed = await run(process.execPath, [CHECK, unit]).then(
     () => null,
     (/** @type {{ code: number, stdout: string }} */ e) => e,
   );

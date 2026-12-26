@@ -1,7 +1,7 @@
 import { shortUlid } from "../ids/index.js";
 
 /**
- * The events catalogue of `spec/data/state.md` section 4: the event types,
+ * The events catalogue of `data/state.md` section 4: the event types,
  * their `data` fields, which renderers use them, and the rendered text.
  *
  * @typedef {object} EventInput

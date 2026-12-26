@@ -1,4 +1,4 @@
-// FU-25: `GET /ext/<package>/<file>` (spec/api/http.md section 1) serves a
+// FU-25: `GET /ext/<package>/<file>` (api/http.md section 1) serves a
 // file of an installed package through the `ext` option, with no credential.
 
 import assert from "node:assert/strict";

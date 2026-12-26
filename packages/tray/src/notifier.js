@@ -2,7 +2,7 @@
 // macOS the buttons are `Notification` `actions`. On Windows the notification
 // is a toast (`toastXml`) and every click arrives in
 // `Notification.handleActivation`, where `arguments` tells a button from a
-// click on the toast body (spikes/SP-6/FINDINGS.md).
+// click on the toast body (spike SP-6).
 
 /**
  * @typedef {object} Spec

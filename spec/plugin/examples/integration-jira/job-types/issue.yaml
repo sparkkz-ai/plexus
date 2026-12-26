@@ -1,5 +1,0 @@
-# Skeleton job type; schema owned by the data spec.
-type: issue
-title: Tracker issue
-primary_ref: {system: jira, kind: issue}
-sections: [Card, Summary, Where I am, Next steps, Decisions, Sessions, Log]

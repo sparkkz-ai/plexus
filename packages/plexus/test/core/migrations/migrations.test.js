@@ -1,6 +1,6 @@
 // OP-2: the start-up format check and migration runner (behaviour
 // migrations.md, data operations.md section 1). The format-2 step is the
-// worked example in spec/data/examples/migrations/.
+// worked example in test/fixtures/examples/migrations/.
 
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -30,7 +30,7 @@ import {
 import { openServerHarness } from "../server/harness.js";
 
 const EXAMPLES = fileURLToPath(
-  new URL("../../../../../spec/data/examples/", import.meta.url),
+  new URL("../../fixtures/examples/", import.meta.url),
 );
 const STEP_0002 = (
   await import(
