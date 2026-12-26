@@ -302,6 +302,43 @@ test("behaviour:JOB-13", OPTS, async (t) => {
   assert.equal(await h.w.status(), "");
 });
 
+test(
+  "behaviour:JOB-13 a decision right after a log entry keeps both in history.md",
+  OPTS,
+  async (t) => {
+    const h = await openJobsHarness(t);
+    const log = Array.from(
+      { length: 10 },
+      (_, i) =>
+        `- 2027-02-${String(i + 1).padStart(2, "0")} 10:00 note: n${i + 1}`,
+    );
+    const decisions = Array.from(
+      { length: 20 },
+      (_, i) => `- 2027-01-${String(i + 1).padStart(2, "0")} decision ${i + 1}`,
+    );
+    await h.put(
+      "jobs/hz/job.md",
+      cardText({ status: "active", title: "HZ", rank: "c" })
+        .replace("## Decisions\n", `## Decisions\n\n${decisions.join("\n")}\n`)
+        .replace(/## Log\n$/, `## Log\n\n${log.join("\n")}\n`),
+    );
+    await commitFixtures(h);
+    // The log entry's render is still queued when the decision is written.
+    await h.ok("job.log", { id: "hz", text: "Opened PR 413" });
+    await h.ok("job.decide", { id: "hz", text: "Pin the image." });
+    await h.w.fire();
+    const history = /** @type {string} */ (
+      await h.w.read("jobs/hz/history.md")
+    );
+    assert.equal(entriesOf(history, "Decisions")[0], "- 2027-01-01 decision 1");
+    assert.ok(
+      entriesOf(history, "Log").includes("- 2027-02-01 10:00 note: n1"),
+      history,
+    );
+    assert.equal(await h.w.status(), "");
+  },
+);
+
 test("behaviour:JOB-14", OPTS, async (t) => {
   const h = await openJobsHarness(t);
   const before = await h.w.read("jobs/node22/job.md");

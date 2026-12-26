@@ -31,6 +31,7 @@ import {
   readInstall,
 } from "./checks.js";
 import {
+  checkAgentCommand,
   checkAgentMcp,
   checkBackup,
   checkDelivery,
@@ -56,6 +57,8 @@ import {
  * @property {(id: string, method: string, params: Record<string, unknown>) => Promise<Record<string, any>>} [call]
  *   Calls a plugin, for `permissions`.
  * @property {string} [cacheDir] `<OS cache dir>/plexus`, for `permissions`.
+ * @property {() => string[]} [agentFileFailures] What could not be written
+ *   or installed for the agent runtime, for `plugin_state`.
  *
  * @typedef {object} DoctorOptions
  * @property {string} dataDir
@@ -158,7 +161,12 @@ const CHECKS = {
   config: ({ c, settingsError }) => checkConfig(c, settingsError),
   review_config: ({ c }) => checkReviewConfig(c),
   plugin_protocol: () => [],
-  plugin_state: () => [],
+  plugin_state: ({ c, live, o }) => [
+    ...(live?.agentFileFailures?.() ?? []).map((message) =>
+      finding("plugin_state", "error", message, "plexus restart"),
+    ),
+    ...checkAgentCommand(o.env ?? {}, c.platform),
+  ],
   secrets: ({ c }) => checkSecrets(c),
   permissions: ({ c, live }) =>
     live?.call
@@ -305,6 +313,8 @@ export function createOfflineDoctor(o) {
  *   server's database.
  * @param {{ nowMs(): number }} [o.clock]
  * @param {string} [o.cacheDir] `<OS cache dir>/plexus`.
+ * @param {() => string[]} [o.agentFileFailures] What the server could not
+ *   write or install for the agent runtime.
  * @param {() => string} [o.installedVersion] The installed package's
  *   version, read when a check runs: after an upgrade it is newer than the
  *   running server's (D17). Default: `package.json` on disk.
@@ -327,6 +337,7 @@ export function createDoctorCommands(o) {
         live: {
           findings: () => supervisor?.doctorFindings?.() ?? [],
           db: o.state?.db,
+          agentFileFailures: o.agentFileFailures,
           call: supervisor?.call
             ? (id, method, params) =>
                 /** @type {any} */ (supervisor).call(id, method, params)

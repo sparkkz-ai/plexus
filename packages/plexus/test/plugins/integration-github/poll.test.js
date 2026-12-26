@@ -80,6 +80,7 @@ function fakeCtx(routes) {
 async function started(routes, clock = createClock("2026-11-29T09:30:00Z")) {
   const { ctx, requests, stats } = fakeCtx({
     [`GET ${API}/user`]: { status: 200, body: { login: "octo-me" } },
+    [ASSIGNED_PRS]: found([]),
     ...routes,
   });
   const plugin = createPlugin({ now: () => clock.nowMs() });
@@ -93,7 +94,8 @@ async function started(routes, clock = createClock("2026-11-29T09:30:00Z")) {
 const search = (q) =>
   `GET ${API}/search/issues?q=${encodeURIComponent(`${q} ${SCOPE}`)}&sort=updated&order=desc&per_page=100`;
 const REVIEW = search("is:pr is:open review-requested:octo-me");
-const ASSIGNED = search("is:open assignee:octo-me");
+const ASSIGNED = search("is:issue is:open assignee:octo-me");
+const ASSIGNED_PRS = search("is:pr is:open assignee:octo-me");
 /** @param {string} cutoff */
 const AUTHOR = (cutoff) => search(`is:pr author:octo-me updated:>=${cutoff}`);
 /** @param {string} repo @param {number} n */
@@ -194,7 +196,7 @@ describe("IG-1b poll, first poll", () => {
         assigned: ["example-org/app#8"],
       },
     });
-    assert.deepEqual(requests, [REVIEW, ASSIGNED]);
+    assert.deepEqual(requests, [REVIEW, ASSIGNED, ASSIGNED_PRS]);
   });
 
   test("IG-1b poll with a null cursor makes no history request even for recent changes", async () => {
@@ -235,7 +237,7 @@ describe("IG-1b poll, first poll", () => {
       { system: "github", kind: "pr", id: "example-org/app#420" },
     ]);
     assert.equal(r.items.length, 1);
-    assert.deepEqual(requests, [REVIEW, ASSIGNED]);
+    assert.deepEqual(requests, [REVIEW, ASSIGNED, ASSIGNED_PRS]);
   });
 
   test("IG-1b poll uses the injected clock when GitHub sends no date", async () => {
@@ -260,7 +262,7 @@ describe("IG-1b poll, first poll", () => {
       const r = await plugin.poll({ config: CONFIG, cursor, jobs: [] }, ctx);
       assert.equal(r.ok, true);
       assert.equal(r.cursor, CURSOR);
-      assert.deepEqual(requests, [REVIEW, ASSIGNED]);
+      assert.deepEqual(requests, [REVIEW, ASSIGNED, ASSIGNED_PRS]);
     }
   });
 });
@@ -507,7 +509,12 @@ describe("IG-1b poll, later polls", () => {
     });
     assert.equal(requests.includes(timeline("example-org/app", 8)), false);
     assert.equal(requests.includes(timeline("example-org/app", 501)), false);
-    assert.deepEqual(requests.slice(0, 3), [REVIEW, ASSIGNED, AUTHOR(CUTOFF)]);
+    assert.deepEqual(requests.slice(0, 4), [
+      REVIEW,
+      ASSIGNED,
+      ASSIGNED_PRS,
+      AUTHOR(CUTOFF),
+    ]);
   });
 
   test("IG-1b poll keeps item keys stable across polls", async () => {
@@ -877,7 +884,12 @@ describe("IG-1b poll, complete set membership", () => {
     assert.deepEqual(r.sets.assigned, []);
     assert.equal(r.items.length, 150);
     assert.notEqual(r.more, true);
-    assert.deepEqual(requests, [REVIEW, pageOf(REVIEW, 2), ASSIGNED]);
+    assert.deepEqual(requests, [
+      REVIEW,
+      pageOf(REVIEW, 2),
+      ASSIGNED,
+      ASSIGNED_PRS,
+    ]);
   });
 
   test("IG-1b poll leaves out a set whose search reports incomplete_results", async () => {
@@ -1083,10 +1095,11 @@ describe("IG-1b poll, complete set membership", () => {
     );
   });
 
-  test("IG-1b poll gives invalid naming the search when GitHub rejects it with 422", async () => {
+  test("GH-POLL-422 a search GitHub rejects with 422 leaves out its set and keeps the other searches' items", async () => {
     const { plugin, ctx } = await started({
-      [REVIEW]: found([], DATE),
-      [ASSIGNED]: {
+      [REVIEW]: found([item("example-org/app", 7)], DATE),
+      [ASSIGNED]: found([item("example-org/app", 8, { pr: false })], DATE),
+      [ASSIGNED_PRS]: {
         status: 422,
         body: { message: "Validation Failed" },
       },
@@ -1095,9 +1108,44 @@ describe("IG-1b poll, complete set membership", () => {
       { config: CONFIG, cursor: null, jobs: [] },
       ctx,
     );
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(r.items.map((/** @type {any} */ i) => i.key).sort(), [
+      "example-org/app#7",
+      "example-org/app#8",
+    ]);
+    assert.deepEqual(r.sets, { review_requested: ["example-org/app#7"] });
+  });
+
+  test("GH-POLL-422 assigned issues and assigned pull requests make one set", async () => {
+    const { plugin, ctx } = await started({
+      [REVIEW]: found([], DATE),
+      [ASSIGNED]: found([item("example-org/app", 8, { pr: false })], DATE),
+      [ASSIGNED_PRS]: found([item("example-org/app", 9)], DATE),
+    });
+    const r = await plugin.poll(
+      { config: CONFIG, cursor: null, jobs: [] },
+      ctx,
+    );
+    assert.deepEqual([...r.sets.assigned].sort(), [
+      "example-org/app#8",
+      "example-org/app#9",
+    ]);
+  });
+
+  test("IG-1b poll gives invalid naming a search when GitHub rejects every one with 422", async () => {
+    const no = { status: 422, body: { message: "Validation Failed" } };
+    const { plugin, ctx } = await started({
+      [REVIEW]: no,
+      [ASSIGNED]: no,
+      [ASSIGNED_PRS]: no,
+    });
+    const r = await plugin.poll(
+      { config: CONFIG, cursor: null, jobs: [] },
+      ctx,
+    );
     assert.equal(r.ok, false);
     assert.equal(r.code, "invalid");
     assert.equal(r.field, "/config");
-    assert.match(r.reason, /assigned/);
+    assert.match(r.reason, /review_requested/);
   });
 });
