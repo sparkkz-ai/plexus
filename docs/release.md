@@ -16,6 +16,8 @@ The tray (`@sparkkz-ai/plexus-tray`) is private and is not published to npm. Tra
 2. For each of the three packages, configure a trusted publisher on npmjs.com: repository `sparkkz-ai/plexus`, workflow filename `release.yml`. Under Allowed actions, allow `npm publish` (new configurations allow only `npm stage publish` by default, and the workflow uses `npm publish`). Check the npm docs for trusted publishing for the exact steps.
 3. Trusted publishing needs npm 11.5.1 or later and Node 22.14 or later; the workflow installs a pinned npm 11 and uses Node 22.x.
 
+The workflow publishes from a staged copy (`node scripts/stage-packages.mjs <folder>`), never from `packages/` directly: Node does not run `.ts` files inside `node_modules`, so the script turns them into JavaScript, and it gives the test kit its copy of the schemas.
+
 Optional hardening: a GitHub Environment named `release` with a required reviewer (then add `environment: release` to the job and name it in each trusted publisher), and a tag ruleset limiting who can push `v*`.
 
 Uncertain, check before relying on it:

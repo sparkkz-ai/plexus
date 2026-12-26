@@ -6,12 +6,13 @@
     "packages/*"
   ],
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.18"
   },
   "scripts": {
     "lint": "biome check .",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test --test-timeout=300000 \"packages/*/test/**/*.test.js\"",
+    "typecheck": "tsc",
+    "posttypecheck": "tsc -p tsconfig.strict.json",
+    "test": "node --test --test-timeout=300000 \"packages/*/test/**/*.test.{js,ts}\"",
     "changelog": "node scripts/changelog.mjs",
     "update-local": "node scripts/update-local.mjs",
     "check:changes": "node scripts/changelog.mjs --check",

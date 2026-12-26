@@ -42,7 +42,7 @@ Other sessions' names and folders are printed as `<redacted>`.
 
 ## Prerequisites
 
-- Node 22.13 or later and git 2.40 or later.
+- Node 22.18 or later and git 2.40 or later.
 - A checkout of this repository with `npm ci` run in it.
 - Orca running, with the `orca` CLI on `PATH` (or give `--orca <path>`; on Windows `orca` may be an `.exe`, a `.cmd` or a shim, and a path with spaces is fine).
 - Run the script inside an Orca terminal, so `ORCA_TERMINAL_HANDLE` is set: that Orca terminal handle (for example `term_…`) is the worker's parent. Or give another Orca terminal handle with `--parent-handle`. `host-orca` refuses a spawn with no parent, and a value that is not an Orca terminal handle is refused by Orca.

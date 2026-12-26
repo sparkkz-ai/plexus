@@ -8,7 +8,7 @@ Do not report security vulnerabilities in issues or pull requests; follow [SECUR
 
 ## Setup
 
-You need Node.js 22.13 or later and git 2.40 or later.
+You need Node.js 22.18 or later and git 2.40 or later.
 
 ```sh
 git clone https://github.com/sparkkz-ai/plexus.git
@@ -25,7 +25,7 @@ All commands run unchanged in PowerShell, `cmd.exe`, bash and zsh.
 | Lint and format check | `npm run lint` |
 | Type check | `npm run typecheck` |
 | All unit and acceptance tests | `npm test` |
-| One test by name | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.js"` |
+| One test by name | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.{js,ts}"` |
 | Docs commands | `npm run check:docs` |
 | Validate changelog fragments | `npm run check:changes` |
 | Plugin contract kit | `npx plexus-plugin-testkit <plugin folder>` |
@@ -71,7 +71,7 @@ This adds a `Signed-off-by:` trailer certifying that you have the right to submi
 
 ## Code
 
-- JavaScript ES modules with JSDoc types; no build step. Match the surrounding code.
+- New files are TypeScript, which Node runs directly without a build step; older files are JavaScript with JSDoc types and convert when they change substantially.
 - No new runtime dependency. The runtime dependencies are `yaml`, `markdown-it`, `ajv` and `ajv-formats`, pinned exactly. A new dev dependency needs a reason in the pull request.
 - Windows-safe: paths through `node:path`; child processes with `execFile` or `spawn` and an argument array, never a shell string; bind to `127.0.0.1`; write LF line endings.
 - npm scripts use no shell operators or Unix-only commands; a multi-step check is a Node script run with `node`.

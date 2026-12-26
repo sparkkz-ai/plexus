@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import yaml from "yaml";
-import { npm, REPO_ROOT } from "./pack-smoke.js";
+import { packedFiles, REPO_ROOT } from "./pack-smoke.js";
 
 const WORKFLOW = path.join(REPO_ROOT, ".github", "workflows", "release.yml");
 const SCRIPT = path.join(REPO_ROOT, "scripts", "check-release-version.mjs");
@@ -102,6 +102,19 @@ test("plan:OS-5-14 the publishing job installs nothing, uses no cache and keeps 
   assert.equal(checkout.with["persist-credentials"], false);
 });
 
+test("the packages are staged as JavaScript before the first publish, and published from there", () => {
+  const { doc } = loadWorkflow();
+  const steps = Object.values(doc.jobs).flatMap((j) => j.steps);
+  const stage = steps.findIndex((s) =>
+    /stage-packages\.mjs \.tmp\/publish/.test(s.run ?? ""),
+  );
+  const first = steps.findIndex((s) => /npm publish/.test(s.run ?? ""));
+  assert.ok(stage >= 0 && stage < first);
+  for (const s of publishSteps(doc)) {
+    assert.match(s.run, /npm publish \.\/\.tmp\/publish\/packages\//);
+  }
+});
+
 test("plan:OS-5-6 version check runs before the first publish and the Release is created for tags only", () => {
   const { doc } = loadWorkflow();
   const steps = Object.values(doc.jobs).flatMap((j) => j.steps);
@@ -131,10 +144,7 @@ test("plan:OS-5-7 each publishable package has files, publishConfig and reposito
 
 test("plan:OS-5-8 npm pack --dry-run includes sources and no tests for the SDK and the test kit", () => {
   for (const [, dir] of PACKAGES.slice(0, 2)) {
-    const out = JSON.parse(
-      npm(["pack", "--dry-run", "--json"], path.join(REPO_ROOT, dir)),
-    );
-    const files = out[0].files.map((f) => f.path.replaceAll("\\", "/"));
+    const files = packedFiles(path.basename(dir));
     assert.ok(files.includes("package.json"));
     assert.ok(
       files.some((f) => f.startsWith("src/")),

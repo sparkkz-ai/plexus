@@ -29,7 +29,7 @@ Plexus is a local work assistant for people who run coding agents. Its purpose i
 | Install | `npm ci` |
 | Lint, types | `npm run lint`, `npm run typecheck` |
 | Unit tests | `npm test` |
-| One test by name | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.js"` |
+| One test by name | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.{js,ts}"` |
 | Dashboard tests in a browser | `npm run test:ux` |
 | Docs and changelog fragments | `npm run check:docs`, `npm run check:changes` |
 | Plugin contract kit | `npx plexus-plugin-testkit <plugin folder>` |
@@ -41,9 +41,10 @@ Plexus is a local work assistant for people who run coding agents. Its purpose i
 3. **A new command or argument** goes in `registry.json`, its handler and a test. Nothing else needs a copy.
 4. **Prefer less code.** Remove what a change makes unnecessary. No new runtime dependency without the owner's agreement.
 5. **Runs on Windows, macOS and Linux.** Paths through `node:path`. Child processes with `execFile` or `spawn` and an argument array, never a shell string. Close files and databases before renaming or deleting them. No shell operators in npm scripts. LF line endings.
-6. **Nothing private.** No employer names, hosts, ids, internal URLs or real tokens in code, tests, docs or commits. Use `example.com` and `example-org`.
-7. **Leave the live install alone.** Never touch a running server, its data or config folders or the tray unless the task says so. Try things on a scratch server with its own port, folders and in-memory secret store, started from a stripped environment ([how](docs/development.md#testing)). Stop only processes you started.
-8. **No outward actions** (push, pull request, comment) unless your task says so.
+6. **New files are TypeScript** (`.ts`, strict), and an old file converts when you change it substantially. Node runs them directly, so use only syntax it can erase (no enums, namespaces or parameter properties) and import with the `.ts` ending. Exceptions that stay `.js`: files the browser loads from `src/dashboard`, and package and plugin entry points.
+7. **Nothing private.** No employer names, hosts, ids, internal URLs or real tokens in code, tests, docs or commits. Use `example.com` and `example-org`.
+8. **Leave the live install alone.** Never touch a running server, its data or config folders or the tray unless the task says so. Try things on a scratch server with its own port, folders and in-memory secret store, started from a stripped environment ([how](docs/development.md#testing)). Stop only processes you started.
+9. **No outward actions** (push, pull request, comment) unless your task says so.
 
 ## Workflow
 

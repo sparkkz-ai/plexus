@@ -10,7 +10,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.18"
   },
   "bin": {
     "plexus": "./bin/plexus.js"

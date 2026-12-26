@@ -45,7 +45,7 @@ Other sessions' names and folders are printed as `<redacted>`.
 
 ## Prerequisites
 
-- Node 22.13 or later and git 2.40 or later.
+- Node 22.18 or later and git 2.40 or later.
 - A checkout of this repository with `npm ci` run in it.
 - Claude Code installed and logged in (`/login`). If you use `ANTHROPIC_API_KEY` instead, approve it in `/config` ("Use custom API key"); otherwise background sessions sit at "Not logged in" and step `ready` fails.
 - A stored Claude Code login (`/login`), not an environment variable. Plexus never gives a plugin a variable whose name starts with `CLAUDE`, and a session it starts gets only `HOME`, `PATH`, `LANG` and `TMPDIR`. If your shell has `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` and no stored login, the spawned session sits at "Not logged in" (state `blocked`) and step `ready` fails. Check with `claude auth status` after `env -u CLAUDE_CODE_OAUTH_TOKEN`.

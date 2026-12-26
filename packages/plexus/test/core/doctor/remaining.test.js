@@ -135,7 +135,7 @@ async function install(t) {
       configDir,
       env: {},
       platform: process.platform,
-      nodeVersion: "22.13.0",
+      nodeVersion: "22.18.0",
       secrets,
       now: () => NOW,
       ...over,

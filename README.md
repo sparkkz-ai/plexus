@@ -26,7 +26,7 @@ Plexus is designed for a developer working on a single machine with coding-agent
 
 ### Prerequisites
 
-- **Node.js:** `>= 22.13`
+- **Node.js:** `>= 22.18`
 - **Git:** `>= 2.40`
 
 ### Global install

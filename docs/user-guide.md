@@ -4,7 +4,7 @@ Plexus keeps your work as jobs, runs coding agents against them, and sends nothi
 
 ## Install and set up
 
-You need Node 22.13 or later and git.
+You need Node 22.18 or later and git.
 
 ```sh
 npm install -g @sparkkz-ai/plexus

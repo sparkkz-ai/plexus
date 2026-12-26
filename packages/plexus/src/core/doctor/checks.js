@@ -114,7 +114,7 @@ async function subFolders(dir) {
 const MIN_NODE = [22, 13, 0];
 
 /**
- * `node`: Node 22.13 or later (D18).
+ * `node`: Node 22.18 or later (D18).
  * @param {string} version
  * @returns {Finding[]}
  */
@@ -128,8 +128,8 @@ export function checkNode(version) {
         finding(
           "node",
           "error",
-          `Node ${plain} is older than 22.13`,
-          "Install Node 22.13 or later",
+          `Node ${plain} is older than 22.18`,
+          "Install Node 22.18 or later",
         ),
       ];
     }

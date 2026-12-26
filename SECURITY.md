@@ -6,7 +6,7 @@ Plexus is a local, single-user work assistant that coordinates coding agents thr
 
 | Version | Supported | Runtime requirement |
 |---|---|---|
-| `1.0.x` (and pre-1.0 development on `main`) | Yes | Node.js `>= 22.13` |
+| `1.0.x` (and pre-1.0 development on `main`) | Yes | Node.js `>= 22.18` |
 | `< 1.0.0` (once `1.0.0` is released) | No | — |
 
 Security fixes ship in the latest `1.0.x` release (and on `main` during pre-1.0 development). Run `plexus doctor` to verify your Node.js version, server state, configuration schemas, and runtime permission files.

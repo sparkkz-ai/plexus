@@ -123,7 +123,7 @@ async function install(t) {
       configDir,
       env: {},
       platform: process.platform,
-      nodeVersion: "22.13.0",
+      nodeVersion: "22.18.0",
       secrets,
       now: () => clock.nowMs(),
       ...over,
@@ -200,7 +200,7 @@ async function hashes(root) {
  * @param {string[]} argv
  * @param {string} [nodeVersion]
  */
-async function cli(f, argv, nodeVersion = "22.13.0") {
+async function cli(f, argv, nodeVersion = "22.18.0") {
   let stdout = "";
   let stderr = "";
   const env = { PLEXUS_DATA: f.dataDir, PLEXUS_CONFIG_DIR: f.configDir };
@@ -229,8 +229,8 @@ test("behaviour:DR-01 Node 20: one node error and exit 9", async (t) => {
     {
       check: "node",
       severity: "error",
-      message: "Node 20.11.1 is older than 22.13",
-      fix: "Install Node 22.13 or later",
+      message: "Node 20.11.1 is older than 22.18",
+      fix: "Install Node 22.18 or later",
     },
   ]);
 
@@ -389,9 +389,9 @@ test("plan:OP-3a-1 a clean install has no failing finding; only and strict", asy
   assert.equal(strict.ok, false);
 });
 
-test("plan:OP-3a-2 node: 22.13 or later passes", async (t) => {
+test("plan:OP-3a-2 node: 22.18 or later passes", async (t) => {
   const f = await install(t);
-  for (const v of ["22.13.0", "22.20.1", "23.0.0", "24.1.0"]) {
+  for (const v of ["22.18.0", "22.20.1", "23.0.0", "24.1.0"]) {
     assert.deepEqual(of(await f.run({ nodeVersion: v }), "node"), [], v);
   }
   for (const v of ["22.12.9", "18.19.0"]) {
@@ -630,7 +630,7 @@ test("plan:OP-3a-13 an invalid PLEXUS_CONFIG_DIR is a config finding, not a thro
     env: { PLEXUS_DATA: f.dataDir, PLEXUS_CONFIG_DIR: "relative/config" },
     platform: process.platform,
     home: f.rootDir,
-    nodeVersion: "22.13.0",
+    nodeVersion: "22.18.0",
     secrets: f.secrets,
   });
   const findings = await offline({ data: f.dataDir });

@@ -10,11 +10,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stagePackages } from "../../../../scripts/stage-packages.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, "../../../..");
 export const PACKAGE_DIR = path.join(REPO_ROOT, "packages", "plexus");
-const SDK_DIR = path.join(REPO_ROOT, "packages", "plugin-sdk");
 const NAME = "@sparkkz-ai/plexus";
 const TIMEOUT_MS = 180000;
 
@@ -70,12 +70,23 @@ function pack(dir, dest) {
 }
 
 /**
- * The files `npm pack` would put in the main package's tarball.
+ * The files a published package's tarball holds.
+ * @param {string} [name] Its folder under `packages/`.
  * @returns {string[]}
  */
-export function packedFiles() {
-  const out = JSON.parse(npm(["pack", "--dry-run", "--json"], PACKAGE_DIR));
-  return out[0].files.map((/** @type {{ path: string }} */ f) => f.path);
+export function packedFiles(name = "plexus") {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "px-stage-"));
+  try {
+    stagePackages(work);
+    const out = JSON.parse(
+      npm(["pack", "--dry-run", "--json"], path.join(work, "packages", name)),
+    );
+    return out[0].files.map((/** @type {{ path: string }} */ f) =>
+      f.path.replaceAll("\\", "/"),
+    );
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });
+  }
 }
 
 /**
@@ -84,8 +95,12 @@ export function packedFiles() {
  * @returns {{ sdk: string, main: string }} The tarball paths.
  */
 export function packBoth(dest) {
-  fs.mkdirSync(dest, { recursive: true });
-  return { sdk: pack(SDK_DIR, dest), main: pack(PACKAGE_DIR, dest) };
+  const staged = path.join(dest, "staged");
+  stagePackages(staged);
+  return {
+    sdk: pack(path.join(staged, "packages/plugin-sdk"), dest),
+    main: pack(path.join(staged, "packages/plexus"), dest),
+  };
 }
 
 /**

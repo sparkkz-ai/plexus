@@ -6,7 +6,7 @@ import {
   MAX_RANK_LENGTH,
   needsRebalance,
   rebalance,
-} from "../../../src/core/rank/index.js";
+} from "../../../src/core/rank/index.ts";
 
 test("data:RANK-01 isValidRank validates rank strings", () => {
   assert.equal(isValidRank("V"), true);

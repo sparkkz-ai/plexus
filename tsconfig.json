@@ -5,8 +5,10 @@
     "noEmit": true,
     "target": "ES2023",
     "module": "NodeNext",
-    "moduleResolution": "NodeNext"
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
   },
-  "include": ["packages/**/*.js", "scripts/**/*.js"],
+  "include": ["packages/**/*.js", "packages/**/*.ts", "scripts/**/*.js"],
   "exclude": ["node_modules"]
 }
