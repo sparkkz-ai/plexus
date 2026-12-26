@@ -17,6 +17,9 @@ const LOADING_AFTER_MS = 150;
  * @property {number} [skeletonRows]
  * @property {(error: ApiError) => (Node | string)[] | null} [failed] Draws
  *   an error itself (such as "Not found"); null for the default.
+ * @property {() => boolean} [hold] True while the user is editing in the
+ *   screen: a result that arrives then is not drawn, so it cannot wipe what
+ *   they typed. The screen fetches again when the edit ends.
  */
 
 /** @param {ScreenOptions} options */
@@ -91,7 +94,7 @@ export function createScreen(options) {
         }, LOADING_AFTER_MS);
     try {
       const reply = await options.load();
-      if (mine !== seq) return;
+      if (mine !== seq || (shown && options.hold?.())) return;
       // Redrawing the same result would only reset what the user is doing
       // in it, such as an open menu or half-typed text.
       if (reply.rev >= shownRev && JSON.stringify(reply.result) === drawn) {
@@ -100,7 +103,7 @@ export function createScreen(options) {
         apply(reply);
       }
     } catch (err) {
-      if (mine === seq) fail(err);
+      if (mine === seq && !(shown && options.hold?.())) fail(err);
     } finally {
       clearTimeout(timer);
     }

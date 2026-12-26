@@ -263,8 +263,15 @@ export function jobPopup(el, slug, ctx, failed) {
   const title = h("h2", { id: "px-popup-title" }, `job:${slug}`);
   const body = h("div", { class: "px-card" });
   el.append(title, body);
-  /** @type {Set<string>} */
-  const editing = new Set();
+  /** Whether an edit is open or a label is half typed: no redraw then. */
+  const editing = () =>
+    body.querySelector("[data-px-edit]") !== null || unsaved();
+  /** Whether closing the popup would lose typed text. */
+  const unsaved = () =>
+    [...body.querySelectorAll("[data-px-edit], [data-px-draft]")].some((el) => {
+      const field = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (el);
+      return field.value !== field.defaultValue;
+    });
   /** @type {string[]} */
   let knownTypes = [];
   /** A project's popup refreshes its tracker items once, when it opens. */
@@ -829,18 +836,26 @@ export function jobPopup(el, slug, ctx, failed) {
     show();
 
     const edit = () => {
-      editing.add(s.name);
       expand(content);
       const line = s.edit === "line";
       const box = /** @type {HTMLTextAreaElement | HTMLInputElement} */ (
         line
-          ? h("input", { type: "text", "aria-label": s.name })
-          : h("textarea", { rows: "8", "aria-label": s.name })
+          ? h("input", {
+              type: "text",
+              "aria-label": s.name,
+              "data-px-edit": "",
+            })
+          : h("textarea", {
+              rows: "8",
+              "aria-label": s.name,
+              "data-px-edit": "",
+            })
       );
-      box.value = s.text;
+      box.defaultValue = s.text;
       const done = () => {
-        editing.delete(s.name);
         show();
+        // Changes that arrived during the edit were not drawn.
+        refetch();
       };
       const save = async () => {
         const out = await saveEdit(
@@ -864,10 +879,8 @@ export function jobPopup(el, slug, ctx, failed) {
           report,
         );
         if (out.status === "failed") return;
-        editing.delete(s.name);
         if (out.status === "saved") s.text = box.value.trim();
         done();
-        refetch();
       };
       box.addEventListener("keydown", (e) => {
         const k = /** @type {KeyboardEvent} */ (e);
@@ -890,8 +903,19 @@ export function jobPopup(el, slug, ctx, failed) {
 
     const decide = () => {
       expand(content);
+      const open = /** @type {HTMLElement | null} */ (
+        content.querySelector("[data-px-edit]")
+      );
+      if (open) {
+        open.focus();
+        return;
+      }
       const input = /** @type {HTMLInputElement} */ (
-        h("input", { type: "text", "aria-label": "Decision" })
+        h("input", {
+          type: "text",
+          "aria-label": "Decision",
+          "data-px-edit": "",
+        })
       );
       const add = async () => {
         if (!input.value.trim()) return;
@@ -899,19 +923,23 @@ export function jobPopup(el, slug, ctx, failed) {
           id: job.id,
           text: input.value.trim(),
         });
-        if (ok !== undefined) refetch();
+        if (ok !== undefined) done();
       };
       input.addEventListener("keydown", (e) => {
         if (/** @type {KeyboardEvent} */ (e).key === "Enter") void add();
       });
-      content.append(
-        h(
-          "div",
-          { class: "px-field" },
-          input,
-          h("button", { type: "button", onclick: () => void add() }, "Add"),
-        ),
+      const form = h(
+        "div",
+        { class: "px-field" },
+        input,
+        h("button", { type: "button", onclick: () => void add() }, "Add"),
+        h("button", { type: "button", onclick: () => done() }, "Cancel"),
       );
+      const done = () => {
+        form.remove();
+        refetch();
+      };
+      content.append(form);
       input.focus();
     };
 
@@ -1033,12 +1061,20 @@ export function jobPopup(el, slug, ctx, failed) {
   function charter(job) {
     if (job.charter === null || job.charter === undefined) return null;
     const content = h("div", {}, markdown(job.charter));
+    const done = () => {
+      content.replaceChildren(markdown(job.charter));
+      refetch();
+    };
     const edit = () => {
       expand(content);
       const box = /** @type {HTMLTextAreaElement} */ (
-        h("textarea", { rows: "8", "aria-label": "Charter" })
+        h("textarea", {
+          rows: "8",
+          "aria-label": "Charter",
+          "data-px-edit": "",
+        })
       );
-      box.value = job.charter;
+      box.defaultValue = job.charter;
       const save = async () => {
         const out = await saveEdit(
           {
@@ -1055,7 +1091,9 @@ export function jobPopup(el, slug, ctx, failed) {
           },
           report,
         );
-        if (out.status !== "failed") refetch();
+        if (out.status === "failed") return;
+        if (out.status === "saved") job.charter = box.value;
+        done();
       };
       box.addEventListener("keydown", (e) => {
         const k = /** @type {KeyboardEvent} */ (e);
@@ -1070,6 +1108,7 @@ export function jobPopup(el, slug, ctx, failed) {
           "div",
           { class: "px-actions" },
           h("button", { type: "button", onclick: () => void save() }, "Save"),
+          h("button", { type: "button", onclick: done }, "Cancel"),
         ),
       );
       box.focus();
@@ -1310,13 +1349,32 @@ export function jobPopup(el, slug, ctx, failed) {
   /** @param {any} job @param {any[]} reminders */
   function remindersPart(job, reminders) {
     const form = h("div", { class: "px-field" });
+    const done = () => {
+      form.replaceChildren();
+      refetch();
+    };
     const add = () => {
       expand(form);
+      const open = /** @type {HTMLElement | null} */ (
+        form.querySelector("[data-px-edit]")
+      );
+      if (open) {
+        open.focus();
+        return;
+      }
       const at = /** @type {HTMLInputElement} */ (
-        h("input", { type: "datetime-local", "aria-label": "When" })
+        h("input", {
+          type: "datetime-local",
+          "aria-label": "When",
+          "data-px-edit": "",
+        })
       );
       const text = /** @type {HTMLInputElement} */ (
-        h("input", { type: "text", "aria-label": "Reminder" })
+        h("input", {
+          type: "text",
+          "aria-label": "Reminder",
+          "data-px-edit": "",
+        })
       );
       const save = async () => {
         if (!at.value || !text.value.trim()) return;
@@ -1325,12 +1383,13 @@ export function jobPopup(el, slug, ctx, failed) {
           at: wholeSeconds(new Date(at.value)),
           text: text.value.trim(),
         });
-        if (ok !== undefined) refetch();
+        if (ok !== undefined) done();
       };
       form.replaceChildren(
         at,
         text,
         h("button", { type: "button", onclick: () => void save() }, "Add"),
+        h("button", { type: "button", onclick: done }, "Cancel"),
       );
       at.focus();
     };
@@ -1497,6 +1556,7 @@ export function jobPopup(el, slug, ctx, failed) {
     container: body,
     load,
     failed,
+    hold: editing,
     render: ({ job, refs, outbox, reminders, pending }) => {
       rememberUrls(refs);
       jobType = String(job.type);
@@ -1528,18 +1588,14 @@ export function jobPopup(el, slug, ctx, failed) {
     },
   });
   void screen.refetch();
-  const offRenderers = onRenderers(() => {
-    if (editing.size === 0) refetch();
-  });
+  const offRenderers = onRenderers(refetch);
 
   return {
     unmount: offRenderers,
-    refetch: () => {
-      if (editing.size === 0) refetch();
-    },
+    unsaved,
+    refetch,
     events(events) {
       if (
-        editing.size === 0 &&
         events.some(
           (e) =>
             e.job === slug &&

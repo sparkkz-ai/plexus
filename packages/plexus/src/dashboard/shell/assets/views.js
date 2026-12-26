@@ -35,6 +35,8 @@ export { boardView } from "./board.js";
  * @property {(events: { type: string, job: string | null, id: string }[]) => void} [events]
  *   The events of a `change` frame.
  * @property {() => void} [unmount]
+ * @property {() => boolean} [unsaved] Whether it holds typed text that
+ *   closing it would lose.
  *
  * @typedef {object} View
  * @property {string} title

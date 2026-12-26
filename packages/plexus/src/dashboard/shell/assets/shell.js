@@ -7,6 +7,7 @@ import { mountAnnouncer } from "./announce.js";
 import * as api from "./api.js";
 import { approvalView } from "./approval.js";
 import { attentionView } from "./attention.js";
+import { confirmDialog } from "./board/labels.js";
 import { createChat } from "./chat/chat.js";
 import { cmdView } from "./cmd.js";
 import { saveEdit as saveWithConflicts } from "./conflict.js";
@@ -322,6 +323,19 @@ function mountMain(route, hash) {
   document.title = `${view.title} · Plexus`;
 }
 
+/** Closes the popup for the user, asking first when typed text would be lost. */
+async function leaveOverlay() {
+  const leaving = overlay;
+  if (!leaving) return;
+  if (
+    leaving.mounted.unsaved?.() &&
+    !(await confirmDialog("Discard what you typed?", "Discard"))
+  ) {
+    return;
+  }
+  if (overlay === leaving) location.hash = mainHash;
+}
+
 function closeOverlay() {
   if (!overlay) return;
   const { opener } = overlay;
@@ -353,9 +367,7 @@ function openOverlay(view, route) {
         type: "button",
         class: "px-close",
         "aria-label": "Close",
-        onclick: () => {
-          location.hash = mainHash;
-        },
+        onclick: () => void leaveOverlay(),
       },
       "×",
     ),
@@ -366,7 +378,7 @@ function openOverlay(view, route) {
     {
       class: "px-overlay",
       onclick: (/** @type {MouseEvent} */ e) => {
-        if (e.target === el) location.hash = mainHash;
+        if (e.target === el) void leaveOverlay();
       },
     },
     dialog,
@@ -492,7 +504,7 @@ function boot() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (closeTop()) return;
-      if (overlay) location.hash = mainHash;
+      if (overlay) void leaveOverlay();
       else if (panel.isOpen()) panel.toggle(false);
       return;
     }
