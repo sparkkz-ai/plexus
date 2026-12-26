@@ -92,7 +92,7 @@ const short = (sha) => sha.slice(0, 7);
 /**
  * @typedef {object} Deps
  * @property {(args: string[]) => Promise<{ code: number, stdout: string }>} git git in the app worktree
- * @property {(file: string, args: string[], cwd?: string) => Promise<void>} exec runs a program; rejects on failure
+ * @property {(file: string, args: string[], cwd?: string) => Promise<string>} exec runs a program and returns its stdout; rejects on failure
  * @property {(file: string) => string | null} readFile text, or null when absent
  * @property {(file: string, text: string) => void} writeFile creates parent folders
  * @property {(file: string) => boolean} exists
@@ -125,7 +125,7 @@ export async function updateLocal(opts, d) {
   /** @param {string} cmd @param {string[]} args @param {string} [cwd] */
   const run = async (cmd, args, cwd) => {
     say(`run ${[cmd, ...args].join(" ")}${cwd ? ` (in ${cwd})` : ""}`);
-    if (!dryRun) await d.exec(cmd, args, cwd);
+    return dryRun ? "" : d.exec(cmd, args, cwd);
   };
 
   // Preconditions.
@@ -270,11 +270,17 @@ export async function updateLocal(opts, d) {
   if (opts.noRestart) {
     server = "server not restarted (--no-restart)";
   } else if (moved) {
-    await run(d.nodePath, [
+    const out = await run(d.nodePath, [
       path.join(appDir, "packages", "plexus", "bin", "plexus.js"),
       "restart",
     ]);
-    server = dryRun ? "server would be restarted" : "server restarted";
+    // Restarting is the user's to approve: without their credential the
+    // command prints a dashboard link and restarts nothing.
+    const link = /https?:\/\/\S+#\/cmd\/server\.restart/.exec(out)?.[0];
+    if (dryRun) server = "server would be restarted";
+    else if (link)
+      server = `server still runs the old code, restart it: ${link}`;
+    else server = "server restarted";
   }
 
   // 5. The summary.
@@ -327,10 +333,11 @@ function realDeps(appDir) {
       }
     },
     exec: async (file, args, cwd) => {
-      await execFileAsync(file, args, {
+      const r = await execFileAsync(file, args, {
         cwd,
         maxBuffer: 64 * 1024 * 1024,
       });
+      return r.stdout;
     },
     readFile: (file) => {
       try {
