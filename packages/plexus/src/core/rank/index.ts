@@ -4,11 +4,8 @@ const D = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 /**
  * Validates a rank string: non-empty string over 0-9A-Za-z, <= 64 chars, never ending in '0'.
- *
- * @param {unknown} rank
- * @returns {boolean}
  */
-export function isValidRank(rank) {
+export function isValidRank(rank: unknown): rank is string {
   if (typeof rank !== "string") return false;
   if (rank.length < 1 || rank.length > MAX_RANK_LENGTH) return false;
   return /^[0-9A-Za-z]*[1-9A-Za-z]$/.test(rank);
@@ -16,11 +13,8 @@ export function isValidRank(rank) {
 
 /**
  * Checks whether a rank key needs rebalancing (exceeded MAX_RANK_LENGTH).
- *
- * @param {string} rank
- * @returns {boolean}
  */
-export function needsRebalance(rank) {
+export function needsRebalance(rank: string): boolean {
   if (typeof rank !== "string") return false;
   return rank.length > MAX_RANK_LENGTH;
 }
@@ -28,12 +22,8 @@ export function needsRebalance(rank) {
 /**
  * Returns a key strictly between a and b in 0-9A-Za-z ASCII ordering.
  * a null means the start, b null the end.
- *
- * @param {string | null} a
- * @param {string | null} b
- * @returns {string}
  */
-export function between(a, b) {
+export function between(a: string | null, b: string | null): string {
   if (a !== null && !isValidRank(a)) {
     throw new Error(`Invalid lower rank 'a': "${a}"`);
   }
@@ -65,11 +55,8 @@ export function between(a, b) {
 /**
  * Rebalances rank keys for n items.
  * Generates L-digit base-62 keys with trailing '0' digits removed.
- *
- * @param {number} n
- * @returns {string[]}
  */
-export function rebalance(n) {
+export function rebalance(n: number): string[] {
   if (n <= 0) return [];
   const L = 1 + Math.ceil(Math.log(n + 1) / Math.log(62));
   const big = 62n ** BigInt(L);

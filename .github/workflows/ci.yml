@@ -55,16 +55,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node-version":"22.13.0"},{"os":"windows-latest","node-version":"22.13.0"}]' || '[{"os":"ubuntu-latest","node-version":"22.13.0"},{"os":"ubuntu-latest","node-version":"22.x"},{"os":"macos-latest","node-version":"22.13.0"},{"os":"windows-latest","node-version":"22.13.0"},{"os":"windows-latest","node-version":"22.x"}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node-version":"22.18.0"},{"os":"windows-latest","node-version":"22.18.0"}]' || '[{"os":"ubuntu-latest","node-version":"22.18.0"},{"os":"ubuntu-latest","node-version":"22.x"},{"os":"macos-latest","node-version":"22.18.0"},{"os":"windows-latest","node-version":"22.18.0"},{"os":"windows-latest","node-version":"22.x"}]') }}
     runs-on: ${{ matrix.os }}
     # Windows runs the tests in 10 to 15 minutes (no single slow test; about
     # 1,600 tests, many spawning processes), so 15 cancelled slow runs.
     timeout-minutes: 30
     steps:
-      # Pull requests schedule only Node 22.13.0 on Linux and Windows, and skip
+      # Pull requests schedule only Node 22.18.0 on Linux and Windows, and skip
       # the tests when the change is only Markdown or text files (the lint,
       # check:docs and dco jobs still run). Every push to main runs
-      # five legs: macOS runs only Node 22.13.0, to reduce demand on scarce
+      # five legs: macOS runs only Node 22.18.0, to reduce demand on scarce
       # macOS runners. A macOS leg cancelled with no steps and "The job was not
       # acquired by Runner of type hosted" never started: GitHub had no macOS
       # arm64 runner free. timeout-minutes cannot limit that wait; rerun it.

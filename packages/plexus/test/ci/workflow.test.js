@@ -66,7 +66,7 @@ test("plan:SK-3-02 workflow defines all required jobs", () => {
   }
 });
 
-test("plan:SK-3-03 workflow unit job matrix: pull requests run Node 22.13.0 on Linux and Windows, main runs five legs (Linux and Windows on both Node versions, macOS on 22.13.0), fail-fast false", () => {
+test("plan:SK-3-03 workflow unit job matrix: pull requests run Node 22.18.0 on Linux and Windows, main runs five legs (Linux and Windows on both Node versions, macOS on 22.18.0), fail-fast false", () => {
   const ci = loadCiWorkflow();
   const unit = ci.jobs.unit;
   assert.ok(unit, "unit job must exist");
@@ -95,13 +95,13 @@ test("plan:SK-3-03 workflow unit job matrix: pull requests run Node 22.13.0 on L
   const keys = (legs) => legs.map((l) => `${l.os}|${l["node-version"]}`).sort();
 
   assert.deepEqual(keys(pull), [
-    "ubuntu-latest|22.13.0",
-    "windows-latest|22.13.0",
+    "ubuntu-latest|22.18.0",
+    "windows-latest|22.18.0",
   ]);
   const expectedMain = [];
   for (const os of ["ubuntu-latest", "macos-latest", "windows-latest"]) {
-    for (const node of ["22.13.0", "22.x"]) {
-      // macOS runs only Node 22.13.0, to reduce demand on scarce runners.
+    for (const node of ["22.18.0", "22.x"]) {
+      // macOS runs only Node 22.18.0, to reduce demand on scarce runners.
       if (os === "macos-latest" && node === "22.x") continue;
       expectedMain.push(`${os}|${node}`);
     }

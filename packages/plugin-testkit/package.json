@@ -9,11 +9,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22.13"
-  },
-  "scripts": {
-    "prepack": "node scripts/copy-schemas.js",
-    "postpack": "node scripts/copy-schemas.js --clean"
+    "node": ">=22.18"
   },
   "bin": {
     "plexus-plugin-testkit": "./bin/plexus-plugin-testkit.js"

@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { toJavaScript } from "../../../scripts/stage-packages.mjs";
 import constants from "./constants.cjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -88,6 +89,9 @@ export function stageApp({ root, out }) {
     out,
     new Set(),
   );
+  toJavaScript(path.join(out, "packages"));
+  const sdk = path.join(out, "node_modules", "plexus-plugin-sdk");
+  if (fs.existsSync(sdk)) toJavaScript(sdk);
   fs.writeFileSync(
     path.join(out, "package.json"),
     `${JSON.stringify(

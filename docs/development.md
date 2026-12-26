@@ -56,7 +56,7 @@ Why two checkouts of one repository: the dev checkout and its worktrees change a
 | Task | Command |
 |---|---|
 | Everything unit and acceptance | `npm test` |
-| One test by id | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.js"` |
+| One test by id | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.{js,ts}"` |
 | Dashboard in a real browser | `npm run test:ux` |
 | Commands named in the docs, changelog fragments | `npm run check:docs`, `npm run check:changes` |
 | Lint and types | `npm run lint`, `npm run typecheck` |

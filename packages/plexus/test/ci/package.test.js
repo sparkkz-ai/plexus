@@ -19,7 +19,7 @@ test("plan:PK-5-1 package.json names the package, the command, Node and publishi
   const p = pkg();
   assert.equal(p.name, "@sparkkz-ai/plexus");
   assert.deepEqual(p.bin, { plexus: "./bin/plexus.js" });
-  assert.deepEqual(p.engines, { node: ">=22.13" });
+  assert.deepEqual(p.engines, { node: ">=22.18" });
   assert.deepEqual(p.publishConfig, { access: "public", provenance: true });
   assert.equal(
     p.repository?.url,
@@ -66,6 +66,11 @@ test("plan:PK-5-2 the tarball holds the command, the core, content, migrations a
       );
     }
   }
+  assert.deepEqual(
+    files.filter((f) => f.endsWith(".ts")),
+    [],
+    "Node does not run .ts files inside node_modules",
+  );
   const tests = files.filter(
     (f) => f.startsWith("test/") || f.includes("/test/"),
   );

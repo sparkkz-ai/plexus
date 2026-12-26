@@ -16,8 +16,8 @@ const addFormats =
     ? addFormatsModule
     : addFormatsModule.default;
 
-// The published kit holds its own copy (scripts/copy-schemas.js, run by
-// `npm pack`); in the repository the kit reads the main package's files.
+// The published kit holds its own copy (scripts/stage-packages.mjs); in the
+// repository the kit reads the main package's files.
 const BUNDLED = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "schemas",

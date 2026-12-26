@@ -1,6 +1,6 @@
 // Placing a job in the one rank order of all live jobs (data README 5.3).
 
-import { between, MAX_RANK_LENGTH, rebalance } from "../rank/index.js";
+import { between, MAX_RANK_LENGTH, rebalance } from "../rank/index.ts";
 
 /**
  * @typedef {{ id: string, rank: string }} Ranked
