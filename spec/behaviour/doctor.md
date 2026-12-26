@@ -29,7 +29,7 @@ Exit code (API `cli.md` section 5): 0 when no finding fails; 9 when any `error`,
 | `config` | no | Data rules (`plexus.yaml`, effective settings with their layer, plugin config, keys of plugins not installed) | error or warn | `Edit <file>: <key>` |
 | `review_config` | no | A `review` mode without a reviewer, or a reviewer missing from `reviewers` | error | `Edit <config>/plexus.yaml: send_policy.<outlet>.reviewer` |
 | `plugin_protocol` | yes | A plugin `disabled` with `protocol_mismatch` or `identity_mismatch` | error | `Update plugin <id>` |
-| `plugin_state` | yes | A plugin `failed` or `disabled` after crashes | error | `plexus plugin enable <id>` or `plexus plugin restart <id>` |
+| `plugin_state` | yes | A plugin `failed` or `disabled` after crashes (error); the agent runtime's skills or permission files could not be written or installed (error); no `plexus` command on the server's PATH, which agents run by name (warn) | error or warn | `plexus plugin enable <id>` or `plexus plugin restart <id>`; `plexus restart`; `Install the plexus command globally, then run plexus restart` |
 | `secrets` | no | A declared secret has no value; the agent file token is missing or not owner-only; the user token is missing | error | `plexus secret set <name>`, `plexus restart`, `plexus init` |
 | `permissions` | no | A runtime permission file is missing or differs from what the runtime plugin would write now | warn | `plexus restart` |
 | `agent_mcp` | no | A read grant in `agent_mcp` with no write list and no `allow`, so not applied (error); with the server running, a granted server the runtime plugin finds in neither its user nor its plugin MCP files (warn); each `access: write` grant, and each read grant without `allow` (info) | error, warn or info | `Edit <config>/plexus.yaml: agent_mcp.<role>.<server>.deny or agent_mcp.<role>.<server>.allow`; for an unknown server, `Edit <config>/plexus.yaml: agent_mcp.<role>.<server>` |
@@ -63,3 +63,5 @@ DR-09. Given a missing declared secret, then `secrets` names it and no secret va
 DR-10. Given `--json`, then the output validates against the registry's `Finding` schema.
 DR-11. Given `send_policy.github.mode: review` with no reviewer, then `review_config` is an error.
 DR-12. Given `agent_mcp.worker.glean: {access: read}` and no package that denies a `glean` tool, then `agent_mcp` is an error naming `agent_mcp.worker.glean`, and the worker's permission files deny `glean`.
+DR-13. Given a runtime plugin that refuses `installSkills`, then `plugin_state` is an error naming the plugin and the reason.
+DR-14. Given no `plexus` command on the server's PATH, then `plugin_state` warns.

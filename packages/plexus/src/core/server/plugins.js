@@ -111,7 +111,8 @@ export function runAfter(table, names, after) {
  * Writes the runtime's permission files for every profile (each role and
  * `worker-yolo`), and installs the
  * resolved skills when they differ from the last install (hash in
- * `plugin_state` key `core.skills`). Never throws: each failure is logged.
+ * `plugin_state` key `core.skills`). Never throws: each failure is logged
+ * and returned, for doctor `plugin_state`.
  * @param {object} o
  * @param {string} o.dataDir
  * @param {string} o.runtime The runtime plugin id.
@@ -120,8 +121,16 @@ export function runAfter(table, names, after) {
  * @param {(a: { runtime: string, role: string, profile?: string }) => Promise<unknown>} o.permissionsFor
  * @param {{ name: string, text: string }[]} o.skills The resolved skills.
  * @param {(message: string, error: unknown) => void} o.log
+ * @returns {Promise<string[]>} One message per failure.
  */
 export async function syncAgentFiles(o) {
+  /** @type {string[]} */
+  const failures = [];
+  const fail = (/** @type {string} */ what, /** @type {unknown} */ err) => {
+    const message = `${o.runtime}: ${what} failed: ${errorText(err)}`;
+    failures.push(message);
+    o.log(message, err);
+  };
   for (const profile of PROFILES) {
     try {
       await o.permissionsFor({
@@ -130,22 +139,15 @@ export async function syncAgentFiles(o) {
         profile,
       });
     } catch (err) {
-      log(o, `writing the ${profile} permission files`, err);
+      fail(`writing the ${profile} permission files`, err);
     }
   }
   try {
     await installSkills(o);
   } catch (err) {
-    log(o, "installing skills", err);
+    fail("installing skills", err);
   }
-}
-
-/**
- * @param {{ runtime: string, log: (message: string, error: unknown) => void }} o
- * @param {string} what @param {unknown} err
- */
-function log(o, what, err) {
-  o.log(`${o.runtime}: ${what} failed: ${errorText(err)}`, err);
+  return failures;
 }
 
 /** @param {Parameters<typeof syncAgentFiles>[0]} o */
