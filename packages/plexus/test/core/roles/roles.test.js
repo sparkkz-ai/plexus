@@ -80,45 +80,6 @@ async function team(h) {
 }
 
 test(
-  "behaviour:RL-02 a reviewer credential is refused job.setSection, outbox.draft and session.start",
-  OPTS,
-  async (t) => {
-    const h = await openRolesHarness(t);
-    const r = h.reviewerSession((await h.draft()).id);
-    refused(
-      await h.call(
-        "job.setSection",
-        { id: "node22", section: "Notes", content: "x" },
-        r.token,
-      ),
-      "forbidden",
-    );
-    refused(
-      await h.call(
-        "outbox.draft",
-        {
-          integration: "github",
-          action: "comment",
-          target: { repo: "example-org/app", number: 412 },
-          content: "x",
-          summary: "x",
-        },
-        r.token,
-      ),
-      "forbidden",
-    );
-    refused(
-      await h.call(
-        "session.start",
-        { role: "worker", job: "node22", run: "1" },
-        r.token,
-      ),
-      "forbidden",
-    );
-  },
-);
-
-test(
   "behaviour:RL-05 an orchestrator that lost the lease is refused outbox.approveFromChat",
   OPTS,
   async (t) => {

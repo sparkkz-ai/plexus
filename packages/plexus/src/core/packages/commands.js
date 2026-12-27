@@ -26,13 +26,7 @@ import {
 
 /** Package id (plugin README 1). */
 const PACKAGE_ID = /^[a-z0-9][a-z0-9-]{1,62}$/;
-const ROLES = [
-  "orchestrator",
-  "job_orchestrator",
-  "worker",
-  "poll",
-  "reviewer",
-];
+const ROLES = ["orchestrator", "job_orchestrator", "worker", "poll"];
 /** Private to this module; cannot collide with a package id. */
 const STAGING = ".staging";
 

@@ -1,6 +1,5 @@
 // The policy commands (api `commands/policy.md`): `policy.show` and
-// `policy.set` over `send_policy` and `reviewers` in plexus.yaml (data
-// `config.md` section 2).
+// `policy.set` over `send_policy` in plexus.yaml.
 
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -8,9 +7,9 @@ import YAML from "yaml";
 import {
   applyPlexusDefaults,
   autoWhenProblems,
-  REVIEWER_TIER_DEFAULT,
   sendPolicyFor,
 } from "../config/index.js";
+import { reviewerLeftovers } from "../config/reviewer-mode.ts";
 import { actionDefs, integrationIds } from "../outbox/plugins.js";
 import { CommandError } from "../registry/errors.js";
 
@@ -24,22 +23,10 @@ import { CommandError } from "../registry/errors.js";
  * @property {() => Record<string, any>} plexus The current `plexus.yaml`.
  * @property {(next: Record<string, any>) => void} [setPlexus] Receives
  *   `plexus.yaml` after a change, for the outbox and the rest of the server.
- * @property {(skill: string) => boolean | Promise<boolean>} [skillExists]
- *   Whether the layer resolver finds a skill; every skill is taken as found
- *   when absent.
  */
 
 /** The commands `createPolicyHandlers` answers. */
 export const POLICY_COMMANDS = Object.freeze(["policy.show", "policy.set"]);
-
-/** The `policy.set` arguments that need `outlet`. */
-const OUTLET_ARGS = [
-  "mode",
-  "actions",
-  "reviewer",
-  "chat_approval",
-  "auto_when",
-];
 
 // plexus.yaml is not a front matter document: a kind with no grammar has the
 // store write the text as given.
@@ -56,53 +43,9 @@ export function outletView(plexus, outlet) {
     outlet,
     mode: p.mode,
     actions: { ...p.actions },
-    reviewer: p.reviewer ?? null,
     chat_approval: p.chat_approval === true,
     auto_when: structuredClone(p.auto_when ?? []),
   };
-}
-
-/** @param {Record<string, any>} plexus */
-function reviewersView(plexus) {
-  /** @type {Record<string, { skill: string, tier: string }>} */
-  const out = {};
-  for (const [name, r] of Object.entries(plexus.reviewers ?? {})) {
-    out[name] = { skill: r.skill, tier: r.tier ?? REVIEWER_TIER_DEFAULT };
-  }
-  return out;
-}
-
-/**
- * Refuses a policy that names a removed reviewer, uses `review` without a
- * known reviewer, or names an unknown reviewer.
- * @param {Record<string, any>} next
- * @param {string[]} removed Reviewer names this call removes.
- */
-function checkPolicy(next, removed) {
-  const naming = Object.entries(next.send_policy)
-    .filter(([, p]) => removed.includes(p.reviewer))
-    .map(([outlet]) => outlet)
-    .sort();
-  if (naming.length > 0) {
-    throw new CommandError(
-      "conflict",
-      "A removed reviewer is still named by an outlet.",
-      { outlets: naming },
-    );
-  }
-  for (const [outlet, p] of Object.entries(next.send_policy)) {
-    const usesReview =
-      p.mode === "review" || Object.values(p.actions).includes("review");
-    const known =
-      typeof p.reviewer === "string" &&
-      Object.hasOwn(next.reviewers, p.reviewer);
-    if ((usesReview || p.reviewer !== undefined) && !known) {
-      throw new CommandError(
-        "invalid",
-        `Outlet ${outlet} needs a reviewer named in reviewers.`,
-      );
-    }
-  }
 }
 
 /**
@@ -129,47 +72,34 @@ export function createPolicyHandlers(deps) {
     outlets: (only === undefined ? outlets() : [only]).map((o) =>
       outletView(plexus, o),
     ),
-    reviewers: reviewersView(plexus),
   });
 
   /**
-   * Applies the arguments to the parsed plexus.yaml.
+   * Applies the arguments to the parsed plexus.yaml, and resolves the
+   * outlet's leftover keys of reviewer mode.
    * @param {YAML.Document} doc
    * @param {Record<string, any>} args
-   * @returns {string[]} The reviewer names removed.
    */
   function apply(doc, args) {
-    if (args.outlet !== undefined) {
-      const at = ["send_policy", args.outlet];
-      if (!doc.hasIn(at)) doc.setIn(at, doc.createNode({}));
-      if (args.mode !== undefined) doc.setIn([...at, "mode"], args.mode);
-      for (const [name, mode] of Object.entries(args.actions ?? {})) {
-        if (mode === null) doc.deleteIn([...at, "actions", name]);
-        else doc.setIn([...at, "actions", name], mode);
-      }
-      if (args.reviewer === null) doc.deleteIn([...at, "reviewer"]);
-      else if (args.reviewer !== undefined) {
-        doc.setIn([...at, "reviewer"], args.reviewer);
-      }
-      if (args.chat_approval !== undefined) {
-        doc.setIn([...at, "chat_approval"], args.chat_approval);
-      }
-      if (args.auto_when?.length === 0) doc.deleteIn([...at, "auto_when"]);
-      else if (args.auto_when !== undefined) {
-        doc.setIn([...at, "auto_when"], doc.createNode(args.auto_when));
-      }
+    const at = ["send_policy", args.outlet];
+    for (const { path: key, now } of reviewerLeftovers(doc.toJS())) {
+      if (key[0] !== at[0] || key[1] !== at[1]) continue;
+      if (now === null) doc.deleteIn(key);
+      else doc.setIn(key, now);
     }
-    /** @type {string[]} */
-    const removed = [];
-    for (const [name, r] of Object.entries(args.reviewers ?? {})) {
-      if (r === null) {
-        doc.deleteIn(["reviewers", name]);
-        removed.push(name);
-      } else {
-        doc.setIn(["reviewers", name], doc.createNode(r));
-      }
+    if (!doc.hasIn(at)) doc.setIn(at, doc.createNode({}));
+    if (args.mode !== undefined) doc.setIn([...at, "mode"], args.mode);
+    for (const [name, mode] of Object.entries(args.actions ?? {})) {
+      if (mode === null) doc.deleteIn([...at, "actions", name]);
+      else doc.setIn([...at, "actions", name], mode);
     }
-    return removed;
+    if (args.chat_approval !== undefined) {
+      doc.setIn([...at, "chat_approval"], args.chat_approval);
+    }
+    if (args.auto_when?.length === 0) doc.deleteIn([...at, "auto_when"]);
+    else if (args.auto_when !== undefined) {
+      doc.setIn([...at, "auto_when"], doc.createNode(args.auto_when));
+    }
   }
 
   return {
@@ -179,18 +109,9 @@ export function createPolicyHandlers(deps) {
     },
 
     async "policy.set"(args, ctx) {
-      const outlet = /** @type {string | undefined} */ (args.outlet);
-      if (outlet === undefined && args.reviewers === undefined) {
-        throw new CommandError("usage", "Give outlet or reviewers.");
-      }
-      if (outlet === undefined && OUTLET_ARGS.some((k) => k in args)) {
-        throw new CommandError("usage", "These arguments need outlet.");
-      }
-      if (outlet !== undefined) known(outlet);
-      if (
-        outlet !== undefined &&
-        (args.actions !== undefined || args.auto_when !== undefined)
-      ) {
+      const outlet = /** @type {string} */ (args.outlet);
+      known(outlet);
+      if (args.actions !== undefined || args.auto_when !== undefined) {
         const names = (await actionDefs(deps.plugins, outlet)).map(
           (/** @type {any} */ d) => d.name,
         );
@@ -210,15 +131,6 @@ export function createPolicyHandlers(deps) {
         if (dup)
           throw new CommandError("invalid", `${dup.key} ${dup.message}.`);
       }
-      for (const r of Object.values(args.reviewers ?? {})) {
-        if (
-          r !== null &&
-          deps.skillExists &&
-          !(await deps.skillExists(r.skill))
-        ) {
-          throw new CommandError("invalid", `Skill ${r.skill} is not found.`);
-        }
-      }
 
       const actor = /** @type {string} */ (ctx.actor);
       /** @type {Record<string, any>} */
@@ -235,9 +147,8 @@ export function createPolicyHandlers(deps) {
             doc.contents = /** @type {any} */ (doc.createNode({}));
           }
           before = applyPlexusDefaults(doc.toJS() ?? {});
-          const removed = apply(doc, args);
+          apply(doc, args);
           next = applyPlexusDefaults(doc.toJS() ?? {});
-          checkPolicy(next, removed);
           await docs.write(file, String(doc), RAW_KIND);
         },
         rows: () => ({
@@ -246,27 +157,16 @@ export function createPolicyHandlers(deps) {
             {
               type: "policy.changed",
               actor,
-              data:
-                outlet === undefined
-                  ? {
-                      outlet: null,
-                      before: { reviewers: reviewersView(before) },
-                      after: { reviewers: reviewersView(next) },
-                    }
-                  : {
-                      outlet,
-                      before: outletView(before, outlet),
-                      after: outletView(next, outlet),
-                    },
+              data: {
+                outlet,
+                before: outletView(before, outlet),
+                after: outletView(next, outlet),
+              },
             },
           ],
         }),
       });
-      deps.setPlexus?.({
-        ...deps.plexus(),
-        send_policy: next.send_policy,
-        reviewers: next.reviewers,
-      });
+      deps.setPlexus?.({ ...deps.plexus(), send_policy: next.send_policy });
       return reply;
     },
   };

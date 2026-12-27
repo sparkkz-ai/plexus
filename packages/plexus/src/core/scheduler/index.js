@@ -118,12 +118,6 @@ export const CORE_ENTRIES = Object.freeze(
         working_hours: false,
       },
       {
-        id: "core:timers",
-        owner: "core",
-        interval: "1m",
-        working_hours: false,
-      },
-      {
         id: "core:refs-refresh",
         owner: "core",
         interval: "30m",

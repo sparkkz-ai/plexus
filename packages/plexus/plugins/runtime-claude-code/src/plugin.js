@@ -16,7 +16,6 @@ const ROLES = Object.freeze([
   "job_orchestrator",
   "worker",
   "poll",
-  "reviewer",
 ]);
 const EFFECTS = Object.freeze(["deny", "ask", "allow"]);
 const FOLDERS = Object.freeze(["data", "config", "cache"]);
@@ -39,7 +38,6 @@ const NOTE = Object.freeze({
   mcpFolder:
     "folder form denies only servers named in ~/.claude.json and enabled plugins; claude.ai connector servers and servers Claude Code adds itself are not covered",
   mcpAllow: "an allow for every MCP server is not written",
-  reviewer: "asked, not denied",
 });
 
 /**
@@ -382,7 +380,7 @@ function serverDefinition(doc, name) {
  * @param {() => PluginServer[]} [plugins] enabled plugins' servers
  */
 function buildPermissions(p, claudeJson, plugins = () => []) {
-  const readOnly = p.role === "poll" || p.role === "reviewer";
+  const readOnly = p.role === "poll";
   /** @type {Record<string, string>} */
   const roots = {
     data: /** @type {string} */ (claudeRoot(p.data_dir)),
@@ -485,7 +483,6 @@ function buildPermissions(p, claudeJson, plugins = () => []) {
           .map((x) => x.rule),
       );
       unmapped.push({ rule, note: NOTE.mcpFolder });
-      if (p.role === "reviewer") unmapped.push({ rule, note: NOTE.reviewer });
       // The launch form loads each excepted server under its own name, so a
       // plugin server keeps its login key `plugin:<plugin>:<server>`.
       for (const name of granted) {

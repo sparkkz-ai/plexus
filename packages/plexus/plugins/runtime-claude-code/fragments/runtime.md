@@ -1,5 +1,5 @@
 ---
-roles: [orchestrator, job_orchestrator, worker, reviewer, poll]
+roles: [orchestrator, job_orchestrator, worker, poll]
 ---
 ## Runtime: Claude Code
 

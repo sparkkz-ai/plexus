@@ -40,7 +40,6 @@ import {
   checkPermissions,
   checkPort,
   checkProposals,
-  checkReviewConfig,
   checkSchedules,
   checkVersion,
 } from "./extra.js";
@@ -101,7 +100,6 @@ export const CHECK_IDS = Object.freeze([
   "store",
   "schema",
   "config",
-  "review_config",
   "plugin_protocol",
   "plugin_state",
   "secrets",
@@ -159,7 +157,6 @@ const CHECKS = {
     ...(await checkProposals(c, live?.db)),
   ],
   config: ({ c, settingsError }) => checkConfig(c, settingsError),
-  review_config: ({ c }) => checkReviewConfig(c),
   plugin_protocol: () => [],
   plugin_state: ({ c, live, o }) => [
     ...(live?.agentFileFailures?.() ?? []).map((message) =>

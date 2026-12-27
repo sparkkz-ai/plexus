@@ -102,7 +102,7 @@ export function deriveNeedsYou(deps, actions, backup, storage) {
   /** @type {NeedsYou[]} */
   const items = [];
   for (const a of actions) {
-    if (a.state === "submitted" && a.awaiting === "user") {
+    if (a.state === "submitted") {
       items.push({
         kind: "approval",
         id: a.id,

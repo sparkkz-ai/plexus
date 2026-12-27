@@ -36,7 +36,6 @@ function makeAction(over = {}) {
     result: null,
     error: null,
     drafted_by: { credential: "agent", session: "01JQ8M00000000000000000S01" },
-    review_session: null,
     created: "2027-03-03T10:00:00.000Z",
     updated: "2027-03-03T10:00:00.000Z",
     rev: "3",
@@ -109,7 +108,7 @@ async function openWindows(t) {
     server: {
       handlers: {
         "outbox.show": async () => state.action,
-        "policy.show": async () => ({ outlets: [], reviewers: {} }),
+        "policy.show": async () => ({ outlets: [] }),
         "outbox.catalog": async () => ({ actions: [] }),
         "event.list": async () => ({ items: [], next_cursor: null }),
         "outbox.approve": async (/** @type {any} */ input) => {

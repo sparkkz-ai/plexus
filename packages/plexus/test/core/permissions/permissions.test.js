@@ -25,13 +25,7 @@ import { fakeDef, setup } from "../supervisor/harness.js";
 
 const OPTS = { timeout: 60000 };
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROLES = [
-  "orchestrator",
-  "job_orchestrator",
-  "worker",
-  "poll",
-  "reviewer",
-];
+const ROLES = ["orchestrator", "job_orchestrator", "worker", "poll"];
 
 /** The rules of the runtime.md 4.1 table, in table order. */
 const J = ["jobs/*", "archive/*/*"];
@@ -206,7 +200,7 @@ test(
 );
 
 test(
-  "plan:SE-1c-2 no package allow reaches any role, and only mcp_read's {mcp, tool} allows reach poll and reviewer",
+  "plan:SE-1c-2 no package allow reaches any role, and only mcp_read's {mcp, tool} allows reach poll",
   OPTS,
   () => {
     const packages = [
@@ -221,19 +215,13 @@ test(
       },
     ];
     const reads = [{ server: "wiki", tools: ["search"] }];
-    for (const role of ["poll", "reviewer"]) {
-      const policy = corePolicy(role, packages, reads);
-      assert.deepEqual(
-        withEffect(policy, "allow"),
-        role === "poll"
-          ? [{ action: { mcp: "wiki", tool: "search" }, effect: "allow" }]
-          : [],
-        role,
-      );
-      assert.ok(
-        policy.some((r) => r.effect === "deny" && r.action.shell?.[0] === "gh"),
-      );
-    }
+    const policy = corePolicy("poll", packages, reads);
+    assert.deepEqual(withEffect(policy, "allow"), [
+      { action: { mcp: "wiki", tool: "search" }, effect: "allow" },
+    ]);
+    assert.ok(
+      policy.some((r) => r.effect === "deny" && r.action.shell?.[0] === "gh"),
+    );
     // A package rule never allows, in any role (runtime.md 4.1).
     assert.deepEqual(
       withEffect(corePolicy("worker", packages), "allow"),
@@ -486,20 +474,17 @@ test(
       h.stateRow(runtime)[folder.path],
     );
 
-    // Poll and reviewer only read: every Edit is denied, none allowed.
-    for (const role of ["poll", "reviewer"]) {
-      await h.perms.permissionsFor({ runtime, role });
-      const doc = JSON.parse(
-        await fs.readFile(h.launchDir(runtime, role, "settings.json"), "utf8"),
-      );
-      assert.ok(doc.permissions.deny.includes("Edit(//**)"), role);
-      assert.ok(
-        !doc.permissions.allow.some((/** @type {string} */ r) =>
-          r.startsWith("Edit("),
-        ),
-        role,
-      );
-    }
+    // Poll only reads: every Edit is denied, none allowed.
+    await h.perms.permissionsFor({ runtime, role: "poll" });
+    const doc = JSON.parse(
+      await fs.readFile(h.launchDir(runtime, "poll", "settings.json"), "utf8"),
+    );
+    assert.ok(doc.permissions.deny.includes("Edit(//**)"));
+    assert.ok(
+      !doc.permissions.allow.some((/** @type {string} */ r) =>
+        r.startsWith("Edit("),
+      ),
+    );
   },
 );
 

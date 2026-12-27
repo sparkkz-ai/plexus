@@ -15,7 +15,6 @@ const DEFAULT_SLACK = {
   outlet: "slack",
   mode: "ask",
   actions: {},
-  reviewer: null,
   chat_approval: false,
   auto_when: [],
 };
@@ -24,25 +23,19 @@ test("plan:OB-2a-7 policy.show", OPTS, async (t) => {
   const h = await openOutboxHarness(t);
   h.plexus.send_policy.github = {
     mode: "ask",
-    actions: { comment: "review" },
-    reviewer: "code",
+    actions: { comment: "auto" },
     chat_approval: true,
   };
-  h.plexus.reviewers.code = { skill: "review-outward", tier: "deep" };
   const github = {
     outlet: "github",
     mode: "ask",
-    actions: { comment: "review" },
-    reviewer: "code",
+    actions: { comment: "auto" },
     chat_approval: true,
     auto_when: [],
   };
   const all = await h.ok("policy.show", {}, "agent");
-  assert.deepEqual(all, {
-    outlets: [github, DEFAULT_SLACK],
-    reviewers: { code: { skill: "review-outward", tier: "deep" } },
-  });
-  const one = await h.ok("policy.show", { outlet: "github" }, "reviewer");
+  assert.deepEqual(all, { outlets: [github, DEFAULT_SLACK] });
+  const one = await h.ok("policy.show", { outlet: "github" }, "agent");
   assert.deepEqual(one.outlets, [github]);
   refused(await h.call("policy.show", { outlet: "jira" }), "not_found");
 });
@@ -57,31 +50,23 @@ test("plan:OB-2a-8 policy.set writes plexus.yaml", OPTS, async (t) => {
   const seq = h.lastSeq();
   const res = await h.ok("policy.set", {
     outlet: "github",
-    mode: "review",
-    reviewer: "code",
+    mode: "ask",
     actions: { label: "auto" },
-    reviewers: { code: { skill: "review-outward", tier: "deep" } },
   });
   const github = {
     outlet: "github",
-    mode: "review",
+    mode: "ask",
     actions: { label: "auto" },
-    reviewer: "code",
     chat_approval: false,
     auto_when: [],
   };
-  assert.deepEqual(res, {
-    outlets: [github, DEFAULT_SLACK],
-    reviewers: { code: { skill: "review-outward", tier: "deep" } },
-  });
+  assert.deepEqual(res, { outlets: [github, DEFAULT_SLACK] });
   const text = String(await h.w.read("plexus.yaml", h.w.configDir));
   assert.match(text, /^# My folder\.\n/);
   assert.match(text, /git_commits: true/);
   assert.match(text, /send_policy:\n {2}github:\n/);
-  assert.match(text, /reviewers:\n {2}code:\n/);
   assert.deepEqual(await h.ok("policy.show", { outlet: "github" }), {
     outlets: [github],
-    reviewers: { code: { skill: "review-outward", tier: "deep" } },
   });
   const ev = h.events(seq).filter((e) => e.type === "policy.changed");
   assert.equal(ev.length, 1);
@@ -116,11 +101,7 @@ test("plan:OB-2a-8 policy.set writes plexus.yaml", OPTS, async (t) => {
 
 test("plan:OB-2a-9 policy.set refusals", OPTS, async (t) => {
   const h = await openOutboxHarness(t);
-  await h.ok("policy.set", {
-    outlet: "github",
-    reviewer: "code",
-    reviewers: { code: { skill: "review-outward", tier: "deep" } },
-  });
+  await h.ok("policy.set", { outlet: "github", mode: "ask" });
   const file = await h.w.read("plexus.yaml", h.w.configDir);
   const seq = h.lastSeq();
   refused(await h.call("policy.set", {}), "usage");
@@ -138,58 +119,63 @@ test("plan:OB-2a-9 policy.set refusals", OPTS, async (t) => {
   );
   refused(
     await h.call("policy.set", { outlet: "slack", mode: "review" }),
-    "invalid",
+    "usage",
   );
-  refused(
-    await h.call("policy.set", {
-      outlet: "slack",
-      mode: "review",
-      reviewer: "ghost",
-    }),
-    "invalid",
-  );
-  refused(
-    await h.call("policy.set", {
-      reviewers: { other: { skill: "missing-skill", tier: "default" } },
-    }),
-    "invalid",
-  );
-  const res = await h.call("policy.set", { reviewers: { code: null } });
-  refused(res, "conflict");
-  assert.deepEqual(res.error.details.outlets, ["github"]);
   refused(
     await h.call("policy.set", { outlet: "github", mode: "ask" }, "agent"),
     "forbidden",
   );
   assert.equal(await h.w.read("plexus.yaml", h.w.configDir), file);
   assert.equal(h.lastSeq(), seq);
-  assert.equal(h.plexus.reviewers.code.skill, "review-outward");
-
-  // Removing the reviewer from the outlet in the same call is allowed.
-  const ok = await h.ok("policy.set", {
-    outlet: "github",
-    reviewer: null,
-    reviewers: { code: null },
-  });
-  assert.deepEqual(ok.reviewers, {});
-  assert.equal(ok.outlets[0].reviewer, null);
 });
 
-test("plan:OB-2a-10 policy.set of reviewers alone", OPTS, async (t) => {
-  const h = await openOutboxHarness(t);
-  const seq = h.lastSeq();
-  const res = await h.ok("policy.set", {
-    reviewers: { code: { skill: "review-outward", tier: "deep" } },
-  });
-  assert.deepEqual(res.reviewers, {
-    code: { skill: "review-outward", tier: "deep" },
-  });
-  const ev = h.events(seq).filter((e) => e.type === "policy.changed");
-  assert.equal(ev.length, 1);
-  assert.deepEqual(ev[0].data, {
-    outlet: null,
-    before: { reviewers: {} },
-    after: { reviewers: { code: { skill: "review-outward", tier: "deep" } } },
-  });
-  assert.equal(h.plexus.reviewers.code.tier, "deep");
-});
+test(
+  "plan:NO-REVIEWER-4 policy.set writes to a file with reviewer mode and cleans the keys of the outlet it changes",
+  OPTS,
+  async (t) => {
+    const h = await openOutboxHarness(t);
+    await h.w.put(
+      "plexus.yaml",
+      [
+        "# My folder.",
+        "send_policy:",
+        "  github:",
+        "    mode: auto",
+        "    actions: {comment: review, label: auto}",
+        "    reviewer: code",
+        "  slack: {mode: review, reviewer: code}",
+        "reviewers:",
+        "  code: {skill: review-outward}",
+        "",
+      ].join("\n"),
+      h.w.configDir,
+    );
+    const res = await h.ok("policy.set", {
+      outlet: "github",
+      chat_approval: true,
+    });
+    assert.deepEqual(res.outlets[0], {
+      outlet: "github",
+      mode: "auto",
+      // Set to ask, not removed: removed it would inherit auto.
+      actions: { comment: "ask", label: "auto" },
+      chat_approval: true,
+      auto_when: [],
+    });
+    assert.equal(res.outlets[1].mode, "ask");
+    const text = String(await h.w.read("plexus.yaml", h.w.configDir));
+    assert.match(text, /^# My folder\.\n/);
+    assert.match(text, /comment: ask, label: auto/);
+    assert.equal(
+      text.match(/reviewer: code/g)?.length,
+      1,
+      "slack's, untouched",
+    );
+    assert.match(text, /slack: \{ ?mode: review/);
+
+    const slack = await h.ok("policy.set", { outlet: "slack", mode: "auto" });
+    assert.equal(slack.outlets[1].mode, "auto");
+    const after = String(await h.w.read("plexus.yaml", h.w.configDir));
+    assert.doesNotMatch(after, /reviewer: code/);
+  },
+);

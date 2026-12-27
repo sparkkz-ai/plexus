@@ -278,21 +278,7 @@ export const sessionsView = {
                   "tr",
                   { "data-testid": "session-row" },
                   idCell(s.id),
-                  h(
-                    "td",
-                    {},
-                    s.role,
-                    s.action
-                      ? [
-                          " ",
-                          h(
-                            "a",
-                            { href: `#/action/${s.action}`, title: s.action },
-                            `(${shortId(s.action)})`,
-                          ),
-                        ]
-                      : null,
-                  ),
+                  h("td", {}, s.role),
                   h("td", {}, jobLink(s.job)),
                   h("td", {}, runCellText(s.run, sessionMode(s, modes))),
                   h(

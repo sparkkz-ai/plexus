@@ -3,8 +3,7 @@
 // `outbox.submit`, `outbox.discard`, `outbox.list`, `outbox.show`,
 // `outbox.approve`, `outbox.reject`, `outbox.retry` and
 // `outbox.approveFromChat`. An approval is
-// committed in `sending`, then sent through `send/` in the same call. The
-// review flow is OB-3's.
+// committed in `sending`, then sent through `send/` in the same call.
 
 import { readFile } from "node:fs/promises";
 import { sendModeFor, sendPolicyFor } from "../config/index.js";
@@ -44,7 +43,6 @@ import { actionView, storedAutoSkipped, storedPreview } from "./view.js";
 
 export { effectiveMode } from "./approval.js";
 export { interruptedSends } from "./send/index.js";
-export { wrapExternal } from "./view.js";
 
 /**
  * @typedef {import("../registry/handlers.js").Handler} Handler
@@ -167,16 +165,14 @@ export function createOutboxHandlers(deps) {
   /**
    * @param {import("node:sqlite").DatabaseSync} db
    * @param {ActionRow} row
-   * @param {HandlerContext} ctx
    * @param {Record<string, any> | null} [preview] Known preview; read from
    *   the log otherwise.
    */
-  function view(db, row, ctx, preview) {
+  function view(db, row, preview) {
     return actionView(row, {
       preview: preview === undefined ? storedPreview(db, row.id) : preview,
       autoSkipped: storedAutoSkipped(db, row),
       timezone: timezone(),
-      wrap: ctx.caller.credential === "reviewer",
     });
   }
 
@@ -211,7 +207,7 @@ export function createOutboxHandlers(deps) {
 
   /**
    * Steps 1 and 2 of a decision: the action is submitted and the caller may
-   * decide it under the effective mode.
+   * decide it.
    * @param {import("node:sqlite").DatabaseSync} db
    * @param {string} id
    * @param {HandlerContext} ctx
@@ -219,8 +215,7 @@ export function createOutboxHandlers(deps) {
   function decidable(db, id, ctx) {
     const row = findAction(db, id);
     if (row.state !== "submitted") throw stateConflict(row);
-    const now = sendModeFor(plexus(), row.integration, row.action);
-    checkDecider(row, ctx.caller, effectiveMode(row.policy, now));
+    checkDecider(row, ctx.caller);
     return row;
   }
 
@@ -237,14 +232,14 @@ export function createOutboxHandlers(deps) {
       db: deps.state.db,
       write: ctx.write,
       id: result.id,
-      view: (db, row) => view(db, row, ctx),
+      view,
     });
   }
 
   /**
    * Steps 1 to 5 of `outbox.approve`, `outbox.retry` and
    * `outbox.approveFromChat`, then the send. `found` runs steps 1 and 2;
-   * `record` builds the approval when it is not a user or reviewer one.
+   * `record` builds the approval when it is not a user one.
    * @param {{ id: string, content_sha256: string, note?: string }} args
    * @param {HandlerContext} ctx
    * @param {(db: import("node:sqlite").DatabaseSync) => ActionRow} found
@@ -275,11 +270,6 @@ export function createOutboxHandlers(deps) {
         const row = reread(tx.db, seen.id);
         unchanged(row, seen);
         recheck?.(tx.db, row);
-        const ended = {
-          awaiting: null,
-          review_session: null,
-          review_deadline_at: null,
-        };
         /** @type {string | null} */
         const invalid = c.plugins;
         const events = [];
@@ -291,7 +281,7 @@ export function createOutboxHandlers(deps) {
               row,
               "failed",
               actor,
-              { ...ended, error: JSON.stringify(error) },
+              { awaiting: null, error: JSON.stringify(error) },
               { error },
               { error },
             ),
@@ -306,7 +296,11 @@ export function createOutboxHandlers(deps) {
               row,
               "sending",
               actor,
-              { ...ended, error: null, approval: JSON.stringify(approval) },
+              {
+                awaiting: null,
+                error: null,
+                approval: JSON.stringify(approval),
+              },
               { approval },
             ),
           );
@@ -323,7 +317,7 @@ export function createOutboxHandlers(deps) {
             );
           }
         }
-        return { result: view(tx.db, reread(tx.db, row.id), ctx), events };
+        return { result: view(tx.db, reread(tx.db, row.id)), events };
       },
     });
     return sendIfApproved(committed, ctx);
@@ -427,7 +421,7 @@ export function createOutboxHandlers(deps) {
             .run(id, tx.nowMs, actor, JSON.stringify({ preview }));
           const row = reread(tx.db, id);
           return {
-            result: view(tx.db, row, ctx, preview),
+            result: view(tx.db, row, preview),
             events: [stateEvent(row, null, "draft", actor)],
           };
         },
@@ -486,19 +480,16 @@ export function createOutboxHandlers(deps) {
                 content,
               }),
               policy: null,
-              reviewer: null,
               chat_approval: 0,
               awaiting: null,
               approval: null,
               rejection: null,
-              review_session: null,
-              review_deadline_at: null,
               submitted_at: null,
             },
             { preview },
           );
           return {
-            result: view(tx.db, reread(tx.db, row.id), ctx, preview),
+            result: view(tx.db, reread(tx.db, row.id), preview),
             events: [event],
           };
         },
@@ -549,7 +540,6 @@ export function createOutboxHandlers(deps) {
           if (rule) policy = "auto";
           const fixed = {
             policy,
-            reviewer: policy === "review" ? (outlet.reviewer ?? null) : null,
             chat_approval: outlet.chat_approval === true ? 1 : 0,
             submitted_at: tx.nowMs,
           };
@@ -572,7 +562,6 @@ export function createOutboxHandlers(deps) {
               { policy },
             );
           } else {
-            // Review waits for the user until OB-3 starts the reviewer.
             event = transition(
               tx,
               row,
@@ -584,7 +573,7 @@ export function createOutboxHandlers(deps) {
             );
           }
           return {
-            result: view(tx.db, reread(tx.db, row.id), ctx),
+            result: view(tx.db, reread(tx.db, row.id)),
             events: [event],
           };
         },
@@ -617,11 +606,11 @@ export function createOutboxHandlers(deps) {
             row,
             "discarded",
             actor,
-            { awaiting: null, review_session: null, review_deadline_at: null },
+            { awaiting: null },
             args.reason === undefined ? {} : { note: args.reason },
           );
           return {
-            result: view(tx.db, reread(tx.db, row.id), ctx),
+            result: view(tx.db, reread(tx.db, row.id)),
             events: [event],
           };
         },
@@ -689,7 +678,7 @@ export function createOutboxHandlers(deps) {
           const row = reread(tx.db, seen.id);
           unchanged(row, seen);
           const rejection = {
-            by: ctx.caller.credential === "reviewer" ? "reviewer" : "user",
+            by: "user",
             at: tx.nowMs,
             note: args.note,
           };
@@ -701,8 +690,6 @@ export function createOutboxHandlers(deps) {
               actor,
               {
                 awaiting: null,
-                review_session: null,
-                review_deadline_at: null,
                 rejection: JSON.stringify(rejection),
               },
               { rejection },
@@ -716,7 +703,7 @@ export function createOutboxHandlers(deps) {
               args.note,
             ),
           ];
-          return { result: view(tx.db, reread(tx.db, row.id), ctx), events };
+          return { result: view(tx.db, reread(tx.db, row.id)), events };
         },
       });
     },
@@ -748,14 +735,14 @@ export function createOutboxHandlers(deps) {
         (r) => [-Number(r.rid)],
       );
       return {
-        items: page.items.map(({ rid: _rid, ...row }) => view(db, row, ctx)),
+        items: page.items.map(({ rid: _rid, ...row }) => view(db, row)),
         next_cursor: page.next_cursor,
       };
     },
 
-    "outbox.show"(args, ctx) {
+    "outbox.show"(args) {
       const db = deps.state.db;
-      return view(db, findAction(db, args.id), ctx);
+      return view(db, findAction(db, args.id));
     },
   };
 }

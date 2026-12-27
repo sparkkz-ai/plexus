@@ -35,13 +35,7 @@ const REPO = path.resolve(HERE, "..", "..", "..", "..", "..");
 const PACKAGE = path.join(REPO, "packages", "plexus");
 const FIXTURES = path.join(HERE, "fixtures");
 
-const ALL_ROLES = [
-  "orchestrator",
-  "job_orchestrator",
-  "worker",
-  "reviewer",
-  "poll",
-];
+const ALL_ROLES = ["orchestrator", "job_orchestrator", "worker", "poll"];
 
 const PROTECTED = [
   { kind: "fragment", name: "core/rules", heading: "Rules" },
@@ -75,7 +69,7 @@ async function copyTree(from, to) {
 }
 
 const RULES =
-  "---\nroles: [orchestrator, job_orchestrator, worker, reviewer, poll]\n---\n## Rules\n\nRule one.\n\n### Approval\n\nNever send.\n";
+  "---\nroles: [orchestrator, job_orchestrator, worker, poll]\n---\n## Rules\n\nRule one.\n\n### Approval\n\nNever send.\n";
 
 /**
  * A core layer built in memory with one marker per resource.
@@ -177,7 +171,6 @@ const FOOTER = {
     Report: "jobs/node22/runs/3/report.md",
     Work: "jobs/node22/runs/3/work/",
   },
-  reviewer: { Session: "s4", Action: "a1", Skill: "review-outward" },
   poll: { Session: "s5", Source: "pack/poll", Cursor: 7 },
 };
 
@@ -200,10 +193,10 @@ test("plan:LY-2-golden-worker assembled worker text for the example layers equal
       "id: core",
       "version: 1.0.0",
       "requires: {plexus: '*'}",
-      "skills: [skills/jobs, skills/runs, skills/send, skills/inbox, skills/propose, skills/extend, skills/review-outward]",
+      "skills: [skills/jobs, skills/runs, skills/send, skills/inbox, skills/propose, skills/extend]",
       "fragments:",
-      "  - {file: fragments/rules.md, roles: [orchestrator, job_orchestrator, worker, reviewer, poll]}",
-      "  - {file: fragments/commands.md, roles: [orchestrator, job_orchestrator, worker, reviewer, poll]}",
+      "  - {file: fragments/rules.md, roles: [orchestrator, job_orchestrator, worker, poll]}",
+      "  - {file: fragments/commands.md, roles: [orchestrator, job_orchestrator, worker, poll]}",
       "protected:",
       "  - {kind: fragment, name: core/rules, heading: Rules}",
       "  - {kind: skill, name: send, heading: Approval}",
@@ -325,7 +318,7 @@ test("plan:LY-2-1 assembly order of instructions README 2.2 for each role", () =
     { stem: "b1", roles: ALL_ROLES, text: "## Pack B one\n\nB1.\n" },
   ]);
   const packA = memoryPackage("pack-a", [
-    { stem: "a", roles: ["reviewer"], text: "## Pack A\n\nA.\n" },
+    { stem: "a", roles: ["poll"], text: "## Pack A\n\nA.\n" },
   ]);
   // The rules fragment listed last in the user layer still comes first.
   const user = memoryUser(
@@ -407,18 +400,6 @@ test("plan:LY-2-1 assembly order of instructions README 2.2 for each role", () =
       "Playbook: bugfix",
       "Session",
     ],
-    reviewer: [
-      "Rules",
-      "Start",
-      "Commands",
-      "Runtime",
-      "Pack B two",
-      "Pack B one",
-      "Pack A",
-      "User A",
-      "Profile",
-      "Session",
-    ],
     poll: [
       "Rules",
       "Start",
@@ -426,6 +407,7 @@ test("plan:LY-2-1 assembly order of instructions README 2.2 for each role", () =
       "Runtime",
       "Pack B two",
       "Pack B one",
+      "Pack A",
       "User A",
       "User B",
       "Profile",
@@ -1086,7 +1068,6 @@ test("plan:FU-7-3 the footer is one <Label>: <value> line per field in table ord
       Job: "node22",
       Session: "s3",
     },
-    reviewer: { Skill: "review-outward", Action: "a1", Session: "s4" },
     poll: { Cursor: 7, Source: "pack/poll", Session: "s5" },
   };
   for (const role of ALL_ROLES) {
@@ -1102,12 +1083,10 @@ test("plan:FU-7-3 the footer is one <Label>: <value> line per field in table ord
   // A missing field, a field of another role, an unknown role and a value
   // that would start a second line are programming errors.
   assert.throws(() => footerLines("poll", { Session: "s5", Source: "p" }));
-  assert.throws(() =>
-    footerLines("reviewer", { ...values.reviewer, Job: "node22" }),
-  );
+  assert.throws(() => footerLines("poll", { ...values.poll, Job: "node22" }));
   assert.throws(() => footerLines("nobody", {}));
   assert.throws(() =>
-    footerLines("reviewer", { ...values.reviewer, Action: "a1\nBrief: x" }),
+    footerLines("poll", { ...values.poll, Source: "a1\nBrief: x" }),
   );
 
   // assembleRole takes the field values and renders the footer itself.
@@ -1269,7 +1248,7 @@ test("behaviour:FRAG-COND-3 conditions combine with roles and with each other by
   assert.equal(has("worker", { jobType: "ticket", mode: "yolo" }), false);
   assert.equal(has("worker", { jobType: "fyi", mode: "standard" }), false);
   // Right type and mode, but the role is not listed.
-  assert.equal(has("reviewer", { jobType: "ticket", mode: "standard" }), false);
+  assert.equal(has("poll", { jobType: "ticket", mode: "standard" }), false);
 });
 
 test("behaviour:FRAG-COND-4 without a job or run, a fragment that needs one does not load; one without conditions does", () => {

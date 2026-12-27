@@ -19,15 +19,15 @@ host-orca:
           run: run_77
           task: task_51a0c3d4e5f6
           handle: orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11
-    # H1, H2: a reviewer with a title, kept open.
+    # H1, H2: a worker with a title, kept open.
     - session: 01KCC00000000000000000000S2
-      role: reviewer
+      role: worker
       name: review-7f3a
       title: Review the reply to example-org/app#412
-      prompt: Run `plexus role reviewer`, then review action 7f3a.
+      prompt: Run `plexus role worker`, then review the reply.
       placement: { kind: folder, path: /w/review-7f3a }
       runtime: { name: claude-code, agent: claude, model: haiku }
-      env: { PLEXUS_TOKEN: pxr_kit_token_2 }
+      env: { PLEXUS_TOKEN: pxa_kit_token_2 }
       keep_open: true
       parent:
         host: orca

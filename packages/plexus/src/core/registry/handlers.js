@@ -202,9 +202,6 @@ export function registryList(loaded, version) {
  *   use. Without it they answer like stubs.
  * @param {{ commits?: { flush(): Promise<void>, enabled(): boolean } }} [options.proposals]
  *   Lets `config.applyProposal` commit at once and return the commit id.
- * @param {{ wrap(table: Record<string, Handler>): Record<string, Handler> }} [options.review]
- *   Review mode (`createReview`): wraps the outbox and policy handlers.
- *   Without it a review outlet's action waits for the user.
  * @param {import("../storage/backup.js").StorageDeps} [options.storage]
  *   What backup and history compaction use. Without it they answer like
  *   stubs; with it, `options.storage.maintenance` refuses write commands
@@ -366,7 +363,6 @@ export function createHandlers(options) {
   if (options.jobs && options.sessions) {
     Object.assign(table, createDelivery(options.sessions).wrap(table));
   }
-  if (options.review) Object.assign(table, options.review.wrap(table));
   table["doctor.run"] = options.server
     ? createDoctorCommands({
         dataDir: options.server.dataDir,

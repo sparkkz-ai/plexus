@@ -21,7 +21,7 @@ The config folder is read only to agents. To change it, write the proposed files
 | `custom/overlays/<kind>s/<name>.md` (kind `role`, `skill` or `fragment`) | Section changes to an existing resource | custom |
 | `custom/job-types/<name>.yaml` | A job type | custom |
 | `config/settings.yaml`, `config/profile.md` | Settings; the user's profile, which holds their lasting preferences about how they work | custom |
-| `plexus.yaml` | Send policy, reviewers, plugins, packages, proposal approval, retention | protected: always the user |
+| `plexus.yaml` | Send policy, plugins, packages, proposal approval, retention | protected: always the user |
 | `custom/ui/tokens.css` | Dashboard colours | protected: always the user |
 
 5. Prefer the smallest change: an overlay of one section over a replaced skill; a fragment over an overlay of a role.
@@ -40,7 +40,7 @@ The config folder is read only to agents. To change it, write the proposed files
 
 ## Rules
 
-- A change to send policy, approval modes, reviewers, plugins or packages is the user's decision. Propose it only when the user asked for it, and say what it loosens.
+- A change to send policy, approval modes, plugins or packages is the user's decision. Propose it only when the user asked for it, and say what it loosens.
 - Never put a secret value in a proposal. Secrets are entered on the dashboard's settings page (`secret.set` prints the link).
 - Never write the config folder with file or shell tools, even when a permission prompt would allow it.
 - Upstream sharing of user-layer files is an outward action: `custom.propose` drafts it.

@@ -1,11 +1,6 @@
 // Caller restrictions, step 4 of `invoke` (API README section 2.4).
 
-import {
-  POLL_COMMANDS,
-  REVIEWER_COMMANDS,
-  roleRefusal,
-  SOURCE_COMMANDS,
-} from "../roles/index.js";
+import { POLL_COMMANDS, roleRefusal, SOURCE_COMMANDS } from "../roles/index.js";
 
 /**
  * @typedef {import("./load.js").CommandEntry} CommandEntry
@@ -66,9 +61,6 @@ export async function checkRestrictions(entry, input, caller, credentials) {
   const read = entry.effect === "read";
   if (caller.role === "poll" && !read && !POLL_COMMANDS.has(name)) {
     return `A poll session may not call ${name}.`;
-  }
-  if (caller.role === "reviewer" && !read && !REVIEWER_COMMANDS.has(name)) {
-    return `A reviewer session may not call ${name}.`;
   }
   const byRole = roleRefusal(name, caller.role);
   if (byRole !== null) return byRole;

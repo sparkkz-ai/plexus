@@ -264,12 +264,7 @@ export function attentionCards(needs, { actions, messages, nowIso }) {
         const a = byAction.get(i.id);
         return action(i, `Failed: ${a?.error?.code ?? "send failed"}`);
       }
-      return action(
-        i,
-        byAction.get(i.id)?.policy === "review"
-          ? "The reviewer did not decide"
-          : "Approve",
-      );
+      return action(i, "Approve");
     });
   const rank = (/** @type {string} */ kind) => NEEDS_KINDS.indexOf(kind);
   const others = needs
@@ -351,17 +346,13 @@ export function attentionCards(needs, { actions, messages, nowIso }) {
 }
 
 /**
- * The counts under the Outbox section: actions the reviewer is reading and
- * actions being sent. Submitted actions awaiting the user are tiles, not
- * counted.
+ * The count under the Outbox section: actions being sent. Submitted actions
+ * are tiles, not counted.
  * @param {any[]} actions `outbox.list` rows.
- * @returns {{ review: number, sending: number }}
+ * @returns {{ sending: number }}
  */
 export function outboxFooter(actions) {
   return {
-    review: actions.filter(
-      (a) => a.state === "submitted" && a.awaiting === "reviewer",
-    ).length,
     sending: actions.filter((a) => a.state === "sending").length,
   };
 }
@@ -584,10 +575,10 @@ export function withProjectRows(rows, needs = new Map()) {
  * @param {Record<string, any> | undefined} result A `board.show` result.
  * @param {Card[]} inbox Cards of `inboxCards`.
  * @param {{ outbox: Card[], needs: Card[] }} attention Cards of `attentionCards`.
- * @param {{ review: number, sending: number, error?: string | null }} [footer]
+ * @param {{ sending: number, error?: string | null }} [footer]
  *   The Outbox section's footer.
  * @param {Map<string, boolean>} [projectNeeds] See `withProjectRows`.
- * @returns {(Column & { row: string, rowTitle: string, rowCollapsed: boolean, newJob?: boolean, footer?: { review: number, sending: number, error?: string | null } })[]}
+ * @returns {(Column & { row: string, rowTitle: string, rowCollapsed: boolean, newJob?: boolean, footer?: { sending: number, error?: string | null } })[]}
  */
 export function layoutColumns(
   result,

@@ -48,13 +48,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "mode": { "enum": ["ask", "review", "auto"] },
+          "mode": { "enum": ["ask", "auto"] },
           "actions": {
             "type": "object",
             "propertyNames": { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
-            "additionalProperties": { "enum": ["ask", "review", "auto"] }
+            "additionalProperties": { "enum": ["ask", "auto"] }
           },
-          "reviewer": { "$ref": "common.schema.json#/$defs/slug" },
           "chat_approval": { "type": "boolean" },
           "auto_when": {
             "description": "Rules that send a matching action without approval (config.md, section 2). Names are unique within the outlet.",
@@ -87,19 +86,6 @@
         }
       }
     },
-    "reviewers": {
-      "type": "object",
-      "propertyNames": { "$ref": "common.schema.json#/$defs/slug" },
-      "additionalProperties": {
-        "type": "object",
-        "required": ["skill"],
-        "additionalProperties": false,
-        "properties": {
-          "skill": { "$ref": "common.schema.json#/$defs/slug" },
-          "tier": { "$ref": "common.schema.json#/$defs/tier" }
-        }
-      }
-    },
     "proposals": {
       "description": "Approval of config proposals. Only the custom tier is configurable; protected-tier proposals always need the user.",
       "type": "object",
@@ -109,9 +95,9 @@
       }
     },
     "agent_mcp": {
-      "description": "MCP servers each agent role may use beyond Plexus (config.md, section 2). Roles: worker, reviewer, orchestrator, job_orchestrator; poll takes its schedule mcp_read instead.",
+      "description": "MCP servers each agent role may use beyond Plexus (config.md, section 2). Roles: worker, orchestrator, job_orchestrator; poll takes its schedule mcp_read instead.",
       "type": "object",
-      "propertyNames": { "enum": ["worker", "reviewer", "orchestrator", "job_orchestrator"] },
+      "propertyNames": { "enum": ["worker", "orchestrator", "job_orchestrator"] },
       "additionalProperties": {
         "type": "object",
         "propertyNames": {

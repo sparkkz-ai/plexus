@@ -5,12 +5,11 @@
 /** Content longer than this is shown in part until "Load all". */
 export const LONG_CONTENT = 200000;
 
-/** @typedef {"ask" | "review" | "auto"} Mode */
+/** @typedef {"ask" | "auto"} Mode */
 
 const STRICTNESS = /** @type {Record<Mode, number>} */ ({
   auto: 0,
-  review: 1,
-  ask: 2,
+  ask: 1,
 });
 
 /**
@@ -117,7 +116,7 @@ export function exactText(content) {
 }
 
 /**
- * The stricter of two modes (ask > review > auto).
+ * The stricter of two modes (ask > auto).
  * @param {Mode} a
  * @param {Mode} b
  * @returns {Mode}
@@ -126,16 +125,9 @@ export function stricter(a, b) {
   return STRICTNESS[a] >= STRICTNESS[b] ? a : b;
 }
 
-/**
- * @param {Mode} mode
- * @param {string | null} [reviewer]
- */
-export function modeText(mode, reviewer) {
-  if (mode === "ask") return "you approve";
-  if (mode === "review") {
-    return `the reviewer ${reviewer ?? "of this outlet"} approves; you may decide first`;
-  }
-  return "sent without approval";
+/** @param {Mode} mode */
+export function modeText(mode) {
+  return mode === "ask" ? "you approve" : "sent without approval";
 }
 
 /**

@@ -1,5 +1,5 @@
 // OP-3b: the remaining doctor checks (behaviour `doctor.md`, data
-// `operations.md` section 4): lock, port, version_mismatch, review_config,
+// `operations.md` section 4): lock, port, version_mismatch,
 // plugin_state, permissions, overlays, delivery, schedules, backup, and
 // proposals under `schema`.
 
@@ -308,45 +308,6 @@ test("behaviour:DR-07 a backup 8 days old and no other finding: backup warns and
   );
 });
 
-test("behaviour:DR-11 send_policy.github.mode review with no reviewer: review_config is an error", async (t) => {
-  const f = await install(t);
-  await f.write(
-    path.join(f.configDir, "plexus.yaml"),
-    `${PLEXUS_YAML}send_policy:\n  github:\n    mode: review\n`,
-  );
-  const r = await f.run({ live: {} });
-  const found = of(r, "review_config");
-  assert.equal(found.length, 1);
-  assert.equal(found[0].severity, "error");
-  assert.match(found[0].message, /send_policy\.github\.reviewer/);
-  assert.equal(
-    found[0].fix,
-    `Edit ${path.join(f.configDir, "plexus.yaml")}: send_policy.github.reviewer`,
-  );
-  assert.deepEqual(of(r, "config"), [], "reported once, by review_config");
-  assert.equal(r.ok, false);
-});
-
-test("plan:OP-3b-1 review_config: a reviewer missing from reviewers; a named reviewer passes", async (t) => {
-  const f = await install(t);
-  const file = path.join(f.configDir, "plexus.yaml");
-  await f.write(
-    file,
-    `${PLEXUS_YAML}send_policy:\n  github:\n    mode: ask\n    actions: {merge: review}\n    reviewer: careful\n`,
-  );
-  const missing = of(await f.run({ live: {} }), "review_config");
-  assert.equal(missing.length, 1);
-  assert.equal(missing[0].severity, "error");
-  assert.match(missing[0].message, /careful/);
-  assert.equal(missing[0].fix, `Edit ${file}: send_policy.github.reviewer`);
-
-  await f.write(
-    file,
-    `${PLEXUS_YAML}send_policy:\n  github:\n    mode: review\n    reviewer: careful\nreviewers:\n  careful: {skill: review}\n`,
-  );
-  assert.deepEqual(of(await f.run({ live: {} }), "review_config"), []);
-});
-
 test("plan:OP-3b-2 lock: a dead pid, another host, or a live pid /health does not confirm", async (t) => {
   const f = await install(t);
   const lockFile = path.join(f.dataDir, ".plexus", "server.lock");
@@ -464,13 +425,7 @@ test("plan:OP-3b-5 permissions: a launch file missing or out of date; unmapped r
   };
   const dir = (/** @type {string} */ role) =>
     path.join(f.dataDir, ".plexus", "permissions", "runtime-fake", role);
-  for (const role of [
-    "orchestrator",
-    "job_orchestrator",
-    "worker",
-    "poll",
-    "reviewer",
-  ]) {
+  for (const role of ["orchestrator", "job_orchestrator", "worker", "poll"]) {
     await f.write(path.join(dir(role), "settings.json"), `{"role":"${role}"}`);
   }
   // The yolo worker's profile: role worker, its own folder.
@@ -485,8 +440,8 @@ test("plan:OP-3b-5 permissions: a launch file missing or out of date; unmapped r
     "only the unmapped rule",
   );
   assert.match(clean[0].message, /read_secret_store/);
-  assert.equal(calls.length, 6, "five roles and the profile worker-yolo");
-  assert.deepEqual(calls[5].policy, corePolicy("worker-yolo"));
+  assert.equal(calls.length, 5, "four roles and the profile worker-yolo");
+  assert.deepEqual(calls[4].policy, corePolicy("worker-yolo"));
 
   await f.write(path.join(dir("worker"), "settings.json"), "{}");
   await fs.rm(path.join(dir("poll"), "settings.json"));
@@ -669,4 +624,32 @@ test("plan:OP-3b-10 schema: a proposed proposal whose file changed since it was 
   assert.equal(found.length, 1);
   assert.equal(found[0].severity, "warn");
   assert.equal(found[0].fix, "Reject proposal tidy in the dashboard");
+});
+
+test("plan:NO-REVIEWER-3 config: a warning names each leftover key of reviewer mode and says what it means now", async (t) => {
+  const f = await install(t);
+  const file = path.join(f.configDir, "plexus.yaml");
+  await f.write(
+    file,
+    `${PLEXUS_YAML}send_policy:\n  github: {mode: review, reviewer: code}\n  slack: {mode: auto, actions: {post: review, react: auto}}\nreviewers:\n  code: {skill: review-outward, tier: deep}\nagent_mcp:\n  reviewer:\n    stash: {access: write}\n`,
+  );
+  await f.write(
+    path.join(f.configDir, "config", "settings.yaml"),
+    "review: {decision_timeout_minutes: 5}\n",
+  );
+  const found = of(await f.run({ live: {} }), "config");
+  const ask = "reviewer mode was removed; the value review now means ask";
+  const ignored = "reviewer mode was removed; this key is ignored";
+  assert.deepEqual(
+    found.map((x) => [x.severity, x.message]),
+    [
+      ["warn", `send_policy.github.mode: ${ask}`],
+      ["warn", `send_policy.github.reviewer: ${ignored}`],
+      ["warn", `send_policy.slack.actions.post: ${ask}`],
+      ["warn", `reviewers: ${ignored}`],
+      ["warn", `agent_mcp.reviewer: ${ignored}`],
+      ["warn", `review: ${ignored}`],
+    ],
+  );
+  assert.equal(found[0].fix, `Edit ${file}: send_policy.github.mode`);
 });

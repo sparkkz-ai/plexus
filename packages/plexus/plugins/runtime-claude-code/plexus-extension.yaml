@@ -9,6 +9,6 @@ plugins:
 fragments:
   - {
       file: fragments/runtime.md,
-      roles: [orchestrator, job_orchestrator, worker, reviewer, poll],
+      roles: [orchestrator, job_orchestrator, worker, poll],
     }
 config_schema: config.schema.json

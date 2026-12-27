@@ -160,6 +160,16 @@ test("api:X7 a user command prints a dashboard link and sends nothing", async (t
     link: `http://127.0.0.1:${s.port}/#/cmd/backup.create?dir=%2FVolumes%2FBackup`,
   });
 
+  // An action is decided on its own screen, where its content shows.
+  for (const args of [
+    ["outbox", "approve", "9f2c41aa", "--content-sha256", "0".repeat(64)],
+    ["outbox", "reject", "9f2c41aa", "--note", "No"],
+  ]) {
+    r = await s.run(args);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /#\/action\/9f2c41aa\n$/);
+  }
+
   // Required args may be missing; text args from files are left out;
   // `secret set` takes the name only.
   r = await s.run(["secret", "set", "github_token"]);

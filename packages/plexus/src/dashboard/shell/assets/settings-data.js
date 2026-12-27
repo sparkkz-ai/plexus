@@ -2,13 +2,12 @@
 // command links (ux/README.md section 2.1).
 
 /**
- * @typedef {"ask" | "review" | "auto"} Mode
+ * @typedef {"ask" | "auto"} Mode
  * @typedef {object} OutletPolicy As `policy.show` returns it; a draft has
  *   the same shape, an action missing from `actions` inherits the outlet's mode.
  * @property {string} outlet
  * @property {Mode} mode
  * @property {Record<string, Mode>} actions
- * @property {string | null} reviewer
  * @property {boolean} chat_approval
  * @property {AutoRule[]} [auto_when]
  * @typedef {object} AutoRule A `send_policy.<outlet>.auto_when` rule.
@@ -21,20 +20,18 @@
  * @typedef {{ outlet: string, action: string | null, to: Mode | "chat" }} Loosening
  */
 
-export const MODES = /** @type {Mode[]} */ (["ask", "review", "auto"]);
+export const MODES = /** @type {Mode[]} */ (["ask", "auto"]);
 
 /** "What it trusts", from the design's security table. */
 export const TRUST = Object.freeze({
   ask: "Only the user credential, which no agent holds",
-  review:
-    "That agent's judgement. It reads the action's content, so content written to mislead it can get an action approved",
   auto: "The drafting agent, within the integration's target schema",
   chat: "The agent's report of what the user said; a misled agent can claim words that were never said",
 });
 
 /**
  * The changes that need a confirm: an outlet or action moved from `ask` to
- * `review` or `auto`, and chat approval turned on. An action that only
+ * `auto`, and chat approval turned on. An action that only
  * follows its outlet is covered by the outlet's line.
  * @param {OutletPolicy} before
  * @param {OutletPolicy} draft
@@ -81,17 +78,6 @@ export function confirmLines(changes) {
 }
 
 /**
- * True when `review` is chosen on the outlet or an action and no reviewer is set.
- * @param {OutletPolicy} draft
- */
-export function needsReviewer(draft) {
-  return (
-    !draft.reviewer &&
-    (draft.mode === "review" || Object.values(draft.actions).includes("review"))
-  );
-}
-
-/**
  * The `policy.set` arguments for an outlet: its fields, and the action
  * overrides that changed (`null` for one that now inherits).
  * @param {OutletPolicy} before
@@ -112,7 +98,6 @@ export function policyArgs(before, draft) {
     outlet: draft.outlet,
     mode: draft.mode,
     actions,
-    reviewer: draft.reviewer,
     chat_approval: draft.chat_approval,
   };
 }
@@ -220,11 +205,14 @@ export function withRule(rules, index, rule) {
 
 /**
  * Why a command cannot be linked, or null when it can.
- * @param {{ effect: string } | undefined} command
+ * @param {{ name: string, effect: string } | undefined} command
  */
 export function linkRefusal(command) {
   if (!command) return "Not found";
   if (command.effect !== "user") return "This command does not need a link.";
+  if (/^outbox\.(approve|reject)$/.test(command.name)) {
+    return "Open the action in the Outbox to approve or reject it.";
+  }
   return null;
 }
 

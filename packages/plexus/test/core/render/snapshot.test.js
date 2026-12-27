@@ -220,9 +220,8 @@ test("data:snapshot-string-content is the body verbatim", async (t) => {
     h,
     {
       state: "submitted",
-      policy: "review",
-      awaiting: "reviewer",
-      reviewer: "careful",
+      policy: "ask",
+      awaiting: "user",
       chat_approval: true,
       action: "comment.create",
       content,
@@ -231,8 +230,8 @@ test("data:snapshot-string-content is the body verbatim", async (t) => {
     SENT_LOG.slice(0, 2),
   );
   await stateEvent(h, "submitted", "draft", {
-    policy: "review",
-    awaiting: "reviewer",
+    policy: "ask",
+    awaiting: "user",
   });
   await h.runner.run();
   const text = String(await h.read(EXAMPLE));
@@ -240,8 +239,7 @@ test("data:snapshot-string-content is the body verbatim", async (t) => {
   const fm = /** @type {Record<string, any>} */ (
     parseDocument(text, "Action snapshot").frontMatter
   );
-  assert.equal(fm.awaiting, "reviewer");
-  assert.equal(fm.reviewer, "careful");
+  assert.equal(fm.awaiting, "user");
   assert.equal(fm.chat_approval, true);
   assert.equal(fm.approval, null);
   assert.equal(fm.content_sha256.length, 64);

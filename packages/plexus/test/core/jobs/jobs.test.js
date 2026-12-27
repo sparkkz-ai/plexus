@@ -292,7 +292,7 @@ test("api:R5", OPTS, async (t) => {
     ["job.list", {}],
     ["job.show", { id: "r1" }],
   ])) {
-    const res = await h.call(name, input, "reviewer");
+    const res = await h.call(name, input, "agent");
     assert.equal(res.ok, true, `${name}: ${JSON.stringify(res)}`);
     assert.equal(res.rev, rev);
   }
@@ -545,13 +545,11 @@ test(
     assert.ok(Array.isArray(full.rows));
     assert.equal(full.done_count, 1);
 
-    for (const who of /** @type {const} */ (["agent", "reviewer"])) {
-      const lean = await h.ok("board.show", {}, who);
-      assert.deepEqual(columnIds(lean, "done"), []);
-      assert.deepEqual(columnIds(lean, "waiting"), ["job:node22"]);
-      assert.equal("rows" in lean, false);
-      assert.equal(lean.done_count, 1);
-    }
+    const lean = await h.ok("board.show", {}, "agent");
+    assert.deepEqual(columnIds(lean, "done"), []);
+    assert.deepEqual(columnIds(lean, "waiting"), ["job:node22"]);
+    assert.equal("rows" in lean, false);
+    assert.equal(lean.done_count, 1);
 
     const withDone = await h.ok("board.show", { include_done: true }, "agent");
     assert.deepEqual(columnIds(withDone, "done"), ["job:d1"]);

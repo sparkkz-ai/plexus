@@ -517,7 +517,7 @@ test(
 );
 
 test(
-  "plan:LY-3b-7 an applied plexus.yaml takes its send_policy and reviewers into the running server at once; plugins and packages wait for a restart",
+  "plan:LY-3b-7 an applied plexus.yaml takes its send_policy into the running server at once; plugins and packages wait for a restart",
   OPTS,
   async (t) => {
     const h = await openProposalsHarness(t);
@@ -525,7 +525,6 @@ test(
       plugins: ["host-fake", "runtime-fake"],
       packages: [],
       send_policy: { github: { mode: "auto", actions: {} } },
-      reviewers: {},
     });
     const before = [
       "format_version: 1",
@@ -545,11 +544,7 @@ test(
         "plugins: [host-fake, runtime-fake]",
         "plugins: [host-fake, runtime-fake, integration-github]",
       )
-      .replace("  github: {mode: auto}", "  github: {mode: ask}")
-      .replace(
-        "proposals:",
-        "reviewers:\n  code-reviewer: {skill: review-outward, tier: deep}\nproposals:",
-      );
+      .replace("  github: {mode: auto}", "  github: {mode: ask}");
     const s = worker(h);
     await s.put("policy", "plexus.yaml", after);
     const p = await s.propose("policy");
@@ -557,7 +552,6 @@ test(
     const res = await apply(h, p);
     assert.equal(res.ok, true, JSON.stringify(res));
     assert.equal(h.plexus.send_policy.github.mode, "ask");
-    assert.equal(h.plexus.reviewers["code-reviewer"].skill, "review-outward");
     assert.deepEqual(h.plexus.plugins, ["host-fake", "runtime-fake"]);
     assert.deepEqual(h.plexus.packages, []);
   },

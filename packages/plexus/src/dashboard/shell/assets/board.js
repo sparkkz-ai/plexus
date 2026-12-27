@@ -194,7 +194,7 @@ export const boardView = {
             nowIso: new Date().toISOString(),
           }),
           actionsError
-            ? { review: 0, sending: 0, error: actionsError }
+            ? { sending: 0, error: actionsError }
             : outboxFooter(actions),
           projectNeeds,
         ),
@@ -944,7 +944,7 @@ export const boardView = {
       );
     };
 
-    /** @param {{ review: number, sending: number, error?: string }} f */
+    /** @param {{ sending: number, error?: string }} f */
     const attentionFooter = (f) =>
       f.error
         ? h(
@@ -959,7 +959,7 @@ export const boardView = {
         : h(
             "p",
             { class: "px-attention-foot", "data-testid": "outbox-footer" },
-            `◔ ${f.review} in review · ◌ ${f.sending} sending · `,
+            `◌ ${f.sending} sending · `,
             h("a", { href: "#/outbox" }, "Outbox history"),
           );
 
