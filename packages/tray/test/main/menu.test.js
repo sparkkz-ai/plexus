@@ -318,7 +318,10 @@ test("plan:TR-1b-4 Needs you entries: at most 10 then All in dashboard…; appro
   assert.equal(sub2[1].label, "✕ Plugin failed");
   await h2.menu.run(sub2[1].id ?? "");
   await h2.menu.run(sub2[0].id ?? "");
-  assert.deepEqual(h2.opened, [`${LINK}#/needs-you`, `${LINK}#/action/act_1`]);
+  assert.deepEqual(h2.opened, [
+    `${LINK}#/needs-you`,
+    `${LINK}#/approvals/action:act_1`,
+  ]);
 });
 
 test("plan:TR-1b-5 /health is called with no credential and no request carries Bearer null", async (t) => {

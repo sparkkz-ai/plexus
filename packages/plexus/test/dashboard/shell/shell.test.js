@@ -191,9 +191,9 @@ test("plan:DB-1a-3 needs-you: flag count and severity, page order and groups, ba
   assert.equal(dismissKey("backup"), "px.banner.backup");
   assert.equal(today(new Date(2027, 2, 3, 23, 59)), "2027-03-03");
 
-  assert.equal(itemRoute(item("approval", "A1")), "#/action/A1");
+  assert.equal(itemRoute(item("approval", "A1")), "#/approvals/action:A1");
   assert.equal(itemRoute(item("failed_send", "A2")), "#/action/A2");
-  assert.equal(itemRoute(item("proposal", "p-1")), "#/proposal/p-1");
+  assert.equal(itemRoute(item("proposal", "p-1")), "#/approvals/proposal:p-1");
   assert.equal(itemRoute(item("failed_delivery", "M")), "#/sessions");
   assert.equal(itemRoute(item("plugin", "x")), "#/settings/plugins");
   assert.equal(itemRoute(item("backup")), "#/settings/backup");

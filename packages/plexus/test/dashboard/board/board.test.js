@@ -583,11 +583,14 @@ test("ui:attentionSeverity is error when any card is an error, else warn, idle w
 });
 
 test("ui:attentionRoute opens each kind's own popup or view", () => {
-  assert.equal(attentionRoute(need("approval", "A1")), "#/action/A1");
+  assert.equal(attentionRoute(need("approval", "A1")), "#/approvals/action:A1");
   assert.equal(attentionRoute(need("failed_send", "A1")), "#/action/A1");
   assert.equal(attentionRoute(need("question", "Q1")), "#/attention/Q1");
   assert.equal(attentionRoute(need("permission", "Q1")), "#/attention/Q1");
-  assert.equal(attentionRoute(need("proposal", "p-1")), "#/proposal/p-1");
+  assert.equal(
+    attentionRoute(need("proposal", "p-1")),
+    "#/approvals/proposal:p-1",
+  );
   assert.equal(
     attentionRoute(need("failed_delivery", "role:orchestrator")),
     "#/mailbox/role%3Aorchestrator",

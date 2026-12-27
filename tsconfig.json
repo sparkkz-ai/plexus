@@ -10,5 +10,5 @@
     "erasableSyntaxOnly": true
   },
   "include": ["packages/**/*.js", "packages/**/*.ts", "scripts/**/*.js"],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "packages/plexus/src/dashboard/shell/assets/app"]
 }

@@ -277,7 +277,7 @@ export async function runCli(argv, overrides = {}) {
     // An action is approved or rejected on its own screen, with its content.
     const decides = /^outbox\.(approve|reject)$/.test(entry.name) && input.id;
     const route = decides
-      ? `action/${encodeURIComponent(String(input.id))}`
+      ? `approvals/action:${encodeURIComponent(String(input.id))}`
       : `cmd/${entry.name}${query ? `?${query}` : ""}`;
     const link = `http://127.0.0.1:${server.port}/#/${route}`;
     if (globals.json) d.stdout.write(`${JSON.stringify({ ok: true, link })}\n`);

@@ -1185,7 +1185,16 @@ export function jobPopup(el, slug, ctx, failed) {
               "li",
               {},
               `${a.summary ?? `${a.integration} ${a.action}`} · ${a.state} · ${clockText(a.updated)} · ${shortId(a.id)} `,
-              h("a", { href: `#/action/${a.id}` }, "Review"),
+              h(
+                "a",
+                {
+                  href:
+                    a.state === "submitted"
+                      ? `#/approvals/action:${a.id}`
+                      : `#/action/${a.id}`,
+                },
+                "Review",
+              ),
             ),
           ),
         ),

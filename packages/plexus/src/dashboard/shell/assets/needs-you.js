@@ -95,10 +95,11 @@ export function itemRoute(item) {
   const id = encodeURIComponent(item.id ?? "");
   switch (item.kind) {
     case "approval":
+      return `#/approvals/action:${id}`;
     case "failed_send":
       return `#/action/${id}`;
     case "proposal":
-      return `#/proposal/${id}`;
+      return `#/approvals/proposal:${id}`;
     case "failed_delivery":
       return "#/sessions";
     case "plugin":

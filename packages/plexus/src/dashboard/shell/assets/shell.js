@@ -6,6 +6,7 @@
 import { mountAnnouncer } from "./announce.js";
 import * as api from "./api.js";
 import { approvalView } from "./approval.js";
+import { approvalsView } from "./approvals.js";
 import { attentionView } from "./attention.js";
 import { confirmDialog } from "./board/labels.js";
 import { createChat } from "./chat/chat.js";
@@ -49,6 +50,7 @@ const views = new Map([
   ["board", boardView],
   ["card", cardView],
   ["action", approvalView],
+  ["approvals", approvalsView],
   ["inbox", inboxView],
   ["outbox", outboxView],
   ["sessions", sessionsView],

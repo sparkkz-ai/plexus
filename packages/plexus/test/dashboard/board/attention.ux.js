@@ -214,7 +214,7 @@ test("ux:UX-board-attention-01 the For your attention row is the first row, with
   );
 
   await approve.getByRole("button").first().click();
-  await page.waitForURL(`${baseUrl}/#/action/${ACTION_A}`);
+  await page.waitForURL(`${baseUrl}/#/approvals/action:${ACTION_A}`);
 });
 
 test("ux:UX-board-attention-02 with nothing waiting the bar is plain, reads Nothing needs you, and the row is collapsed with no sections", {

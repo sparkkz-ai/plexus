@@ -163,7 +163,17 @@ export const outboxView = {
           h(
             "span",
             { class: "px-row-actions" },
-            h("a", { href: `#/action/${a.id}`, class: "px-button" }, "Review"),
+            h(
+              "a",
+              {
+                href:
+                  a.state === "submitted"
+                    ? `#/approvals/action:${a.id}`
+                    : `#/action/${a.id}`,
+                class: "px-button",
+              },
+              "Review",
+            ),
           ),
         ),
       );

@@ -218,6 +218,8 @@ const SCREENS = [
   "#/board",
   "#/card/job:a",
   `#/action/${ACTION_ID}`,
+  "#/approvals",
+  `#/approvals/action:${ACTION_ID}`,
   "#/inbox",
   "#/outbox",
   "#/sessions",
