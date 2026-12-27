@@ -1188,10 +1188,7 @@ export function jobPopup(el, slug, ctx, failed) {
               h(
                 "a",
                 {
-                  href:
-                    a.state === "submitted"
-                      ? `#/approvals/action:${a.id}`
-                      : `#/action/${a.id}`,
+                  href: `#/approvals/action:${a.id}`,
                 },
                 "Review",
               ),

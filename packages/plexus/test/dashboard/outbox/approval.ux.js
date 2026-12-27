@@ -1,4 +1,4 @@
-// The approval view's acceptance scenarios (ux/inbox-outbox.md section 4,
+// One outward action on the approval screen: the acceptance scenarios (ux/inbox-outbox.md section 4,
 // UX-inbox-outbox-06 to 15, plan DB-5), run by `npm run test:ux` through the
 // DB-0 harness. Every command the view calls is a test handler.
 
@@ -15,7 +15,8 @@ import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 
 const MIN = 60 * 1000;
 const SESSION = "01JQ8M00000000000000000S01";
-const VERIFY_FAILED = "✕ Content could not be verified. Reload.";
+const VERIFIED = "matches the content shown";
+const VERIFY_FAILED = "could not be verified";
 
 /** @param {string} c Two characters. */
 const id = (c) => `01JQ9D000000000000000000${c}`;
@@ -228,22 +229,20 @@ async function openApproval(t, options = {}) {
 }
 
 /**
- * Opens the approval view of `actionId` and waits until it is drawn.
+ * Opens `actionId` on the approval screen, with its Details unfolded.
  * @param {import("../harness/index.js").PairedPage} ux
  * @param {string} actionId
  */
 async function openView(ux, actionId) {
-  await ux.page.goto(`${ux.baseUrl}/#/action/${actionId}`);
+  await ux.page.goto(`${ux.baseUrl}/#/approvals/action:${actionId}`);
   await ux.page
     .locator(`[data-approval="${actionId}"]`)
     .waitFor({ timeout: 10000 });
+  await ux.page.locator(".pa-details > summary").click();
 }
 
-/** A modal opened over the action popup (the popup is a dialog too). */
-const MODAL = '.px-dialog[role="dialog"]:not([data-testid="popup"])';
-
-/** The Content part opens in Rendered; switches it to Exact. @param {import("@playwright/test").Page} page */
-const showExact = (page) => page.locator('[data-content-mode="exact"]').click();
+/** The exact content under Details. @param {import("@playwright/test").Page} page */
+const exact = (page) => page.locator("[data-exact]").textContent();
 
 /** @param {import("@playwright/test").Page} page */
 const hashStatus = (page) =>
@@ -251,17 +250,17 @@ const hashStatus = (page) =>
 
 /** @param {import("@playwright/test").Page} page @param {string} name */
 const button = (page, name) =>
-  page.locator("[data-approval]").getByRole("button", { name, exact: true });
+  page.locator(".pa-main").getByRole("button", { name, exact: true });
 
 /** @param {import("@playwright/test").Page} page */
 async function waitVerified(page) {
   await waitFor(
-    async () => /✓|✕/.test((await hashStatus(page)) ?? ""),
+    async () => (await hashStatus(page)) !== "checking",
     "the hash check",
   );
 }
 
-test("ux:UX-inbox-outbox-06 a submitted action shows every target field as text, the exact content with line numbers, and the short hash with Copy", {
+test("ux:UX-inbox-outbox-06 a submitted action shows every target field as text, the exact content, and the short hash", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const o = await openApproval(t);
@@ -288,29 +287,20 @@ test("ux:UX-inbox-outbox-06 a submitted action shows every target field as text,
     assert.equal(links, key === "url" ? 1 : 0, `link in ${key}`);
   }
 
-  await showExact(page);
-  const lines = await page
-    .locator("[data-exact] [data-line]")
-    .evaluateAll((els) => els.map((el) => el.textContent));
-  assert.deepEqual(lines, a.content.split("\n"));
-  const numbers = await page
-    .locator("[data-exact] [data-line-number]")
-    .evaluateAll((els) => els.map((el) => el.textContent));
-  assert.deepEqual(numbers, ["1", "2", "3"]);
-
+  const lines = (await exact(page)) ?? "";
+  assert.equal(lines, a.content);
   const hash = page.locator("[data-hash]");
   assert.equal(
     await hash.textContent(),
     `${a.content_sha256.slice(0, 6)}…${a.content_sha256.slice(-4)}`,
   );
   assert.equal(await hash.getAttribute("title"), a.content_sha256);
-  await page
-    .locator("[data-approval]")
-    .getByRole("button", { name: "Copy" })
-    .waitFor();
   await waitVerified(page);
-  assert.equal(await hashStatus(page), "✓ matches the content shown");
-  assert.equal(await button(page, "Approve and send").isEnabled(), true);
+  assert.equal(await hashStatus(page), VERIFIED);
+  await waitFor(
+    () => button(page, "Approve and send").isEnabled(),
+    "Approve enabled",
+  );
 });
 
 test("ux:UX-inbox-outbox-07 a canonical that does not hash to content_sha256, or differs from what is shown, keeps Approve disabled", {
@@ -370,15 +360,12 @@ test("ux:UX-inbox-outbox-08 content over 200,000 characters keeps Approve disabl
   assert.equal(await button(page, "Approve and send").isDisabled(), true);
   await loadAll.click();
   await waitVerified(page);
-  assert.equal(await hashStatus(page), "✓ matches the content shown");
+  assert.equal(await hashStatus(page), VERIFIED);
   await waitFor(
     () => button(page, "Approve and send").isEnabled(),
     "Approve enabled",
   );
-  await showExact(page);
-  const shown = await page
-    .locator("[data-exact] [data-line]")
-    .evaluateAll((els) => els.map((el) => el.textContent).join("\n"));
+  const shown = (await exact(page)) ?? "";
   assert.equal(shown.length, 250000);
 });
 
@@ -395,19 +382,14 @@ test("ux:UX-inbox-outbox-09 Approve and send carries the computed hash; a confli
 
   await openView(o.ux, a.id);
   await waitVerified(page);
-  await page.getByLabel("Note (optional)").fill("Looks right");
   await button(page, "Approve and send").click();
   await waitFor(() => o.calls.approve.calls.length === 1, "outbox.approve");
   assert.deepEqual(o.calls.approve.calls[0], {
     id: a.id,
     content_sha256: a.content_sha256,
-    note: "Looks right",
   });
-  // A decision closes the popup and returns to the board behind it.
-  await page
-    .getByTestId("popup")
-    .waitFor({ state: "detached", timeout: 10000 });
-  assert.equal(await page.evaluate(() => location.hash), "#/board");
+  // The next waiting item follows.
+  await page.locator(`[data-approval="${b.id}"]`).waitFor({ timeout: 10000 });
 
   // The content changes on the server after the page has verified it.
   const changed = makeAction(b.id, o.now, { content: "A newer text." });
@@ -417,10 +399,10 @@ test("ux:UX-inbox-outbox-09 Approve and send carries the computed hash; a confli
       current: changed.content_sha256,
     });
   };
-  await openView(o.ux, b.id);
   await waitVerified(page);
   await button(page, "Approve and send").click();
   await page
+    .locator("[data-approval-message]")
     .getByText("The content changed after you opened it. Review it again.")
     .waitFor({ timeout: 10000 });
   await waitFor(async () => {
@@ -444,26 +426,22 @@ test("ux:UX-inbox-outbox-10 Reject needs a note before outbox.reject is called",
   o.actions.set(a.id, a);
   const { page } = o.ux;
   await openView(o.ux, a.id);
-  await button(page, "Reject").click();
-  const dialog = page.locator(MODAL);
-  const confirm = dialog.getByRole("button", { name: "Reject", exact: true });
-  await confirm.waitFor({ timeout: 10000 });
-  assert.equal(await confirm.isDisabled(), true);
-  await dialog.getByLabel("Tell the drafting session why").fill("   ");
-  assert.equal(await confirm.isDisabled(), true);
+  await button(page, "Reject…").click();
+  const note = page.getByLabel("What should change?");
+  await note.fill("   ");
+  await button(page, "Send back").click();
+  await page
+    .getByText("Write a short note so the agent knows what to change.")
+    .waitFor();
   assert.equal(o.calls.reject.calls.length, 0);
-  await dialog
-    .getByLabel("Tell the drafting session why")
-    .fill("Mention the Windows runner too.");
-  await confirm.click();
+  await note.fill("Mention the Windows runner too.");
+  await button(page, "Send back").click();
   await waitFor(() => o.calls.reject.calls.length === 1, "outbox.reject");
   assert.deepEqual(o.calls.reject.calls[0], {
     id: a.id,
     note: "Mention the Windows runner too.",
   });
-  await page
-    .getByTestId("popup")
-    .waitFor({ state: "detached", timeout: 10000 });
+  await page.getByText("Nothing is waiting for you").waitFor();
 });
 
 test("ux:UX-inbox-outbox-11 a failed action offers Retry only after the hash check passes, and no Edit", {
@@ -495,7 +473,7 @@ test("ux:UX-inbox-outbox-11 a failed action offers Retry only after the hash che
   assert.equal(await button(page, "Edit").count(), 0);
   await page
     .getByText(
-      "A failed action is retried or discarded. To change it, discard it and ask the session for a new draft.",
+      "Retry it as it is, or discard it and ask the agent for a new draft.",
     )
     .waitFor();
   await waitFor(() => button(page, "Retry").isEnabled(), "Retry enabled");
@@ -508,7 +486,7 @@ test("ux:UX-inbox-outbox-11 a failed action offers Retry only after the hash che
   assert.equal(o.calls.edit.calls.length, 0);
 });
 
-test("ux:UX-inbox-outbox-12 Edit and Save on a submitted action warns, sends expect_rev and reloads in draft", {
+test("ux:UX-inbox-outbox-12 Edit and Save on a submitted action sends expect_rev, submits it again and shows the new content", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const o = await openApproval(t);
@@ -518,34 +496,31 @@ test("ux:UX-inbox-outbox-12 Edit and Save on a submitted action warns, sends exp
   const { page } = o.ux;
   await openView(o.ux, a.id);
   await button(page, "Edit").click();
-  const dialog = page.locator(MODAL);
-  await dialog
-    .getByText("This cancels the approval or review in progress.")
-    .waitFor({ timeout: 10000 });
-  await dialog.getByLabel("Content").fill("Upgrades CI to Node 22.");
-  await dialog.getByLabel("base").fill("release");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await waitFor(() => o.calls.edit.calls.length === 1, "outbox.edit");
-  assert.deepEqual(o.calls.edit.calls[0], {
-    id: a.id,
-    target: {
-      repo: "example-org/app",
-      head: "feature/node22",
-      base: "release",
-    },
-    content: "Upgrades CI to Node 22.",
-    summary: a.summary,
-    expect_rev: "3",
-  });
   await page
-    .locator(`[data-approval="${a.id}"][data-action-state="draft"]`)
+    .getByLabel("Text", { exact: true })
+    .fill("Upgrades CI to Node 22.");
+  await page.getByText("Change where it goes").click();
+  await page.getByLabel("base", { exact: true }).fill("release");
+  await button(page, "Save").click();
+  await waitFor(() => o.calls.submit.calls.length === 1, "outbox.submit");
+  assert.deepEqual(o.calls.edit.calls, [
+    {
+      id: a.id,
+      target: {
+        repo: "example-org/app",
+        head: "feature/node22",
+        base: "release",
+      },
+      content: "Upgrades CI to Node 22.",
+      expect_rev: "3",
+    },
+  ]);
+  await page
+    .locator("[data-rendered]", { hasText: "Upgrades CI to Node 22." })
     .waitFor({ timeout: 10000 });
-  assert.equal(await page.locator(MODAL).count(), 0);
-  await button(page, "Submit").waitFor();
-  assert.equal(o.calls.submit.calls.length, 0);
 });
 
-test("ux:UX-inbox-outbox-13 chat approval on is shown in the policy part, and chat words are quoted with the warning", {
+test("ux:UX-inbox-outbox-13 chat approval on is shown with the policy, and chat words are quoted with the warning", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const o = await openApproval(t, { outlet: { chat_approval: true } });
@@ -574,9 +549,7 @@ test("ux:UX-inbox-outbox-13 chat approval on is shown in the policy part, and ch
   await openView(o.ux, open.id);
   await page
     .locator("[data-policy]")
-    .getByText(
-      "Chat approval: on. The orchestrator may approve this from your words in chat.",
-    )
+    .getByText("the orchestrator may also approve it from your words in chat")
     .waitFor({ timeout: 10000 });
 
   await openView(o.ux, sent.id);
@@ -663,15 +636,16 @@ test("ux:UX-inbox-outbox-14 each mode indicator of section 3.4 shows in the row 
       .waitFor({ timeout: 10000 });
   }
 
-  for (const [a, text] of cases) {
+  // One that waits has its buttons instead.
+  for (const [a, text] of cases.slice(1)) {
     await openView(o.ux, a.id);
     await page
       .locator("[data-indicator]")
-      .getByText(text, { exact: true })
+      .getByText(text)
       .waitFor({ timeout: 10000 });
     if (a.state === "sending") {
       assert.equal(
-        await page.locator("[data-approval] [data-actions] button").count(),
+        await page.locator(".pa-main [data-actions] button").count(),
         0,
       );
     }
@@ -686,7 +660,7 @@ test("ux:UX-inbox-outbox-14 each mode indicator of section 3.4 shows in the row 
     .waitFor({ timeout: 10000 });
 });
 
-test("ux:UX-inbox-outbox-15 Save and send under an auto mode asks first", {
+test("ux:UX-inbox-outbox-15 under an auto mode the buttons say that saving or submitting sends", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const o = await openApproval(t, { outlet: { mode: "auto" } });
@@ -699,31 +673,18 @@ test("ux:UX-inbox-outbox-15 Save and send under an auto mode asks first", {
   o.actions.set(a.id, a);
   const { page } = o.ux;
   await openView(o.ux, a.id);
+  await button(page, "Submit and send").waitFor();
   await button(page, "Edit").click();
-  const editor = page.locator(MODAL);
-  await editor
-    .getByRole("button", { name: "Save and send", exact: true })
-    .click({ timeout: 10000 });
-  await page
-    .getByText("This outlet sends without approval. Send now?")
-    .waitFor({ timeout: 10000 });
   assert.equal(o.calls.edit.calls.length, 0);
-  assert.equal(o.calls.submit.calls.length, 0);
-  await page
-    .getByRole("dialog")
-    .filter({ hasText: "This outlet sends without approval. Send now?" })
-    .getByRole("button", { name: "Send", exact: true })
-    .click();
+  await button(page, "Save and send").click();
   await waitFor(() => o.calls.submit.calls.length === 1, "outbox.submit");
   assert.equal(o.calls.edit.calls.length, 1);
   assert.equal(o.calls.edit.calls[0].expect_rev, "3");
   assert.deepEqual(o.calls.submit.calls[0], { id: a.id });
-  await page
-    .locator(`[data-approval="${a.id}"][data-action-state="sent"]`)
-    .waitFor({ timeout: 10000 });
+  await page.locator(".pa-status", { hasText: "Saved and sent." }).waitFor();
 });
 
-test("ux:UX-inbox-outbox-16 Review of a failed action on the Outbox list opens its record as a popup over the list, and closing returns to the list", {
+test("ux:UX-inbox-outbox-16 Review of a failed action on the Outbox list opens its record, and Back returns to the list", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const o = await openApproval(t);
@@ -739,24 +700,13 @@ test("ux:UX-inbox-outbox-16 Review of a failed action on the Outbox list opens i
     .locator(`[data-action-row="${a.id}"]`)
     .getByRole("link", { name: "Review" })
     .click();
-  const popup = page.getByTestId("popup");
-  await popup.locator(`[data-approval="${a.id}"]`).waitFor({ timeout: 10000 });
-  assert.equal(await page.evaluate(() => location.hash), `#/action/${a.id}`);
-  assert.equal(
-    await page.locator(`[data-action-row="${a.id}"]`).count(),
-    1,
-    "the list stays behind the popup",
-  );
-  assert.equal(
-    await popup.getByRole("heading", { level: 1 }).getAttribute("id"),
-    "px-popup-title",
-  );
-  await popup.getByRole("button", { name: "Close" }).click();
-  await popup.waitFor({ state: "detached", timeout: 10000 });
-  assert.equal(await page.evaluate(() => location.hash), "#/outbox");
+  await page.locator(`[data-approval="${a.id}"]`).waitFor({ timeout: 10000 });
+  await page.locator("[data-indicator]", { hasText: "Refused" }).waitFor();
+  await page.goBack();
+  await page.locator(`[data-action-row="${a.id}"]`).waitFor();
 });
 
-test("ux:UX-inbox-outbox-17 a direct link to an action opens the popup over the Board, and Discard closes it", {
+test("ux:UX-inbox-outbox-17 an old #/action link opens the approval screen, and a draft can be discarded there", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const o = await openApproval(t);
@@ -764,19 +714,13 @@ test("ux:UX-inbox-outbox-17 a direct link to an action opens the popup over the 
   const a = makeAction(id("P2"), o.now, { state: "draft", awaiting: null });
   o.actions.set(a.id, a);
   const { page } = o.ux;
-  await openView(o.ux, a.id);
-  assert.equal(await page.getByTestId("popup").count(), 1);
-  assert.equal(await page.locator('[data-view="board"]').count(), 1);
+  await page.goto(`${o.ux.baseUrl}/#/action/${a.id}`);
+  await page.locator(`[data-approval="${a.id}"]`).waitFor({ timeout: 10000 });
+  await button(page, "Discard…").click();
   await button(page, "Discard").click();
-  await page
-    .locator(MODAL)
-    .getByRole("button", { name: "Discard", exact: true })
-    .click();
   await waitFor(() => o.calls.discard.calls.length === 1, "outbox.discard");
-  await page
-    .getByTestId("popup")
-    .waitFor({ state: "detached", timeout: 10000 });
-  assert.equal(await page.evaluate(() => location.hash), "#/board");
+  assert.deepEqual(o.calls.discard.calls[0], { id: a.id });
+  await page.locator(".pa-status", { hasText: "Discarded." }).waitFor();
 });
 
 test("ux:UX-inbox-outbox-18 content opens as wrapped Markdown, raw HTML and unsafe links stay text, and Exact shows the source", {
@@ -808,16 +752,11 @@ test("ux:UX-inbox-outbox-18 content opens as wrapped Markdown, raw HTML and unsa
     true,
     "long words wrap",
   );
-  assert.equal(await page.locator("[data-exact]").count(), 0);
 
-  await showExact(page);
-  assert.equal(await rendered.count(), 0);
-  const lines = await page
-    .locator("[data-exact] [data-line]")
-    .evaluateAll((els) => els.map((el) => el.textContent));
-  assert.deepEqual(lines, source.split("\n"));
+  const lines = (await exact(page)) ?? "";
+  assert.equal(lines, source);
   await waitVerified(page);
-  assert.equal(await hashStatus(page), "✓ matches the content shown");
+  assert.equal(await hashStatus(page), VERIFIED);
 });
 
 test("ux:UX-inbox-outbox-19 JSON content shows each string field as Markdown under its key", {
@@ -881,7 +820,7 @@ test("ux:UX-inbox-outbox-20 a Jira comment shows the preview's action line, the 
   const { page } = o.ux;
   await openView(o.ux, a.id);
   assert.equal(
-    await page.locator("[data-preview-title]").textContent(),
+    await page.locator(".pa-body h1").textContent(),
     "Comment on ABC-12",
   );
   const issue = page.locator("[data-preview-label] a");
@@ -890,7 +829,7 @@ test("ux:UX-inbox-outbox-20 a Jira comment shows the preview's action line, the 
     await issue.getAttribute("href"),
     "https://tracker.example.com/browse/ABC-12",
   );
-  const rendered = page.locator("[data-rendered][data-published]");
+  const rendered = page.locator("[data-rendered]");
   await rendered.waitFor({ timeout: 10000 });
   // The chat renderer draws a heading as a bold paragraph.
   assert.equal(
@@ -908,13 +847,10 @@ test("ux:UX-inbox-outbox-20 a Jira comment shows the preview's action line, the 
     "no JSON in the rendered text",
   );
 
-  await showExact(page);
-  const lines = await page
-    .locator("[data-exact] [data-line]")
-    .evaluateAll((els) => els.map((el) => el.textContent));
-  assert.deepEqual(lines, [stored]);
+  const lines = (await exact(page)) ?? "";
+  assert.equal(lines, stored);
   await waitVerified(page);
-  assert.equal(await hashStatus(page), "✓ matches the content shown");
+  assert.equal(await hashStatus(page), VERIFIED);
 });
 
 test("ux:UX-inbox-outbox-22 a Jira card opens with the action in plain words: the linked issue and each field changed by name, before the policy and target", {
@@ -956,10 +892,10 @@ test("ux:UX-inbox-outbox-22 a Jira card opens with the action in plain words: th
   const { page } = o.ux;
 
   await openView(o.ux, edit.id);
-  const summary = page.locator("[data-preview]");
+  const summary = page.locator("[data-approval]");
   await summary.waitFor({ timeout: 10000 });
   assert.equal(
-    await summary.locator("[data-preview-title]").textContent(),
+    await page.locator(".pa-body h1").textContent(),
     "Edit ABC-12: labels, Taxonomy of Demand",
   );
   const issue = summary.locator("[data-preview-label] a");
@@ -981,19 +917,19 @@ test("ux:UX-inbox-outbox-22 a Jira card opens with the action in plain words: th
         return el ? all.indexOf(el) : -1;
       };
       return [
-        at("[data-preview]"),
+        at("[data-preview-label]"),
         at("[data-policy]"),
         at("[data-target-field]"),
       ];
     });
   const [s1, p1, t1] = await order();
-  assert.ok(s1 >= 0 && s1 < p1 && p1 < t1, `summary first: ${[s1, p1, t1]}`);
+  assert.ok(s1 >= 0 && s1 < p1 && s1 < t1, `summary first: ${[s1, p1, t1]}`);
 
   await openView(o.ux, comment.id);
-  const rendered = page.locator("[data-rendered][data-published]");
+  const rendered = page.locator("[data-rendered]");
   await rendered.waitFor({ timeout: 10000 });
   assert.equal(
-    await page.locator("[data-preview-title]").textContent(),
+    await page.locator(".pa-body h1").textContent(),
     "Comment on ABC-12",
   );
   const [s2, p2] = await order();
@@ -1051,10 +987,10 @@ test("ux:UX-inbox-outbox-23 a Confluence page.create shows the parent page linke
   o.actions.set(a.id, a);
   const { page } = o.ux;
   await openView(o.ux, a.id);
-  const summary = page.locator("[data-preview]");
+  const summary = page.locator("[data-approval]");
   await summary.waitFor({ timeout: 10000 });
   assert.equal(
-    await summary.locator("[data-preview-title]").textContent(),
+    await page.locator(".pa-body h1").textContent(),
     "Create a page in ENG: Payments PRD",
   );
   const parent = summary.locator("[data-preview-label] a");
@@ -1073,7 +1009,7 @@ test("ux:UX-inbox-outbox-23 a Confluence page.create shows the parent page linke
       "Body: 8 lines, shown as the text",
     ],
   );
-  const rendered = page.locator("[data-rendered][data-published]");
+  const rendered = page.locator("[data-rendered]");
   await rendered.waitFor({ timeout: 10000 });
   // The chat renderer draws a heading as a bold paragraph.
   assert.deepEqual(

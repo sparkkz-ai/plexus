@@ -74,9 +74,12 @@ export const isConflict = (err: unknown): err is ApiError =>
 
 /**
  * Calls `onChange` when the version of the item on screen changes. The
- * returned function says that the next change is the user's own.
+ * returned function says whether the next change is the user's own.
  */
-export function useChanged(version: string, onChange: () => void): () => void {
+export function useChanged(
+  version: string,
+  onChange: () => void,
+): (mine: boolean) => void {
   const seen = useRef(version);
   const own = useRef(false);
   const notify = useRef(onChange);
@@ -87,8 +90,8 @@ export function useChanged(version: string, onChange: () => void): () => void {
     if (!own.current) notify.current();
     own.current = false;
   }, [version]);
-  return () => {
-    own.current = true;
+  return (mine) => {
+    own.current = mine;
   };
 }
 

@@ -1,53 +1,37 @@
 // Config proposals (ux/proposals.md): the list in Settings > Config
-// proposals with the `proposals.custom` select, the proposal view at
-// `#/proposal/<id>` with its diffs, Apply and Reject, and the preview of a
-// `config.applyProposal` command link.
+// proposals with the `proposals.custom` select, and the preview of a
+// `config.applyProposal` command link. A proposal itself opens on the
+// approval screen (approvals.js).
 
 import { ApiError } from "./api.js";
 import { shortHash } from "./approval-data.js";
-import { renderMarkdown } from "./chat/markdown.js";
 import { registerCommandPreview } from "./cmd.js";
 import { openDialog } from "./dialog.js";
 import { h, shortId } from "./dom.js";
 import { errorText } from "./errors.js";
 import {
   AUTO_TEXT,
-  conflictMessage,
   diffRows,
   EMPTY_PROPOSED,
   fileSummary,
-  gitCommands,
-  isMarkdown,
   isProtected,
   orderFiles,
   PROTECTED_NOTES,
   proposedPath,
-  proposedText,
   sortProposals,
-  splitFrontMatter,
   tierBadge,
   tierLine,
 } from "./proposals-data.js";
 import { tabBar } from "./tabs.js";
-import { clockText, timeText } from "./time.js";
-import {
-  closeWindow,
-  enterWindow,
-  isWindow,
-  openInDashboardButton,
-  TOO_LONG,
-} from "./window-mode.js";
+import { timeText } from "./time.js";
 
 /**
  * @typedef {import("./proposals-data.js").Proposal} Proposal
  * @typedef {import("./proposals-data.js").ProposalFile} ProposalFile
  * @typedef {import("./views.js").ViewContext} ViewContext
- * @typedef {"rendered" | "changes"} ProposalTab
  */
 
 const ALL_STATES = ["proposed", "applied", "rejected"];
-const LIST = "#/settings/proposals";
-const LONG_DIFFS = 200000;
 
 function addStyles() {
   if (document.querySelector('link[href="/assets/proposals.css"]')) return;
@@ -241,10 +225,7 @@ export const proposalsTab = {
             h(
               "a",
               {
-                href:
-                  p.state === "proposed"
-                    ? `#/approvals/proposal:${p.id}`
-                    : `#/proposal/${p.id}`,
+                href: `#/approvals/proposal:${p.id}`,
                 class: "px-button",
               },
               p.state === "proposed" ? "Review" : "View",
@@ -312,53 +293,12 @@ function diffBlock(f) {
 }
 
 /**
- * One part of the proposed file as it will read: Markdown rendered, with its
- * front matter as text; any other file as wrapped text.
- * @param {string} path @param {string} text
- */
-function renderedPart(path, text) {
-  if (!isMarkdown(path)) return h("pre", { class: "px-proposed-text" }, text);
-  const { front, body } = splitFrontMatter(text);
-  return h(
-    "div",
-    {},
-    front !== null && h("pre", { class: "px-proposed-text" }, front),
-    renderMarkdown(body),
-  );
-}
-
-/**
- * The proposed file as it will read; for a changed file, only the parts
- * its diff shows.
- * @param {ProposalFile} f
- */
-function renderedBlock(f) {
-  const { parts, whole } = proposedText(f.diff);
-  return h(
-    "div",
-    { class: "px-proposed", "data-proposed": "" },
-    !whole &&
-      h(
-        "p",
-        { class: "px-muted" },
-        "Only the changed parts, with three lines around each. Open the proposed file to read it whole.",
-      ),
-    parts.flatMap((part, i) => [
-      i > 0 && h("p", { class: "px-muted", "aria-hidden": "true" }, "…"),
-      renderedPart(f.path, part),
-    ]),
-  );
-}
-
-/**
- * A file block: heading, protected note, links, and the proposed file as it
- * will read (Rendered) or the diff as text (Changes).
+ * A file block: heading, protected note, links, and the diff as text.
  * @param {Proposal} p
  * @param {ProposalFile} f
  * @param {ViewContext} ctx
- * @param {ProposalTab} tab
  */
-function fileBlock(p, f, ctx, tab) {
+function fileBlock(p, f, ctx) {
   const prot = isProtected(f.path);
   /** @param {string} label @param {Record<string, string>} args */
   const open = (label, args) =>
@@ -394,23 +334,16 @@ function fileBlock(p, f, ctx, tab) {
       f.change !== "delete" &&
         open("Open proposed file ↗", { path: proposedPath(p, f.path) }),
     ),
-    tab === "rendered" && f.change !== "delete"
-      ? renderedBlock(f)
-      : diffBlock(f),
+    diffBlock(f),
   );
 }
 
 /**
- * The header and the file blocks of a proposal, shared by the view and the
- * command link preview. With `onTab`, Rendered and Changes tabs switch the
- * file blocks between the proposed text and the diff.
+ * The header and the diffs of a proposal, for the command link preview.
  * @param {Proposal} p
  * @param {ViewContext} ctx
- * @param {{ popup?: boolean, tab?: ProposalTab, onTab?: (tab: ProposalTab) => void }} [o]
- *   `popup`: the heading titles the popup.
  */
-function proposalParts(p, ctx, o = {}) {
-  const tab = o.tab ?? "changes";
+function proposalParts(p, ctx) {
   const meta = [
     p.name,
     p.state,
@@ -419,23 +352,8 @@ function proposalParts(p, ctx, o = {}) {
     p.run !== null ? `run ${p.run}` : null,
   ].filter(Boolean);
   const files = orderFiles(p.files);
-  /** @param {ProposalTab} key @param {string} label */
-  const tabButton = (key, label) =>
-    h(
-      "button",
-      {
-        type: "button",
-        role: "tab",
-        "data-proposal-tab": key,
-        "aria-selected": String(tab === key),
-        onclick: () => {
-          if (key !== tab) o.onTab?.(key);
-        },
-      },
-      label,
-    );
   return [
-    h("h1", { id: o.popup ? "px-popup-title" : undefined }, p.reason),
+    h("h1", {}, p.reason),
     h("p", { class: "px-muted" }, meta.join(" · "), " · ", ...sessionLink(p)),
     h(
       "p",
@@ -447,14 +365,7 @@ function proposalParts(p, ctx, o = {}) {
       { class: "px-proposal-summary", "data-proposal-summary": "" },
       files.map((f) => h("li", {}, fileSummary(f))),
     ),
-    o.onTab &&
-      h(
-        "div",
-        { class: "px-list-tabs", role: "tablist", "aria-label": "Show" },
-        tabButton("rendered", "Rendered"),
-        tabButton("changes", "Changes"),
-      ),
-    ...files.map((f) => fileBlock(p, f, ctx, tab)),
+    ...files.map((f) => fileBlock(p, f, ctx)),
     h(
       "p",
       { class: "px-hash" },
@@ -482,286 +393,6 @@ async function readProposal(ctx, id) {
   }
   return { p, rev: reply.rev };
 }
-
-/** Whether the diffs are too long to review in a window. @param {Proposal} p */
-const tooLong = (p) =>
-  p.files.reduce((n, f) => n + (f.diff?.length ?? 0), 0) > LONG_DIFFS;
-
-/** @type {import("./views.js").View} */
-export const proposalView = {
-  title: "Config proposal",
-  overlay: (route) => !isWindow(route),
-  mount(el, route, ctx) {
-    addStyles();
-    const win = isWindow(route);
-    const leaveWindow = win ? enterWindow() : null;
-    /** Leaves the view after a decision: closes the window or the popup. */
-    const leave = () => (win ? closeWindow() : ctx.closePopup());
-    const body = h("div");
-    const message = h("div", { role: "alert", class: "px-proposal-message" });
-    /** @type {ProposalTab} */
-    let tab = "rendered";
-    /** @type {import("./api.js").Reply | null} */
-    let last = null;
-    el.append(
-      h(
-        "section",
-        {
-          class: "px-proposal",
-          "aria-label": "Config proposal",
-          "data-proposal": route.param,
-        },
-        body,
-      ),
-    );
-
-    /** @param {Proposal} p */
-    async function apply(p) {
-      if (p.tier === "protected") {
-        const lines = orderFiles(p.files).map((f) =>
-          h(
-            "li",
-            {},
-            h("code", {}, f.path),
-            isProtected(f.path) ? `: ${PROTECTED_NOTES[f.path]}` : "",
-          ),
-        );
-        const ok = await confirmDialog(
-          "Apply this proposal?",
-          [h("p", {}, tierLine(p)), h("ul", {}, lines)],
-          "Apply",
-        );
-        if (!ok) return;
-      }
-      message.replaceChildren();
-      try {
-        await ctx.api.write("config.applyProposal", {
-          id: p.id,
-          confirm: p.sha256,
-        });
-      } catch (err) {
-        if (!(err instanceof ApiError) || err.status === 401) return;
-        if (err.code === "conflict") {
-          const shown = conflictMessage(err.details);
-          message.replaceChildren(h("p", {}, shown.text));
-          if (shown.reload) void screen.refetch();
-        } else {
-          message.replaceChildren(h("p", {}, errorText(err)));
-        }
-        return;
-      }
-      return leave();
-    }
-
-    /** @param {Proposal} p */
-    function reject(p) {
-      const text = /** @type {HTMLTextAreaElement} */ (
-        h("textarea", {
-          id: "px-proposal-note",
-          rows: 4,
-          oninput: () => {
-            ok.disabled = text.value.trim() === "";
-          },
-        })
-      );
-      const ok = /** @type {HTMLButtonElement} */ (
-        h(
-          "button",
-          {
-            type: "button",
-            disabled: true,
-            onclick: async () => {
-              const note = text.value.trim();
-              if (!note) return;
-              ok.disabled = true;
-              const done = await ctx.run("config.rejectProposal", {
-                id: p.id,
-                note,
-              });
-              ok.disabled = false;
-              if (done === undefined) return;
-              dialog.close();
-              return leave();
-            },
-          },
-          "Reject",
-        )
-      );
-      const dialog = openDialog({
-        title: "Reject this proposal",
-        content: [
-          h(
-            "label",
-            { for: "px-proposal-note" },
-            "Tell the proposing session why",
-          ),
-          text,
-          h(
-            "div",
-            { class: "px-dialog-actions" },
-            h(
-              "button",
-              { type: "button", onclick: () => dialog.close() },
-              "Cancel",
-            ),
-            ok,
-          ),
-        ],
-      });
-    }
-
-    /** @param {Proposal} p */
-    function decision(p) {
-      if (p.state === "proposed" && win && tooLong(p)) {
-        return [
-          h("p", {}, `This proposal is ${TOO_LONG}`),
-          h(
-            "div",
-            { class: "px-dialog-actions px-proposal-actions" },
-            openInDashboardButton(route),
-          ),
-        ];
-      }
-      if (p.state === "proposed") {
-        const applyButton = h(
-          "button",
-          {
-            type: "button",
-            "data-px-write": true,
-            onclick: () => void apply(p),
-          },
-          "Apply",
-        );
-        const rejectButton = h(
-          "button",
-          {
-            type: "button",
-            "data-px-write": true,
-            onclick: () => reject(p),
-          },
-          "Reject…",
-        );
-        // Tab order in the tray window: Open in dashboard, Reject, Apply.
-        return [
-          h(
-            "div",
-            { class: "px-dialog-actions px-proposal-actions" },
-            win
-              ? [openInDashboardButton(route), rejectButton, applyButton]
-              : [applyButton, rejectButton],
-          ),
-        ];
-      }
-      const d = p.decision;
-      /** @type {Node[]} */
-      const parts = [
-        h(
-          "p",
-          {},
-          decisionText(p) ?? p.state,
-          d ? ` at ${clockText(d.at)}` : "",
-          p.commit ? [" · commit ", h("code", {}, p.commit)] : [],
-        ),
-      ];
-      if (d?.note) parts.push(h("p", {}, `Note: ${d.note}`));
-      if (win) parts.push(openInDashboardButton(route));
-      if (p.state === "applied" && d?.by === "policy" && p.commit) {
-        const [show, revert] = gitCommands(p.commit);
-        parts.push(
-          h("p", {}, "Applied automatically."),
-          h(
-            "p",
-            {},
-            "To review it, run ",
-            h("code", {}, show),
-            " in the config folder. ",
-            copyButton(show),
-          ),
-          h(
-            "p",
-            {},
-            "To undo it, run ",
-            h("code", {}, revert),
-            ". ",
-            copyButton(revert),
-          ),
-        );
-      }
-      return parts;
-    }
-
-    const screen = ctx.screen({
-      container: body,
-      skeletonRows: 3,
-      load: async () => {
-        const { p, rev } = await readProposal(ctx, route.param);
-        const events = await ctx.api
-          .read("event.list", {
-            type: "proposal.state",
-            job: p.job,
-            limit: 500,
-          })
-          .then((r) =>
-            r.result.items
-              .filter((/** @type {any} */ e) => e.data?.proposal_id === p.id)
-              .sort(
-                (/** @type {any} */ a, /** @type {any} */ b) => a.rev - b.rev,
-              ),
-          )
-          .catch(() => []);
-        last = { result: { p, events }, rev };
-        return last;
-      },
-      render: ({ p, events }) => [
-        ...(win && tooLong(p)
-          ? [h("h1", {}, p.reason)]
-          : proposalParts(p, ctx, {
-              popup: !win,
-              tab,
-              onTab: (next) => {
-                tab = next;
-                if (last) screen.apply(last);
-              },
-            })),
-        message,
-        ...decision(p),
-        h("h2", {}, "History"),
-        h(
-          "ul",
-          { class: "px-history" },
-          events.map((/** @type {any} */ e) =>
-            h(
-              "li",
-              {},
-              h("time", { datetime: e.ts, title: e.ts }, clockText(e.ts)),
-              " ",
-              e.data.from === null
-                ? ["proposed by ", ...sessionLink(p)]
-                : `${e.data.from} → ${e.data.to}`,
-            ),
-          ),
-        ),
-      ],
-      failed: (err) =>
-        err.code === "not_found"
-          ? [
-              h("p", {}, "Not found"),
-              h("a", { href: LIST }, "Back to Config proposals"),
-            ]
-          : null,
-    });
-    void screen.refetch();
-    return {
-      refetch: () => void screen.refetch(),
-      events(events) {
-        if (events.some((e) => e.type === "proposal.state")) {
-          void screen.refetch();
-        }
-      },
-      unmount: () => leaveWindow?.(),
-    };
-  },
-};
 
 // A `config.applyProposal` link shows the proposal; its hash fills `confirm`.
 registerCommandPreview("config.applyProposal", (el, _fields, controls, ctx) => {

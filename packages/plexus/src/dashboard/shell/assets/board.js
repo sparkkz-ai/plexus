@@ -805,7 +805,7 @@ export const boardView = {
               location.hash = c.item
                 ? attentionRoute(c.item)
                 : String(c.id).startsWith("action:")
-                  ? `#/action/${encodeURIComponent(String(c.id).slice(7))}`
+                  ? `#/approvals/${encodeURIComponent(c.id).replace(/%3A/gi, ":")}`
                   : `#/card/${encodeURIComponent(c.id).replace(/%3A/gi, ":")}`;
             },
           },

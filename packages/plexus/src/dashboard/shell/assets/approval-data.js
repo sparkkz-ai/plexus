@@ -141,25 +141,6 @@ export function currentMode(outlet, action) {
   return /** @type {Mode} */ (outlet.actions?.[action] ?? outlet.mode);
 }
 
-const BUTTONS = /** @type {Record<string, string[]>} */ ({
-  draft: ["submit", "edit", "discard"],
-  submitted: ["approve", "reject", "edit", "discard"],
-  sending: [],
-  sent: ["open"],
-  failed: ["retry", "discard"],
-  rejected: ["edit", "discard"],
-  discarded: [],
-});
-
-/**
- * The buttons of a state (section 3.5).
- * @param {string} state
- * @returns {string[]}
- */
-export function buttonsFor(state) {
-  return [...(BUTTONS[state] ?? [])];
-}
-
 /**
  * The target as [key, text] rows: the `target_schema` properties first, in
  * their order, then any other field.

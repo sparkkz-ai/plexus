@@ -847,8 +847,27 @@ test("ux:UX-README-08 an action.state change refetches board.show and the open a
           shown++;
           return {
             id: ACTION_ID,
+            job: null,
+            integration: "github",
+            action: "comment",
+            target: { repo: "example-org/app", number: 7 },
+            content: "Thanks.",
+            canonical: "{}",
+            content_sha256: "0".repeat(64),
             state: "submitted",
             summary: "Post a comment",
+            policy: "ask",
+            chat_approval: false,
+            preview: null,
+            awaiting: "user",
+            approval: null,
+            rejection: null,
+            result: null,
+            error: null,
+            drafted_by: { credential: "agent", session: null },
+            created: "2027-03-03T10:00:00.000Z",
+            updated: "2027-03-03T10:00:00.000Z",
+            rev: "1",
           };
         },
       },
@@ -884,8 +903,8 @@ test("ux:UX-README-08 an action.state change refetches board.show and the open a
       /** @type {any} */ (change(13)),
     ),
   );
-  await page.goto(`${baseUrl}/#/action/${ACTION_ID}`);
-  await expectText(page, '[data-testid="popup"]', "Post a comment");
+  await page.goto(`${baseUrl}/#/approvals/action:${ACTION_ID}`);
+  await expectText(page, "[data-approval]", "Post a comment");
   await waitFor(() => board.count >= 1, "the first board.show");
   await pauseClock(page);
   await sleep(200);

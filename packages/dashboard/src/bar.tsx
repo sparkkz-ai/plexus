@@ -1,28 +1,35 @@
-// The buttons under a waiting item: always in view, one main button.
+// The buttons under an item: always in view, one main button.
 
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useOffline } from "./parts.tsx";
 
-/** How long a new item is on screen before Approve works, in milliseconds. */
+/** How long a new item is on screen before its main button works, in ms. */
 const SETTLE_MS = 600;
+
+/** A button that asks for a note first. */
+export type Choice = {
+  label: string;
+  question: string;
+  confirm: string;
+  /** Said when the note is empty; absent when it may be. */
+  required?: string;
+  run: (note: string) => Promise<void>;
+};
 
 export type BarProps = {
   /** The hash of what is shown. */
   version: string;
-  approve: string;
-  /** False until what is shown has been checked. */
-  ready: boolean;
-  editing: boolean;
-  /** Absent when there is nothing to edit. */
+  /** `ready` is false until what is shown has been checked. */
+  primary?: { label: string; ready: boolean; run: () => Promise<void> };
   onEdit?: () => void;
-  saveLabel: string;
-  onApprove: () => Promise<void>;
-  onReject: (note: string) => Promise<void>;
-  onSave: () => Promise<void>;
-  onCancelEdit: () => void;
+  choice?: Choice;
+  /** Set while the item is being edited. */
+  edit?: { save: string; run: () => Promise<void>; cancel: () => void };
+  children?: ReactNode;
 };
 
 export function Bar(props: BarProps) {
+  const { version, primary, onEdit, choice, edit } = props;
   const offline = useOffline();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -32,10 +39,14 @@ export function Bar(props: BarProps) {
   // The second click of a double-click must not approve the item that
   // follows, nor content that has just changed.
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(props.version), SETTLE_MS);
+    const timer = setTimeout(() => setSettled(version), SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [props.version]);
-  const title = offline ? "Plexus server is not reachable" : undefined;
+  }, [version]);
+
+  const off = {
+    disabled: busy || offline,
+    title: offline ? "Plexus server is not reachable" : undefined,
+  };
 
   async function once(work: () => Promise<void>) {
     if (busy) return;
@@ -47,37 +58,32 @@ export function Bar(props: BarProps) {
     }
   }
 
-  function sendBack() {
-    const text = (note ?? "").trim();
-    if (!text) {
-      setError("Write a short note so the agent knows what to change.");
-      return;
-    }
-    void once(() => props.onReject(text));
-  }
-
-  if (props.editing) {
+  if (edit) {
     return (
       <div className="pa-bar" data-actions="">
         <button
           type="button"
           className="pa-primary"
-          disabled={busy || offline}
-          title={title}
-          onClick={() => void once(props.onSave)}
+          {...off}
+          onClick={() => void once(edit.run)}
         >
-          {props.saveLabel}
+          {edit.save}
         </button>
-        <button type="button" onClick={props.onCancelEdit}>
+        <button type="button" onClick={edit.cancel}>
           Cancel
         </button>
       </div>
     );
   }
-  if (note !== null) {
+  if (choice && note !== null) {
+    const send = () => {
+      const text = note.trim();
+      if (!text && choice.required) setError(choice.required);
+      else void once(() => choice.run(text));
+    };
     return (
       <div className="pa-bar pa-bar-note" data-actions="">
-        <label htmlFor={id}>What should change?</label>
+        <label htmlFor={id}>{choice.question}</label>
         <textarea
           id={id}
           rows={2}
@@ -94,14 +100,8 @@ export function Bar(props: BarProps) {
           {error}
         </p>
         <div className="pa-buttons">
-          <button
-            type="button"
-            className="pa-primary"
-            disabled={busy || offline}
-            title={title}
-            onClick={sendBack}
-          >
-            Send back
+          <button type="button" className="pa-primary" {...off} onClick={send}>
+            {choice.confirm}
           </button>
           <button type="button" onClick={() => setNote(null)}>
             Cancel
@@ -110,38 +110,45 @@ export function Bar(props: BarProps) {
       </div>
     );
   }
+  if (!primary && !onEdit && !choice && !props.children) return null;
   return (
     <div className="pa-bar" data-actions="">
-      <button
-        type="button"
-        className="pa-primary"
-        disabled={busy || offline || !props.ready || settled !== props.version}
-        title={title}
-        onClick={() => void once(props.onApprove)}
-      >
-        {props.approve}
-      </button>
-      {props.onEdit && (
+      {primary && (
         <button
           type="button"
-          disabled={busy || offline}
-          title={title}
-          onClick={props.onEdit}
+          className="pa-primary"
+          {...off}
+          disabled={off.disabled || !primary.ready || settled !== version}
+          onClick={() => void once(primary.run)}
         >
+          {primary.label}
+        </button>
+      )}
+      {onEdit && (
+        <button type="button" {...off} onClick={onEdit}>
           Edit
         </button>
       )}
-      <button
-        type="button"
-        disabled={busy || offline}
-        title={title}
-        onClick={() => {
-          setNote("");
-          setError("");
-        }}
-      >
-        Reject…
-      </button>
+      {choice && (
+        <button
+          type="button"
+          {...off}
+          onClick={() => {
+            setNote("");
+            setError("");
+          }}
+        >
+          {choice.label}
+        </button>
+      )}
+      {props.children}
     </div>
   );
 }
+
+export const REJECT = {
+  label: "Reject…",
+  question: "What should change?",
+  confirm: "Send back",
+  required: "Write a short note so the agent knows what to change.",
+};

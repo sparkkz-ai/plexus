@@ -116,7 +116,7 @@ export function parseInline(text) {
       out.push({ type: "ref", text: job, href: `#/card/${job}` });
     } else if (action !== undefined) {
       const id = action.slice("action:".length);
-      out.push({ type: "ref", text: action, href: `#/action/${id}` });
+      out.push({ type: "ref", text: action, href: `#/approvals/action:${id}` });
     } else {
       const id = question.slice("question:".length);
       out.push({ type: "ref", text: question, href: `#/attention/${id}` });

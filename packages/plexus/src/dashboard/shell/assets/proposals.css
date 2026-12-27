@@ -99,27 +99,6 @@
   color: var(--px-muted);
 }
 
-.px-proposal-message {
-  color: var(--px-danger);
-}
-
-.px-history {
-  padding-left: 1.2em;
-}
-
 .px-proposal-summary {
   padding-left: 1.2em;
-}
-
-.px-proposed {
-  padding: 0.25rem 0.5rem;
-  overflow-wrap: anywhere;
-}
-
-.px-proposed-text {
-  margin: 0.25rem 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.9em;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }

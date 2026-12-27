@@ -335,9 +335,9 @@ test("plan:TR-2-7 the approval and proposal windows load the dashboard's action 
   assert.deepEqual(
     h.host.windows.map((w) => w.loaded),
     [
-      [`${h.origin}/#/action/${ACTION}?window=1`],
-      [`${h.origin}/#/proposal/${PROPOSAL}?window=1`],
-      [`${h.origin}/#/action/a%2Fb%23c?window=1`],
+      [`${h.origin}/#/approvals/action:${ACTION}?window=1`],
+      [`${h.origin}/#/approvals/proposal:${PROPOSAL}?window=1`],
+      [`${h.origin}/#/approvals/action:a%2Fb%23c?window=1`],
     ],
   );
   assert.ok(h.host.windows[0].focused >= 1);
@@ -380,11 +380,11 @@ test("plan:TR-2-8 the menu's Open in app window and Needs you entries open the t
   // The approval gets its window; the proposal opens in the open app window (UX-tray-18).
   assert.deepEqual(
     h.host.windows.slice(1).map((w) => w.loaded[0]),
-    [`${h.origin}/#/action/${ACTION}?window=1`],
+    [`${h.origin}/#/approvals/action:${ACTION}?window=1`],
   );
   assert.equal(
     h.host.windows[0].loaded.at(-1),
-    `${h.origin}/#/proposal/${PROPOSAL}`,
+    `${h.origin}/#/approvals/proposal:${PROPOSAL}`,
   );
 
   await h.server.stop();
@@ -452,15 +452,19 @@ test("ux:UX-tray-18 a proposal opens as a popup in the open app window; Open in 
     [p.options.x, p.options.y, p.options.width, p.options.height],
     [1920 + (2560 - 640) / 2, (1400 - 640) / 2, 640, 640],
   );
-  assert.deepEqual(p.loaded, [`${h.origin}/#/proposal/${PROPOSAL}?window=1`]);
+  assert.deepEqual(p.loaded, [
+    `${h.origin}/#/approvals/proposal:${PROPOSAL}?window=1`,
+  ]);
 
   // Open in dashboard opens the app window at the route and closes the proposal window.
-  assert.deepEqual(p.open(`${h.origin}/#/proposal/${PROPOSAL}`), {
+  assert.deepEqual(p.open(`${h.origin}/#/approvals/proposal:${PROPOSAL}`), {
     action: "deny",
   });
   await waitFor(() => p.isDestroyed(), "proposal window closed");
   const app = h.host.windows[1];
-  assert.deepEqual(app.loaded, [`${h.origin}/#/proposal/${PROPOSAL}`]);
+  assert.deepEqual(app.loaded, [
+    `${h.origin}/#/approvals/proposal:${PROPOSAL}`,
+  ]);
 
   // With the app window open, a proposal is a popup in it: no new window.
   const before = h.host.windows.length;
@@ -469,16 +473,16 @@ test("ux:UX-tray-18 a proposal opens as a popup in the open app window; Open in 
   assert.equal(h.host.windows.length, before);
   assert.equal(
     app.loaded.at(-1),
-    `${h.origin}/#/proposal/01JQ9D0000000000000000000Z`,
+    `${h.origin}/#/approvals/proposal:01JQ9D0000000000000000000Z`,
   );
   assert.ok(app.focused > focused);
 
   // Open in dashboard from an approval window navigates the same app window.
   const a = /** @type {any} */ (h.windows.approval(ACTION));
-  a.open(`${h.origin}/#/action/${ACTION}`);
+  a.open(`${h.origin}/#/approvals/action:${ACTION}`);
   await waitFor(() => a.isDestroyed(), "approval window closed");
   assert.equal(h.host.windows.length, before + 1);
-  assert.equal(app.loaded.at(-1), `${h.origin}/#/action/${ACTION}`);
+  assert.equal(app.loaded.at(-1), `${h.origin}/#/approvals/action:${ACTION}`);
 
   // A display that cannot be read leaves the position to the OS.
   h.host.area = null;

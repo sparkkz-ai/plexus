@@ -108,10 +108,20 @@ test("plan:DB-1a-2 parseRoute reads the hash routes of ux/README.md section 2 an
     query: {},
     unknown: false,
   });
-  assert.equal(
-    parseRoute("#/action/01JQ9D0000000000000000000A").param,
-    "01JQ9D0000000000000000000A",
-  );
+  assert.deepEqual(parseRoute("#/approvals/action:A1"), {
+    name: "approvals",
+    param: "action:A1",
+    query: {},
+    unknown: false,
+  });
+  // The addresses an action and a proposal had before keep working.
+  assert.deepEqual(parseRoute("#/action/A1?window=1"), {
+    name: "approvals",
+    param: "action:A1",
+    query: { window: "1" },
+    unknown: false,
+  });
+  assert.equal(parseRoute("#/proposal/p1").param, "proposal:p1");
   assert.deepEqual(parseRoute("#/settings/backup"), {
     name: "settings",
     param: "backup",
@@ -192,7 +202,7 @@ test("plan:DB-1a-3 needs-you: flag count and severity, page order and groups, ba
   assert.equal(today(new Date(2027, 2, 3, 23, 59)), "2027-03-03");
 
   assert.equal(itemRoute(item("approval", "A1")), "#/approvals/action:A1");
-  assert.equal(itemRoute(item("failed_send", "A2")), "#/action/A2");
+  assert.equal(itemRoute(item("failed_send", "A2")), "#/approvals/action:A2");
   assert.equal(itemRoute(item("proposal", "p-1")), "#/approvals/proposal:p-1");
   assert.equal(itemRoute(item("failed_delivery", "M")), "#/sessions");
   assert.equal(itemRoute(item("plugin", "x")), "#/settings/plugins");

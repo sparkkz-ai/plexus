@@ -1,6 +1,6 @@
 // The Outbox history (ux/inbox-outbox.md section 2): the list at `#/outbox` with its
 // Open, Sent and Closed tabs. Each row links to the approval view
-// (`#/action/<id>`), which the approval item builds.
+// (`#/approvals/action:<id>`).
 
 import { h, shortId } from "./dom.js";
 import { tabBar } from "./tabs.js";
@@ -166,10 +166,7 @@ export const outboxView = {
             h(
               "a",
               {
-                href:
-                  a.state === "submitted"
-                    ? `#/approvals/action:${a.id}`
-                    : `#/action/${a.id}`,
+                href: `#/approvals/action:${a.id}`,
                 class: "px-button",
               },
               "Review",
