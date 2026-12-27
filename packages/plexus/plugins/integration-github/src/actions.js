@@ -1,9 +1,10 @@
 // integration-github actions (plugin/integration.md 4, 5 and 5.1): the
 // action list, validate, preview and send for pr.create, comment, review,
-// push, pr.merge and ci.rerun.
+// push, pr.merge and ci.rerun. Those on issues are in issues.js.
 
 import path from "node:path";
 import { fail, invalid, schemaError } from "plexus-plugin-sdk";
+import { createIssueActions, issueActionList } from "./issues.js";
 
 const WEB = "https://github.com";
 const NAME = "[A-Za-z0-9_.-]+";
@@ -117,6 +118,7 @@ const ACTIONS = Object.freeze([
       pattern: "^[^\\r\\n]+$",
     },
   },
+  ...issueActionList(REPO, NUMBER),
 ]);
 const DEFAULT_CONTENT = { type: "string", maxLength: 65536 };
 
@@ -328,8 +330,12 @@ export function createActions({ request, failure, fromOutcome, settings }) {
       ),
     );
 
+  const issues = createIssueActions({ get, write, notFound });
+
   /** @type {Record<string, (ctx: Ctx, t: Record<string, any>, content: any) => Promise<Record<string, any>>>} */
   const validators = {
+    ...issues.validators,
+
     async comment(ctx, t) {
       const gone = () => invalid(notFound(t.repo, t.number), "/target/number");
       const r = await get(ctx, `/repos/${t.repo}/issues/${t.number}`, gone);
@@ -518,6 +524,8 @@ export function createActions({ request, failure, fromOutcome, settings }) {
 
   /** @type {Record<string, (ctx: Ctx, t: Record<string, any>, content: any) => Promise<Record<string, any>>>} */
   const previews = {
+    ...issues.previews,
+
     async comment(_ctx, t) {
       return {
         title: `Comment on ${t.repo}#${t.number}`,
@@ -698,6 +706,8 @@ export function createActions({ request, failure, fromOutcome, settings }) {
 
   /** @type {Record<string, (ctx: Ctx, t: Record<string, any>, content: any) => Promise<Record<string, any>>>} */
   const senders = {
+    ...issues.senders,
+
     async comment(ctx, t, content) {
       const r = await post(
         ctx,

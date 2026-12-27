@@ -348,7 +348,7 @@ test(
     const shells = worker.policy
       .filter((/** @type {any} */ r) => r.action?.shell?.[0] === "gh")
       .map((/** @type {any} */ r) => r.action.shell.join(" "));
-    assert.equal(shells.length, 15, JSON.stringify(shells));
+    assert.equal(shells.length, 16, JSON.stringify(shells));
     const effect = (/** @type {string} */ cmd) =>
       worker.policy.find(
         (/** @type {any} */ r) => r.action?.shell?.join(" ") === cmd,

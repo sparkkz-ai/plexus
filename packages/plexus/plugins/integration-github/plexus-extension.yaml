@@ -63,14 +63,31 @@ agent_policy:
       unless_direct: ci.rerun,
     }
   - { action: { shell: [gh, pr, close] }, effect: deny }
-  - { action: { shell: [gh, issue, create] }, effect: deny }
+  - {
+      action: { shell: [gh, issue, create] },
+      effect: deny,
+      unless_direct: issue.create,
+    }
   - {
       action: { shell: [gh, issue, comment] },
       effect: deny,
       unless_direct: comment,
     }
-  - { action: { shell: [gh, issue, edit] }, effect: deny }
-  - { action: { shell: [gh, issue, close] }, effect: deny }
+  - {
+      action: { shell: [gh, issue, edit] },
+      effect: deny,
+      unless_direct: issue.edit,
+    }
+  - {
+      action: { shell: [gh, issue, close] },
+      effect: deny,
+      unless_direct: issue.close,
+    }
+  - {
+      action: { shell: [gh, issue, reopen] },
+      effect: deny,
+      unless_direct: issue.reopen,
+    }
   - { action: { shell: [gh, release, create] }, effect: deny }
   - { action: { shell: [gh, repo, create] }, effect: deny }
   - { action: { shell: [gh, api] }, effect: ask }

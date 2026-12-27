@@ -148,7 +148,7 @@ describe("IG-2 describe and actions.list", () => {
     assert.equal(d.timeouts?.poll, 120000);
   });
 
-  test("plan:IG-2-2 actions.list names pr.create, pr.merge, ci.rerun, comment, review and push with their required target fields", async () => {
+  test("plan:IG-2-2 actions.list names every action, with their required target fields", async () => {
     const { plugin, ctx, requests } = await started();
     const r = await plugin.actions.list({}, ctx);
     assert.equal(r.ok, true);
@@ -159,6 +159,10 @@ describe("IG-2 describe and actions.list", () => {
     assert.deepEqual(Object.keys(by).sort(), [
       "ci.rerun",
       "comment",
+      "issue.close",
+      "issue.create",
+      "issue.edit",
+      "issue.reopen",
       "pr.create",
       "pr.merge",
       "push",

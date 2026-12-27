@@ -16,6 +16,12 @@ integration-github:
     - refs:
         - { system: github, kind: pr, id: "example-org/app#500", role: tracked }
         - { system: github, kind: pr, id: "example-org/tools#3" }
+  refs.watch:
+    - watch:
+        {
+          children_of: { system: github, kind: issue, id: "example-org/app#7" },
+        }
+      max: 50
   poll:
     - { fixture: first, cursor: null }
     - fixture: second
@@ -61,7 +67,24 @@ integration-github:
     - action: ci.rerun
       target: { repo: example-org/app, run_id: 9001, branch: feature/node22-ci }
       content: "unit job hung to its time limit"
+    - action: issue.create
+      target: { repo: example-org/tracker }
+      content: { title: "Crash on start", body: "Steps to repeat" }
+    - action: issue.edit
+      target: { repo: example-org/tracker, number: 21 }
+      content: { title: "Crash on first start" }
+    - action: issue.close
+      target: { repo: example-org/tracker, number: 21, reason: completed }
+      content: ""
   actions.invalid:
+    - action: issue.create
+      target: { repo: example-org/tracker }
+      content: { body: "No title" }
+      field: /content/title
+    - action: issue.close
+      target: { repo: example-org/tracker, number: 21, reason: wontfix }
+      content: ""
+      field: /target/reason
     - action: comment
       target: { repo: example-org/app }
       content: "x"
