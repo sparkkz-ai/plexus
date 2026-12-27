@@ -5,6 +5,7 @@ import path from "node:path";
 import { activePackages, firstPartyPackages } from "../assembler/assembly.js";
 import { createAuth } from "../auth/index.js";
 import { directActions } from "../config/index.js";
+import { finishReviews } from "../intake/finish-reviews.ts";
 import { createIntake, openJobs, scheduleOf } from "../intake/index.js";
 import { createDelivery } from "../mail/delivery.js";
 import { createOAuth, pluginStateMeta } from "../oauth/index.js";
@@ -158,6 +159,20 @@ export async function createServices(
     direct: (project) => directActions(now.plexus, project),
   });
 
+  /** Runs a command for the server itself, recorded as done by `actor`. */
+  const runAs = async (
+    command: string,
+    args: Record<string, unknown>,
+    actor: string,
+  ): Promise<any> =>
+    server.handlers()[command](args, {
+      caller: { credential: "user", client: "other" },
+      entry: { name: command },
+      actor,
+      page: null,
+      write: (spec: any) => writePath.run({ ...spec, command, actor }),
+    } as any);
+
   /**
    * `plugins.<id>.backfill_hours` is a one-shot setting: it is set back to 0
    * after the first poll that used it, and when the plugin is disabled.
@@ -165,20 +180,13 @@ export async function createServices(
   async function resetBackfill(id: string, actor: string) {
     const hours = now.settings.plugins?.[id]?.backfill_hours;
     if (typeof hours !== "number" || !(hours > 0)) return;
-    const command = "config.set";
-    await server
-      .handlers()
-      [command]({ key: `plugins.${id}.backfill_hours`, value: 0 }, {
-        caller: { credential: "user", client: "other" },
-        entry: { name: command },
-        actor,
-        page: null,
-        write: (spec: any) => writePath.run({ ...spec, command, actor }),
-      } as any);
+    const key = `plugins.${id}.backfill_hours`;
+    await runAs("config.set", { key, value: 0 }, actor);
   }
 
   const intake = createIntake({
     firstPollDone: (id) => resetBackfill(id, `schedule:poll:${id}`),
+    polled: (id) => finishReviews({ jobs, run: runAs, log }, id),
     plugins: supervisor,
     configFor: (id) => now.settings.plugins?.[id],
     openJobs: (system) => openJobs(jobs, system),

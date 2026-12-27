@@ -1,6 +1,6 @@
 // An integration plugin that records each poll's cursor and config to
 // `polls.jsonl` in its plugin folder and returns one item and a counting
-// cursor (SL-2 backfill tests).
+// cursor (SL-2 backfill tests). It also answers `refs.get`.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -62,6 +62,26 @@ function handle(msg) {
       });
       return;
     }
+    case "refs.get":
+      // The number says what became of it: 1 merged, 2 closed, others open.
+      send({
+        id: msg.id,
+        result: {
+          ok: true,
+          items: msg.params.refs.map((/** @type {any} */ ref) => {
+            const n = ref.id.split("#")[1];
+            return {
+              ref,
+              ok: true,
+              title: `Pull request ${n}`,
+              state: n === "1" || n === "2" ? "closed" : "open",
+              url: `https://example.com/pull/${n}`,
+              ...(n === "1" ? { detail: { merged: true } } : {}),
+            };
+          }),
+        },
+      });
+      return;
     case "shutdown":
       send({ id: msg.id, result: { ok: true } });
       setTimeout(() => process.exit(0), 10);
