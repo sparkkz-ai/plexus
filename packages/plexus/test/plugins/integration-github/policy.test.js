@@ -41,6 +41,7 @@ const DENIED = [
   ["gh", "issue", "comment"],
   ["gh", "issue", "edit"],
   ["gh", "issue", "close"],
+  ["gh", "issue", "reopen"],
   ["gh", "release", "create"],
   ["gh", "repo", "create"],
 ];
@@ -148,6 +149,19 @@ test("iter:DIRECT-WORK-3 direct actions turn their commands from deny to allow, 
     corePolicy("poll", [pkg], [], {}, DIRECT),
     corePolicy("poll", [pkg]),
   );
+});
+
+test("iter:GH-ISSUES-1 an issue action made direct allows its own command and no other", async () => {
+  const pkg = await installed();
+  const direct = new Set(["github/issue.create", "github/issue.close"]);
+  const policy = corePolicy("worker", [pkg], [], {}, direct);
+  assert.deepEqual(shells(policy, "allow"), [
+    "gh issue create",
+    "gh issue close",
+  ]);
+  for (const c of ["gh issue edit", "gh issue reopen", "gh issue comment"]) {
+    assert.ok(shells(policy, "deny").includes(c), c);
+  }
 });
 
 test("iter:DIRECT-WORK-4 a package lifts only rules of its own integration, and another package's deny still holds", async () => {

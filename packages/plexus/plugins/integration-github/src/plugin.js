@@ -7,6 +7,7 @@ import {
   retryAfterSeconds,
 } from "plexus-plugin-sdk";
 import { createActions } from "./actions.js";
+import { issueExtra, issueQuery } from "./issues.js";
 
 const DEFAULT_API = "https://api.github.com";
 const TTL_MS = 10 * 60 * 1000;
@@ -56,6 +57,12 @@ const REF_TEXT = new RegExp(
 const REF_ID = new RegExp(`^(${NAME})/(${NAME})#([1-9][0-9]*)$`);
 const REPO = new RegExp(`^${NAME}/${NAME}$`);
 const MAX_ITEMS = 500;
+const DEFAULT_WATCH_MAX = 200;
+const MAX_WATCH_MAX = 500;
+const MAX_QUERY = 2000;
+/** Levels of sub-issues a watch follows. */
+const WATCH_LEVELS = 5;
+const SUB_ISSUE_PAGES = 5;
 /** The declared token secrets an account may name (`token_secret`). */
 const TOKEN_SECRETS = Object.freeze([
   "github_token",
@@ -79,7 +86,7 @@ const DECISIVE_REVIEWS = Object.freeze([
  * @typedef {{system: string, kind: string, id: string, role?: string}} Ref
  * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
  * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string}>, log?: {warn?: (msg: string, fields?: any) => void}}} Ctx
- * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}, detail?: {branch: string, merged?: true, checks?: string, head_sha?: string, mergeable?: string} | {default_branch: string, protected: boolean}}} Found
+ * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}, assignee?: string, blocked?: true, detail?: {branch: string, merged?: true, checks?: string, head_sha?: string, mergeable?: string} | {default_branch: string, protected: boolean}}} Found
  * @typedef {{found: Found} | {code: string, detail?: string} | {retryAfter: number}} Outcome
  * @typedef {{at: number, outcome: Promise<Outcome>}} CacheEntry
  * @typedef {{type: string, text: string, by?: string}} PollEvent
@@ -432,7 +439,59 @@ export function createPlugin({ now }) {
         },
       };
     }
-    return { found: { ...base, state: "open", state_label: "open" } };
+    return {
+      found: {
+        ...base,
+        state: "open",
+        state_label: "open",
+        ...issueExtra(body),
+      },
+    };
+  }
+
+  /**
+   * A read or searched issue as a `refs.watch` item, or null when it is not
+   * one.
+   * @param {any} raw @returns {({ref: Ref, ok: true} & Found) | null}
+   */
+  function watched(raw) {
+    const seen = toSeen(raw);
+    if (!seen || seen.item.kind !== "issue") return null;
+    const state = seen.open ? "open" : "closed";
+    return {
+      ref: { system: "github", kind: "issue", id: seen.item.key },
+      ok: true,
+      title: seen.item.title,
+      state,
+      state_label: state,
+      url: seen.item.url ?? `https://github.com/${seen.repo}/issues/${seen.n}`,
+      ...(seen.open ? issueExtra(raw) : {}),
+    };
+  }
+
+  /**
+   * The direct sub-issues of an issue. A repository without the feature
+   * answers 404, which reads as none.
+   * @param {Ctx} ctx @param {string} id
+   * @returns {Promise<{raws: any[], complete: boolean} | {miss: Outcome}>}
+   */
+  async function subIssues(ctx, id) {
+    const [repo, n] = id.split("#");
+    /** @type {any[]} */
+    const raws = [];
+    for (let page = 1; page <= SUB_ISSUE_PAGES; page++) {
+      const r = await read(
+        ctx,
+        `/repos/${repo}/issues/${n}/sub_issues?per_page=100&page=${page}`,
+      );
+      if ("miss" in r) {
+        return notFound(r) && page === 1 ? { raws, complete: true } : r;
+      }
+      const list = Array.isArray(r.body) ? r.body : [];
+      raws.push(...list);
+      if (list.length < 100) return { raws, complete: true };
+    }
+    return { raws, complete: false };
   }
 
   /**
@@ -761,6 +820,7 @@ export function createPlugin({ now }) {
       version: "0.1.0",
       capabilities: {
         refs: true,
+        watch: true,
         poll: true,
         actions: true,
         ref_kinds: [...KINDS],
@@ -875,15 +935,23 @@ export function createPlugin({ now }) {
         : null;
       // Each account searches the `repos` entries it covers; with `repos`
       // set, an account covering none is not searched.
-      /** @type {{account: Account, scope: string}[]} */
+      // `issue_repos` are searched whatever `repos` says.
+      const followed = Array.isArray(config.issue_repos)
+        ? config.issue_repos.filter(
+            (r) => typeof r === "string" && REPO.test(r),
+          )
+        : [];
+      const scopeOf = (/** @type {string[]} */ list) =>
+        list.map((r) => ` repo:${r}`).join("");
+      /** @type {{account: Account, scope: string | null, issues: string}[]} */
       const searched = [];
       for (const account of accounts) {
-        const own = repos?.filter((r) => ownerAccount(r) === account) ?? [];
-        if (repos && repos.length > 0 && own.length === 0) continue;
-        searched.push({
-          account,
-          scope: own.map((r) => ` repo:${r}`).join(""),
-        });
+        const mine = (/** @type {string} */ r) => ownerAccount(r) === account;
+        const own = repos?.filter(mine) ?? [];
+        const none = repos && repos.length > 0 && own.length === 0;
+        const issues = scopeOf(followed.filter(mine));
+        if (none && !issues) continue;
+        searched.push({ account, scope: none ? null : scopeOf(own), issues });
       }
       const watch = Array.isArray(config.watch)
         ? WATCH.filter((w) => config.watch.includes(w))
@@ -957,8 +1025,22 @@ export function createPlugin({ now }) {
       const failed = new Set();
       /** @type {Record<string, any> | null} */
       let firstFailure = null;
-      for (const { account, scope } of searched) {
+      for (const { account, scope, issues } of searched) {
         const who = whoOf(account);
+        /** @type {[string, string | null, string][]} */
+        const runs = [];
+        if (scope !== null) {
+          for (const [label, set, query] of queries) {
+            runs.push([label, set, query(who) + scope]);
+          }
+        }
+        if (issues) {
+          runs.push([
+            "issues of issue_repos",
+            "repo_issues",
+            `is:issue is:open${issues}`,
+          ]);
+        }
         /** @type {Map<string, Seen>} */
         const seen = new Map();
         /** @type {[string, Set<string>, boolean][]} */
@@ -967,8 +1049,8 @@ export function createPlugin({ now }) {
         let failure = null;
         /** Searches GitHub rejected (422). @type {Record<string, any>[]} */
         const rejected = [];
-        for (const [label, set, query] of queries) {
-          const r = await search(ctx, query(who) + scope, account);
+        for (const [label, set, query] of runs) {
+          const r = await search(ctx, query, account);
           if ("miss" in r) {
             if (r.status !== 422) {
               failure = pollFailure(r.miss);
@@ -976,7 +1058,7 @@ export function createPlugin({ now }) {
             }
             // A rejection is about this search alone: the others still
             // count, and its set keeps its last membership.
-            const reason = `GitHub rejected the search for ${label} (422); check me and repos in the config`;
+            const reason = `GitHub rejected the search for ${label} (422); check me, repos and issue_repos in the config`;
             rejected.push({
               ok: false,
               code: "invalid",
@@ -1005,7 +1087,7 @@ export function createPlugin({ now }) {
           }
           if (set) found.push([set, keys, r.complete]);
         }
-        if (rejected.length > 0 && rejected.length === queries.length) {
+        if (rejected.length > 0 && rejected.length === runs.length) {
           failure ??= rejected[0];
         }
         if (failure) {
@@ -1218,6 +1300,114 @@ export function createPlugin({ now }) {
             : { ref, ok: false, code: /** @type {any} */ (outcome).code };
         });
         return { ok: true, items };
+      },
+
+      /**
+       * The open and closed issues under an issue (its sub-issues, and theirs)
+       * or of a repository, or what a GitHub search finds.
+       * @param {any} params @param {Ctx} ctx @returns {Promise<any>}
+       */
+      async watch(params, ctx) {
+        const watch = params?.watch;
+        const max = params?.max ?? DEFAULT_WATCH_MAX;
+        if (!Number.isInteger(max) || max < 1 || max > MAX_WATCH_MAX) {
+          return invalid(
+            `max must be an integer from 1 to ${MAX_WATCH_MAX}`,
+            "/max",
+          );
+        }
+        const root = isObject(watch) ? watch.children_of : undefined;
+        const query = isObject(watch) ? watch.query : undefined;
+        if ((root === undefined) === (query === undefined)) {
+          return invalid(
+            "watch must hold exactly one of children_of and query",
+            "/watch",
+          );
+        }
+        if (root !== undefined && (!validRef(root) || root.kind === "pr")) {
+          return invalid(
+            "children_of must be a github issue with id <owner>/<repo>#<number>, or a repo with id <owner>/<repo>",
+            "/watch/children_of",
+          );
+        }
+        if (
+          query !== undefined &&
+          (typeof query !== "string" ||
+            query.trim() === "" ||
+            query.length > MAX_QUERY)
+        ) {
+          return invalid(
+            `query must be text of 1 to ${MAX_QUERY} characters`,
+            "/watch/query",
+          );
+        }
+        /** @type {any[]} */
+        const items = [];
+        const seen = new Set(root?.kind === "issue" ? [root.id] : []);
+        let truncated = false;
+        /** Adds the issues not listed yet; returns their ids. @param {any[]} raws */
+        const add = (raws) => {
+          /** @type {string[]} */
+          const added = [];
+          for (const raw of raws) {
+            const item = watched(raw);
+            if (!item || seen.has(item.ref.id)) continue;
+            if (items.length >= max) {
+              truncated = true;
+              break;
+            }
+            seen.add(item.ref.id);
+            items.push(item);
+            added.push(item.ref.id);
+          }
+          return added;
+        };
+        const done = (/** @type {boolean} */ complete) => ({
+          ok: true,
+          items,
+          complete: complete && !truncated,
+        });
+
+        if (root?.kind !== "issue") {
+          const q = root
+            ? `is:issue is:open repo:${root.id}`
+            : issueQuery(query);
+          // The account of the first repository or owner the query names.
+          const owner = /(?:repo|org|user):([^\s/]+)/i.exec(q)?.[1] ?? "";
+          const r = await search(ctx, q, accountFor(owner));
+          if ("miss" in r) {
+            return r.status === 422
+              ? invalid(
+                  "GitHub rejected the search (422)",
+                  root ? "/watch/children_of" : "/watch/query",
+                )
+              : pollFailure(r.miss);
+          }
+          add(r.raws);
+          return done(r.complete);
+        }
+        let complete = true;
+        let level = [root.id];
+        for (let depth = 0; level.length > 0 && !truncated; depth++) {
+          if (depth === WATCH_LEVELS) {
+            complete = false;
+            break;
+          }
+          const reads = await mapBounded(
+            level,
+            LOOKUP_CONCURRENCY,
+            (id) => subIssues(ctx, id),
+            (r) => "miss" in r,
+          );
+          const failed = reads.find((r) => r && "miss" in r);
+          if (failed && "miss" in failed) return pollFailure(failed.miss);
+          level = reads.flatMap((r) => {
+            if (!r || "miss" in r) return [];
+            if (!r.complete) complete = false;
+            return add(r.raws);
+          });
+        }
+        return done(complete);
       },
     },
   };

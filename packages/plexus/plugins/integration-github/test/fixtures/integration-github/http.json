@@ -1473,6 +1473,341 @@
         }
       },
       "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/7/sub_issues?per_page=100&page=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": [
+          {
+            "number": 71,
+            "title": "Part one",
+            "html_url": "https://github.com/example-org/app/issues/71",
+            "repository_url": "https://api.github.com/repos/example-org/app",
+            "state": "open",
+            "user": {
+              "login": "octo-two"
+            },
+            "labels": [],
+            "assignees": [
+              {
+                "login": "octo-two"
+              }
+            ],
+            "created_at": "2026-11-20T08:00:00Z",
+            "updated_at": "2026-11-21T08:00:00Z"
+          }
+        ]
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/app/issues/71/sub_issues?per_page=100&page=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": []
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "full_name": "example-org/tracker",
+          "has_issues": true
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker/issues/21"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "number": 21,
+          "title": "Crash on start",
+          "html_url": "https://github.com/example-org/tracker/issues/21",
+          "repository_url": "https://api.github.com/repos/example-org/tracker",
+          "state": "open",
+          "user": {
+            "login": "octo-two"
+          },
+          "labels": [],
+          "assignees": [
+            {
+              "login": "octo-two"
+            }
+          ],
+          "created_at": "2026-11-20T08:00:00Z",
+          "updated_at": "2026-11-21T08:00:00Z"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "full_name": "example-org/tracker",
+          "has_issues": true
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "full_name": "example-org/tracker",
+          "has_issues": true
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "full_name": "example-org/tracker",
+          "has_issues": true
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "full_name": "example-org/tracker",
+          "has_issues": true
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "full_name": "example-org/tracker",
+          "has_issues": true
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker/issues/21"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "number": 21,
+          "title": "Crash on start",
+          "html_url": "https://github.com/example-org/tracker/issues/21",
+          "repository_url": "https://api.github.com/repos/example-org/tracker",
+          "state": "open",
+          "user": {
+            "login": "octo-two"
+          },
+          "labels": [],
+          "assignees": [
+            {
+              "login": "octo-two"
+            }
+          ],
+          "created_at": "2026-11-20T08:00:00Z",
+          "updated_at": "2026-11-21T08:00:00Z"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker/issues/21"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "number": 21,
+          "title": "Crash on start",
+          "html_url": "https://github.com/example-org/tracker/issues/21",
+          "repository_url": "https://api.github.com/repos/example-org/tracker",
+          "state": "open",
+          "user": {
+            "login": "octo-two"
+          },
+          "labels": [],
+          "assignees": [
+            {
+              "login": "octo-two"
+            }
+          ],
+          "created_at": "2026-11-20T08:00:00Z",
+          "updated_at": "2026-11-21T08:00:00Z"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker/issues/21"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "number": 21,
+          "title": "Crash on start",
+          "html_url": "https://github.com/example-org/tracker/issues/21",
+          "repository_url": "https://api.github.com/repos/example-org/tracker",
+          "state": "open",
+          "user": {
+            "login": "octo-two"
+          },
+          "labels": [],
+          "assignees": [
+            {
+              "login": "octo-two"
+            }
+          ],
+          "created_at": "2026-11-20T08:00:00Z",
+          "updated_at": "2026-11-21T08:00:00Z"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker/issues/21"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "number": 21,
+          "title": "Crash on start",
+          "html_url": "https://github.com/example-org/tracker/issues/21",
+          "repository_url": "https://api.github.com/repos/example-org/tracker",
+          "state": "open",
+          "user": {
+            "login": "octo-two"
+          },
+          "labels": [],
+          "assignees": [
+            {
+              "login": "octo-two"
+            }
+          ],
+          "created_at": "2026-11-20T08:00:00Z",
+          "updated_at": "2026-11-21T08:00:00Z"
+        }
+      },
+      "delay_ms": 0
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/example-org/tracker/issues/21"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "number": 21,
+          "title": "Crash on start",
+          "html_url": "https://github.com/example-org/tracker/issues/21",
+          "repository_url": "https://api.github.com/repos/example-org/tracker",
+          "state": "open",
+          "user": {
+            "login": "octo-two"
+          },
+          "labels": [],
+          "assignees": [
+            {
+              "login": "octo-two"
+            }
+          ],
+          "created_at": "2026-11-20T08:00:00Z",
+          "updated_at": "2026-11-21T08:00:00Z"
+        }
+      },
+      "delay_ms": 0
     }
   ]
 }

@@ -161,7 +161,7 @@ From use, to build with the board:
 - Every move can be undone.
 - Icons are larger and have names.
 - A review whose pull request has merged or closed is finished by the next GitHub check. Work of your own is not: a merged pull request may not be the end of the job.
-- GitHub Issues as a tracker, beside Jira: assigned issues already arrive; still to do are choosing repositories, showing an issue on its job, and creating, editing and closing issues.
+- GitHub Issues as a tracker, beside Jira: repositories to follow, the issue on its job, projects that watch issues, and creating, editing, closing and reopening them. Done.
 
 Done when: the old dashboard code is deleted.
 
