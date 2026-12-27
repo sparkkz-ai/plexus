@@ -75,6 +75,7 @@ const WRITES = {
   "host.use": ["config.changed"],
   "host.setOptions": ["config.changed"],
   "config.propose": ["proposal.state"],
+  "config.saveFile": ["config.changed"],
   "config.applyProposal": ["proposal.state", "config.changed"],
   "config.rejectProposal": ["proposal.state"],
   "secret.set": ["secret.changed"],

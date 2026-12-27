@@ -4,8 +4,8 @@
 /**
  * @typedef {object} ProposalFile
  * @property {string} path
- * @property {"add" | "modify"} change
- * @property {string} sha256
+ * @property {"add" | "modify" | "delete"} change
+ * @property {string | null} sha256 Null for a deleted file.
  * @property {string | null} base_sha256
  * @property {string} diff
  *
@@ -290,7 +290,7 @@ export function fileSummary(f) {
   const forRoles = roles.length
     ? `, for ${roles.length === 1 ? "role" : "roles"} ${roles.join(", ")}`
     : "";
-  return `${fileKind(f.path)}${forRoles}: ${f.change === "add" ? "new file" : "changed"}`;
+  return `${fileKind(f.path)}${forRoles}: ${{ add: "new file", modify: "changed", delete: "deleted" }[f.change]}`;
 }
 
 /** Whether a file reads as Markdown in the Rendered tab. @param {string} path */

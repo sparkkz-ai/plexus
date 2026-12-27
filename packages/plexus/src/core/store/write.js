@@ -42,7 +42,7 @@ const REPOS = ["data", "config"];
  * @property {any} plan What `check` returned.
  * @property {any} plugins What `plugins` returned.
  *
- * @typedef {Pick<WriteSet, "write" | "update" | "setSection" | "move"> & Pick<DocumentStore, "read">} DocumentWriter
+ * @typedef {Pick<WriteSet, "write" | "update" | "setSection" | "move" | "remove"> & Pick<DocumentStore, "read">} DocumentWriter
  *   Step 3 writes. `setSection` refuses a file that does not exist, so a job
  *   card is only ever created with `write`. `move` moves a job folder; the
  *   files at its source are recorded as deleted. `read` runs the queued
@@ -262,6 +262,10 @@ export function createWritePath(options) {
         docWrite(() => set.update(file, kind, fn, opts)),
       setSection: (file, kind, name, body, opts) =>
         docWrite(() => guardedSection(file, kind, name, body, opts)),
+      async remove(file) {
+        if (queue.length > 0) await runFlush();
+        return set.remove(file);
+      },
       async move(from, to) {
         if (queue.length > 0) await runFlush();
         return set.move(from, to);

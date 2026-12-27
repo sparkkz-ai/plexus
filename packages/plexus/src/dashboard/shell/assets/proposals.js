@@ -382,12 +382,15 @@ function fileBlock(p, f, ctx, tab) {
     h(
       "p",
       {},
-      f.change === "modify" &&
+      f.change !== "add" &&
         open("Open current file ↗", { path: f.path, folder: "config" }),
       " ",
-      open("Open proposed file ↗", { path: proposedPath(p, f.path) }),
+      f.change !== "delete" &&
+        open("Open proposed file ↗", { path: proposedPath(p, f.path) }),
     ),
-    tab === "rendered" ? renderedBlock(f) : diffBlock(f),
+    tab === "rendered" && f.change !== "delete"
+      ? renderedBlock(f)
+      : diffBlock(f),
   );
 }
 

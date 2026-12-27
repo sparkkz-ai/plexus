@@ -108,10 +108,10 @@ Done when: opening a session works, at some level, on every host; a new host opt
 
 ## Phase 4: Config changes and approvals
 
-**A proposal becomes a git branch.** Today an agent may only replace whole files at a fixed list of paths and cannot delete, so it ends up telling you what to edit by hand.
+**A proposal is an edited copy of the config folder.** Until now an agent could only replace whole files and could not delete, so it ended up telling you what to edit by hand. (Built with `config.edit`. A plain copy with recorded hashes replaced the planned git branch: the result is the same and there is less to go wrong.)
 
-- The agent edits a private checkout of the config folder, using its normal tools.
-- Plexus validates the whole result, then shows it for approval. Approving merges it; a conflict goes back to the agent.
+- The agent edits a private copy of the config folder, using its normal tools.
+- Plexus validates the whole result, then shows only what changed for approval. A file that changed in the meantime goes back to the agent.
 - Any tracked config file can be changed, added or deleted. Secrets and `local.yaml` stay out of reach.
 - **`plexus.yaml` is fully editable**, by proposal and in Settings. Today `config.set` accepts only the proposal mode and retention settings, others are spread over separate commands, and some (such as `agent_mcp`) can only be changed by a whole-file proposal or by hand. One route will cover them all, and changes to safety settings always need your approval.
 - Plexus restarts or reloads what the change needs, and says so.

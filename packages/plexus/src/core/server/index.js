@@ -948,16 +948,22 @@ export async function startServer(options) {
         await regenerateAgentFiles();
       },
     );
-    // An applied proposal reloads plexus.yaml `agent_mcp` (config.md section
-    // 2); the permission files follow it at once.
-    const applyBase = table["config.applyProposal"];
-    if (applyBase) {
-      table["config.applyProposal"] = async (args, c) => {
-        const before = JSON.stringify(plexus.agent_mcp ?? {});
-        const result = await applyBase(args, c);
-        if (JSON.stringify(plexus.agent_mcp ?? {}) !== before) {
-          await regenerateAgentFiles(false);
-        }
+    // A changed config file can change what agents may do and which skills
+    // they have; the permission files and skills follow it at once.
+    for (const name of ["config.applyProposal", "config.saveFile"]) {
+      const base = table[name];
+      if (!base) continue;
+      table[name] = async (args, c) => {
+        const access = () =>
+          JSON.stringify([plexus.agent_mcp ?? {}, plexus.send_policy ?? {}]);
+        const before = access();
+        const result = /** @type {any} */ (await base(args, c));
+        /** @type {string[]} */
+        const paths = result.files
+          ? result.files.map((/** @type {any} */ f) => f.path)
+          : [result.path];
+        const skills = paths.some((p) => p.startsWith("custom/skills/"));
+        if (skills || access() !== before) await regenerateAgentFiles(skills);
         return result;
       };
     }

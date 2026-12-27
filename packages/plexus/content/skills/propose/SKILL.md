@@ -2,17 +2,16 @@
 name: propose
 description: Propose a change to Plexus configuration or customisation - a skill, an instruction fragment, an overlay, a job type, settings, the user's profile, or plexus.yaml - as a config proposal the user approves. Use when the user asks to change how Plexus or any of its agents works ("from now on, when you…"), or when a task needs a config change. Agents never write the config folder directly.
 ---
-The config folder is read only to agents. To change it, write the proposed files into your workspace and call `config.propose`. The server validates them; the user approves the diff, or, for the custom tier with `proposals.custom: auto`, the server applies it at once.
+The config folder is read only to agents. To change it, edit a copy in your workspace and propose the result. The server validates it; the user approves the diff, or, for the custom tier with `proposals.custom: auto`, the server applies it at once. Any setting can be changed this way: propose it, do not ask the user to edit a file.
 
 ## Write the proposal
 
 1. Pick a slug `<name>` for the change, unique in the run or job.
-2. Proposal folder:
+2. `config.edit <name>` copies the config folder into your proposal folder and returns its path. Add `--job <job>` when you have no job of your own. The folder is:
    - a worker: `jobs/<job>/runs/<run>/work/proposals/<name>/`;
-   - a job orchestrator: `jobs/<job>/notes/proposals/<name>/`;
-   - the orchestrator: `jobs/<job>/notes/proposals/<name>/` of the job the change concerns.
-3. Inside it, put each file at the path it will have in the config folder. Read the current file first (`config.show`, `custom.list`, or the file itself) and write the whole new file. A proposal adds or replaces whole files; it cannot delete one.
-4. Allowed paths:
+   - an orchestrator: `jobs/<job>/notes/proposals/<name>/`.
+3. Edit the files there with your file tools. Change only what the request needs; delete a file to have it deleted; leave the rest as it is.
+4. What the files are:
 
 | Path | Holds | Tier |
 |---|---|---|
@@ -36,7 +35,7 @@ The config folder is read only to agents. To change it, write the proposed files
 
 - `config.propose <name> --reason "<one line>"`, plus `--job <job>` when you have no run, and `--run <run>` when you have one. Fill the reason from the proposal reason template.
 - `invalid`: the error names the file and rule. Fix and propose again under the same name.
-- The decision arrives as a `notice` with the proposal set. `rejected` carries the user's note. An apply that fails with `conflict` means the file changed since you read it: re-read and propose again.
+- The decision arrives as a `notice` with the proposal set. `rejected` carries the user's note. `changed since`, or an apply that fails with `conflict`, means the config file changed after you copied it: `config.edit` under a new name and redo the change.
 
 ## Rules
 

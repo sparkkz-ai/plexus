@@ -268,14 +268,18 @@ export function exampleInput(name) {
   return structuredClone(entry.example.input);
 }
 
+/** Commands only agents call, whatever their effect gives. */
+export const AGENT_ONLY = [
+  "outbox.approveFromChat",
+  "config.propose",
+  "config.edit",
+];
+
 /**
  * A caller that passes steps 2 to 4 for a command with its example input.
  * @param {{ name: string }} entry
  * @returns {Who}
  */
 export function allowedCaller(entry) {
-  return entry.name === "outbox.approveFromChat" ||
-    entry.name === "config.propose"
-    ? "orch"
-    : "user";
+  return AGENT_ONLY.includes(entry.name) ? "orch" : "user";
 }

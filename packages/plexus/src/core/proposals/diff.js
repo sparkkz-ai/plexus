@@ -76,13 +76,13 @@ function diffLines(a, b) {
  * The unified diff from `before` to `after`, with three lines of context.
  * @param {string} file Path shown in the headers.
  * @param {string | null} before Null when the file does not exist.
- * @param {string} after
+ * @param {string | null} after Null when the file is deleted.
  * @returns {string}
  */
 export function unifiedDiff(file, before, after) {
-  const ops = diffLines(lines(before ?? ""), lines(after));
+  const ops = diffLines(lines(before ?? ""), lines(after ?? ""));
   const out = [before === null ? "--- /dev/null" : `--- a/${file}`];
-  out.push(`+++ b/${file}`);
+  out.push(after === null ? "+++ /dev/null" : `+++ b/${file}`);
   const changed = ops.flatMap((op, k) => (op.t === " " ? [] : [k]));
   let c = 0;
   while (c < changed.length) {
