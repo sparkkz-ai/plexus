@@ -4,22 +4,22 @@
 // acks). Deliveries and wake-ups are SE-3b's.
 
 import { resolveShortId } from "../ids/index.js";
-import { findJob } from "../jobs/read.js";
-import { CommandError } from "../registry/errors.js";
-import { encodeCursor } from "../registry/paging.js";
-import { isoWithOffset } from "../render/time.js";
-import { canReadBox, holderOf, leaseKey } from "../sessions/leases/index.js";
+import { findJob } from "../records/jobs.js";
+import { canReadBox, holderOf, leaseKey } from "../records/leases.js";
 import {
   insertWithdrawal,
   isOpen,
   permissionOf,
   resolutionOf,
   senderBox,
-} from "./questions.js";
+} from "../records/questions.js";
+import { CommandError } from "../registry/errors.js";
+import { encodeCursor } from "../registry/paging.js";
+import { isoWithOffset } from "../time/index.js";
 
 /**
- * @typedef {import("../jobs/read.js").JobsDeps} MailDeps
- * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../records/jobs.js").JobsDeps} MailDeps
+ * @typedef {import("../server/handlers.js").Handler} Handler
  * @typedef {import("../registry/credentials.js").Caller} Caller
  * @typedef {import("node:sqlite").DatabaseSync} Db
  */

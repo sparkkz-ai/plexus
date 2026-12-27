@@ -11,16 +11,21 @@ import {
   openProjectOf,
   policyProjectOf,
   projectTasksOf,
-} from "../../jobs/read.js";
+} from "../../records/jobs.js";
+import {
+  holderOf,
+  leaseKey,
+  leaseRow,
+  takeLease,
+} from "../../records/leases.js";
+import { now, readRecord, runPlace } from "../../records/runs.js";
 import { CommandError } from "../../registry/errors.js";
-import { now, readRecord, runPlace } from "../../runs/records.js";
 import { parseDocument } from "../../store/documents/index.js";
 import { db, tz } from "../commands.js";
 import { message } from "../lifecycle.js";
-import { holderOf, leaseKey, leaseRow, takeLease } from "./leases.js";
 
 /**
- * @typedef {import("../../registry/handlers.js").Handler} Handler
+ * @typedef {import("../../server/handlers.js").Handler} Handler
  * @typedef {import("node:sqlite").DatabaseSync} Db
  *
  * @typedef {object} Instructions What `role.show` assembles from.
@@ -82,7 +87,7 @@ async function jobPlace(deps, job) {
  * and `session.register` with `takeover`): the previous holder is marked
  * superseded and gets a notice, and the host routes the role to `me`.
  * @param {LeaseDeps} deps
- * @param {import("../../registry/handlers.js").HandlerContext} ctx
+ * @param {import("../../server/handlers.js").HandlerContext} ctx
  * @param {string} me
  * @param {string} role
  * @param {string | null | undefined} job

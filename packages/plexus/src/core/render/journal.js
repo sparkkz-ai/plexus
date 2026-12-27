@@ -1,5 +1,6 @@
 import path from "node:path";
 import { eventText, usesJournal } from "../events/index.js";
+import { localDayTime } from "../time/index.js";
 
 /**
  * Number of trailing entries of a target a renderer compares a new entry
@@ -8,48 +9,6 @@ import { eventText, usesJournal } from "../events/index.js";
 export const JOURNAL_DEDUP_WINDOW = 20;
 
 const JOURNAL_KIND = "Journal day";
-
-/** @type {Map<string, Intl.DateTimeFormat>} */
-const formatters = new Map();
-
-/**
- * @param {string} timezone An IANA name or `system`.
- * @returns {Intl.DateTimeFormat}
- */
-function formatter(timezone) {
-  let f = formatters.get(timezone);
-  if (!f) {
-    f = new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone === "system" ? undefined : timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    });
-    formatters.set(timezone, f);
-  }
-  return f;
-}
-
-/**
- * The local date and time of an instant in a zone (documents.md 1.1).
- * @param {number} ts Epoch milliseconds.
- * @param {string} timezone An IANA name or `system`.
- * @returns {{ day: string, time: string }} `YYYY-MM-DD` and `HH:MM`.
- */
-export function localDayTime(ts, timezone) {
-  /** @type {Record<string, string>} */
-  const p = {};
-  for (const part of formatter(timezone).formatToParts(new Date(ts))) {
-    p[part.type] = part.value;
-  }
-  return {
-    day: `${p.year}-${p.month}-${p.day}`,
-    time: `${p.hour}:${p.minute}`,
-  };
-}
 
 /**
  * The journal entry of an event: `- <HH:MM> <subject>: <text>`, where the

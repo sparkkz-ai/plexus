@@ -7,16 +7,16 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { settingsOf, timezoneOf } from "../jobs/read.js";
+import { settingsOf, timezoneOf } from "../records/jobs.js";
 import { CommandError } from "../registry/errors.js";
-import { isoWithOffset } from "../render/time.js";
 import { FORMAT_VERSION } from "../store/state/index.js";
+import { isoWithOffset } from "../time/index.js";
 import { createGitRun } from "./git-run.js";
 import { attachmentFolders } from "./retention.js";
 import { measureSize } from "./size.js";
 
 /**
- * @typedef {import("../jobs/read.js").JobsDeps & {
+ * @typedef {import("../records/jobs.js").JobsDeps & {
  *   configDir: string,
  *   git: { recover(repo: "data" | "config", opts: { crashed: boolean }): Promise<unknown> },
  *   writePath: { flush(): Promise<unknown> },
@@ -282,7 +282,7 @@ async function prune(dir, keep, current, remove) {
 /**
  * The `backup.create` handler.
  * @param {StorageDeps} deps
- * @returns {import("../registry/handlers.js").Handler}
+ * @returns {import("../server/handlers.js").Handler}
  */
 export function createBackup(deps) {
   return async (args, ctx) => {
@@ -483,7 +483,7 @@ function withoutTrailingSeparator(chosen) {
 /**
  * The `backup.pickFolder` handler.
  * @param {StorageDeps} deps
- * @returns {import("../registry/handlers.js").Handler}
+ * @returns {import("../server/handlers.js").Handler}
  */
 export function createPickFolder(deps) {
   return async (args) => {

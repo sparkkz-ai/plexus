@@ -5,12 +5,12 @@
 import { resolveShortId } from "../../ids/index.js";
 import { CommandError } from "../../registry/errors.js";
 import { paginate } from "../../registry/paging.js";
-import { isoWithOffset } from "../../render/time.js";
+import { isoWithOffset } from "../../time/index.js";
 import { itemEvent, upsertItem } from "./upsert.js";
 
 /**
- * @typedef {import("../../registry/handlers.js").Handler} Handler
- * @typedef {import("../../registry/handlers.js").HandlerContext} HandlerContext
+ * @typedef {import("../../server/handlers.js").Handler} Handler
+ * @typedef {import("../../server/handlers.js").HandlerContext} HandlerContext
  * @typedef {import("../../store/state/index.js").WriteTransaction} WriteTransaction
  * @typedef {import("../../events/index.js").EventInput} EventInput
  * @typedef {{ system: string, kind: string, id: string, role: string }} Ref

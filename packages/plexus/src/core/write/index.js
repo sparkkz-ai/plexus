@@ -2,7 +2,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { appendEvents, eventText } from "../events/index.js";
 import { createCoreRenderers, createRenderRunner } from "../render/index.js";
-import { atomicWrite, documentRev, StoreError } from "./documents/index.js";
+import {
+  atomicWrite,
+  documentRev,
+  StoreError,
+} from "../store/documents/index.js";
 
 /** Steps 5 and 6 wait at most this long after a command's step 4 (rule 4). */
 export const FLUSH_DELAY_MS = 1000;
@@ -33,7 +37,7 @@ const REPOS = ["data", "config"];
  * @typedef {import("../events/index.js").EventInput} EventInput
  * @typedef {import("../events/index.js").EventRecord} EventRecord
  * @typedef {import("../store/state/index.js").WriteTransaction} WriteTransaction
- * @typedef {ReturnType<typeof import("./documents/index.js").createDocumentStore>} DocumentStore
+ * @typedef {ReturnType<typeof import("../store/documents/index.js").createDocumentStore>} DocumentStore
  * @typedef {ReturnType<DocumentStore["writeSet"]>} WriteSet
  *
  * @typedef {object} CommandContext
@@ -121,7 +125,7 @@ function errorText(err) {
  * @param {string} options.dataDir
  * @param {string} options.configDir
  * @param {string | (() => string)} options.timezone
- * @param {(job: string) => import("./documents/kinds.js").KindOptions | undefined} [options.kindOptions]
+ * @param {(job: string) => import("../store/documents/kinds.js").KindOptions | undefined} [options.kindOptions]
  * @param {Schedule} [options.schedule]
  * @param {(message: string, error: unknown) => void} [options.log]
  * @param {{ nowMs(): number }} [options.clock] Times the start-up recovery steps.
@@ -185,7 +189,7 @@ export function createWritePath(options) {
   /** @type {Set<string> | null} */
   let renderWrites = null;
   /**
-   * @param {import("./documents/store.js").WriteResult} res
+   * @param {import("../store/documents/store.js").WriteResult} res
    */
   function noteRender(res) {
     renderWrites?.add(res.path);

@@ -3,10 +3,10 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { isoWithOffset } from "../render/time.js";
-import { jobRuns, summaryOf as runSummaryOf } from "../runs/records.js";
-import { toSession } from "../sessions/view.js";
 import { parseDocument } from "../store/documents/index.js";
+import { isoWithOffset } from "../time/index.js";
+import { jobRuns, summaryOf as runSummaryOf } from "./runs.js";
+import { toSession } from "./sessions.js";
 
 export const CARD_KIND = "Job card";
 

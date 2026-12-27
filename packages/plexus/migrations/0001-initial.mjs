@@ -5,7 +5,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SCHEMA_SQL_PATH } from "../src/core/store/state/index.js";
-import { GITIGNORE_LINES } from "../src/core/store/write.js";
+import { GITIGNORE_LINES } from "../src/core/write/index.js";
 
 const DATA_FOLDERS = ["jobs", "archive", "actions", "journal"];
 const CONFIG_FOLDERS = ["config", "custom"];

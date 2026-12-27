@@ -5,9 +5,7 @@ import http from "node:http";
 import path from "node:path";
 import test from "node:test";
 import {
-  createHandlers,
   decodeCursor,
-  IMPLEMENTED,
   loadRegistry,
   NOT_IMPLEMENTED,
 } from "../../../../src/core/registry/index.js";
@@ -19,6 +17,10 @@ import {
   openerFor,
   SERVER_COMMANDS,
 } from "../../../../src/core/server/commands/index.js";
+import {
+  createHandlers,
+  IMPLEMENTED,
+} from "../../../../src/core/server/handlers.js";
 import { openStateDb } from "../../../../src/core/store/state/index.js";
 import {
   createClock,

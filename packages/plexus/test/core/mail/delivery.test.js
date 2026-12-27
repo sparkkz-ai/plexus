@@ -9,7 +9,7 @@ import { createDelivery } from "../../../src/core/mail/delivery.js";
 import {
   deliveryCounts,
   overdueBoxes,
-} from "../../../src/core/mail/overdue.js";
+} from "../../../src/core/records/overdue.js";
 import { OPTS, openSessionsHarness } from "../sessions/harness.js";
 
 const MINUTE = 60 * 1000;

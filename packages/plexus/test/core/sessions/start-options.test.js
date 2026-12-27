@@ -6,7 +6,7 @@ import {
   checkStartOptions,
   resolveStartOptions,
   startValues,
-} from "../../../src/core/sessions/start-options.ts";
+} from "../../../src/core/hosts/start-options.ts";
 import { OPTS, openSessionsHarness } from "./harness.js";
 
 const OPTIONS = [

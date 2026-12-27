@@ -7,7 +7,11 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
-import { schemaDefaults } from "../../assembler/plugin-config.js";
+import { hostName } from "../../hosts/host-name.ts";
+import {
+  checkStartOptions,
+  resolveStartOptions,
+} from "../../hosts/start-options.ts";
 import {
   changedOverrides,
   resolveLayers,
@@ -15,11 +19,6 @@ import {
 } from "../../layers/index.js";
 import { CommandError } from "../../registry/errors.js";
 import { compileCustomSchema, validate } from "../../schemas/index.js";
-import { hostName } from "../../sessions/host-name.ts";
-import {
-  checkStartOptions,
-  resolveStartOptions,
-} from "../../sessions/start-options.ts";
 import { PROTOCOL } from "../../supervisor/index.js";
 import {
   applyPlexusDefaults,
@@ -30,10 +29,11 @@ import {
   LAYER_SETTINGS,
   loadSettings,
 } from "../index.js";
+import { schemaDefaults } from "../plugin-config.js";
 import { withoutReviewer } from "../reviewer-mode.ts";
 
 /**
- * @typedef {import("../../registry/handlers.js").Handler} Handler
+ * @typedef {import("../../server/handlers.js").Handler} Handler
  *
  * @typedef {object} ConfigCommandsDeps
  * @property {string} configDir
@@ -330,7 +330,7 @@ export function createConfigCommands(deps) {
   /**
    * Writes plexus.yaml or a settings file through the write path, with one
    * `config.changed` event.
-   * @param {import("../../registry/handlers.js").HandlerContext} ctx
+   * @param {import("../../server/handlers.js").HandlerContext} ctx
    * @param {object} w
    * @param {string} w.rel
    * @param {string} w.kind

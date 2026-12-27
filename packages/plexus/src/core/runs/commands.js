@@ -3,14 +3,8 @@
 // `runs-sessions.md` "Run states", data `documents.md` section 6).
 
 import path from "node:path";
-import { findJob, listPlaces, loadJob, timezoneOf } from "../jobs/read.js";
-import { CommandError } from "../registry/errors.js";
-import { paginate } from "../registry/paging.js";
-import { holderOf } from "../sessions/leases/leases.js";
-import {
-  prepareDocument,
-  serialiseFrontMatter,
-} from "../store/documents/index.js";
+import { findJob, listPlaces, loadJob, timezoneOf } from "../records/jobs.js";
+import { holderOf } from "../records/leases.js";
 import {
   filesBelow,
   jobRuns,
@@ -21,12 +15,18 @@ import {
   recordText,
   runPlace,
   summaryOf,
-} from "./records.js";
+} from "../records/runs.js";
+import { CommandError } from "../registry/errors.js";
+import { paginate } from "../registry/paging.js";
+import {
+  prepareDocument,
+  serialiseFrontMatter,
+} from "../store/documents/index.js";
 
 /**
- * @typedef {import("../jobs/read.js").JobsDeps} RunsDeps
- * @typedef {import("../registry/handlers.js").Handler} Handler
- * @typedef {import("./records.js").RunRecord} RunRecord
+ * @typedef {import("../records/jobs.js").JobsDeps} RunsDeps
+ * @typedef {import("../server/handlers.js").Handler} Handler
+ * @typedef {import("../records/runs.js").RunRecord} RunRecord
  */
 
 const REPORT_KIND = "Report";

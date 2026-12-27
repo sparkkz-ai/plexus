@@ -5,7 +5,6 @@ import test from "node:test";
 import { appendEvents } from "../../../src/core/events/index.js";
 import {
   CommandError,
-  createHandlers,
   loadRegistry,
 } from "../../../src/core/registry/index.js";
 import {
@@ -13,6 +12,7 @@ import {
   staleSchedules,
   TICK_MS,
 } from "../../../src/core/scheduler/index.js";
+import { createHandlers } from "../../../src/core/server/handlers.js";
 import { openStateDb } from "../../../src/core/store/state/index.js";
 import {
   createClock,

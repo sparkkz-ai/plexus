@@ -8,11 +8,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, test } from "node:test";
-import {
-  loadRegistry,
-  registryList,
-} from "../../../src/core/registry/index.js";
+import { loadRegistry } from "../../../src/core/registry/index.js";
 import { roleRefusal } from "../../../src/core/roles/index.js";
+import { registryList } from "../../../src/core/server/handlers.js";
 import { runCli } from "../../../src/front/cli/index.js";
 import { buildTools, runMcp, toolName } from "../../../src/front/mcp/index.js";
 import { createTempFolders, startTestServer } from "../../helpers/index.js";

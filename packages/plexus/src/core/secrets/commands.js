@@ -11,7 +11,7 @@ export const SECRET_COMMANDS = Object.freeze([
 ]);
 
 /**
- * @typedef {import("../registry/handlers.js").HandlerContext} HandlerContext
+ * @typedef {import("../server/handlers.js").HandlerContext} HandlerContext
  *
  * @typedef {object} SecretCommandDeps
  * @property {import("./store.js").SecretStore} store

@@ -9,6 +9,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import YAML from "yaml";
+import { activePackages } from "../../../src/core/assembler/assembly.js";
 import {
   corePolicy,
   PROFILES,
@@ -16,7 +17,6 @@ import {
   ROLES,
 } from "../../../src/core/permissions/index.js";
 import { createTestCredentialSource } from "../../../src/core/registry/credentials.js";
-import { activePackages } from "../../../src/core/server/assembly.js";
 import { FIRST_PARTY_DIR } from "../../../src/core/server/plugins.js";
 import { commitFile, createMemorySecretStore } from "../../helpers/index.js";
 import {

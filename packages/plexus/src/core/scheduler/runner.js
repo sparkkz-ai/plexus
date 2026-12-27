@@ -6,15 +6,10 @@
  */
 
 import { runArchive } from "../jobs/index.js";
+import { FAILING_EXITS, latestRun } from "../records/streak.js";
 import { CommandError } from "../registry/errors.js";
-import { isoWithOffset } from "../render/time.js";
-import {
-  createPlanner,
-  parseDuration,
-  resolveEntries,
-  TICK_MS,
-} from "./index.js";
-import { FAILING_EXITS, latestRun } from "./streak.js";
+import { isoWithOffset, parseDuration } from "../time/index.js";
+import { createPlanner, resolveEntries, TICK_MS } from "./index.js";
 
 /**
  * @typedef {import("./index.js").Entry} Entry

@@ -4,21 +4,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { STATUS_COLUMNS } from "../cards/index.js";
-import { CommandError } from "../registry/errors.js";
-import { paginate } from "../registry/paging.js";
-import { isoWithOffset } from "../render/time.js";
-import { compileCustomSchema } from "../schemas/index.js";
-import { dataPath } from "./archive.js";
-import {
-  applyType,
-  archivedConflict,
-  checkProject,
-  checkProjectType,
-  planType,
-  typeLogEvent,
-} from "./edit.js";
-import { inFlightOf } from "./project.js";
-import { byRank, placeAt } from "./rank.js";
 import {
   CARD_KIND,
   coreJobTypes,
@@ -35,15 +20,30 @@ import {
   summaryOf,
   timezoneOf,
   updatedOf,
-} from "./read.js";
+} from "../records/jobs.js";
+import { CommandError } from "../registry/errors.js";
+import { paginate } from "../registry/paging.js";
+import { compileCustomSchema } from "../schemas/index.js";
+import { isoWithOffset } from "../time/index.js";
+import { dataPath } from "./archive.js";
+import {
+  applyType,
+  archivedConflict,
+  checkProject,
+  checkProjectType,
+  planType,
+  typeLogEvent,
+} from "./edit.js";
+import { inFlightOf } from "./project.js";
+import { byRank, placeAt } from "./rank.js";
 
 /**
- * @typedef {import("./read.js").JobsDeps} JobsDeps
- * @typedef {import("./read.js").LoadedJob} LoadedJob
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
+ * @typedef {import("../records/jobs.js").LoadedJob} LoadedJob
  * @typedef {import("./rank.js").Placement} Placement
- * @typedef {import("../registry/handlers.js").Handler} Handler
- * @typedef {import("../registry/handlers.js").HandlerContext} HandlerContext
- * @typedef {import("../store/write.js").DocumentWriter} DocumentWriter
+ * @typedef {import("../server/handlers.js").Handler} Handler
+ * @typedef {import("../server/handlers.js").HandlerContext} HandlerContext
+ * @typedef {import("../write/index.js").DocumentWriter} DocumentWriter
  */
 
 const STATUS_ORDER = STATUS_COLUMNS.map((c) => c.id);

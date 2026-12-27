@@ -9,11 +9,11 @@ import { readFile } from "node:fs/promises";
 import { sendModeFor, sendPolicyFor } from "../config/index.js";
 import { resolveShortId } from "../ids/index.js";
 import { contentSha256 } from "../jcs/index.js";
-import { findJob } from "../jobs/read.js";
+import { findJob } from "../records/jobs.js";
+import { runPlace } from "../records/runs.js";
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
 import { snapshotPath } from "../render/snapshot.js";
-import { runPlace } from "../runs/records.js";
 import {
   approvalOf,
   chatApprovalOf,
@@ -45,8 +45,8 @@ export { effectiveMode } from "./approval.js";
 export { interruptedSends } from "./send/index.js";
 
 /**
- * @typedef {import("../registry/handlers.js").Handler} Handler
- * @typedef {import("../registry/handlers.js").HandlerContext} HandlerContext
+ * @typedef {import("../server/handlers.js").Handler} Handler
+ * @typedef {import("../server/handlers.js").HandlerContext} HandlerContext
  * @typedef {import("../store/state/index.js").WriteTransaction} WriteTransaction
  * @typedef {import("./view.js").ActionRow} ActionRow
  * @typedef {import("./plugins.js").Draft} Draft

@@ -19,7 +19,7 @@ import {
   openStateDb,
   stateDbPath,
 } from "../../../src/core/store/state/index.js";
-import { GITIGNORE_LINES } from "../../../src/core/store/write.js";
+import { GITIGNORE_LINES } from "../../../src/core/write/index.js";
 import { runCli } from "../../../src/front/cli/index.js";
 import { runGit } from "../../helpers/git.js";
 import {

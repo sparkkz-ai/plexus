@@ -8,16 +8,16 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { DatabaseSync } from "node:sqlite";
+import {
+  installedPackages,
+  readPlexus,
+} from "../../../../core/assembler/assembly.js";
 import { agentTokenPath } from "../../../../core/auth/index.js";
 import { MCP_COMMAND } from "../../../../core/permissions/index.js";
 import {
   createSecretStore,
   USER_TOKEN,
 } from "../../../../core/secrets/index.js";
-import {
-  installedPackages,
-  readPlexus,
-} from "../../../../core/server/assembly.js";
 import { pluginDefs, SKILLS_KEY } from "../../../../core/server/plugins.js";
 import {
   createSupervisor,

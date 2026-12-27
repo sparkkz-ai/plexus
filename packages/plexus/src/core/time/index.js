@@ -1,4 +1,4 @@
-import { localDayTime } from "./journal.js";
+// Times and durations as Plexus writes and reads them.
 
 /** @type {Map<string, Intl.DateTimeFormat>} */
 const formatters = new Map();
@@ -54,6 +54,24 @@ export function isoWithOffset(ts, timezone) {
 }
 
 /**
+ * The local date and time of an instant in a zone (documents.md 1.1).
+ * @param {number} ts Epoch milliseconds.
+ * @param {string} timezone An IANA name or `system`.
+ * @returns {{ day: string, time: string }} `YYYY-MM-DD` and `HH:MM`.
+ */
+export function localDayTime(ts, timezone) {
+  /** @type {Record<string, string>} */
+  const p = {};
+  for (const part of formatter(timezone).formatToParts(new Date(ts))) {
+    p[part.type] = part.value;
+  }
+  return {
+    day: `${p.year}-${p.month}-${p.day}`,
+    time: `${p.hour}:${p.minute}`,
+  };
+}
+
+/**
  * `YYYY-MM-DD HH:MM` in `timezone`, as rendered lines show times
  * (documents.md 1.1).
  * @param {number} ts
@@ -70,4 +88,18 @@ export function dayTime(ts, timezone) {
  */
 export function zoneGetter(timezone) {
   return typeof timezone === "function" ? timezone : () => timezone;
+}
+
+const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+
+/**
+ * Parses a duration (`<n>s`, `<n>m`, `<n>h`, `<n>d`) to milliseconds.
+ *
+ * @param {string} text
+ * @returns {number}
+ */
+export function parseDuration(text) {
+  const m = /^([1-9][0-9]*)(s|m|h|d)$/.exec(String(text));
+  if (!m) throw new RangeError(`not a duration: ${JSON.stringify(text)}`);
+  return Number(m[1]) * UNIT_MS[/** @type {keyof UNIT_MS} */ (m[2])];
 }

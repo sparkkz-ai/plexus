@@ -22,6 +22,8 @@ One page: the parts, where data lives, and the rules that keep it safe. The deta
 - **Instruction text.** An agent's role text is put together from layers: the text in `content/`, then packages, then the user's own files in the config folder's `custom/`.
 - **Sessions.** An orchestrator looks after everything, a job orchestrator looks after one job, and a worker does one run from a brief and writes a report. They talk through mailboxes on the server.
 
+A module is a folder of `core/`, and modules never import in a circle (`test/core/imports` checks it). `core/records` reads stored jobs, runs, sessions and mail for every other module; `core/server` puts the modules together.
+
 ## Where data lives
 
 | What | Where | Written by |

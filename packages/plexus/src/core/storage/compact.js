@@ -245,7 +245,7 @@ async function rewrite(git, dir, specs, touching, heads) {
  * The `storage.compactHistory` handler. Plans live in memory: a restart
  * forgets them, and the dashboard runs the dry run again.
  * @param {StorageDeps} deps
- * @returns {import("../registry/handlers.js").Handler}
+ * @returns {import("../server/handlers.js").Handler}
  */
 export function createCompaction(deps) {
   const git = createGitRun({ env: deps.gitEnv, execGit: deps.execGit });

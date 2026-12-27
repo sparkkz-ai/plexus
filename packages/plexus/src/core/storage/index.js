@@ -1,7 +1,7 @@
 // Storage: retention and the size report (OP-1a); backup and history
 // compaction (OP-1b).
 
-import { readPlexus } from "../server/assembly.js";
+import { readPlexus } from "../assembler/assembly.js";
 import { createBackup, createPickFolder } from "./backup.js";
 import { createCompaction } from "./compact.js";
 import { RETENTION_ENTRY, runRetention } from "./retention.js";

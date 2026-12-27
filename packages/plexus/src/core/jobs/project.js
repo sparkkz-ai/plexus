@@ -5,12 +5,6 @@
 // and the card's `In flight` section.
 
 import { buildJobCard } from "../cards/index.js";
-import { openQuestions, permissionOf } from "../mail/questions.js";
-import { CommandError } from "../registry/errors.js";
-import { isoWithOffset } from "../render/time.js";
-import { liveHolder } from "../sessions/leases/index.js";
-import { openActions } from "./board.js";
-import { byRank } from "./rank.js";
 import {
   findJob,
   jobStats,
@@ -20,13 +14,19 @@ import {
   refKey,
   timezoneOf,
   updatedOf,
-} from "./read.js";
+} from "../records/jobs.js";
+import { liveHolder } from "../records/leases.js";
+import { openQuestions, permissionOf } from "../records/questions.js";
+import { CommandError } from "../registry/errors.js";
+import { isoWithOffset } from "../time/index.js";
+import { openActions } from "./board.js";
+import { byRank } from "./rank.js";
 import { call, readyIntegration } from "./refs.js";
 
 /**
- * @typedef {import("./read.js").JobsDeps} JobsDeps
- * @typedef {import("./read.js").LoadedJob} LoadedJob
- * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
+ * @typedef {import("../records/jobs.js").LoadedJob} LoadedJob
+ * @typedef {import("../server/handlers.js").Handler} Handler
  *
  * @typedef {object} ProjectLinks The commands `project.refresh` calls.
  * @property {Handler} refGet The server's `ref.get`.

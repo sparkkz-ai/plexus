@@ -13,7 +13,7 @@ import { MCP_COMMAND, PROFILES, profileRole } from "../permissions/index.js";
 
 /**
  * @typedef {import("../supervisor/index.js").PluginDef} PluginDef
- * @typedef {import("./assembly.js").InstalledPackage} InstalledPackage
+ * @typedef {import("../assembler/assembly.js").InstalledPackage} InstalledPackage
  */
 
 /** The first-party packages shipped inside the plexus package. */
@@ -90,7 +90,7 @@ export function enabledRule({ plexus, defs, liveHosts, given }) {
  * Runs `after` once each named handler in `table` succeeds: the commands
  * after which the runtime's agent files are regenerated (runtime.md 4.3 and
  * 5).
- * @param {Record<string, import("../registry/handlers.js").Handler>} table
+ * @param {Record<string, import("./handlers.js").Handler>} table
  *   Changed in place.
  * @param {string[]} names
  * @param {(name: string) => Promise<void>} after

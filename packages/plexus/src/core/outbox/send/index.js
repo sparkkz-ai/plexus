@@ -12,7 +12,7 @@ import { actionDefs, pluginIdOf } from "../plugins.js";
  * @typedef {import("../view.js").ActionRow} ActionRow
  * @typedef {import("../plugins.js").PluginCaller} PluginCaller
  * @typedef {import("../../store/state/index.js").WriteTransaction} WriteTransaction
- * @typedef {import("../../registry/handlers.js").WriteSpec} WriteSpec
+ * @typedef {import("../../server/handlers.js").WriteSpec} WriteSpec
  *
  * @typedef {{ code: string, reason: string }} SendError
  * @typedef {{ state: "sent", result: Record<string, unknown> } | { state: "failed", error: SendError }} Outcome

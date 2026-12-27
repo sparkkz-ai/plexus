@@ -2,9 +2,9 @@
 // source `invoke` authenticates with, `auth.whoami`, `auth.rotate`,
 // `auth.signOut` and `auth.pairingLink`, and browser pairing. Token values never reach a result, event, error or log line.
 
+import { sessionView } from "../records/sessions.js";
 import { knownSecrets } from "../secrets/redact.js";
 import { USER_TOKEN } from "../secrets/store.js";
-import { sessionView } from "../sessions/view.js";
 import {
   defaultExecFile,
   ensureAgentToken,
@@ -34,8 +34,8 @@ export const AUTH_COMMANDS = Object.freeze([
 /**
  * @typedef {import("../registry/credentials.js").Identity} Identity
  * @typedef {import("../registry/credentials.js").CredentialSource} CredentialSource
- * @typedef {import("../registry/handlers.js").Handler} Handler
- * @typedef {import("../registry/handlers.js").HandlerContext} HandlerContext
+ * @typedef {import("../server/handlers.js").Handler} Handler
+ * @typedef {import("../server/handlers.js").HandlerContext} HandlerContext
  *
  * @typedef {Identity & { browser?: string }} UserIdentity A cookie caller
  *   also carries `browser`, the SHA-256 of its cookie (its row key).

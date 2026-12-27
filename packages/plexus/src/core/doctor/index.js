@@ -5,17 +5,17 @@
 
 import { readFileSync } from "node:fs";
 import os from "node:os";
-import { pluginPackageDefaults } from "../assembler/plugin-config.js";
 import {
   loadSettings,
   resolveConfigDir,
   SETTINGS_DEFAULTS,
 } from "../config/index.js";
-import { createSecretStore } from "../secrets/store.js";
+import { pluginPackageDefaults } from "../config/plugin-config.js";
 import {
   isAlive as defaultIsAlive,
   probeHealth as defaultProbeHealth,
-} from "../server/lock.js";
+} from "../lock/index.js";
+import { createSecretStore } from "../secrets/store.js";
 import {
   activePluginSources,
   checkConfig,
@@ -324,7 +324,7 @@ export function createOfflineDoctor(o) {
  * @param {() => string} [o.installedVersion] The installed package's
  *   version, read when a check runs: after an upgrade it is newer than the
  *   running server's (D17). Default: `package.json` on disk.
- * @returns {Record<string, import("../registry/handlers.js").Handler>}
+ * @returns {Record<string, import("../server/handlers.js").Handler>}
  */
 export function createDoctorCommands(o) {
   const supervisor = o.supervisor;

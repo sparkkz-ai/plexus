@@ -3,7 +3,7 @@
 // and the source each live poll session runs. The inbox commands are in
 // `items/`.
 
-import { loadJobs } from "../jobs/read.js";
+import { loadJobs } from "../records/jobs.js";
 import { pollJob } from "./poll.js";
 import { createSources } from "./sources.js";
 
@@ -61,7 +61,7 @@ export function createIntake(deps) {
 
 /**
  * PL7: the non-archived jobs with `tracked` refs of `system`, and those refs.
- * @param {import("../jobs/read.js").JobsDeps} jobsDeps
+ * @param {import("../records/jobs.js").JobsDeps} jobsDeps
  * @param {string} system
  * @returns {Promise<import("./poll.js").OpenJob[]>}
  */

@@ -30,8 +30,8 @@ import {
 } from "../layers/index.js";
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
-import { isoWithOffset } from "../render/time.js";
 import { validate } from "../schemas/index.js";
+import { isoWithOffset } from "../time/index.js";
 import { unifiedDiff } from "./diff.js";
 import {
   dropManifest,
@@ -43,8 +43,8 @@ import {
 import { configEffects } from "./effects.ts";
 
 /**
- * @typedef {import("../registry/handlers.js").Handler} Handler
- * @typedef {import("../registry/handlers.js").HandlerContext} HandlerContext
+ * @typedef {import("../server/handlers.js").Handler} Handler
+ * @typedef {import("../server/handlers.js").HandlerContext} HandlerContext
  * @typedef {import("../layers/index.js").Layer} Layer
  * @typedef {import("../layers/index.js").Finding} Finding
  *
@@ -906,7 +906,7 @@ export function createProposalCommands(deps) {
   /**
    * Writes the changed files and an entry for each file under `custom/` in
    * CHANGES.md. Returns the keys that differ in the YAML files.
-   * @param {import("../store/write.js").DocumentWriter} docs
+   * @param {import("../write/index.js").DocumentWriter} docs
    * @param {Change[]} files
    * @param {string} reason
    */
