@@ -13,7 +13,7 @@
         "completion_push": {"type": "boolean"},
         "runtime_launch": {"enum": ["argv", "agent"], "description": "argv: the host runs runtime.argv; agent: the host starts the runtime by its agent name"},
         "runtimes": {"type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true},
-        "focus": {"type": "boolean", "description": "The plugin implements focus (host.md 2.6); default false"}
+        "focus": {"enum": ["session", "workspace", "host", "none"], "description": "The nearest focus can usually get to a session: its own chat or terminal, its folder or worktree, or the host's window. none (the default): nothing comes forward; a plugin may still implement focus to give a command or hint"}
       }
     },
     "placement": {
@@ -144,7 +144,12 @@
           "type": "object",
           "required": ["ok", "focused"],
           "additionalProperties": false,
-          "properties": {"ok": {"const": true}, "focused": {"enum": ["session", "workspace"]}}
+          "properties": {
+            "ok": {"const": true},
+            "focused": {"enum": ["session", "workspace", "host", "none"], "description": "What came forward"},
+            "hint": {"type": "string", "maxLength": 300, "description": "What the user does to get the rest of the way"},
+            "command": {"type": "string", "maxLength": 500, "description": "A command that opens the session in a terminal, for the user to copy"}
+          }
         },
         {"$ref": "protocol.schema.json#/$defs/fail"}
       ]

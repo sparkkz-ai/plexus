@@ -4,6 +4,7 @@
 // box `user`. Opening the panel acknowledges nothing. A question closes by
 // its own reply, dismissal or withdrawal, not by the box's cursor moving.
 
+import { openButton, openLabel } from "../board/focus.js";
 import { confirmDialog } from "../board/labels.js";
 import { openDismiss } from "../dismiss.js";
 import { h, shortId } from "../dom.js";
@@ -101,6 +102,7 @@ export function createChat({ api, run }) {
     onDone: () => void refresh(),
   });
   starter.el.hidden = true;
+  const opener = h("span", { class: "px-chat-open" });
   const replacer = createReplaceOrchestrator({
     api,
     onDone: () => void refresh(),
@@ -169,6 +171,7 @@ export function createChat({ api, run }) {
       ),
     ),
     starter.el,
+    opener,
     replacer.el,
     log,
     newer,
@@ -251,6 +254,10 @@ export function createChat({ api, run }) {
         userSeq: lastSeq(user.items),
         leases: leases.result.items,
         wakeNone: host?.result.capabilities?.wake === "none",
+        host: {
+          name: host?.result.name ?? "the agent host",
+          focus: host?.result.capabilities?.focus ?? "none",
+        },
         overdueAfter: typeof overdue === "string" ? overdue : "15m",
       },
     };
@@ -424,6 +431,18 @@ export function createChat({ api, run }) {
     holder.className = `px-chat-holder${head.live ? "" : " px-chat-warn"}`;
     starter.el.hidden = head.live;
     replacer.update(head.holder?.id ?? null);
+    opener.replaceChildren(
+      ...(head.live && head.holder
+        ? [
+            openButton(
+              { run },
+              head.holder.id,
+              "The orchestrator",
+              openLabel(result.host),
+            ),
+          ]
+        : []),
+    );
     wake.hidden = !result.wakeNone;
     wake.textContent = "Read on the orchestrator's next turn";
   }

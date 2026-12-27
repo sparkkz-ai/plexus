@@ -575,7 +575,7 @@ test("ux:UX-board-attention-07 a question tile opens #/attention/<id> with the q
   await page.waitForURL(`${baseUrl}/#/board`);
 });
 
-test("ux:UX-board-attention-08 a permission popup shows the command and says Allow is only possible in Orca; Deny… sends decision deny", {
+test("ux:UX-board-attention-08 a permission popup shows the command and says to allow it in the session; Deny… sends decision deny", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const dismissed = /** @type {any[]} */ ([]);
@@ -601,7 +601,7 @@ test("ux:UX-board-attention-08 a permission popup shows the command and says All
   );
   assert.match(
     String(await popup.textContent()),
-    /Allow is only possible in Orca\. Deny can be sent from here\./,
+    /Allow it in the session itself\. Deny can be sent from here\./,
   );
   await popup.getByRole("button", { name: "Deny…" }).click();
   await page

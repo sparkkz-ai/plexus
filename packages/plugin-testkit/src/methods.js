@@ -11,6 +11,7 @@ export const INTERFACE_METHODS = Object.freeze({
   host: {
     spawn: { params: "spawnParams", result: "spawnResult", group: "spawn" },
     send: { params: "sendParams", group: "wake" },
+    focus: { params: "focusParams", result: "focusResult" },
     release: { params: "releaseParams" },
     list: { result: "listResult" },
     whoami: { params: "whoamiParams", result: "whoamiResult" },

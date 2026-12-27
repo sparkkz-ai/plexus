@@ -667,9 +667,11 @@ export function jobPopup(el, slug, ctx, failed) {
       ),
       ...actionButtons(model(job)),
     );
-    // Go to session shows when the job has a live session the host can focus.
+    // Each live session of the job can be opened in its host.
     void loadFocusTargets(ctx.api, job.id)
-      .then((targets) => row.append(...focusButtons(ctx, targets, job.id)))
+      .then(({ host, targets }) =>
+        row.append(...focusButtons(ctx, host, targets, job.id)),
+      )
       .catch(() => {});
     return row;
   }

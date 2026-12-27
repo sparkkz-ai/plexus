@@ -1,6 +1,6 @@
-// host-orca focus (plugin/host.md 2.6, 6): opens the session's worktree or
-// folder, then focuses the main window; never selects a chat, so the answer
-// is `workspace`. With an injected exec.
+// host-orca focus: a terminal session's own tab; else its worktree; else the
+// window. Orca has no command that selects a chat's tab. With an injected
+// exec.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createPlugin } from "../../../plugins/host-orca/src/plugin.js";
@@ -54,7 +54,8 @@ const REF = {
 
 test("plan:GS-1 focus declares the capability", async () => {
   const p = await plugin();
-  assert.equal(p.describe.capabilities.focus, true);
+  assert.equal(p.describe.capabilities.focus, "workspace");
+  assert.equal(p.describe.name, "Orca");
 });
 
 test("plan:GS-2 focus activates the worktree, focuses the main window and reports workspace, also for a session with a chat", async () => {
@@ -66,6 +67,7 @@ test("plan:GS-2 focus activates the worktree, focuses the main window and report
   assert.deepEqual(await p.focus({ ref: REF }, ctx), {
     ok: true,
     focused: "workspace",
+    hint: 'Open the tab "ctx_1".',
   });
   assert.deepEqual(ctx.calls, [ACTIVATE, WINDOW]);
 });
@@ -88,28 +90,62 @@ test("plan:GS-3 focus of a session in a shared folder activates the folder the s
   assert.equal((await p.focus({ ref }, ctx)).focused, "workspace");
 });
 
-test("plan:GS-4 focus without a worktree is not_found and runs nothing", async () => {
+test("plan:GS-4 without a worktree, or with one Orca cannot open, focus brings Orca's window forward and says where to go", async () => {
   const p = await plugin();
-  const ctx = fakeCtx([]);
-  const r = await p.focus({ ref: { host: "orca", id: "x", name: "x" } }, ctx);
-  assert.equal(r.code, "not_found");
-  assert.deepEqual(ctx.calls, []);
+  const none = fakeCtx([{ match: WINDOW, stdout: ok() }]);
+  assert.deepEqual(
+    await p.focus({ ref: { host: "orca", id: "x", name: "x" } }, none),
+    { ok: true, focused: "host", hint: 'Open the tab "x".' },
+  );
+  const missing = fakeCtx([
+    { match: ACTIVATE, stdout: bad() },
+    { match: WINDOW, stdout: ok() },
+  ]);
+  assert.deepEqual(await p.focus({ ref: REF }, missing), {
+    ok: true,
+    focused: "host",
+    hint: 'Open the workspace px, then the tab "ctx_1".',
+  });
 });
 
-test("plan:GS-5 an unknown workspace is not_found; other Orca failures are unavailable, and the window is not focused after a failed activate", async () => {
+test("plan:GS-5 focus fails as unavailable when Orca shows no window", async () => {
   const p = await plugin();
-  const missing = fakeCtx([{ match: ACTIVATE, stdout: bad() }]);
-  assert.equal((await p.focus({ ref: REF }, missing)).code, "not_found");
   const down = fakeCtx([
     { match: ACTIVATE, stdout: bad("runtime_unavailable") },
+    { match: WINDOW, stdout: bad("runtime_unavailable") },
   ]);
   assert.equal((await p.focus({ ref: REF }, down)).code, "unavailable");
-  assert.deepEqual(down.calls, [ACTIVATE]);
-  const noWindow = fakeCtx([
-    { match: ACTIVATE, stdout: ok() },
-    { match: WINDOW, stdout: bad("window_not_found") },
+});
+
+const SWITCH = "orca terminal switch --terminal term_1 --json";
+const IN_TERMINAL = { ...REF, data: { handle: "term_1" } };
+
+test("iter:HOST-OPEN-2 a session in a terminal opens its own tab; when no window confirms it, the worktree opens instead", async () => {
+  const p = await plugin();
+  const shown = fakeCtx([
+    { match: SWITCH, stdout: ok({ focus: { navigated: true } }) },
+    { match: WINDOW, stdout: ok() },
   ]);
-  assert.equal((await p.focus({ ref: REF }, noWindow)).code, "unavailable");
+  assert.deepEqual(await p.focus({ ref: IN_TERMINAL }, shown), {
+    ok: true,
+    focused: "session",
+  });
+  const unseen = fakeCtx([
+    { match: SWITCH, stdout: ok({ focus: { navigated: false } }) },
+    { match: ACTIVATE, stdout: ok() },
+    { match: WINDOW, stdout: ok() },
+  ]);
+  assert.equal(
+    (await p.focus({ ref: IN_TERMINAL }, unseen)).focused,
+    "workspace",
+  );
+  // A chat worker's handle is not a terminal: Orca refuses to switch to it.
+  const chat = { ...REF, data: { handle: "structworker_1", chat: "c-1" } };
+  const calls = fakeCtx([
+    { match: ACTIVATE, stdout: ok() },
+    { match: WINDOW, stdout: ok() },
+  ]);
+  assert.equal((await p.focus({ ref: chat }, calls)).focused, "workspace");
 });
 
 test("plan:GS-6 focus rejects params that are not a session ref", async () => {

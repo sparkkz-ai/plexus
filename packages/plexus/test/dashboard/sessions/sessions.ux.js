@@ -339,3 +339,61 @@ test("ux:UX-sessions-chat-22 the Run cell names an interactive or yolo run and l
   );
   assert.deepEqual(cells, ["4 · interactive", "5 · yolo", "6"]);
 });
+
+test("iter:HOST-OPEN-5 Open on a live session goes to the host; with nothing to bring forward it shows the command to copy", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const live = session({ job: "node22", run: "4", state: "live" });
+  const lost = session({
+    id: "01JQ8M2Z7V5K3N2R8T6W4Y1A9D",
+    job: "node22",
+    state: "lost",
+  });
+  /** @type {any[]} */
+  const calls = [];
+  /** @type {any} */
+  let answer = {
+    session: live.id,
+    host: "Orca",
+    focused: "workspace",
+    hint: 'Open the tab "node22-1".',
+    command: null,
+  };
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "session.list": sessionList([live, lost], []),
+        "session.focus": async (/** @type {any} */ args) => {
+          calls.push(args);
+          return answer;
+        },
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/sessions`);
+  const screen = page.getByTestId("screen");
+  await screen.getByTestId("session-row").first().waitFor();
+  const open = screen.getByRole("button", { name: "Open", exact: true });
+  assert.equal(await open.count(), 1);
+  await open.click();
+  await page
+    .locator("[data-toast-text]")
+    .filter({ hasText: 'Open the tab "node22-1".' })
+    .waitFor();
+  assert.deepEqual(calls, [{ session: live.id }]);
+
+  answer = {
+    session: live.id,
+    host: "Claude Code",
+    focused: "none",
+    hint: "Run this in a terminal to open the session.",
+    command: "claude attach 5092f015",
+  };
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Open in Claude Code" });
+  await dialog.getByText("claude attach 5092f015").waitFor();
+  await dialog.getByRole("button", { name: "Copy command" }).click();
+  await dialog.waitFor({ state: "detached" });
+});

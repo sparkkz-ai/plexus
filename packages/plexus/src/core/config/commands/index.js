@@ -11,6 +11,7 @@ import { schemaDefaults } from "../../assembler/plugin-config.js";
 import { resolveLayers } from "../../layers/index.js";
 import { CommandError } from "../../registry/errors.js";
 import { compileCustomSchema, validate } from "../../schemas/index.js";
+import { hostName } from "../../sessions/host-name.ts";
 import { PROTOCOL } from "../../supervisor/index.js";
 import {
   applyPlexusDefaults,
@@ -95,7 +96,7 @@ const NO_CAPABILITIES = Object.freeze({
   spawn: "none",
   wake: "none",
   completion_push: false,
-  focus: false,
+  focus: "none",
 });
 
 /**
@@ -480,6 +481,7 @@ export function createConfigCommands(deps) {
       /** @type {Record<string, any>} */
       let caps = {};
       let state = "stopped";
+      let name = host === null ? null : hostName(host);
       if (host !== null && deps.plugins && installed(host)) {
         state = deps.plugins.info(host).state;
         try {
@@ -487,13 +489,17 @@ export function createConfigCommands(deps) {
             protocol: PROTOCOL,
             plexus_version: deps.plexusVersion ?? "0.0.0",
           });
-          if (res?.ok === true) caps = res.capabilities ?? {};
+          if (res?.ok === true) {
+            caps = res.capabilities ?? {};
+            name = hostName(host, res);
+          }
         } catch {
           // A host that cannot describe itself reports no capabilities.
         }
       }
       return {
         host,
+        name,
         runtime,
         capabilities: {
           spawn: caps.spawn ?? NO_CAPABILITIES.spawn,

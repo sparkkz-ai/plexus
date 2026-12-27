@@ -13,7 +13,7 @@ import { SESSION_IDENTITY_PREFIXES } from "./manifest.js";
 import { createAjv, firstError } from "./schemas.js";
 
 export const INTERFACE_TEST_IDS = Object.freeze({
-  host: Object.freeze(Array.from({ length: 11 }, (_, i) => `H${i + 1}`)),
+  host: Object.freeze(Array.from({ length: 12 }, (_, i) => `H${i + 1}`)),
   runtime: Object.freeze(Array.from({ length: 8 }, (_, i) => `R${i + 1}`)),
   integration: Object.freeze(Array.from({ length: 12 }, (_, i) => `I${i + 1}`)),
 });
@@ -308,7 +308,8 @@ export async function runInterfaceTests(ctx) {
  */
 
 /**
- * H1 to H11 (host.md 2, 3).
+ * H1 to H12. A host must have `spawn` and `list`; it may answer
+ * `unsupported` to the rest.
  * @param {InterfaceContext} ctx @param {any} proc @param {Caller} call
  * @returns {Promise<Record<string, TestResult>>}
  */
@@ -488,7 +489,7 @@ async function hostTests(ctx, proc, call) {
       h10Problems.push(`whoami ${short(e.env)}: ${shown(c)}`);
   }
   const anon = await call(proc, "H10", "whoami", { env: {}, pids: [] });
-  if (!failedWith(anon, "not_found"))
+  if (!failedWith(anon, "not_found") && !failedWith(anon, "unsupported"))
     h10Problems.push(`whoami with empty env and pids: ${shown(anon)}`);
   R.H10 = judge(h10Problems, h10.length > 0, "no whoami scenario with its ref");
 
@@ -513,7 +514,7 @@ async function hostTests(ctx, proc, call) {
     children: "keep",
     worktree: "keep",
   });
-  if (!failedWith(gone, "not_found"))
+  if (!failedWith(gone, "not_found") && !failedWith(gone, "unsupported"))
     h6Problems.push(`release of an unknown ref: ${shown(gone)}`);
   const exited = sessions.find(
     (/** @type {any} */ s) => s?.liveness === "exited",
@@ -524,7 +525,7 @@ async function hostTests(ctx, proc, call) {
       children: "keep",
       worktree: "keep",
     });
-    if (c.result?.ok !== true)
+    if (c.result?.ok !== true && !failedWith(c, "unsupported"))
       h6Problems.push(`release of exited ${exited.ref?.id}: ${shown(c)}`);
   }
   R.H6 = judge(h6Problems, Boolean(exited), "list reports no exited session");
@@ -584,6 +585,14 @@ async function hostTests(ctx, proc, call) {
     h8.length > 0,
     "no release scenario with worktree: remove",
   );
+
+  // H12: a host never claims to have opened a session it does not know.
+  const opened = await call(proc, "H12", "focus", { ref: unknown });
+  R.H12 =
+    opened.result?.ok === false ||
+    ["host", "none"].includes(opened.result?.focused)
+      ? pass()
+      : fail(`focus of an unknown ref: ${shown(opened)}`);
 
   // H4, in its own process with a folder the kit creates.
   R.H4 = await checkFolderFiles(ctx, spawns, call);

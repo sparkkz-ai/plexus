@@ -1,5 +1,5 @@
 // HO-1a, HO-1b: the contract kit on the host-orca package (contract-tests.md
-// section 5, P1 to P11, H1 to H11), replaying
+// section 5, P1 to P11, H1 to H12), replaying
 // test/fixtures/host-orca/exec.json.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -56,7 +56,7 @@ describe("host-orca contract kit", () => {
   }
 
   // HO-1b: send, release with the children rules, and takeover.
-  for (const id of ["H5", "H6", "H7", "H8", "H11"]) {
+  for (const id of ["H5", "H6", "H7", "H8", "H11", "H12"]) {
     test(`kit:${id}`, () => is(id, "pass"));
   }
 

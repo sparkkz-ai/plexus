@@ -16,7 +16,7 @@ import { h } from "../dom.js";
 export function startErrorText(error) {
   const message = String(error.message ?? "")
     .replace(/^[\w-]+ spawn failed: [a-z_]+: /, "")
-    .replace(/^orca orchestration worker-start: [a-z_]+: /, "")
+    .replace(/^[\w -]+: [a-z_]+: /, "")
     .replace(/\s*Nothing was started; no effects were applied\.?$/, "")
     .trim();
   switch (error.code) {
