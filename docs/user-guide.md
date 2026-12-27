@@ -41,7 +41,7 @@ If you keep everything under one parent folder, for example `~/plexus/data`, the
 - **Inbox**: raw items brought in by integrations, waiting for you or the orchestrator.
 - **Outbox history** (`#/outbox`, linked from the board's For your attention bar, or `g o`): actions agents submitted, waiting for your approval, sent and closed. A draft an agent has not submitted is not listed; the server discards it when the drafting session ends, or after `outbox.draft_ttl_hours` (24 by default) once the session is no longer live, and it then appears under Closed. An action opens as a popup over the page you were on, with its text shown as wrapped Markdown; for a Jira action the text is the comment or description as Jira will show it, under the action, the linked issue and the fields it changes. **Exact** shows the unrendered stored content. Approving, rejecting or discarding closes the popup.
 - **Sessions**: every agent session and who holds the orchestrator role.
-- **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Proposals and Appearance tabs.
+- **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Config files, Proposals and Appearance tabs.
 
 Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), a theme select, and on the Board a **Project** select (shows only the jobs that belong to the chosen project, see "Projects"). The strip under the title shows each integration's last poll (for example `github: ok 10:04`, or the reason a poll failed).
 
@@ -186,7 +186,7 @@ From the board, open a job's `⋯` menu and choose Start interactive run… (a b
 
 ### MCP servers for agents
 
-Workers can use no MCP server except Plexus's own, and the orchestrators are asked before each call. To let a role use a server without a prompt, add it under `agent_mcp` in `plexus.yaml`, by hand or by approving an agent's config proposal:
+Workers can use no MCP server except Plexus's own, and the orchestrators are asked before each call. To let a role use a server without a prompt, add it under `agent_mcp` in `plexus.yaml`, in Settings > Config files or by approving an agent's config proposal:
 
 ```yaml
 agent_mcp:
@@ -302,7 +302,7 @@ A fragment can be narrowed with `job_types: [review, ticket]` (the job's type) a
 
 ## Settings
 
-The dashboard's Settings screen (the gear) has tabs for Policy (send policy per outlet), Plugins, Credentials, Storage, Backup, Doctor, Board, Proposals and Appearance. The same values are readable from a terminal:
+The dashboard's Settings screen (the gear) has tabs for Policy (send policy per outlet), Plugins, Credentials, Storage, Backup, Doctor, Board, Config files, Proposals and Appearance. **Config files** opens every file in your config folder that Plexus reads, including `plexus.yaml`: saving checks the text, tells you what the change does (anything that lets agents do more without asking you is marked "Less safe") and says whether a restart is needed. Settings for one computer (`config/local.yaml`) and secrets are not shown there. The same values are readable from a terminal:
 
 ```sh
 plexus config show <key>

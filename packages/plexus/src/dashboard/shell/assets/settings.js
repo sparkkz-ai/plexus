@@ -5,6 +5,7 @@
 import { appearanceTab } from "./appearance.js";
 import { backupTab } from "./backup.js";
 import { boardSettingsTab } from "./board-settings.js";
+import { configFilesTab } from "./config-files.js";
 import { loadErrorList } from "./contributions.js";
 import { credentialsTab } from "./credentials.js";
 import { doctorTab } from "./doctor.js";
@@ -31,6 +32,7 @@ const TITLES = /** @type {Record<string, string>} */ ({
   backup: "Backup",
   doctor: "Doctor",
   board: "Board",
+  files: "Config files",
   proposals: "Config proposals",
   appearance: "Appearance",
 });
@@ -42,6 +44,7 @@ const tabs = new Map([
   ["credentials", credentialsTab],
   ["plugins", pluginsTab],
   ["board", boardSettingsTab],
+  ["files", configFilesTab],
   ["proposals", proposalsTab],
   ["appearance", appearanceTab],
   ["storage", storageTab],

@@ -1,0 +1,232 @@
+// Settings > Config files: every config file the user may change, with an
+// editor. Saving says what the change does and asks first.
+
+import { openDialog } from "./dialog.js";
+import { h } from "./dom.js";
+import { showToast } from "./toasts.js";
+
+/**
+ * @typedef {{ text: string, loosens: boolean }} Effect
+ * @typedef {{ path: string, sha256: string | null, text: string }} OpenFile
+ *   `sha256` is null for a file that does not exist yet.
+ */
+
+const NEW_FILE = "+new";
+
+/** @param {Effect[]} effects */
+export function effectList(effects) {
+  return h(
+    "ul",
+    { class: "px-effects", "data-effects": "" },
+    effects.map((e) =>
+      h(
+        "li",
+        { class: e.loosens ? "px-warn-text" : null },
+        e.loosens && h("strong", {}, "Less safe: "),
+        e.text,
+      ),
+    ),
+  );
+}
+
+/** @param {any} err */
+const problem = (err) =>
+  (err?.details?.errors ?? [])
+    .map((/** @type {any} */ e) => e.message)
+    .join(" ") ||
+  err?.message ||
+  String(err);
+
+/** @type {{ title: string, mount: (el: HTMLElement, ctx: import("./views.js").ViewContext) => import("./views.js").Mounted }} */
+export const configFilesTab = {
+  title: "Config files",
+  mount(el, ctx) {
+    /** @type {OpenFile | null} */
+    let open = null;
+    const select = /** @type {HTMLSelectElement} */ (
+      h("select", {
+        "aria-label": "File",
+        onchange: () => void choose(),
+      })
+    );
+    const pathInput = /** @type {HTMLInputElement} */ (
+      h("input", {
+        type: "text",
+        "aria-label": "Path of the new file",
+        placeholder: "custom/fragments/my-notes.md",
+        hidden: true,
+      })
+    );
+    const editor = /** @type {HTMLTextAreaElement} */ (
+      h("textarea", {
+        "aria-label": "Text",
+        class: "px-config-text",
+        spellcheck: "false",
+        rows: "24",
+        oninput: () => update(),
+      })
+    );
+    const status = h("p", { role: "status", class: "px-config-status" });
+    const save = /** @type {HTMLButtonElement} */ (
+      h(
+        "button",
+        {
+          type: "button",
+          class: "px-primary",
+          "data-px-write": true,
+          onclick: () => void review(editor.value),
+        },
+        "Review and save…",
+      )
+    );
+    const remove = /** @type {HTMLButtonElement} */ (
+      h(
+        "button",
+        {
+          type: "button",
+          "data-px-write": true,
+          onclick: () => void review(null),
+        },
+        "Delete…",
+      )
+    );
+    el.append(
+      h(
+        "p",
+        { class: "px-muted" },
+        "Everything Plexus reads from your config folder. Each save is checked first and kept in the folder's history. Settings for this computer only (config/local.yaml) and secrets are not shown.",
+      ),
+      h("div", { class: "px-config-pick" }, select, pathInput),
+      editor,
+      h("div", { class: "px-config-actions" }, save, remove),
+      status,
+    );
+
+    const dirty = () => open !== null && editor.value !== open.text;
+
+    function update() {
+      const isNew = open?.sha256 === null;
+      save.disabled = !dirty();
+      remove.hidden = isNew || open?.path === "plexus.yaml";
+      pathInput.hidden = !isNew;
+    }
+
+    /** @param {string} path */
+    async function load(path) {
+      const reply = await ctx.api.read("config.files", { path });
+      open = reply.result.files[0];
+      editor.value = open?.text ?? "";
+      update();
+    }
+
+    async function choose() {
+      if (dirty() && !confirm("Discard the changes you have not saved?")) {
+        select.value = open?.sha256 === null ? NEW_FILE : (open?.path ?? "");
+        return;
+      }
+      status.textContent = "";
+      if (select.value === NEW_FILE) {
+        open = { path: "", sha256: null, text: "" };
+        editor.value = "";
+        update();
+        pathInput.focus();
+        return;
+      }
+      await load(select.value).catch((err) => {
+        status.textContent = problem(err);
+      });
+    }
+
+    /** Checks the change, says what it does, then writes it. @param {string | null} text */
+    async function review(text) {
+      if (!open) return;
+      const path = open.sha256 === null ? pathInput.value.trim() : open.path;
+      const args = { path, text, base_sha256: open.sha256 };
+      status.textContent = "";
+      try {
+        const { result } = await ctx.api.write("config.saveFile", {
+          ...args,
+          dry_run: true,
+        });
+        ask(args, result.effects);
+      } catch (err) {
+        status.textContent = problem(err);
+      }
+    }
+
+    /**
+     * @param {{ path: string, text: string | null, base_sha256: string | null }} args
+     * @param {Effect[]} effects
+     */
+    function ask(args, effects) {
+      const button = h(
+        "button",
+        {
+          type: "button",
+          class: "px-primary",
+          "data-px-write": true,
+          onclick: () => {
+            dialog.close();
+            void write(args);
+          },
+        },
+        args.text === null ? "Delete" : "Save",
+      );
+      const dialog = openDialog({
+        title: `${args.text === null ? "Delete" : "Save"} ${args.path}?`,
+        content: [
+          effects.length
+            ? effectList(effects)
+            : h("p", {}, "Only comments or layout change."),
+          h(
+            "div",
+            { class: "px-config-actions" },
+            button,
+            h(
+              "button",
+              { type: "button", onclick: () => dialog.close() },
+              "Cancel",
+            ),
+          ),
+        ],
+      });
+      button.focus();
+    }
+
+    /** @param {{ path: string, text: string | null, base_sha256: string | null }} args */
+    async function write(args) {
+      try {
+        const { result } = await ctx.api.write("config.saveFile", args);
+        showToast(args.text === null ? "Deleted." : "Saved.");
+        open = null;
+        await list(args.text === null ? "plexus.yaml" : args.path);
+        status.textContent = result.restart.length
+          ? `Restart Plexus to use the new ${result.restart.join(", ")}.`
+          : "In effect now.";
+      } catch (err) {
+        status.textContent = problem(err);
+      }
+    }
+
+    /** Fills the file list; opens `path` unless a file is open. @param {string} path */
+    async function list(path) {
+      const reply = await ctx.api.read("config.files", {});
+      const paths = reply.result.files.map((/** @type {any} */ f) => f.path);
+      const current = open?.sha256 === null ? NEW_FILE : (open?.path ?? path);
+      select.replaceChildren(
+        ...paths.map((/** @type {string} */ p) => h("option", { value: p }, p)),
+        h("option", { value: NEW_FILE }, "New file…"),
+      );
+      select.value = current;
+      if (!open) await load(path);
+    }
+
+    const refetch = () =>
+      void list("plexus.yaml").catch((err) => {
+        status.textContent = problem(err);
+      });
+    update();
+    refetch();
+    return { refetch };
+  },
+};

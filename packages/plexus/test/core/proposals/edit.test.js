@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { restartReasons } from "../../../src/core/proposals/edit-copy.ts";
+import { configEffects } from "../../../src/core/proposals/effects.ts";
 import { OPTS, openProposalsHarness } from "./harness.js";
 
 const PLEXUS = [
@@ -183,6 +184,16 @@ test(
     const text = `${PLEXUS}retention:\n  logs_days: 7\n`;
     const save = (/** @type {Record<string, unknown>} */ args) =>
       h.call("config.saveFile", args);
+    const dry = await save({
+      path: "plexus.yaml",
+      text,
+      base_sha256: file.sha256,
+      dry_run: true,
+    });
+    assert.deepEqual(dry.result.effects, [
+      { text: "retention.logs_days changes from 90 to 7.", loosens: false },
+    ]);
+    assert.equal(await h.readConfig("plexus.yaml"), PLEXUS);
     const saved = await save({
       path: "plexus.yaml",
       text,
@@ -241,5 +252,50 @@ test("iter:CONFIG-EDIT-6 restartReasons names what a running server does not pic
       { path: "custom/skills/rn/SKILL.md", keys: [] },
     ]),
     ["the enabled plugins"],
+  );
+});
+
+test("iter:CONFIG-FILES-1 configEffects says what a plexus.yaml change does, the loosening ones first", () => {
+  const before = `${PLEXUS}send_policy:
+  github:
+    mode: ask
+    actions: { pr.comment: auto }
+agent_mcp:
+  worker:
+    glean: { access: read }
+`;
+  const after = `${PLEXUS.replace("runtime-fake]", "runtime-fake, x]")}send_policy:
+  github:
+    mode: ask
+    actions: { pr.merge: auto, push: deny }
+    auto_when: [{ name: own, action: issue.comment }]
+retention: { logs_days: 5 }
+`;
+  assert.deepEqual(
+    configEffects([
+      { path: "custom/skills/rn/SKILL.md", before: "a", after: null },
+      { path: "plexus.yaml", before, after },
+    ]).map((e) => `${e.loosens ? "!" : " "} ${e.text}`),
+    [
+      "! GitHub pr.merge actions will be sent without asking you (now: sent only after you approve them).",
+      '! GitHub issue.comment actions that match the rule "own" will be sent without asking you.',
+      "! The plugin x is turned on.",
+      "  Deletes the skill rn.",
+      "  GitHub pr.comment actions will be sent only after you approve them (now: sent without asking you).",
+      "  GitHub push actions will be refused (now: done by agents themselves, without asking you).",
+      "  Workers can no longer use the glean MCP server.",
+      "  retention.logs_days changes from 90 to 5.",
+    ],
+  );
+  assert.deepEqual(
+    configEffects([
+      {
+        path: "config/settings.yaml",
+        before: null,
+        after:
+          "plugins:\n  integration-github:\n    allow_default_branch_push: true\n",
+      },
+    ]).map((e) => e.loosens),
+    [true],
   );
 });

@@ -35,6 +35,7 @@ import {
   restartReasons,
   saveManifest,
 } from "./edit-copy.ts";
+import { configEffects } from "./effects.ts";
 
 /**
  * @typedef {import("../registry/handlers.js").Handler} Handler
@@ -740,10 +741,13 @@ export function createProposalCommands(deps) {
     const stored = JSON.parse(row.files);
     const dataDir = await fs.realpath(deps.dataDir);
     const files = [];
+    /** @type {import("./effects.ts").TextChange[]} */
+    const changes = [];
     for (const f of stored) {
       const current = await readOrNull(configFile(f.path));
       const currentText = current === null ? null : current.toString("utf8");
       if (f.sha256 === null) {
+        changes.push({ path: f.path, before: currentText, after: null });
         files.push({
           path: f.path,
           change: "delete",
@@ -757,6 +761,13 @@ export function createProposalCommands(deps) {
       // reached with no symbolic link below the data folder; otherwise the
       // diff is just its headers, as the proposal can no longer be applied.
       const proposed = await proposedBytes(dataDir, row.path, f);
+      if (proposed !== null) {
+        changes.push({
+          path: f.path,
+          before: currentText,
+          after: proposed.toString("utf8"),
+        });
+      }
       files.push({
         path: f.path,
         change: f.base_sha256 === null ? "add" : "modify",
@@ -779,6 +790,7 @@ export function createProposalCommands(deps) {
       reason: row.reason,
       tier: row.tier,
       files,
+      effects: row.state === "proposed" ? configEffects(changes) : [],
       sha256: jcsSha256({ id: row.id, files: stored }),
       proposed_by: { credential: "agent", session: row.session },
       decision:
@@ -1212,6 +1224,15 @@ export function createProposalCommands(deps) {
       if (errors.length > 0) {
         throw new CommandError("invalid", errors[0].message, { errors });
       }
+      const old = await readOrNull(configFile(args.path));
+      const effects = configEffects([
+        {
+          path: args.path,
+          before: old === null ? null : old.toString("utf8"),
+          after: args.text,
+        },
+      ]);
+      if (args.dry_run) return { path: args.path, effects };
       /** @type {Change[]} */
       let files = [];
       /** @type {{ file: string, keys: string[] }[]} */
@@ -1245,6 +1266,7 @@ export function createProposalCommands(deps) {
       return {
         path: args.path,
         sha256: bytes === null ? null : sha256Hex(bytes),
+        effects,
         restart: await afterWrite(files, changed),
       };
     },
