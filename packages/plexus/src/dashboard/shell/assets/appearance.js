@@ -1,20 +1,15 @@
-// Settings > Appearance (ux/settings.md section 1): the theme for this
-// browser, System, Light or Dark (ux/README.md section 13).
+// Settings > Appearance: the theme for this browser.
 
 import { h } from "./dom.js";
-import { setTheme, storedTheme } from "./theme.js";
+import { setTheme, storedTheme, THEMES, themeAttr } from "./theme.js";
 
-const CHOICES = /** @type {const} */ ([
-  ["system", "System"],
-  ["light", "Light"],
-  ["dark", "Dark"],
-]);
+const CHOICES = [["system", "Follow the system"], ...THEMES];
 
 /** @type {import("./settings.js").SettingsTab} */
 export const appearanceTab = {
   title: "Appearance",
   mount(el) {
-    const current = storedTheme();
+    const current = themeAttr(storedTheme()) ?? "system";
     el.append(
       h(
         "fieldset",
@@ -31,7 +26,14 @@ export const appearanceTab = {
               checked: value === current,
               onchange: () => setTheme(value),
             }),
-            ` ${label}`,
+            value === "system"
+              ? null
+              : h("span", {
+                  class: "px-swatch",
+                  "data-swatch": value,
+                  "aria-hidden": "true",
+                }),
+            label,
           ),
         ),
         h("p", { class: "px-muted" }, "Saved in this browser only."),
