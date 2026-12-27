@@ -14,7 +14,7 @@
 /** The list `?` shows. */
 export const SHORTCUTS = [
   ["g b, g i, g o, g s", "Go to Board, Inbox, Outbox, Sessions"],
-  ["/", "Focus the board filter"],
+  ["/", "Open the board filter"],
   ["c", "Toggle the chat panel"],
   ["n", "Go to the Needs-you page"],
   ["Arrow keys", "Move focus between tiles"],

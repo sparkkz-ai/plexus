@@ -36,8 +36,14 @@ test("ux:UX-board-menu-01 right-click and ⋯ open the same menu; arrows, Enter 
   await tile.getByRole("button", { name: "Actions for a" }).click();
   await menu.waitFor();
   const viaButton = await menu.getByRole("menuitem").allTextContents();
-  assert.equal(viaButton[0], "Move…");
-  assert.ok(!viaButton.some((l) => l.startsWith("Move to")));
+  // The board's rows, then what can be done with the job.
+  assert.deepEqual(viaButton.slice(0, 5), [
+    "Incoming",
+    "In progress",
+    "To do",
+    "Finish or park",
+    "Order in this list",
+  ]);
   assert.deepEqual(viaButton.slice(-2), ["Labels…", "Chat about this"]);
   assert.ok((await menu.getByRole("separator").count()) >= 2);
 
@@ -71,11 +77,11 @@ test("ux:UX-board-menu-01 right-click and ⋯ open the same menu; arrows, Enter 
   await page.mouse.click(5, 5);
   await menu.waitFor({ state: "detached" });
 
-  // Enter on Move… opens the submenu; Enter on Move to Tasks moves the job.
+  // Enter on a row opens its sections; Enter on Tasks moves the job.
   await tile.getByRole("button", { name: "Actions for a" }).click();
-  await menu.getByRole("menuitem", { name: "Move…" }).focus();
+  await menu.getByRole("menuitem", { name: "In progress" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("menuitem", { name: "Move to Tasks" }).focus();
+  await page.getByRole("menuitem", { name: "Tasks" }).focus();
   await page.keyboard.press("Enter");
   await waitFor(
     async () => (await ok(ux, "job.show", { id: "a" })).status === "active",
@@ -83,7 +89,7 @@ test("ux:UX-board-menu-01 right-click and ⋯ open the same menu; arrows, Enter 
   );
 });
 
-test("ux:UX-board-menu-08 Move… opens a submenu with the moves by keyboard and pointer; Left and Escape close it and focus returns", {
+test("ux:UX-board-menu-08 a row opens a submenu with its sections by keyboard, on hover and by click; Left and Escape close it and focus returns", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
@@ -97,8 +103,11 @@ test("ux:UX-board-menu-08 Move… opens a submenu with the moves by keyboard and
   const tile = page.locator('[data-card="job:a"]');
   await tile.waitFor();
   const menu = page.getByRole("menu", { name: "Actions for a" });
-  const sub = page.getByRole("menu", { name: "Move…" });
-  const trigger = menu.getByRole("menuitem", { name: "Move…" });
+  const sub = page.getByRole("menu", { name: "To do" });
+  const trigger = menu.getByRole("menuitem", {
+    name: "To do",
+    exact: true,
+  });
   const activeLabel = () =>
     page.evaluate(() => document.activeElement?.textContent ?? "");
 
@@ -109,31 +118,24 @@ test("ux:UX-board-menu-08 Move… opens a submenu with the moves by keyboard and
   assert.equal(await trigger.getAttribute("aria-expanded"), "false");
   assert.equal(await sub.count(), 0);
 
-  // Right opens it, focus goes to its first item; groups keep their order
-  // with a separator, and the opening card's own section is not offered.
+  // Right opens it, and focus goes to the first section that can be chosen:
+  // the card's own is marked, not offered.
   await trigger.focus();
   await page.keyboard.press("ArrowRight");
   await sub.waitFor();
   assert.equal(await trigger.getAttribute("aria-expanded"), "true");
-  assert.match(await activeLabel(), /^Move to /);
-  const labels = await sub.getByRole("menuitem").allTextContents();
-  assert.ok(labels.includes("Move to Tasks"));
-  assert.ok(!labels.includes("Move to To do"));
-  const firstOrder = labels.findIndex((l) =>
-    /^Move (to top|up|down|to bottom)$/.test(l),
-  );
-  assert.ok(firstOrder > 0);
-  assert.ok(labels.slice(0, firstOrder).every((l) => l.startsWith("Move to ")));
-  assert.equal(await sub.getByRole("separator").count(), 1);
-  // Items inside are disabled-state aware: the first card has no Move up.
-  assert.ok(!labels.includes("Move up"));
+  assert.deepEqual(await sub.getByRole("menuitem").allTextContents(), [
+    "To dohere",
+    "Pending",
+  ]);
+  assert.equal(await activeLabel(), "Pending");
 
   // ArrowDown stays inside the submenu; Left closes it and focus returns.
   await page.keyboard.press("ArrowDown");
-  assert.match(await activeLabel(), /^Move /);
+  assert.equal(await activeLabel(), "Pending");
   await page.keyboard.press("ArrowLeft");
   await sub.waitFor({ state: "hidden" });
-  assert.equal(await activeLabel(), "Move…");
+  assert.equal(await activeLabel(), "To do");
   assert.equal(await trigger.getAttribute("aria-expanded"), "false");
   await menu.waitFor();
 
@@ -142,7 +144,7 @@ test("ux:UX-board-menu-08 Move… opens a submenu with the moves by keyboard and
   await sub.waitFor();
   await page.keyboard.press("Escape");
   await sub.waitFor({ state: "hidden" });
-  assert.equal(await activeLabel(), "Move…");
+  assert.equal(await activeLabel(), "To do");
   await menu.waitFor();
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "detached" });
@@ -153,11 +155,15 @@ test("ux:UX-board-menu-08 Move… opens a submenu with the moves by keyboard and
     "Actions for a",
   );
 
-  // A click opens it and a click on an item moves the job.
+  // Resting on a row opens it, resting on another swaps it, and a click on a
+  // section moves the job.
   await tile.getByRole("button", { name: "Actions for a" }).click();
-  await trigger.click();
+  await trigger.hover();
   await sub.waitFor();
-  await sub.getByRole("menuitem", { name: "Move to Tasks" }).click();
+  await menu.getByRole("menuitem", { name: "In progress" }).hover();
+  await sub.waitFor({ state: "hidden" });
+  const progress = page.getByRole("menu", { name: "In progress" });
+  await progress.getByRole("menuitem", { name: "Tasks" }).click();
   await menu.waitFor({ state: "detached" });
   await waitFor(
     async () => (await ok(ux, "job.show", { id: "a" })).status === "active",

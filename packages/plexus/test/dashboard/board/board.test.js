@@ -293,11 +293,17 @@ test("plan:DB-2a-6 labels: the open projects, the board's labels, and a project:
 const NO_ATTENTION = { outbox: [], needs: [] };
 
 test("ui:layoutColumns tags each section with its row, puts the For your attention row first and the To triage strip at the top of the first board row", () => {
+  const OUTCOMES = ["completed", "completed", "cancelled", "dismissed"];
   const section = (/** @type {string} */ id, /** @type {number} */ n) => ({
     id,
     title: id,
-    match: id === "todo" ? { status: ["todo"] } : { type: [id] },
-    cards: Array.from({ length: n }, (_, i) => card(`${id}${i}`)),
+    match: ["todo", "done"].includes(id) ? { status: [id] } : { type: [id] },
+    cards: Array.from({ length: n }, (_, i) =>
+      card(
+        `${id}${i}`,
+        id === "done" ? { status: id, outcome: OUTCOMES[i] } : {},
+      ),
+    ),
   });
   const result = {
     rows: [
@@ -336,7 +342,10 @@ test("ui:layoutColumns tags each section with its row, puts the For your attenti
       ["incoming", "fyi", "section"],
       ["incoming", "alert", "section"],
       ["todo", "todo", "section"],
-      ["done", "done", "section"],
+      ["ends", "end:completed", "section"],
+      ["ends", "end:cancelled", "section"],
+      ["ends", "end:dismissed", "section"],
+      ["ends", "end:parked", "section"],
     ],
   );
   assert.deepEqual(cols[0].footer, { sending: 2 });
@@ -352,19 +361,34 @@ test("ui:layoutColumns tags each section with its row, puts the For your attenti
       ["attention", false, ["outbox", "needs-you"], 1],
       ["incoming", false, ["inbox", "fyi", "alert"], 1 + 1 + 2],
       ["todo", false, ["todo"], 3],
-      ["done", true, ["done"], 4],
+      [
+        "ends",
+        false,
+        ["end:completed", "end:cancelled", "end:dismissed", "end:parked"],
+        4,
+      ],
     ],
   );
   assert.deepEqual(
     layoutColumns({ rows: result.rows.slice(0, 1) }, [], NO_ATTENTION).map(
       (c) => c.id,
     ),
-    ["outbox", "needs-you", "inbox", "fyi", "alert"],
+    [
+      "outbox",
+      "needs-you",
+      "inbox",
+      "fyi",
+      "alert",
+      "end:completed",
+      "end:cancelled",
+      "end:dismissed",
+      "end:parked",
+    ],
     "the row is first even on a board without a done row",
   );
 });
 
-test("ui:integration health reads the plugin state and its poll schedule", () => {
+test("ui:integration health reads the plugin state and its poll schedule, and leaves out the integrations that are off", () => {
   const plugins = [
     { id: "jira", interface: "integration", state: "ready" },
     { id: "gmail", interface: "integration", state: "disabled" },
@@ -380,13 +404,11 @@ test("ui:integration health reads the plugin state and its poll schedule", () =>
     out.map((x) => [x.id, x.ok]),
     [
       ["jira", true],
-      ["gmail", false],
       ["slack", true],
     ],
   );
-  assert.match(out[0].text, /^jira: ok \d\d:\d\d$/);
-  assert.equal(out[1].text, "gmail: disabled");
-  assert.equal(out[2].text, "slack: ready");
+  assert.match(out[0].text, /^Jira checked \d\d:\d\d$/);
+  assert.equal(out[1].text, "Slack not checked yet");
 });
 
 test("ui:integration health carries a failed poll's last_error, else its reason", () => {

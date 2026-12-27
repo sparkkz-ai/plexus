@@ -1,10 +1,12 @@
 // Toasts (ux/README.md section 7): bottom right, at most 3, closed after
-// 6 s unless they report an error; announced through live regions.
+// 6 s, or 10 s with a button, unless they report an error. One the pointer or
+// focus is on stays. Announced through live regions.
 
 import { h } from "./dom.js";
 
 const MAX = 3;
 const CLOSE_MS = 6000;
+const CLOSE_ACTION_MS = 10_000;
 
 /** @type {HTMLElement | null} */
 let root = null;
@@ -67,5 +69,16 @@ export function showToast(text, options = {}) {
   for (let i = 0; i < shown.length - MAX; i++) shown[i].remove();
   const region = error ? assertive : polite;
   if (region) region.textContent = text;
-  if (!error) setTimeout(() => toast.remove(), CLOSE_MS);
+  if (error) return;
+  const ms = options.action ? CLOSE_ACTION_MS : CLOSE_MS;
+  let timer = setTimeout(() => toast.remove(), ms);
+  const hold = () => clearTimeout(timer);
+  const go = () => {
+    hold();
+    timer = setTimeout(() => toast.remove(), ms);
+  };
+  toast.addEventListener("pointerenter", hold);
+  toast.addEventListener("focusin", hold);
+  toast.addEventListener("pointerleave", go);
+  toast.addEventListener("focusout", go);
 }

@@ -232,29 +232,26 @@ test("plan:DB-2b-5 an inbox tile opens the Accept form with the column's label a
 test("plan:DB-2b-6 the Move menu offers each allowed column and the steps, with the targets a drop would use", () => {
   const cols = columns();
   const menu = boardMenu(cols, WORK, "job:a");
+  const items = menu.rows.flatMap((r) => r.items);
   assert.deepEqual(
-    menu.map((m) => m.label),
-    [
-      "Move to CI",
-      "Move to Docs",
-      "Move to Active",
-      "Move to Waiting",
-      "Move to Parked",
-      "Move to Done",
-      "Move down",
-      "Move to bottom",
-    ],
+    items.map((m) => m.label),
+    ["CI", "Docs", "To do", "Active", "Waiting", "Parked", "Done"],
   );
-  const ci = menu.find((m) => m.label === "Move to CI");
-  assert.deepEqual(ci?.target, { column: "ci", index: 1 });
+  assert.equal(items[2].target, null, "the section it is in");
+  assert.deepEqual(
+    menu.order.map((m) => m.label),
+    ["Down", "To the bottom"],
+  );
+  const ci = items[0];
+  assert.deepEqual(ci.target, { column: "ci", index: 1 });
   assert.deepEqual(
     planDrop(cols, WORK, "job:a", /** @type {any} */ (ci).target),
     planDrop(cols, WORK, "job:a", { column: "ci", index: 1 }),
   );
-  assert.deepEqual(
-    boardMenu(cols, WORK, "inbox:01JQ9D0000000000000000000A"),
-    [],
-  );
+  assert.deepEqual(boardMenu(cols, WORK, "inbox:01JQ9D0000000000000000000A"), {
+    rows: [],
+    order: [],
+  });
 });
 
 test("plan:BD1-drop sections of the default rows: a drop sets the section's status, a type section changes the type, Waiting prompts, an inbox tile prefills the type", () => {
@@ -386,8 +383,10 @@ test("plan:BD1-drop sections of the default rows: a drop sets the section's stat
   assert.equal(inTickets.accept.type, "ticket");
   assert.equal(inTickets.accept.status, "active");
 
-  const menu = boardMenu(cols, [], "job:t1").map((m) => m.label);
-  assert.ok(menu.includes("Move to tasks"));
-  assert.ok(menu.includes("Move to tickets"));
-  assert.ok(menu.includes("Move to pending"));
+  const menu = boardMenu(cols, [], "job:t1")
+    .rows.flatMap((r) => r.items)
+    .map((m) => m.label);
+  assert.ok(menu.includes("tasks"));
+  assert.ok(menu.includes("tickets"));
+  assert.ok(menu.includes("pending"));
 });

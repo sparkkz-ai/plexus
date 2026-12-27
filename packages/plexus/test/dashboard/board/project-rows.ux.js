@@ -111,7 +111,7 @@ test("ux:UX-project-01 an open project is a row below In progress with Active, W
   assert.deepEqual(await shown(page, "tasks"), ["job:plain"]);
   assert.equal(await page.locator('[data-card="job:gateway"]').count(), 0);
 
-  const bar = row.locator(".px-project-bar");
+  const bar = row.locator(".px-group-head");
   assert.match(String(await bar.textContent()), /Gateway/);
   assert.match(
     String(await bar.textContent()),
@@ -147,11 +147,6 @@ test("ux:UX-project-01 an open project is a row below In progress with Active, W
     "the sections span the row",
   );
   assert.equal(
-    await row.evaluate((el) => getComputedStyle(el).display),
-    "block",
-    "the row is not a flex container",
-  );
-  assert.equal(
     await bar.locator("a").getAttribute("href"),
     "#/card/job:gateway",
   );
@@ -170,7 +165,8 @@ test("ux:UX-project-01 an open project is a row below In progress with Active, W
   const toggle = row.locator(".px-group-toggle");
   await toggle.click();
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-  assert.equal(await row.locator(".px-group-body").isHidden(), true);
+  assert.equal(await row.locator(".px-group-body").count(), 0);
+  assert.equal(await row.locator(".px-column-closed").count(), 3);
 });
 
 test("ux:UX-project-02 Refresh calls project.refresh and the popup calls it with ask false when it opens", {
@@ -308,7 +304,7 @@ test("ux:UX-project-04 a click on the blank part of a project bar toggles the ro
   await page.goto(`${baseUrl}/#/board`);
   await page.reload();
   const row = page.locator('[data-group="project:gateway"]');
-  const bar = row.locator(".px-project-bar");
+  const bar = row.locator(".px-group-head");
   const toggle = row.locator(".px-group-toggle");
   await bar.waitFor();
   /** @type {{ width: number, height: number } | null} */
@@ -322,7 +318,8 @@ test("ux:UX-project-04 a click on the blank part of a project bar toggles the ro
   // The right part of the bar, left of the buttons, is empty space.
   await bar.click({ position: { x: width - 400, y: height / 2 } });
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-  assert.equal(await row.locator(".px-group-body").isHidden(), true);
+  assert.equal(await row.locator(".px-group-body").count(), 0);
+  assert.equal(await row.locator(".px-column-closed").count(), 3);
   await bar.click({ position: { x: width - 400, y: height / 2 } });
   assert.equal(await toggle.getAttribute("aria-expanded"), "true");
 

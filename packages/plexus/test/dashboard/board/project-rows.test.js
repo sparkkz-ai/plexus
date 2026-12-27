@@ -132,7 +132,7 @@ test("ui:project-rows-1 a project row follows In progress, with Active, Waiting 
   const rows = groupColumns(cols);
   assert.deepEqual(
     rows.map((r) => r.id),
-    ["attention", "incoming", "progress", "project:gateway", "todo"],
+    ["attention", "incoming", "progress", "project:gateway", "todo", "ends"],
   );
   const row = /** @type {any} */ (rows.find((r) => r.id === "project:gateway"));
   assert.equal(row.title, "Gateway");
@@ -154,7 +154,7 @@ test("ui:project-rows-1 a project row follows In progress, with Active, Waiting 
   const ids = (/** @type {string} */ id) =>
     cols.find((c) => c.id === id)?.cards.map((c) => c.id);
   assert.deepEqual(ids("tasks"), ["job:f"]);
-  assert.deepEqual(ids("parked"), ["job:d"]);
+  assert.deepEqual(ids("end:parked"), ["job:d"]);
   assert.deepEqual(ids("todo"), []);
   assert.deepEqual(
     cols.filter((c) => c.newJob).map((c) => c.id),
@@ -264,12 +264,12 @@ test("ui:project-rows-5 a project row refuses a review and a project; a ticket k
   assert.equal(ticket.args.type, undefined);
   assert.deepEqual(ticket.project, { set: "gateway" });
   assert.ok(
-    !boardMenu(cols, [], "job:r").some((m) => m.label.includes("Gateway")),
+    !boardMenu(cols, [], "job:r").rows.some((r) => r.title === "Gateway"),
   );
   assert.ok(
-    boardMenu(cols, [], "job:t").some(
-      (m) => m.label === "Move to Gateway: Active",
-    ),
+    boardMenu(cols, [], "job:t")
+      .rows.find((r) => r.title === "Gateway")
+      ?.items.some((i) => i.label === "Active" && i.target),
   );
 });
 

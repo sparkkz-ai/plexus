@@ -28,8 +28,9 @@ const LICENSE = fs
 
 /** Everything the screens take from React. */
 const REACT = `
-export { Component, createElement, Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
+export { Component, createElement, Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 export { jsx, jsxs } from "react/jsx-runtime";
+export { createPortal } from "react-dom";
 export { createRoot } from "react-dom/client";
 `;
 
@@ -75,7 +76,10 @@ export async function buildDashboard() {
     }),
     build({
       ...common,
-      entryPoints: ["src/approvals.tsx"],
+      entryPoints: {
+        approvals: "src/approvals.tsx",
+        board: "src/board/board.tsx",
+      },
       jsx: "automatic",
       outdir: OUT,
       plugins: [shared],

@@ -451,8 +451,8 @@ function shortcut(action) {
     location.hash = `#/${action.slice(3)}`;
   } else if (action === "filter") {
     /** @type {HTMLElement | null} */ (
-      document.querySelector("[data-px-filter]")
-    )?.focus();
+      document.querySelector('[data-px-filter][aria-expanded="false"]')
+    )?.click();
   } else if (action === "needs-you") {
     location.hash = "#/board?attention=1";
   } else if (action === "help") {

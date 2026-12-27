@@ -117,59 +117,38 @@ export function linkNode(title, url) {
 }
 
 /**
- * A title element that gets its link when the URL is known. Tiles use it so
- * the board draws at once and the links follow.
- * @param {HTMLElement} el The title element, with its text.
+ * The address a card's title links to, when it is known.
  * @param {any} card
+ * @returns {string | null}
  */
-export function markLinked(el, card) {
-  const title = String(card.title ?? "");
-  if (String(card.id ?? "").startsWith("inbox:")) {
-    const url = safeUrl(card.url);
-    if (url) el.replaceChildren(linkNode(title, url));
-    return;
-  }
-  const refs = candidates(card);
-  if (refs.length === 0) return;
-  el.setAttribute("data-link", JSON.stringify(refs.map(keyOf)));
-  const url = urls.get(keyOf(linkRef(card)));
-  el.replaceChildren(url ? linkNode(title, url) : title);
+export function cardUrl(card) {
+  if (String(card.id ?? "").startsWith("inbox:")) return safeUrl(card.url);
+  const ref = linkRef(card);
+  return (ref && urls.get(keyOf(ref))) ?? null;
 }
 
 /**
- * Fetches the missing URLs of the linked titles under `root`, then gives
- * those titles their link. A failed read leaves plain text.
- * @param {ParentNode} root
+ * Reads the addresses the cards' titles may link to and that are not known
+ * yet. A failed read leaves plain text.
+ * @param {any[]} cards
  * @param {(refs: any[]) => Promise<any[]>} get `ref.get` items for refs.
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} Whether a title has a link it had not.
  */
-export async function hydrateLinks(root, get) {
-  const els = [...root.querySelectorAll("[data-link]")];
-  /** @param {Element} el @returns {string[]} */
-  const keysOf = (el) => JSON.parse(String(el.getAttribute("data-link")));
+export async function loadUrls(cards, get) {
   /** @type {Map<string, any>} */
   const missing = new Map();
-  for (const el of els) {
-    for (const key of keysOf(el)) {
-      if (urls.has(key) || missing.has(key)) continue;
-      const [system, kind, ...id] = key.split(":");
-      missing.set(key, { system, kind, id: id.join(":"), role: "tracked" });
-    }
+  for (const { system, kind, id } of cards.flatMap(candidates)) {
+    const ref = { system, kind, id, role: "tracked" };
+    if (!urls.has(keyOf(ref))) missing.set(keyOf(ref), ref);
   }
   const refs = [...missing.values()];
   for (let i = 0; i < refs.length; i += BATCH) {
     try {
       rememberUrls(await get(refs.slice(i, i + BATCH)));
     } catch {
-      return;
+      return false;
     }
   }
   for (const key of missing.keys()) if (!urls.has(key)) urls.set(key, null);
-  for (const el of els) {
-    if (!el.isConnected || el.querySelector("a")) continue;
-    const url = keysOf(el)
-      .map((k) => urls.get(k))
-      .find(Boolean);
-    if (url) el.replaceChildren(linkNode(el.textContent ?? "", url));
-  }
+  return [...missing.keys()].some((key) => urls.get(key));
 }

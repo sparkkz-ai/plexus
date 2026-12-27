@@ -1,15 +1,3 @@
-/* The board (ux/board.md section 1): filter bar, column headers, chips,
-   the label editor and the New job form. */
-.px-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.px-filters input,
-.px-filters select,
-.px-toggle,
 .px-new-job,
 .px-labels input,
 .px-new-job-form input,
@@ -22,126 +10,9 @@
   min-height: 32px;
   max-width: 100%;
 }
-.px-toggle[aria-pressed="true"] {
-  border-color: var(--px-accent);
-  outline: 1px solid var(--px-accent);
-}
-.px-column {
-  flex: 1 1 0;
-  min-width: min(100%, 320px);
-}
-.px-column-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.px-column-head h2 {
-  margin: 4px 0 8px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--px-muted);
-}
-.px-column > p.px-muted {
-  margin: 4px 0 8px;
-  padding: 14px 12px;
-  font-size: 13px;
-  text-align: center;
-  border: 1px dashed var(--px-line);
-  border-radius: 10px;
-}
-.px-column ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 8px 12px;
-  align-items: stretch;
-}
-.px-column li {
-  margin-bottom: 0;
-}
-.px-group {
-  margin-bottom: 12px;
-}
-/* The "To triage" strip of the first row: raw inbox items and due reminders,
-   across the whole row, above its sections. */
-.px-column.px-triage {
-  flex: 1 1 100%;
-  background: color-mix(in srgb, var(--px-warn) 8%, var(--px-panel));
-  border: 1px dashed var(--px-line);
-}
-.px-group-head {
-  display: flex;
-  align-items: center;
-  margin-bottom: 8px;
-  padding: 2px 12px;
-  background: var(--px-surface);
-  border-radius: 8px;
-}
-.px-group-toggle {
-  transition: color 120ms ease;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 4px 0;
-  font: inherit;
-  color: var(--px-ink);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-.px-chevron::before {
-  content: "\25be";
-  display: inline-block;
-  width: 1em;
-  font-size: 16px;
-  color: var(--px-muted);
-}
-.px-group-toggle[aria-expanded="false"] .px-chevron::before {
-  content: "\25b8";
-}
-.px-group-title {
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-.px-group-count {
-  font-size: 12px;
-  color: var(--px-muted);
-}
-.px-group-body {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.px-group-body[hidden] {
-  display: none;
-}
-.px-count {
-  color: var(--px-muted);
-  font-weight: normal;
-}
-.px-column-head .px-count {
-  display: inline-block;
-  min-width: 20px;
-  padding: 0 6px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 18px;
-  text-align: center;
-  letter-spacing: 0;
-  background: var(--px-card);
-  border-radius: 9px;
-}
 .px-new-job {
   min-width: 32px;
   cursor: pointer;
-}
-.px-tile-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
 }
 .px-chip {
   background: color-mix(in srgb, var(--px-control) 10%, transparent);
@@ -201,102 +72,8 @@
   gap: 8px;
   justify-content: flex-end;
 }
-@media (max-width: 639px) {
-  .px-column {
-    flex: 1 1 auto;
-  }
-  .px-group-head {
-    display: none;
-  }
-  .px-group-body[hidden] {
-    display: flex;
-  }
-  .px-column ul {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-/* While dragging (board.md section 1.4): columns that take the card are
-   outlined; the others are dimmed and give the reason as a tooltip. */
-.px-column[data-drop="ok"] {
-  outline: 2px solid var(--px-accent);
-  outline-offset: -2px;
-}
-.px-column[data-drop="no"] {
-  opacity: 0.5;
-}
-.px-health {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 12px;
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--px-muted);
-}
-.px-group-link {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--px-muted);
-}
-.px-health [data-integration] {
-  max-width: 60ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.px-health [data-integration]:not([data-ok]) {
-  color: var(--px-warn);
-}
-.px-column li[data-orchestrated] {
-  position: relative;
-  border: 1px solid var(--px-accent);
-  border-left-width: 3px;
-}
-.px-column li[data-orchestrated]::before {
-  content: "Job orchestrator";
-  position: absolute;
-  top: -9px;
-  left: 10px;
-  padding: 0 4px;
-  background: var(--px-panel);
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 600;
-  color: var(--px-accent);
-}
-/* The tag of a job with a live interactive or yolo session; yolo is the
-   warning colour because its outward actions bypass the outbox. */
-.px-column li[data-mode] {
-  position: relative;
-}
-.px-tile-mode {
-  position: absolute;
-  top: -9px;
-  right: 34px;
-  padding: 0 4px;
-  background: var(--px-panel);
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 600;
-  color: var(--px-accent);
-}
-.px-column li[data-mode="yolo"] {
-  border: 1px solid var(--px-warn);
-  border-left-width: 3px;
-}
-.px-column li[data-mode="yolo"] .px-tile-mode {
-  color: var(--px-warn);
-}
 .px-start-warn {
   color: var(--px-warn);
-}
-@media (max-width: 639px) {
-  .px-health {
-    display: none;
-  }
-}
-/* The buttons under a triage tile (Create job, Dismiss, Start work). */
-.px-column li:has(.px-tile-actions) {
-  flex-wrap: wrap;
 }
 .px-tile-actions {
   display: flex;
@@ -319,31 +96,6 @@
 .px-tile-action.px-primary {
   border-color: var(--px-accent);
   color: var(--px-accent);
-}
-
-/* The For your attention row (ux/board.md section 1.2). The bar is the part
-   that shows when the row is collapsed; it is filled while anything waits. */
-.px-attention-bar {
-  border: 1px solid transparent;
-}
-.px-attention-bar[data-state="warn"] {
-  background: var(--px-attn-bg);
-  color: var(--px-attn-ink);
-  font-weight: 600;
-}
-.px-attention-bar[data-state="error"] {
-  background: var(--px-attn-error-bg);
-  color: var(--px-attn-error-ink);
-  font-weight: 600;
-}
-.px-attention-bar[data-state="warn"] *,
-.px-attention-bar[data-state="error"] *,
-.px-attention-bar[data-state="warn"] .px-chevron::before,
-.px-attention-bar[data-state="error"] .px-chevron::before {
-  color: inherit;
-}
-.px-attention-bar .px-group-link {
-  text-decoration: underline;
 }
 .px-tile-actions > button,
 .px-tile-actions > a {
@@ -368,11 +120,6 @@
 .px-attention-error {
   color: var(--px-danger);
 }
-.px-tile-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
 .px-attention-command {
   margin: 6px 0;
   padding: 6px 8px;
@@ -381,17 +128,6 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   background: var(--px-surface);
   border-radius: 6px;
-}
-.px-column li[data-attention][data-severity="error"] {
-  border-left-color: var(--px-danger);
-}
-@media (max-width: 639px) {
-  .px-attention .px-group-head {
-    display: flex;
-  }
-  .px-attention .px-group-body[hidden] {
-    display: none;
-  }
 }
 .px-start-error {
   color: var(--px-danger);
@@ -413,44 +149,4 @@
 .px-start-fields select {
   display: block;
   width: 100%;
-}
-
-/* A project's row (ux/board.md section 1.2): the bar has the toggle, the
-   title, the top line, the count, the needs-you marker and Refresh. */
-.px-project-bar {
-  gap: 10px;
-}
-.px-project-title {
-  color: var(--px-ink);
-  text-decoration: none;
-}
-.px-project-title:hover {
-  text-decoration: underline;
-}
-.px-project-line {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--px-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.px-project-needs {
-  padding: 1px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--px-attn-ink);
-  background: var(--px-attn-bg);
-  border-radius: 10px;
-}
-.px-project-chat,
-.px-project-refresh {
-  font-size: 12px;
-}
-.px-project-chat {
-  margin-left: auto;
-}
-.px-project-line + .px-group-count {
-  margin-left: 0;
 }

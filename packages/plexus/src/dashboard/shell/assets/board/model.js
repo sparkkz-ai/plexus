@@ -550,7 +550,6 @@ export function withProjectRows(rows, needs = new Map()) {
         sections: PROJECT_SECTIONS.map(({ status, title }) => ({
           id: projectSectionId(id, status),
           title,
-          menuTitle: `${card.title}: ${title}`,
           project: id,
           match: { status: [status] },
           cards: mine.filter((c) => c.status === status).sort(rank),
@@ -566,11 +565,78 @@ export function withProjectRows(rows, needs = new Map()) {
   ];
 }
 
+/** The row of the zones a card is finished or parked in, and those zones. */
+export const ENDS_ROW = "ends";
+export const ENDS = /** @type {const} */ ([
+  { id: "end:completed", title: "Completed", status: "done" },
+  { id: "end:cancelled", title: "Cancelled", status: "done" },
+  { id: "end:dismissed", title: "Dismissed", status: "done" },
+  { id: "end:parked", title: "Parked", status: "parked" },
+]);
+
+/** The outcome a zone gives, or null for Parked. @param {string} id */
+export const endOutcome = (id) =>
+  id === "end:parked" || !id.startsWith("end:") ? null : id.slice(4);
+
+/** Whether a section only holds done or parked cards. @param {any} s */
+const isEnd = (s) =>
+  s.kind === "status"
+    ? s.id === "done" || s.id === "parked"
+    : Object.keys(s.match ?? {}).join() === "status" &&
+      s.match.status.every((/** @type {string} */ x) =>
+        ["done", "parked"].includes(x),
+      );
+
+/**
+ * Takes the sections that only hold done or parked cards out of the rows, as
+ * the bar at the bottom of the board shows those cards.
+ * @param {any[]} rows
+ * @returns {{ rows: any[], ends: any[] }}
+ */
+function takeEnds(rows) {
+  /** @type {Card[]} */
+  const cards = [];
+  const kept = rows.map((row) => {
+    const taken = row.sections.filter(isEnd);
+    if (taken.length === 0) return row;
+    for (const s of taken) cards.push(...(s.cards ?? []));
+    const sections = row.sections.filter((/** @type {any} */ s) => !isEnd(s));
+    // What is left of a row made only for these is the jobs with no section.
+    const other = sections.every((/** @type {any} */ s) => s.id === "unplaced");
+    return {
+      ...row,
+      sections,
+      ...(other ? { title: "Other", collapsed: false } : {}),
+    };
+  });
+  /** @param {Card} c */
+  const endOf = (c) =>
+    c.status === "parked"
+      ? "end:parked"
+      : ENDS.some((e) => e.id === `end:${c.outcome}`)
+        ? `end:${c.outcome}`
+        : "end:completed";
+  return {
+    rows: kept.filter((r) => r.sections.length > 0),
+    ends: ENDS.map(({ id, title, status }) => ({
+      id,
+      title,
+      kind: "section",
+      row: ENDS_ROW,
+      rowTitle: "Finish or park",
+      rowCollapsed: false,
+      match: { status: [status] },
+      cards: cards
+        .filter((c) => endOf(c) === id)
+        .sort((a, b) => String(b.updated).localeCompare(String(a.updated))),
+    })),
+  };
+}
+
 /**
  * The page's flat list of columns, each tagged with its row: the sections
  * of the rows in order, the Inbox as the "To triage" strip at the top of the
- * first row, and the Outbox as a row of its own before the row `done` (else
- * last). A section's `kind` is `section`. A project's row carries `project`
+ * first row, and last the zones of `ENDS`. A section's `kind` is `section`. A project's row carries `project`
  * (`withProjectRows`).
  * @param {Record<string, any> | undefined} result A `board.show` result.
  * @param {Card[]} inbox Cards of `inboxCards`.
@@ -587,9 +653,11 @@ export function layoutColumns(
   footer,
   projectNeeds = new Map(),
 ) {
-  const rows = withProjectRows(
-    rowsOf(result).filter((r) => r.sections.length > 0),
-    projectNeeds,
+  const { rows, ends } = takeEnds(
+    withProjectRows(
+      rowsOf(result).filter((r) => r.sections.length > 0),
+      projectNeeds,
+    ),
   );
   /** @type {any[]} */
   const out = [];
@@ -651,6 +719,7 @@ export function layoutColumns(
       });
     }
   });
+  out.push(...ends);
   return out;
 }
 
@@ -683,26 +752,36 @@ export function groupColumns(columns) {
   return [...rows.values()];
 }
 
+/** @param {string} id A plugin id. */
+function integrationName(id) {
+  const name = id.replace(/^integration-/, "");
+  return name === "github"
+    ? "GitHub"
+    : name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 /**
  * The integration health strip: one entry per integration plugin, from the
- * plugin's state and its poll schedule (`poll:<plugin id>`).
+ * plugin's state and its poll schedule (`poll:<plugin id>`). One that is
+ * switched off has none.
  * @param {{ id: string, interface: string, state: string }[]} plugins
  * @param {{ id: string, last_run: string | null, last_exit: string | null, last_reason?: string | null, last_error?: string | null }[]} schedules
  * @returns {{ id: string, text: string, ok: boolean, error?: string }[]}
  */
 export function integrationHealth(plugins, schedules) {
   return plugins
-    .filter((p) => p.interface === "integration")
+    .filter((p) => p.interface === "integration" && p.state !== "disabled")
     .map((p) => {
       const poll = schedules.find((s) => s.id === `poll:${p.id}`);
-      if (p.state === "disabled") {
-        return { id: p.id, text: `${p.id}: disabled`, ok: false };
-      }
       if (p.state === "failed") {
-        return { id: p.id, text: `${p.id}: failed`, ok: false };
+        return { id: p.id, text: `${integrationName(p.id)} failed`, ok: false };
       }
       if (!poll?.last_run || !poll.last_exit) {
-        return { id: p.id, text: `${p.id}: ${p.state}`, ok: true };
+        return {
+          id: p.id,
+          text: `${integrationName(p.id)} not checked yet`,
+          ok: true,
+        };
       }
       const at = new Date(poll.last_run);
       const time = Number.isNaN(at.getTime())
@@ -712,7 +791,7 @@ export function integrationHealth(plugins, schedules) {
       const error = ok ? "" : (poll.last_error ?? poll.last_reason ?? "");
       return {
         id: p.id,
-        text: `${p.id}: ${poll.last_exit}${time}`,
+        text: `${integrationName(p.id)} ${ok ? "checked" : "check failed"}${time}`,
         ok,
         ...(error ? { error: error.slice(0, 300) } : {}),
       };

@@ -11,12 +11,12 @@ import { focusTargets } from "./model.js";
 /**
  * @typedef {{ name: string, focus: string }} Host The selected host's name and
  *   the nearest it can usually get to a session.
- * @typedef {{ run: (name: string, args?: object, options?: object) => Promise<any> }} Ctx
+ * @typedef {{ run: (name: string, args?: Record<string, unknown>, options?: object) => Promise<any> }} Ctx
  */
 
 /**
  * The selected host (`host.status`).
- * @param {{ read: (name: string, args?: object) => Promise<any> }} api
+ * @param {{ read: (name: string, args?: Record<string, unknown>) => Promise<any> }} api
  * @returns {Promise<Host>}
  */
 export async function readHost(api) {
@@ -33,7 +33,7 @@ export const openLabel = (host) =>
 
 /**
  * The sessions of `job` the user can open, and their host.
- * @param {{ read: (name: string, args?: object) => Promise<any> }} api
+ * @param {{ read: (name: string, args?: Record<string, unknown>) => Promise<any> }} api
  * @param {string} job
  */
 export async function loadFocusTargets(api, job) {

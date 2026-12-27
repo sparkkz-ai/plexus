@@ -70,12 +70,20 @@ async function drag(page, from, to) {
   await from.dispatchEvent("dragstart", { dataTransfer });
   await to.dispatchEvent("dragover", { dataTransfer });
   await to.dispatchEvent("drop", { dataTransfer });
-  await from.dispatchEvent("dragend", { dataTransfer });
+  // A card that has moved is gone from here, and a browser sends it nothing.
+  if ((await from.count()) > 0) {
+    await from
+      .dispatchEvent("dragend", { dataTransfer }, { timeout: 500 })
+      .catch(() => {});
+  }
 }
 
 /** @param {import("@playwright/test").Page} page @param {string} column */
 const head = (page, column) =>
   page.locator(`[data-column="${column}"] .px-column-head`);
+
+/** @param {import("@playwright/test").Page} page @param {string} column */
+const zone = (page, column) => page.locator(`[data-column="${column}"]`);
 
 /**
  * The card ids shown in a column, in order.
@@ -193,7 +201,7 @@ test("ux:UX-board-03 a tile dropped between two tiles of its status sends before
   );
 });
 
-test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call; on Done the outcome dialog shows and Cancelled asks for a confirm", {
+test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call; the bar at the bottom takes the outcome from the zone, with Undo", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
@@ -235,44 +243,77 @@ test("ux:UX-board-04 a drop on Waiting asks Waiting on and Cancel makes no call;
     "a waiting on CI runner",
   );
 
-  // Done: the outcome dialog; Cancelled asks for a confirm.
-  await drag(page, tile(page, "job:b"), head(page, "done"));
-  let outcome = page.getByRole("dialog", { name: "Move b to Done" });
-  await outcome.waitFor();
-  assert.equal(
-    await outcome.getByRole("radio", { name: "Completed" }).isChecked(),
-    true,
-  );
-  assert.equal(
-    await outcome.getByRole("radio", { name: "Dismissed" }).count(),
-    1,
-  );
-  await outcome.getByRole("radio", { name: "Cancelled" }).check();
-  await outcome.getByRole("button", { name: "Move" }).click();
-  let confirm = page.getByRole("dialog", { name: "Mark b as cancelled?" });
-  await confirm.waitFor();
-  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
-  await confirm.waitFor({ state: "detached" });
-  await sleep(200);
-  assert.equal(sent.length, 1);
-  assert.deepEqual(await shown(page, "todo"), ["job:b"]);
-
-  await drag(page, tile(page, "job:b"), head(page, "done"));
-  outcome = page.getByRole("dialog", { name: "Move b to Done" });
-  await outcome.getByRole("radio", { name: "Cancelled" }).check();
-  await outcome.getByRole("button", { name: "Move" }).click();
-  confirm = page.getByRole("dialog", { name: "Mark b as cancelled?" });
-  await confirm.getByRole("button", { name: "Mark cancelled" }).click();
+  // The bar at the bottom: the zone is the outcome, so nothing is asked.
+  await drag(page, tile(page, "job:b"), zone(page, "end:cancelled"));
   await waitFor(() => sent.length === 2, "the second job.move");
   assert.deepEqual(sent[1].args, {
     id: "b",
     status: "done",
     outcome: "cancelled",
   });
-  await waitFor(
-    async () => (await shown(page, "done")).includes("job:b"),
-    "b in Done",
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  await zone(page, "end:cancelled").getByText("1").waitFor();
+
+  // Undo in the notice puts it back.
+  const undo = (/** @type {string} */ text) =>
+    page
+      .locator("[data-toast]")
+      .filter({ hasText: text })
+      .getByRole("button", { name: "Undo" });
+  assert.equal(
+    await undo("Moved to Cancelled").evaluate((el) => {
+      const own = getComputedStyle(el);
+      const toast = getComputedStyle(
+        /** @type {Element} */ (el.closest("[data-toast]")),
+      );
+      return (
+        own.color === toast.color && own.backgroundColor === "rgba(0, 0, 0, 0)"
+      );
+    }),
+    true,
+    "Undo reads like the rest of the notice",
   );
+  await undo("Moved to Cancelled").click();
+  await waitFor(
+    async () => (await shown(page, "todo")).includes("job:b"),
+    "b back in To do",
+  );
+  await waitFor(
+    async () => (await ok(ux, "job.show", { id: "b" })).status === "todo",
+    "b saved in To do",
+  );
+
+  // Parked is the fourth zone.
+  await drag(page, tile(page, "job:b"), zone(page, "end:parked"));
+  await waitFor(
+    async () => (await ok(ux, "job.show", { id: "b" })).status === "parked",
+    "b parked",
+  );
+
+  // The first move can still be undone, though b, its neighbour, has gone.
+  await undo("Moved to To do, Pending").click();
+  await waitFor(
+    async () => (await ok(ux, "job.show", { id: "a" })).status === "todo",
+    "a back in To do",
+  );
+});
+
+test("ux:UX-board-04b a card can be dropped on a section of a closed row", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page } = ux;
+  await ok(ux, "job.create", { id: "a", title: "Job a" });
+  await openBoard(ux);
+  await page.locator('[data-group="progress"] .px-group-toggle').click();
+  await drag(page, tile(page, "job:a"), zone(page, "tasks"));
+  await waitFor(
+    async () => (await ok(ux, "job.show", { id: "a" })).status === "active",
+    "a active",
+  );
+  await zone(page, "tasks").getByText("1").waitFor();
+  assert.equal(await tile(page, "job:a").count(), 0, "the row stays closed");
 });
 
 test("ux:UX-board-05 a drop on a label section adds its label; a section of another type changes the job's type in one job.move and the tooltip says so; the Outbox makes no call and the tooltip gives the reason", {
@@ -466,20 +507,22 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
     await m.waitFor();
     return m;
   };
-  // The moves are in the Move… submenu.
-  const moves = async (/** @type {string} */ id) => {
+  // Each row of the board is a submenu with its sections.
+  const moves = async (/** @type {string} */ id, row = "Work") => {
     const m = await menu(id);
-    await m.getByRole("menuitem", { name: "Move…" }).click();
-    const sub = page.getByRole("menu", { name: "Move…" });
+    await m.getByRole("menuitem", { name: row, exact: true }).click();
+    const sub = page.getByRole("menu", { name: row, exact: true });
     await sub.waitFor();
     return sub;
   };
   const top = await (await menu("a")).getByRole("menuitem").allTextContents();
   assert.deepEqual(top, [
-    "Move…",
+    "Work",
+    "Finish or park",
+    "Order in this list",
+    "Ask a question…",
     "Start interactive run…",
     "Start yolo session…",
-    "Ask a question…",
     "Labels…",
     "Chat about this",
   ]);
@@ -487,19 +530,10 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
   const items = await (await moves("a"))
     .getByRole("menuitem")
     .allTextContents();
-  assert.deepEqual(items, [
-    "Move to CI",
-    "Move to Reviews",
-    "Move to Active",
-    "Move to Waiting",
-    "Move to Parked",
-    "Move to Done",
-    "Move down",
-    "Move to bottom",
-  ]);
+  assert.deepEqual(items, ["CI", "Reviews", "To dohere", "Active", "Waiting"]);
 
   // Move to CI: the same call as a drop on CI.
-  await page.getByRole("menuitem", { name: "Move to CI" }).click();
+  await page.getByRole("menuitem", { name: "CI", exact: true }).click();
   await waitFor(() => sent.length === 1, "job.move from the menu");
   const fromMenu = sent[0].args;
   assert.deepEqual(fromMenu, {
@@ -532,7 +566,7 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
   const ask = page.getByRole("dialog", { name: "Waiting on" });
   await waitFor(async () => {
     await (await moves("b"))
-      .getByRole("menuitem", { name: "Move to Waiting" })
+      .getByRole("menuitem", { name: "Waiting", exact: true })
       .click();
     return ask.isVisible();
   }, "the Waiting on prompt");
@@ -554,8 +588,8 @@ test("ux:UX-board-07 each move the Move menu offers calls the same job.move a dr
       JSON.stringify(await shown(page, "todo")) === '["job:c","job:d"]',
     "c and d in To do",
   );
-  await (await moves("d"))
-    .getByRole("menuitem", { name: "Move to top" })
+  await (await moves("d", "Order in this list"))
+    .getByRole("menuitem", { name: "To the top" })
     .click();
   await waitFor(() => sent.length === 4, "job.move to top");
   assert.deepEqual(sent[3].args, { id: "d", before: "c" });

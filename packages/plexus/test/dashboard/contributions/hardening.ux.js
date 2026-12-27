@@ -231,7 +231,7 @@ test("plan:FU-26-4 a failing chip renderer gives the core chip with the same ⚠
   if (!ux) return;
   const { page } = ux;
   const tile = page.locator('[data-card="job:pr-418"]');
-  const marker = tile.locator(".px-tile-chips .px-tile-error");
+  const marker = tile.locator(".px-tile-refs .px-tile-error");
   await marker.waitFor();
   assert.equal(await marker.textContent(), "⚠");
   assert.equal(await marker.getAttribute("title"), "Renderer error: chip boom");
