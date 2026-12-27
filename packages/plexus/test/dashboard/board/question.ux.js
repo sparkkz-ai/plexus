@@ -9,7 +9,7 @@ import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 /**
  * A board with job `a` and project `p`, whose `session.ask` is recorded.
  * @param {import("node:test").TestContext} t
- * @param {{ failOnce?: boolean }} [options]
+ * @param {{ failOnce?: boolean, link?: string }} [options]
  */
 async function askPage(t, options = {}) {
   /** @type {any[]} */
@@ -28,6 +28,7 @@ async function askPage(t, options = {}) {
             session: { id: "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D" },
             host_call: null,
             instructions: null,
+            ...(options.link ? { link: options.link } : {}),
           };
         },
         "host.status": async () => ({
@@ -104,4 +105,31 @@ test("ux:UX-question-02 a project row and the card popup ask too; an empty box a
   await waitFor(() => calls.length === 2, "the popup's question");
   assert.deepEqual(calls[1], { job: "a", question: "And here?" });
   await waitFor(async () => (await box.inputValue()) === "", "the box empty");
+});
+
+test("ux:UX-question-03 once a question is asked, the host's own link is opened so the host can come to the front", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await askPage(t, { link: "orca://", failOnce: true });
+  if (!ux) return;
+  const { page, calls } = ux;
+  // Recorded, not followed: the test must open nothing on this computer.
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.opened = [];
+    HTMLAnchorElement.prototype.click = function () {
+      w.opened.push(this.href);
+    };
+  });
+  const opened = () => page.evaluate(() => /** @type {any} */ (window).opened);
+  await page.getByRole("button", { name: "Ask about a", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Ask about Job a" });
+  await dialog.getByRole("textbox").fill("Why?");
+  await dialog.getByRole("textbox").press("Enter");
+  await waitFor(() => calls.length === 1, "the first try");
+  await dialog.getByRole("button", { name: "Ask", exact: true }).waitFor();
+  assert.deepEqual(await opened(), []);
+  await dialog.getByRole("textbox").press("Enter");
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(await opened(), ["orca://"]);
 });

@@ -107,6 +107,8 @@ start_options: [
 
 `spawn` then receives a value for each in `options` (`{ open_in: "window" }`). Plexus draws the form in the start dialog and in Settings > Agent host, and keeps the user's default and any project's own value, so a new option needs no change outside the plugin. Values you stop offering are ignored. `spawn` also gets `foreground: true` when the user started the session themselves, so you can bring it forward then and not for a worker an agent starts.
 
+**Coming to the front** (host plugins). On Windows a background program cannot raise a window, so a command that focuses your host does nothing there. If your host has a link scheme of its own, return `link: "myhost://..."` from `spawn` (when it should come forward) and from `focus`. The dashboard opens it in the user's browser, which may raise your host. Web links are refused.
+
 **Browser sign-in** (optional, integrations only). If the system uses OAuth with PKCE, add an `x-oauth` key to the package manifest instead of asking the user to paste a token. Plexus runs the flow (a one-shot listener on `127.0.0.1`, state check, five minute limit), stores the tokens, refreshes the access token before it expires and restarts the plugin with the new one:
 
 ```yaml

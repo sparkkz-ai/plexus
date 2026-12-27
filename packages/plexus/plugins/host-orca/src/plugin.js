@@ -63,6 +63,9 @@ const SETTLED = Object.freeze(["succeeded", "failed", "stopped"]);
 const MAX_HAND_ONS = 10;
 // Orca's prefix on the incarnation of a worker that runs as a chat.
 const CHAT_INCARNATION = "structured:";
+// Raises Orca when the user's browser opens it. Windows lets only the program
+// in front hand over the screen, so `window focus` alone does nothing there.
+const RAISE_LINK = "orca://";
 // The handle of a session in a terminal; a chat's is `structworker_`.
 const TERMINAL_HANDLE = "term_";
 // `agent send` refuses a worker that runs as a terminal (host.md 6).
@@ -424,6 +427,7 @@ async function readIfThere(file) {
 export function createPlugin({ env, platform }) {
   const os = platform ?? process.platform;
   const paths = os === "win32" ? path.win32 : path.posix;
+  const raise = os === "win32" ? { link: RAISE_LINK } : {};
   let bin = DEFAULT_BIN;
   /** @type {Record<string, string>} */
   let agents = { ...DEFAULT_AGENTS };
@@ -633,7 +637,7 @@ export function createPlugin({ env, platform }) {
         ? { kind: "chat", handle: `orca_session_id:${chat}` }
         : { kind: "terminal", handle: id }),
     };
-    return { ok: true, ref };
+    return { ok: true, ref, ...(front ? raise : {}) };
   }
 
   /**
@@ -1301,7 +1305,7 @@ export function createPlugin({ env, platform }) {
         // `navigated: false`: no Orca window confirmed the switch.
         if ("result" in shown && shown.result?.focus?.navigated !== false) {
           await window();
-          return { ok: true, focused: "session" };
+          return { ok: true, focused: "session", ...raise };
         }
       }
       const where = ref.worktree;
@@ -1318,13 +1322,19 @@ export function createPlugin({ env, platform }) {
       if (!("result" in front)) return failure("unavailable", front.reason);
       const tab = `the tab "${ref.name}"`.slice(0, 160);
       if (opened && "result" in opened)
-        return { ok: true, focused: "workspace", hint: `Open ${tab}.` };
+        return {
+          ok: true,
+          focused: "workspace",
+          hint: `Open ${tab}.`,
+          ...raise,
+        };
       return {
         ok: true,
         focused: "host",
         hint: isText(where)
           ? `Open the workspace ${paths.basename(where)}, then ${tab}.`
           : `Open ${tab}.`,
+        ...raise,
       };
     },
 

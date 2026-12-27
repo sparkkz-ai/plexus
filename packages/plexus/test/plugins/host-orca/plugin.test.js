@@ -197,7 +197,7 @@ const CHAT = {
 };
 
 test("plan:HO-1a-5 spawn without a coordinator launches an agent of its own, brought forward for the user, under the ref whoami gives", async () => {
-  const p = await plugin();
+  const p = await plugin({ platform: "linux" });
   const ctx = fakeCtx([
     { match: LAUNCH, stdout: launched(CHAT) },
     { match: "orca chat rename", stdout: { ok: true } },
@@ -268,6 +268,22 @@ test("iter:HOST-OPTIONS-1 the start options choose chat or terminal, a window of
   );
   assert.equal(q.ok, true);
   assert.ok(!quiet.calls[0].argv.includes("--focus"));
+});
+
+test("iter:ORCA-FRONT-2 on Windows a session started for the user comes with the link that raises Orca, unless it should stay behind", async () => {
+  const p = await plugin({ platform: "win32" });
+  const start = async (/** @type {any} */ options) => {
+    const ctx = fakeCtx([
+      { match: LAUNCH, stdout: launched(CHAT) },
+      { match: "orca chat rename", stdout: { ok: true } },
+      { match: "orca window focus main", stdout: { ok: true } },
+    ]);
+    const r = await p.spawn({ ...ALONE, foreground: true, options }, ctx);
+    assert.equal(r.ok, true);
+    return r.link;
+  };
+  assert.equal(await start({}), "orca://");
+  assert.equal(await start({ front: "never" }), undefined);
 });
 
 test("iter:HOST-OPTIONS-2 release closes a launched terminal; a launched chat is unsupported, so the user closes its tab", async () => {

@@ -5546,6 +5546,10 @@
         "type": "null"
        }
       ]
+     },
+     "link": {
+      "type": "string",
+      "description": "A link the dashboard opens to bring the host forward, when the host gave one."
      }
     },
     "required": [
@@ -5712,6 +5716,10 @@
         "type": "null"
        }
       ]
+     },
+     "link": {
+      "type": "string",
+      "description": "A link the dashboard opens to bring the host forward, when the host gave one."
      }
     },
     "required": [
@@ -6342,6 +6350,10 @@
        }
       ],
       "description": "A command that opens the session, to copy."
+     },
+     "link": {
+      "type": "string",
+      "description": "A link the dashboard opens to bring the host forward, when the host gave one."
      }
     },
     "required": [

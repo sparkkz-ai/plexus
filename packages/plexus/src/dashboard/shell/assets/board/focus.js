@@ -48,6 +48,15 @@ export async function loadFocusTargets(api, job) {
 }
 
 /**
+ * Opens the link a host gave to bring itself forward. On Windows only the
+ * program in front, the browser, may hand over the screen.
+ * @param {{ link?: string } | null | undefined} result
+ */
+export function followLink(result) {
+  if (result?.link) h("a", { href: result.link }).click();
+}
+
+/**
  * Opens a session, then tells the user what is left to do, if anything. A
  * failure shows as a toast through `run`.
  * @param {Ctx} ctx
@@ -61,6 +70,7 @@ export async function openSession(ctx, session, thing) {
     { thing, read: false },
   );
   if (!res) return;
+  followLink(res);
   if (res.focused !== "none") {
     if (res.hint) showToast(res.hint);
     return;
