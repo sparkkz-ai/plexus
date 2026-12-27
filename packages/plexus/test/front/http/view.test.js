@@ -12,6 +12,7 @@ import {
   createClock,
   createIdGenerator,
   createTempFolders,
+  linkFile,
   startTestServer,
 } from "../../helpers/index.js";
 
@@ -133,7 +134,7 @@ test("plan:UI6-view a .txt file is shown as escaped plain text", async (t) => {
   assert.match(res.text, /<pre>a &lt;b&gt;bold&lt;\/b&gt; &amp; more/);
 });
 
-test("plan:UI6-view refuses another extension, traversal, a symlink out, .plexus and .git, a missing file and a large file", async (t) => {
+test("plan:UI6-view refuses another extension, traversal, a folder link out, .plexus and .git, a missing file and a large file", async (t) => {
   const h = await open(t);
   await h.put("jobs/a/data.json", "{}");
   await h.put(".plexus/log.md", "x");
@@ -141,23 +142,19 @@ test("plan:UI6-view refuses another extension, traversal, a symlink out, .plexus
   await h.put("jobs/a/runs/1/attachments/a.md", "x");
   await h.put("../outside-view.md", "secret");
   await h.put("jobs/a/big.md", "x".repeat(2 * 1024 * 1024 + 1));
+  await h.put("../outside/deep.md", "secret");
   await fs.symlink(
-    path.join(h.dataDir, "..", "outside-view.md"),
-    path.join(h.dataDir, "jobs/a/link.md"),
-  );
-  await h.put("jobs/a/real.json", "{}");
-  await fs.symlink(
-    path.join(h.dataDir, "jobs/a/real.json"),
-    path.join(h.dataDir, "jobs/a/json.md"),
+    path.join(h.dataDir, "..", "outside"),
+    path.join(h.dataDir, "jobs/a/out"),
+    "junction",
   );
   const cases = /** @type {[string, number][]} */ ([
     ["jobs/a/data.json", 415],
-    ["jobs/a/json.md", 415],
     ["jobs/a/README", 415],
     ["../outside-view.md", 403],
     ["jobs/../../outside-view.md", 403],
     ["/etc/hosts.md", 403],
-    ["jobs/a/link.md", 403],
+    ["jobs/a/out/deep.md", 403],
     [".plexus/log.md", 403],
     [".git/notes.md", 403],
     ["jobs/a/runs/1/attachments/a.md", 403],
@@ -171,6 +168,20 @@ test("plan:UI6-view refuses another extension, traversal, a symlink out, .plexus
     assert.doesNotMatch(res.text, /secret/);
     assert.match(String(res.headers["content-security-policy"]), /default-src/);
   }
+});
+
+test("plan:UI6-view refuses a file link out and one to another extension", async (t) => {
+  const h = await open(t);
+  await h.put("../outside-view.md", "secret");
+  await h.put("jobs/a/real.json", "{}");
+  const abs = (/** @type {string} */ p) => path.join(h.dataDir, p);
+  if (!(await linkFile(t, abs("../outside-view.md"), abs("jobs/a/link.md"))))
+    return;
+  await linkFile(t, abs("jobs/a/real.json"), abs("jobs/a/json.md"));
+  const out = await h.get(view("jobs/a/link.md"));
+  assert.equal(out.status, 403);
+  assert.doesNotMatch(out.text, /secret/);
+  assert.equal((await h.get(view("jobs/a/json.md"))).status, 415);
 });
 
 test("plan:UI6-view needs the user's credential", async (t) => {
