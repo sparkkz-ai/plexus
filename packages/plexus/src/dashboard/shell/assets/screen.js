@@ -86,7 +86,7 @@ export function createScreen(options) {
     const timer = shown
       ? null
       : setTimeout(() => {
-          if (mine !== seq) return;
+          if (mine !== seq || shown) return;
           const rows = Array.from({ length: options.skeletonRows ?? 3 }, () =>
             h("div", { class: "px-skeleton", "aria-hidden": "true" }),
           );

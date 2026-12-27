@@ -975,6 +975,9 @@ test("ux:UX-board-popup-12 a live update keeps text typed in the charter, a deci
     await at.getByRole("button", { name: "Cancel" }).click();
     assert.equal(await box.count(), 0, part);
   }
+  // Cancel draws what the edit held back; type only after that.
+  const decided = popup.locator('[data-section="Decisions"]');
+  await decided.getByText(`u${n}`).waitFor({ state: "attached" });
   const label = popup.getByRole("combobox", { name: "Add label" });
   await label.fill("half");
   await update();
@@ -982,10 +985,7 @@ test("ux:UX-board-popup-12 a live update keeps text typed in the charter, a deci
   await label.fill("");
   // Once nothing is being edited, updates are drawn again.
   await update();
-  await popup
-    .locator('[data-section="Decisions"]')
-    .getByText(`u${n}`)
-    .waitFor({ state: "attached" });
+  await decided.getByText(`u${n}`).waitFor({ state: "attached" });
 });
 
 test("ux:UX-board-popup-13 Escape, × and the backdrop ask before typed text is lost, and not otherwise", {
