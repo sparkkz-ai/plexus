@@ -723,12 +723,15 @@ test("ux:UX-inbox-outbox-15 Save and send under an auto mode asks first", {
     .waitFor({ timeout: 10000 });
 });
 
-test("ux:UX-inbox-outbox-16 Review on the Outbox list opens the approval view as a popup over the list, and closing returns to the list", {
+test("ux:UX-inbox-outbox-16 Review of a failed action on the Outbox list opens its record as a popup over the list, and closing returns to the list", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const o = await openApproval(t);
   if (!o) return;
-  const a = makeAction(id("P1"), o.now);
+  const a = makeAction(id("P1"), o.now, {
+    state: "failed",
+    error: { code: "invalid", reason: "Refused" },
+  });
   o.actions.set(a.id, a);
   const { page, baseUrl } = o.ux;
   await page.goto(`${baseUrl}/#/outbox`);

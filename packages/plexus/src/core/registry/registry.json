@@ -2658,6 +2658,10 @@
        "diff": {
         "type": "string",
         "description": "Unified diff against the config file now."
+       },
+       "text": {
+        "type": "string",
+        "description": "The whole proposed file; only when one proposal is read by id."
        }
       },
       "required": [
@@ -2764,7 +2768,7 @@
      "items": {
       "type": "string"
      },
-     "description": "On the reply of config.applyProposal only. What changed that the server takes in only at a restart, in plain words; empty when all of it is in effect."
+     "description": "When a waiting proposal is read by id, and on the reply of config.applyProposal. What changes that the server takes in only at a restart, in plain words; empty when all of it is in effect at once."
     }
    },
    "required": [
@@ -10151,6 +10155,112 @@
      ]
     }
    }
+  },
+  {
+   "name": "config.editProposal",
+   "group": "config",
+   "cli": "config edit-proposal",
+   "positional": [
+    "id",
+    "path"
+   ],
+   "summary": "Change the text of one file of a waiting proposal before applying it.",
+   "effect": "user",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/ProposalId"
+     },
+     "confirm": {
+      "$ref": "#/$defs/Sha256"
+     },
+     "path": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string",
+      "description": "The whole new file."
+     }
+    },
+    "required": [
+     "id",
+     "confirm",
+     "path",
+     "text"
+    ]
+   },
+   "result": {
+    "$ref": "#/$defs/Proposal"
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The proposal does not exist, or has no text for path"
+    },
+    {
+     "code": "conflict",
+     "when": "confirm differs from the proposal's sha256 (details.current), a proposed file changed, or the proposal is decided"
+    },
+    {
+     "code": "invalid",
+     "when": "The text fails the checks config.propose makes, or nothing would change any more; details.errors lists them"
+    }
+   ],
+   "idempotent": "no",
+   "paginated": false,
+   "since": "1.0.0",
+   "notes": "The proposal stays proposed, with a new sha256; config.applyProposal applies it. The text replaces the agent's file in the proposal folder.",
+   "example": {
+    "input": {
+     "id": "01JQ9D2KXM4N8P1R6T0V3W5Y7Z",
+     "confirm": "9d2f6a81c07e4b35d1a8f0c26e7b93d4a5c1e08f72b64d9a3e0c5f18b27d6a49",
+     "path": "custom/skills/release-notes/SKILL.md",
+     "text": "(the whole file)"
+    },
+    "output": {
+     "id": "01JQ9D2KXM4N8P1R6T0V3W5Y7Z",
+     "job": "node22",
+     "run": "3",
+     "name": "release-notes-skill",
+     "state": "proposed",
+     "reason": "Add a release-notes skill",
+     "tier": "custom",
+     "files": [
+      {
+       "path": "custom/skills/release-notes/SKILL.md",
+       "change": "add",
+       "sha256": "(64 hex)",
+       "base_sha256": null,
+       "diff": "(unified diff)"
+      }
+     ],
+     "sha256": "(64 hex)",
+     "proposed_by": {
+      "credential": "agent",
+      "session": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C"
+     },
+     "decision": null,
+     "commit": null,
+     "created": "2027-03-03T11:02:00+00:00",
+     "updated": "2027-03-03T11:02:00+00:00",
+     "effects": [
+      {
+       "text": "Adds the skill release-notes.",
+       "loosens": false
+      }
+     ]
+    }
+   },
+   "callers": [
+    "user"
+   ]
   },
   {
    "name": "config.applyProposal",

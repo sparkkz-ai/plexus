@@ -17,6 +17,7 @@ Plexus is a local work assistant for people who run coding agents. Its purpose i
 | `packages/plexus/src/core/` | The server, one folder per area |
 | `packages/plexus/src/core/registry/registry.json` | Every command: arguments, result, errors, who may call it. The CLI, HTTP API and MCP tools are generated from it |
 | `packages/plexus/src/front/`, `src/dashboard/` | CLI, HTTP and MCP front ends; the browser dashboard |
+| `packages/dashboard/` | The dashboard's React screens (`.tsx`), built into `packages/plexus/src/dashboard/shell/assets/app/`. The built files are committed: after a change run `npm run build -w packages/dashboard` |
 | `packages/plexus/content/` | Instruction text for the agents Plexus runs |
 | `packages/plexus/plugins/` | Bundled host, runtime and integration plugins |
 | `packages/plugin-sdk/`, `packages/plugin-testkit/` | For plugin authors |

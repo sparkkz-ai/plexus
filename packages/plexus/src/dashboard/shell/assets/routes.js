@@ -19,6 +19,7 @@ export const SETTINGS_TABS = Object.freeze([
 const PLAIN = new Set([
   "board",
   "inbox",
+  "approvals",
   "outbox",
   "sessions",
   "needs-you",
@@ -28,6 +29,7 @@ const PLAIN = new Set([
 const WITH_PARAM = new Set([
   "card",
   "action",
+  "approvals",
   "settings",
   "proposal",
   "cmd",

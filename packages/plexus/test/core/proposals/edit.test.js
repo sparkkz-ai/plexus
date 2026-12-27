@@ -299,3 +299,47 @@ retention: { logs_days: 5 }
     [true],
   );
 });
+
+test(
+  "iter:APPROVALS-1 the user edits a waiting proposal: it is checked again, its hash changes, and the edited text is applied",
+  OPTS,
+  async (t) => {
+    const { h, edit, propose } = await open(t);
+    const copy = await edit("titles");
+    const rel = "custom/fragments/titles.md";
+    await fs.writeFile(
+      path.join(copy.folder, rel),
+      FRAGMENT.replace("short", "clear"),
+    );
+    await fs.rm(path.join(copy.folder, "custom/skills/rn/SKILL.md"));
+    const p = (await propose("titles")).result;
+    const read = (await h.ok("config.listProposals", { id: p.id })).items[0];
+    assert.match(read.files[0].text, /clear titles/);
+    assert.deepEqual(read.restart, ["instructions and job types"]);
+    const args = { id: p.id, confirm: p.sha256, path: rel };
+    refused(
+      await h.call("config.editProposal", { ...args, text: "---\nroles: 7\n" }),
+      "invalid",
+    );
+    const text = FRAGMENT.replace("short", "very short");
+    const next = await h.ok("config.editProposal", { ...args, text });
+    assert.notEqual(next.sha256, p.sha256);
+    assert.deepEqual(
+      next.files.map((/** @type {any} */ f) => [f.path, f.change]),
+      [
+        [rel, "modify"],
+        ["custom/skills/rn/SKILL.md", "delete"],
+      ],
+    );
+    refused(
+      await h.call("config.editProposal", { ...args, text: FRAGMENT }),
+      "conflict",
+    );
+    refused(
+      await h.call("config.applyProposal", { id: p.id, confirm: p.sha256 }),
+      "conflict",
+    );
+    await h.ok("config.applyProposal", { id: p.id, confirm: next.sha256 });
+    assert.equal(await h.readConfig(rel), text);
+  },
+);

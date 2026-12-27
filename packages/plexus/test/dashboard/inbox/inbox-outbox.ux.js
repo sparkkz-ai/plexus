@@ -369,7 +369,7 @@ test("ux:UX-inbox-outbox-05 Open, Sent and Closed hold the states of section 2, 
   await first.getByRole("link", { name: "Review" }).waitFor();
   assert.equal(
     await first.getByRole("link", { name: "Review" }).getAttribute("href"),
-    `#/action/${id("0B")}`,
+    `#/approvals/action:${id("0B")}`,
   );
   assert.deepEqual(stateCalls().at(-1), [
     "submitted",

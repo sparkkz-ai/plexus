@@ -600,18 +600,24 @@ test("ux:UX-proposals-10 a proposal opens as a popup over the list it was opened
   if (!ux) return;
   const { page, baseUrl } = ux;
   await page.goto(`${baseUrl}/#/settings/proposals`);
-  const row = page.locator(`a[href="#/proposal/${fake.f.prot.id}"]`).first();
+  // One that waits is decided on the approval screen instead.
+  await page
+    .locator(`a[href="#/approvals/proposal:${fake.f.prot.id}"]`)
+    .first()
+    .waitFor();
+  await page.getByRole("tab", { name: "Applied" }).click();
+  const row = page.locator(`a[href="#/proposal/${fake.f.auto.id}"]`).first();
   await row.click();
   const popup = page.getByTestId("popup");
   await popup
-    .locator(`[data-proposal="${fake.f.prot.id}"]`)
+    .locator(`[data-proposal="${fake.f.auto.id}"]`)
     .waitFor({ timeout: 10000 });
   assert.equal(
     await page.evaluate(() => location.hash),
-    `#/proposal/${fake.f.prot.id}`,
+    `#/proposal/${fake.f.auto.id}`,
   );
   assert.equal(
-    await page.locator(`a[href="#/proposal/${fake.f.prot.id}"]`).count(),
+    await page.locator(`a[href="#/proposal/${fake.f.auto.id}"]`).count(),
     1,
     "the list stays behind the popup",
   );

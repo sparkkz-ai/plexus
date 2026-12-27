@@ -81,6 +81,7 @@ export const PROPOSAL_COMMANDS = Object.freeze([
   "config.files",
   "config.saveFile",
   "config.propose",
+  "config.editProposal",
   "config.applyProposal",
   "config.rejectProposal",
   "config.listProposals",
@@ -145,6 +146,15 @@ const YAML_SCHEMAS = {
   "plexus.yaml": "plexus-yaml",
   "config/settings.yaml": "settings",
 };
+
+/**
+ * @param {StoredFile[]} files @param {boolean} protectedSetting
+ * @returns {"protected" | "custom"}
+ */
+const tierOf = (files, protectedSetting) =>
+  protectedSetting || files.some((f) => PROTECTED_PATHS.has(f.path))
+    ? "protected"
+    : "custom";
 
 /** @param {string} rel */
 function allowed(rel) {
@@ -735,8 +745,9 @@ export function createProposalCommands(deps) {
    * The Proposal of a `proposals` row, with each file's diff against the
    * config file now.
    * @param {Record<string, any>} row
+   * @param {boolean} [text] With each proposed file's whole text.
    */
-  async function view(row) {
+  async function view(row, text = false) {
     /** @type {StoredFile[]} */
     const stored = JSON.parse(row.files);
     const dataDir = await fs.realpath(deps.dataDir);
@@ -777,6 +788,9 @@ export function createProposalCommands(deps) {
           proposed === null
             ? unifiedDiff(f.path, currentText, currentText ?? "")
             : unifiedDiff(f.path, currentText, proposed.toString("utf8")),
+        ...(text && proposed !== null
+          ? { text: proposed.toString("utf8") }
+          : {}),
       });
     }
     const tz = timezone();
@@ -791,6 +805,19 @@ export function createProposalCommands(deps) {
       tier: row.tier,
       files,
       effects: row.state === "proposed" ? configEffects(changes) : [],
+      ...(text && row.state === "proposed"
+        ? {
+            restart: restartReasons(
+              changes.map((c) => ({
+                path: c.path,
+                keys:
+                  c.path in YAML_SCHEMAS
+                    ? changedKeys(c.before, c.after ?? "")
+                    : [],
+              })),
+            ),
+          }
+        : {}),
       sha256: jcsSha256({ id: row.id, files: stored }),
       proposed_by: { credential: "agent", session: row.session },
       decision:
@@ -1335,10 +1362,7 @@ export function createProposalCommands(deps) {
           { errors },
         );
       }
-      const tier =
-        protectedSetting || stored.some((f) => PROTECTED_PATHS.has(f.path))
-          ? "protected"
-          : "custom";
+      const tier = tierOf(stored, protectedSetting);
       const actor = ctx.actor ?? `session:${session}`;
       const id = /** @type {string} */ (
         await ctx.write({
@@ -1409,6 +1433,94 @@ export function createProposalCommands(deps) {
         }
       }
       return view(load(id));
+    },
+
+    async "config.editProposal"(args, ctx) {
+      const row = load(args.id);
+      if (row.state !== "proposed") throw notProposed(row);
+      const files = /** @type {StoredFile[]} */ (JSON.parse(row.files));
+      const current = jcsSha256({ id: row.id, files });
+      const changedError = () =>
+        new CommandError(
+          "conflict",
+          `Proposal ${row.name} changed. Open it again.`,
+          { current },
+        );
+      if (args.confirm !== current) throw changedError();
+      const target = files.find((f) => f.path === args.path);
+      if (!target || target.sha256 === null) {
+        throw new CommandError(
+          "not_found",
+          `The proposal has no text for ${args.path}.`,
+        );
+      }
+      const dataDir = await fs.realpath(deps.dataDir);
+      const next = Buffer.from(args.text, "utf8");
+      /** @type {FoundFile[]} */
+      const found = [];
+      /** @type {Buffer | null} */
+      let old = null;
+      for (const f of files) {
+        if (f.sha256 === null) continue;
+        const bytes = await proposedBytes(dataDir, row.path, f);
+        if (bytes === null) throw changedError();
+        const edited = f === target;
+        if (edited) old = bytes;
+        found.push({
+          path: f.path,
+          bytes: edited ? next : bytes,
+          large: edited && next.length > MAX_FILE_BYTES,
+        });
+      }
+      // The proposal's own files are the copy: one left out is its delete.
+      const { errors, stored, protectedSetting } = await check(
+        found,
+        Object.fromEntries(
+          files.flatMap((f) =>
+            f.base_sha256 === null ? [] : [[f.path, f.base_sha256]],
+          ),
+        ),
+      );
+      if (errors.length === 0 && stored.length === 0) {
+        errors.push({
+          path: args.path,
+          rule: "empty",
+          message: "nothing would change any more; reject the proposal instead",
+        });
+      }
+      if (errors.length > 0) {
+        throw new CommandError("invalid", errors[0].message, { errors });
+      }
+      const file = path.join(
+        dataDir,
+        ...row.path.split("/"),
+        ...args.path.split("/"),
+      );
+      await fs.writeFile(file, next);
+      try {
+        await ctx.write({
+          job: row.job,
+          detail: row.name,
+          rows(tx) {
+            const done = tx.db
+              .prepare(
+                `UPDATE proposals SET files = ?, tier = ?, rev = rev + 1
+                 WHERE id = ? AND state = 'proposed' AND files = ?`,
+              )
+              .run(
+                JSON.stringify(stored),
+                tierOf(stored, protectedSetting),
+                row.id,
+                row.files,
+              );
+            if (Number(done.changes) !== 1) throw changedError();
+          },
+        });
+      } catch (e) {
+        await fs.writeFile(file, /** @type {any} */ (old));
+        throw e;
+      }
+      return view(load(row.id), true);
     },
 
     async "config.applyProposal"(args, ctx) {
@@ -1494,7 +1606,8 @@ export function createProposalCommands(deps) {
         (r) => [-Number(r.created_at), -Number(r.rid)],
       );
       const items = [];
-      for (const row of page.items) items.push(await view(row));
+      for (const row of page.items)
+        items.push(await view(row, args.id !== undefined));
       return { items, next_cursor: page.next_cursor };
     },
 

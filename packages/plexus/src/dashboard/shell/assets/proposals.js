@@ -240,7 +240,13 @@ export const proposalsTab = {
             { class: "px-row-actions" },
             h(
               "a",
-              { href: `#/proposal/${p.id}`, class: "px-button" },
+              {
+                href:
+                  p.state === "proposed"
+                    ? `#/approvals/proposal:${p.id}`
+                    : `#/proposal/${p.id}`,
+                class: "px-button",
+              },
               p.state === "proposed" ? "Review" : "View",
             ),
           ),

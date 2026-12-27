@@ -422,14 +422,14 @@ test("ux:UX-README-17 the For your attention row groups items into Outbox and Ne
       .getByTestId("attention-approval")
       .getByRole("link", { name: "Review" })
       .getAttribute("href"),
-    `#/action/${ACTION_ID}`,
+    `#/approvals/action:${ACTION_ID}`,
   );
   assert.equal(
     await page
       .getByTestId("attention-proposal")
       .getByRole("link", { name: "Review" })
       .getAttribute("href"),
-    "#/proposal/p1",
+    "#/approvals/proposal:p1",
   );
 
   await page

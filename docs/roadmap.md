@@ -116,7 +116,7 @@ Done when: opening a session works, at some level, on every host; a new host opt
 - **`plexus.yaml` is fully editable**, by proposal and in Settings > Config files. One route covers every setting, and a change that loosens a safety setting is marked and always needs your approval. (Built.)
 - Plexus restarts or reloads what the change needs, and says so.
 
-**One approval screen for outbox actions and config changes**, built first in the new dashboard:
+**One approval screen for outbox actions and config changes**, built first in the new dashboard (built for what waits for you; the tray's windows and decided items still use the old views):
 
 - The top says in one sentence what will happen, where, and why.
 - Config changes are explained as effects ("GitHub comments will be sent without asking"), with the diff below. Anything that loosens safety is marked.

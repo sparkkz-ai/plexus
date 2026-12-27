@@ -167,7 +167,7 @@ test("api:X7 a user command prints a dashboard link and sends nothing", async (t
   ]) {
     r = await s.run(args);
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stdout, /#\/action\/9f2c41aa\n$/);
+    assert.match(r.stdout, /#\/approvals\/action:9f2c41aa\n$/);
   }
 
   // Required args may be missing; text args from files are left out;

@@ -242,7 +242,14 @@ plexus outbox list
 plexus outbox show <id>
 ```
 
-The dashboard shows the exact content. Approving it sends it; rejecting it discards it. The send policy for each outlet is shown by `plexus policy show` and changed in the dashboard.
+**The approval screen** (`#/approvals`, opened by **Review** wherever something waits for you) lists everything waiting, outward actions and config changes together, the oldest first. For each one:
+
+- The heading says what will happen and where; under it are the job it is for and the agent's reason.
+- An action shows the text that will be sent. A config change says what it does in plain words, marks anything that lets agents do more without asking you as **Less safe**, and has the changed lines folded below.
+- **Approve and send** (or **Approve this change**), **Edit** and **Reject…** stay in view at the bottom. Rejecting asks for a short note, which goes to the agent. An edited item comes back to be approved with its new content.
+- **Details** holds the exact content, its target, the policy and the hash.
+
+After each decision the next item opens. Approve works only once the page has checked that what it shows is what will be sent. The send policy for each outlet is shown by `plexus policy show` and changed in the dashboard.
 
 An outlet can also send some actions without asking, by rule. An action that a rule names is no longer `direct` by default. Each rule in `send_policy.<outlet>.auto_when` in `plexus.yaml` names an action and, optionally, target globs, job globs and an `until` time; an action that matches one is sent at submit and shown as "Sent without approval (auto: <rule>)". For example, to push without asking to `iter/` branches of your own repositories:
 

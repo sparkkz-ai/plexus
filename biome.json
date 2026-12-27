@@ -13,7 +13,8 @@
       "!packages/plexus/test/fixtures/examples",
       "!packages/plexus/src/core/schemas/defs",
       "!packages/plexus/content/**/*.md",
-      "!packages/plexus/plugins/*/fragments"
+      "!packages/plexus/plugins/*/fragments",
+      "!packages/plexus/src/dashboard/shell/assets/app"
     ]
   },
   "formatter": {
