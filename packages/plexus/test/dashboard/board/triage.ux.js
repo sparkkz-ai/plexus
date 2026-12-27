@@ -237,8 +237,7 @@ test("ux:UX-board-triage-03 a triaged job in Incoming has Dismiss and a Start bu
   });
   await waitFor(
     async () =>
-      (await page.locator('[data-card="job:rev"] .px-tile-pending').count()) ===
-      1,
+      (await page.locator('[data-card="job:rev"][data-pending]').count()) === 1,
     "the Pending marker",
   );
   assert.equal(sent.length, 1, "no job.move for a review");

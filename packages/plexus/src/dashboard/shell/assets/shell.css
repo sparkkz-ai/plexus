@@ -137,12 +137,6 @@ select {
   color: var(--px-bg);
   background: var(--px-ink);
 }
-.px-tabs a[aria-current="page"] .px-count {
-  color: inherit;
-}
-.px-count {
-  margin-left: 4px;
-}
 .px-header-end {
   margin-left: auto;
   display: flex;
@@ -202,19 +196,6 @@ select {
   border-color: var(--px-ink);
   transform: scale(1.2);
 }
-.px-project {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--px-muted);
-  font-size: 13px;
-}
-.px-project[hidden] {
-  display: none;
-}
-.px-project select {
-  border-radius: 4px;
-}
 .px-flag {
   padding: 4px 10px;
   font-weight: 650;
@@ -262,80 +243,6 @@ select {
 html[data-px-offline] .px-screen {
   opacity: 0.6;
 }
-.px-column {
-  padding: 4px 8px 8px;
-  background: var(--px-panel);
-  border-radius: 8px;
-}
-.px-column h2 {
-  font-size: 15px;
-  margin: 4px 0 8px;
-}
-.px-column ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  min-height: 24px;
-}
-.px-column li {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  margin-bottom: 8px;
-  background: var(--px-card);
-  border: 1px solid var(--px-line);
-  border-radius: 10px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
-  transition:
-    box-shadow 140ms ease,
-    transform 140ms ease,
-    border-color 140ms ease;
-}
-.px-column li:hover {
-  border-color: var(--px-muted);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
-  transform: translateY(-1px);
-}
-.px-column li[data-status="active"] {
-  border-left: 3px solid var(--px-accent);
-}
-.px-tile,
-.px-tile-ask,
-.px-tile-menu {
-  font: inherit;
-  color: var(--px-ink);
-  background: none;
-  border: 0;
-  min-height: 32px;
-  cursor: pointer;
-}
-.px-tile {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-align: left;
-  padding: 8px 4px 8px 10px;
-  line-height: 1.35;
-}
-.px-tile:focus-visible {
-  outline-offset: -3px;
-  border-radius: 10px;
-}
-.px-tile-status {
-  color: var(--px-muted);
-}
-.px-tile-attention {
-  color: var(--px-warn);
-}
-.px-tile-ask,
-.px-tile-menu {
-  min-width: 28px;
-  padding: 6px 4px;
-  color: var(--px-muted);
-}
-.px-switcher,
 .px-menu-button {
   display: none;
 }
@@ -383,7 +290,7 @@ html[data-px-offline] .px-screen {
   display: none;
 }
 .px-has-submenu::after {
-  content: "▸";
+  content: "▸" / "";
   float: right;
   margin-left: 16px;
   color: var(--px-muted);
@@ -450,9 +357,12 @@ html[data-px-offline] .px-screen {
 }
 .px-toasts {
   position: fixed;
-  right: 16px;
   bottom: 16px;
+  left: 50%;
   display: flex;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  transform: translateX(-50%);
   flex-direction: column;
   gap: 8px;
   z-index: 40;
@@ -462,13 +372,25 @@ html[data-px-offline] .px-screen {
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 8px 12px;
-  background: var(--px-card);
-  border: 1px solid var(--px-line);
+  padding: 8px 8px 8px 16px;
+  font-weight: 550;
+  color: var(--px-bg);
+  background: var(--px-ink);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+}
+.px-toast button {
+  color: inherit;
+  background: none;
+  border-color: currentColor;
 }
 .px-toast-error {
-  border-color: var(--px-danger);
-  color: var(--px-danger);
+  color: var(--px-attn-error-ink);
+  background: var(--px-attn-error-bg);
+}
+.px-menu-note {
+  float: right;
+  margin-left: 16px;
 }
 .px-toast-close {
   background: none;
@@ -510,10 +432,6 @@ html[data-px-offline] .px-screen {
   }
   .px-header a,
   .px-header button,
-  .px-tile,
-  .px-tile-ask,
-  .px-tile-menu,
-  .px-switcher button,
   .px-dropdown [role="menuitem"],
   .px-close {
     min-width: 44px;
@@ -531,37 +449,17 @@ html[data-px-offline] .px-screen {
   .px-screen {
     padding: 8px;
   }
-  .px-switcher {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    margin-bottom: 8px;
-  }
-  .px-switcher button {
-    font: inherit;
-    color: var(--px-ink);
-    background: var(--px-surface);
-    border: 1px solid var(--px-line);
-  }
-  .px-switcher button[aria-pressed="true"] {
-    border-color: var(--px-accent);
-    font-weight: 600;
-  }
-  .px-column {
-    display: none;
-    min-width: 0;
-  }
-  .px-column[data-current] {
-    display: block;
-  }
   .px-dialog {
     width: 100vw;
     height: 100vh;
     max-height: 100vh;
   }
   .px-toasts {
-    left: 8px;
     right: 8px;
+    left: 8px;
+    width: auto;
+    max-width: none;
+    transform: none;
   }
   .px-conflict-texts {
     flex-direction: column;

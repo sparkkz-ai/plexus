@@ -1,50 +1,3 @@
-/* The card (ux/board.md section 3): tile rows and markers, the popup's
-   parts, and file links with their zone chip. */
-.px-tile-flags,
-.px-tile-foot {
-  display: flex;
-  gap: 8px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.px-tile-foot {
-  font-size: 13px;
-}
-.px-tile-title,
-.px-tile-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.px-tile-title {
-  font-weight: 600;
-}
-.px-tile-text {
-  font-size: 13px;
-  -webkit-line-clamp: 3;
-}
-.px-tile-foot {
-  align-items: center;
-  gap: 6px;
-}
-.px-tile-id,
-.px-tile-age {
-  flex: none;
-}
-.px-tile-foot {
-  flex-wrap: wrap;
-}
-.px-tile-foot .px-tile-chips {
-  margin-top: 0;
-  min-width: 0;
-}
-.px-tile-foot .px-chip {
-  flex: none;
-  max-width: 100%;
-}
 .px-title-link {
   color: var(--px-accent);
   text-decoration: none;
@@ -52,59 +5,6 @@
 .px-title-link:hover,
 .px-title-link:focus-visible {
   text-decoration: underline;
-}
-.px-pill {
-  flex: none;
-  padding: 0 8px;
-  border: 1px solid var(--px-line);
-  border-radius: 10px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  color: var(--px-muted);
-}
-.px-pill[data-status="active"] {
-  color: var(--px-ok);
-  border-color: var(--px-ok);
-}
-.px-pill[data-status="waiting"] {
-  color: var(--px-warn);
-  border-color: var(--px-warn);
-}
-.px-pill:not([data-status="todo"])::before {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 5px;
-  vertical-align: 1px;
-  background: currentColor;
-  border-radius: 50%;
-}
-.px-pill[data-status="parked"] {
-  border-style: dashed;
-}
-.px-pill[data-status="done"] {
-  color: var(--px-info);
-  border-color: var(--px-info);
-}
-.px-tile-text,
-.px-tile-foot,
-.px-tile-pending {
-  color: var(--px-muted);
-}
-.px-tile {
-  user-select: none;
-}
-.px-column li[data-pending] {
-  border-style: dashed;
-}
-.px-column li[data-pending] .px-tile-title {
-  color: var(--px-muted);
-}
-.px-column li[data-attention],
-.px-column li[data-attention][data-status] {
-  border-left: 3px solid var(--px-warn);
 }
 .px-tile-error {
   color: var(--px-warn);
@@ -414,18 +314,6 @@
 .px-pill-link.px-muted {
   color: var(--px-muted);
   border-color: var(--px-line);
-}
-.px-tile-line {
-  display: block;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--px-muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.px-tile-line b {
-  font-weight: 600;
-  color: var(--px-ink);
 }
 .px-card-head .px-labels input {
   width: 110px;

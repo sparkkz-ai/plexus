@@ -3,15 +3,17 @@
 // Accept form, and the reason a column refuses it. Pure; `board.js` runs it.
 
 import { stepTarget } from "../moves.js";
+import { ATTENTION_ROW, endOutcome, groupColumns } from "./model.js";
 
 /**
- * @typedef {{ id: string, title: string, status: string | null, kind?: string, project?: string, labels?: string[], refs?: { system: string, kind: string }[] }} Card
- * @typedef {{ id: string, title: string, menuTitle?: string, kind?: string, project?: string, match?: Record<string, string[]>, cards: Card[] }} Column
+ * @typedef {{ id: string, title: string, status: string | null, outcome?: string | null, kind?: string, project?: string, labels?: string[], refs?: { system: string, kind: string }[] }} Card
+ * @typedef {{ id: string, title: string, row?: string, kind?: string, project?: string, match?: Record<string, string[]>, cards: Card[] }} Column
  * @typedef {{ id: string, title?: string, match?: Record<string, string[]> }} WorkColumn
  *   A work column of the `board.columns` config.
  * @typedef {import("../moves.js").Target} Target
  * @typedef {{ refused: string }} Refused
  * @typedef {{ accept: { item: string, status: string, labels: string[], type?: string, project?: string } }} Accept
+ * @typedef {{ dismiss: string }} Dismiss The inbox item to dismiss.
  * @typedef {{ args: Record<string, any>, prompt: "waiting" | "done" | null,
  *   project: { set: string } | { clear: true } | null,
  *   columns: Column[], column: string, position: number, total: number }} Move
@@ -26,6 +28,7 @@ const NOT_MATCHED = "The card does not match this column's rule";
 const UNPLACED_TEXT =
   "These jobs match no section; edit the card or the board rows";
 const ACCEPT_FIRST = "Accept the item into To do, Active or Parked first";
+const NOT_A_JOB = "This is not a job yet: accept it, or drop it on Dismissed";
 const NOT_MOVABLE = "This card does not move";
 const REVIEW_TEXT = "A review stays in Reviews; it cannot be in a project";
 const PROJECT_TEXT = "A project cannot be in a project";
@@ -171,7 +174,7 @@ function landing(card, to, work, columns) {
  * @param {WorkColumn[]} work
  * @param {string} cardId
  * @param {Target} target
- * @returns {Move | Accept | Refused | null}
+ * @returns {Move | Accept | Dismiss | Refused | null}
  */
 export function planDrop(columns, work, cardId, target) {
   const from = locate(columns, cardId);
@@ -180,6 +183,11 @@ export function planDrop(columns, work, cardId, target) {
   const { card } = from;
   if (cardId.startsWith("inbox:")) {
     if (to.id === from.column.id) return null;
+    const outcome = endOutcome(to.id);
+    if (outcome === "dismissed") {
+      return { dismiss: cardId.slice("inbox:".length) };
+    }
+    if (outcome) return { refused: NOT_A_JOB };
     const land = landing(
       {
         ...card,
@@ -207,7 +215,8 @@ export function planDrop(columns, work, cardId, target) {
   }
   if (!cardId.startsWith("job:")) return { refused: NOT_MOVABLE };
   const same = from.column.id === to.id;
-  if (same && from.index === target.index) return null;
+  const end = to.id.startsWith("end:");
+  if (same && (end || from.index === target.index)) return null;
   const land = landing(card, to, work, columns);
   if ("refused" in land) return land;
 
@@ -219,6 +228,11 @@ export function planDrop(columns, work, cardId, target) {
   /** @type {Record<string, any>} */
   const args = { id: slug(cardId) };
   if (land.status !== card.status) args.status = land.status;
+  const outcome = endOutcome(to.id);
+  if (outcome) {
+    args.status = "done";
+    args.outcome = outcome;
+  }
   if (land.type && !same) args.type = land.type;
   let nextLabels = labels;
   if (!same) {
@@ -242,7 +256,7 @@ export function planDrop(columns, work, cardId, target) {
   const prompt =
     args.status === "waiting"
       ? "waiting"
-      : args.status === "done"
+      : args.status === "done" && !outcome
         ? "done"
         : null;
 
@@ -252,7 +266,7 @@ export function planDrop(columns, work, cardId, target) {
   }));
   const list = /** @type {Column} */ (next.find((c) => c.id === to.id)).cards;
   const index = Math.max(0, Math.min(target.index, list.length));
-  if (prompt !== "done") {
+  if (prompt !== "done" && !end) {
     const after = list.slice(index).find((c) => c.status === land.status);
     const before = list
       .slice(0, index)
@@ -266,6 +280,7 @@ export function planDrop(columns, work, cardId, target) {
   list.splice(index, 0, {
     ...(project && "clear" in project ? bare : card),
     status: land.status,
+    outcome,
     labels: nextLabels,
     ...(project && "set" in project ? { project: project.set } : {}),
     ...(args.type ? { kind: `job:${args.type}` } : {}),
@@ -325,37 +340,76 @@ export function dropHint(columns, work, cardId, columnId) {
 const article = (word) => (/^[aeiou]/i.test(word) ? "an" : "a");
 
 /**
- * The Move menu's moves for a job: each column that takes it, then the
- * steps within its column.
+ * The places of the card menu: the rows of the board with the sections that
+ * take the job, the section it is in marked by a null target, and the steps
+ * within that section.
  * @param {Column[]} columns
  * @param {WorkColumn[]} work
  * @param {string} cardId
- * @returns {{ label: string, target: Target, group: "column" | "order" }[]}
+ * @returns {{ rows: { title: string, items: { label: string, target: Target | null }[] }[],
+ *   order: { label: string, target: Target }[] }}
  */
 export function boardMenu(columns, work, cardId) {
   const from = locate(columns, cardId);
-  if (!from || !cardId.startsWith("job:")) return [];
-  /** @type {{ label: string, target: Target, group: "column" | "order" }[]} */
-  const out = [];
-  for (const c of columns) {
-    if (c === from.column) continue;
-    const target = { column: c.id, index: c.cards.length };
-    const plan = planDrop(columns, work, cardId, target);
-    if (plan && !("refused" in plan))
-      out.push({
-        label: `Move to ${c.menuTitle ?? c.title}`,
-        target,
-        group: "column",
-      });
-  }
+  if (!from || !cardId.startsWith("job:")) return { rows: [], order: [] };
+  const rows = groupColumns(columns)
+    .filter((row) => row.id !== ATTENTION_ROW)
+    .map((row) => ({
+      title: row.title,
+      items: row.columns.flatMap((/** @type {Column} */ c) => {
+        if (c.id === from.column.id) return [{ label: c.title, target: null }];
+        const target = { column: c.id, index: c.cards.length };
+        const plan = planDrop(columns, work, cardId, target);
+        return plan && !("refused" in plan) ? [{ label: c.title, target }] : [];
+      }),
+    }))
+    .filter((row) => row.items.some((i) => i.target));
+  /** @type {{ label: string, target: Target }[]} */
+  const order = [];
+  if (from.column.id.startsWith("end:")) return { rows, order };
   for (const [label, step] of [
-    ["Move to top", "top"],
-    ["Move up", "up"],
-    ["Move down", "down"],
-    ["Move to bottom", "bottom"],
+    ["To the top", "top"],
+    ["Up", "up"],
+    ["Down", "down"],
+    ["To the bottom", "bottom"],
   ]) {
     const target = stepTarget(columns, cardId, step);
-    if (target) out.push({ label, target, group: "order" });
+    if (target) order.push({ label, target });
   }
-  return out;
+  return { rows, order };
+}
+
+/**
+ * The `job.move` args that undo a move, and the project to set back.
+ * @param {Column[]} before The columns before the move.
+ * @param {Move} plan
+ * @param {Card & { waiting_on?: string | null }} card As it was.
+ * @returns {{ args: Record<string, any>, project: string | null | undefined }}
+ */
+export function undoMove(before, plan, card) {
+  const { args: done } = plan;
+  /** @type {Record<string, any>} */
+  const args = { id: done.id };
+  if (done.status) {
+    args.status = card.status;
+    if (card.status === "waiting") args.waiting_on = card.waiting_on;
+    if (card.status === "done") args.outcome = card.outcome ?? "completed";
+  }
+  if (done.type) args.type = String(card.kind).replace(/^job:/, "");
+  if (done.add_labels) args.remove_labels = done.add_labels;
+  if (done.remove_labels) args.add_labels = done.remove_labels;
+  const from = locate(before, card.id);
+  if (from && !from.column.id.startsWith("end:")) {
+    // Next to a neighbour that has not moved since.
+    const alike = from.column.cards.filter(
+      (c) => c.id !== card.id && c.status === card.status,
+    );
+    const next = from.column.cards
+      .slice(from.index + 1)
+      .find((c) => alike.includes(c));
+    const prev = alike[alike.length - 1];
+    if (next) args.before = slug(next.id);
+    else if (prev) args.after = slug(prev.id);
+  }
+  return { args, project: plan.project ? (card.project ?? null) : undefined };
 }

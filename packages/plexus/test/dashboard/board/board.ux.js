@@ -51,7 +51,7 @@ const cards = (page) =>
     .locator("[data-column] [data-card]")
     .evaluateAll((els) => els.map((el) => el.getAttribute("data-card")));
 
-test("ux:UX-board-01 rows are For your attention (Outbox, Needs you), Incoming (To triage, FYI, Alerts, Reviews), In progress (Tickets, Tasks), To do (To do, Pending) and Done / Parked, each section header with its card count", {
+test("ux:UX-board-01 rows are For your attention (Outbox, Needs you), Incoming (To triage, FYI, Alerts, Reviews), In progress (Tickets, Tasks), To do (To do, Pending), each section header with its card count, and the bar at the bottom counts the finished and parked jobs", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
@@ -83,8 +83,6 @@ test("ux:UX-board-01 rows are For your attention (Outbox, Needs you), Incoming (
 
   await page.goto(`${baseUrl}/#/board`);
   await page.reload();
-  // The Done / Parked row is collapsed until opened, so its cards are attached only.
-  await page.locator('[data-card="job:fin"]').waitFor({ state: "attached" });
   await page.locator('[data-card^="reminder:"]').waitFor();
   // A fresh server has no backup, so the Needs you section holds that item.
   assert.deepEqual(await headers(page), [
@@ -98,8 +96,6 @@ test("ux:UX-board-01 rows are For your attention (Outbox, Needs you), Incoming (
     "Tasks 1",
     "To do 2",
     "Pending 1",
-    "Done 1",
-    "Parked 1",
   ]);
   assert.deepEqual(
     await page
@@ -116,16 +112,24 @@ test("ux:UX-board-01 rows are For your attention (Outbox, Needs you), Incoming (
       "tasks",
       "todo",
       "pending",
-      "done",
-      "parked",
+      "end:completed",
+      "end:cancelled",
+      "end:dismissed",
+      "end:parked",
     ],
   );
   assert.deepEqual(
     await page
       .locator("[data-group]")
       .evaluateAll((els) => els.map((el) => el.getAttribute("data-group"))),
-    ["attention", "incoming", "progress", "todo", "done"],
+    ["attention", "incoming", "progress", "todo"],
   );
+  assert.deepEqual(await page.locator(".px-end").allTextContents(), [
+    "Completed1",
+    "Cancelled0",
+    "Dismissed0",
+    "Parked1",
+  ]);
   assert.equal(
     await page.locator('[data-column="inbox"] [data-card]').count(),
     1,
@@ -258,15 +262,15 @@ test("ux:UX-board-08 filters in the hash survive a reload: project goes to board
       calls.some((c) => c.project === "build"),
       `board.show got the project: ${JSON.stringify(calls)}`,
     );
+    // They are behind a button in the page header, which says how many are on.
+    await page.getByRole("button", { name: "Filter cards, 2 on" }).click();
     assert.equal(
       await page.getByRole("combobox", { name: "Project" }).inputValue(),
       "build",
     );
     assert.equal(
-      await page
-        .getByRole("button", { name: /Needs you/ })
-        .getAttribute("aria-pressed"),
-      "true",
+      await page.getByRole("checkbox", { name: "Needs you" }).isChecked(),
+      true,
     );
   };
 
@@ -277,7 +281,7 @@ test("ux:UX-board-08 filters in the hash survive a reload: project goes to board
   await check();
 
   // Turning Needs you off writes the hash; a reload keeps the project.
-  await page.getByRole("button", { name: /Needs you/ }).click();
+  await page.getByRole("checkbox", { name: "Needs you" }).uncheck();
   await waitFor(
     async () => JSON.stringify(await cards(page)) === '["job:a","job:b"]',
     "jobs a and b",
@@ -289,18 +293,24 @@ test("ux:UX-board-08 filters in the hash survive a reload: project goes to board
     "jobs a and b after the reload",
   );
 
-  // Esc in the text box clears it.
-  const text = page.getByRole("searchbox", { name: "Filter" });
+  // The key `/` opens the filters at the text box; Esc closes them and keeps
+  // the text; Show everything clears them all.
+  await page.keyboard.press("/");
+  const text = page.getByRole("searchbox", { name: "Text" });
+  await text.waitFor();
   await text.fill("zzz");
   await waitFor(
     async () => new URL(page.url()).hash.includes("q=zzz"),
     "q in the hash",
   );
   await text.press("Escape");
-  assert.equal(await text.inputValue(), "");
+  await text.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Filter cards, 2 on" }).click();
+  assert.equal(await text.inputValue(), "zzz");
+  await page.getByRole("button", { name: "Show everything" }).click();
   await waitFor(
-    async () => new URL(page.url()).hash === "#/board?project=build",
-    "q gone from the hash",
+    async () => new URL(page.url()).hash === "#/board",
+    "the filters gone from the hash",
   );
 });
 
@@ -421,15 +431,13 @@ test("ux:UX-board-10 New job: the id follows the title until edited, a taken id 
   assert.equal(job.status, "todo");
 });
 
-test("ux:UX-board-groups-01 columns are drawn in collapsible groups with card counts; Done starts collapsed and the choice survives a reload", {
+test("ux:UX-board-groups-01 sections are drawn in collapsible rows with card counts; a closed row shows its sections as counts and the choice survives a reload", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
   if (!ux) return;
   const { page, baseUrl } = ux;
   await ok(ux, "job.create", { id: "act", title: "Act", status: "active" });
-  await ok(ux, "job.create", { id: "fin", title: "Fin", status: "active" });
-  await ok(ux, "job.move", { id: "fin", status: "done", outcome: "completed" });
   await page.goto(`${baseUrl}/#/board`);
   await page.reload();
   await page.locator('[data-card="job:act"]').waitFor();
@@ -441,18 +449,43 @@ test("ux:UX-board-groups-01 columns are drawn in collapsible groups with card co
     String(await toggle("progress").textContent()),
     /In progress\s*1 card\b/,
   );
-  assert.equal(await toggle("done").getAttribute("aria-expanded"), "false");
-  assert.equal(await page.locator('[data-card="job:fin"]').isVisible(), false);
 
-  await toggle("done").click();
-  await page.locator('[data-card="job:fin"]').waitFor();
+  const closed = page.locator('[data-group="progress"] .px-column-closed');
   await toggle("progress").click();
   assert.equal(await page.locator('[data-card="job:act"]').isVisible(), false);
+  assert.deepEqual(await closed.allTextContents(), ["Tickets0", "Tasks1"]);
 
   await page.reload();
-  await page.locator('[data-card="job:fin"]').waitFor();
+  await closed.first().waitFor();
   assert.equal(await toggle("progress").getAttribute("aria-expanded"), "false");
-  assert.equal(await toggle("done").getAttribute("aria-expanded"), "true");
+  // Anywhere on the row's bar opens it again.
+  await page
+    .locator('[data-group="progress"] .px-group-head')
+    .click({ position: { x: 600, y: 20 } });
+  await page.locator('[data-card="job:act"]').waitFor();
+});
+
+test("ux:UX-board-ends-01 a click on the bar at the bottom lists what finished that way, and Bring back returns a job to To do", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", { id: "fin", title: "Fin", status: "active" });
+  await ok(ux, "job.move", { id: "fin", status: "done", outcome: "completed" });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  const completed = page.getByRole("button", { name: /^Completed/ });
+  await completed.click();
+  const list = page.getByRole("region", { name: "Completed" });
+  await list.getByRole("link", { name: "Fin" }).waitFor();
+  await list.getByRole("button", { name: "Bring back" }).click();
+  await waitFor(
+    async () => (await columnsOf(page, "job:fin")).join() === "todo",
+    "fin in To do",
+  );
+  await page.keyboard.press("Escape");
+  await list.waitFor({ state: "detached" });
 });
 
 test("ux:UX-board-groups-02 a job with a live job orchestrator is tagged, and the Incoming bar shows each integration's last poll", {
@@ -489,7 +522,7 @@ test("ux:UX-board-groups-02 a job with a live job orchestrator is tagged, and th
   );
   assert.match(
     String(await page.locator(".px-health").textContent()),
-    /integration-fake: /,
+    /^Fake (checked \d\d:\d\d|not checked yet)$/,
   );
 });
 

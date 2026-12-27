@@ -203,11 +203,10 @@ test("ux:UX-board-attention-01 the For your attention row is the first row, with
       /\s+/g,
       " ",
     ),
-    "◌ 1 sending · Outbox history",
+    "1 sending",
   );
   assert.equal(
-    await page
-      .getByTestId("outbox-footer")
+    await bar(page)
       .getByRole("link", { name: "Outbox history" })
       .getAttribute("href"),
     "#/outbox",
@@ -235,7 +234,7 @@ test("ux:UX-board-attention-02 with nothing waiting the bar is plain, reads Noth
   await bar(page).waitFor();
   assert.match(
     String(await bar(page).textContent()),
-    /^⚑ For your attention\s*· Nothing needs you\s*Outbox history$/,
+    /^For your attention\s*Nothing needs you\s*Outbox history$/,
   );
   assert.equal(await bar(page).getAttribute("data-state"), "idle");
   assert.equal(await hasBackground(bar(page), "--px-surface"), true);

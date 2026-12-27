@@ -2,16 +2,20 @@
 // button and a right-click opens at the pointer. Arrows, Home and End move
 // between items, Enter chooses, Escape and Tab close, a click elsewhere
 // closes, and focus goes back to the control that opened it. An item with
-// `submenu` opens a second menu beside it on Right, Enter, Space or a click;
-// Left and Escape close that and return focus to the item.
+// `submenu` opens a second menu beside it when the pointer rests on it, or on
+// Right, Enter, Space or a click; Left and Escape close that and return focus
+// to the item.
 
 import { h } from "../dom.js";
 
 const ITEM = '[role="menuitem"]:not(:disabled)';
 const EDGE = 4;
+/** How long the pointer rests on an item before a submenu opens or closes. */
+const HOVER_MS = 90;
 
 /**
  * @typedef {{ label: string, run: () => void, write?: boolean }
+ *   | { label: string, note: string }
  *   | { label: string, submenu: MenuItem[] }
  *   | { node: HTMLElement }
  *   | "-"} MenuItem
@@ -41,6 +45,13 @@ export function showMenu({ x, y, label, items, returnFocus }) {
   });
   /** @type {{ trigger: HTMLElement, panel: HTMLElement } | null} */
   let open = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let resting;
+  /** @param {() => void} [then] */
+  const rest = (then) => {
+    clearTimeout(resting);
+    if (then) resting = setTimeout(then, HOVER_MS);
+  };
 
   /** @param {HTMLElement} panel @param {MenuItem[]} list */
   function fill(panel, list) {
@@ -56,6 +67,7 @@ export function showMenu({ x, y, label, items, returnFocus }) {
           "aria-label": item.label,
           hidden: "",
         });
+        sub.addEventListener("pointerenter", () => rest());
         fill(sub, item.submenu);
         const trigger = h(
           "button",
@@ -66,12 +78,29 @@ export function showMenu({ x, y, label, items, returnFocus }) {
             "aria-haspopup": "menu",
             "aria-expanded": "false",
             "data-px-write": "",
-            onclick: () =>
-              open?.trigger === trigger ? shut() : show(trigger, sub),
+            onclick: () => show(trigger, sub),
+            onpointerenter: (/** @type {PointerEvent} */ e) => {
+              if (e.pointerType !== "mouse") return;
+              rest(() => {
+                if (open?.trigger === trigger) return;
+                shut();
+                trigger.focus();
+                show(trigger, sub, false);
+              });
+            },
           },
           item.label,
         );
         panel.append(trigger, sub);
+      } else if ("note" in item) {
+        panel.append(
+          h(
+            "button",
+            { type: "button", role: "menuitem", disabled: true },
+            item.label,
+            h("span", { class: "px-menu-note" }, item.note),
+          ),
+        );
       } else {
         panel.append(
           h(
@@ -83,6 +112,9 @@ export function showMenu({ x, y, label, items, returnFocus }) {
               onclick: () => {
                 close(false);
                 item.run();
+              },
+              onpointerenter: () => {
+                if (panel === el) rest(() => open && shut());
               },
             },
             item.label,
@@ -96,8 +128,10 @@ export function showMenu({ x, y, label, items, returnFocus }) {
    * Shows `panel` beside `trigger` and focuses its first item.
    * @param {HTMLElement} trigger
    * @param {HTMLElement} panel
+   * @param {boolean} [enter] Whether focus goes to the first item.
    */
-  function show(trigger, panel) {
+  function show(trigger, panel, enter = true) {
+    rest();
     shut();
     panel.hidden = false;
     trigger.setAttribute("aria-expanded", "true");
@@ -115,6 +149,7 @@ export function showMenu({ x, y, label, items, returnFocus }) {
     panel.style.left = `${left}px`;
     panel.style.top = `${top}px`;
     open = { trigger, panel };
+    if (!enter) return;
     /** @type {HTMLElement | null} */ (panel.querySelector(ITEM))?.focus();
   }
 
@@ -134,6 +169,7 @@ export function showMenu({ x, y, label, items, returnFocus }) {
   function close(back = true) {
     if (shown !== entry) return;
     shown = null;
+    rest();
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("keydown", keys, true);
     window.removeEventListener("resize", closeMenu);
@@ -158,7 +194,9 @@ export function showMenu({ x, y, label, items, returnFocus }) {
   /** @param {KeyboardEvent} e */
   function keys(e) {
     if (!el.contains(/** @type {Node} */ (e.target))) return;
-    const panel = open?.panel ?? el;
+    const panel = open?.panel.contains(document.activeElement)
+      ? open.panel
+      : el;
     const all = /** @type {HTMLElement[]} */ (
       [...panel.querySelectorAll(ITEM)].filter(
         (n) => n.closest('[role="menu"]') === panel,
@@ -208,6 +246,7 @@ export function showMenu({ x, y, label, items, returnFocus }) {
     }
     e.preventDefault();
     e.stopPropagation();
+    if (panel === el) shut();
     next?.focus();
   }
 

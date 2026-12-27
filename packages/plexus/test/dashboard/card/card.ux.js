@@ -81,7 +81,7 @@ function calls(page, name) {
   return seen;
 }
 
-test("ux:UX-board-11 a pending card has a dashed border and ⧗ Pending; a card with attention has the left border and the attention text in row 1", {
+test("ux:UX-board-11 a card with an open request says it waits for an answer; a card with attention has the attention border and text in row 1", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t, {
@@ -109,18 +109,9 @@ test("ux:UX-board-11 a pending card has a dashed border and ⧗ Pending; a card 
   ) =>
     el.evaluate((node, p) => getComputedStyle(node).getPropertyValue(p), prop);
 
-  assert.equal(await style(pend, "border-top-style"), "dashed");
-  assert.equal(await style(plain, "border-top-style"), "solid");
-  await pend.getByText("⧗ Pending").waitFor();
-  assert.equal(await plain.getByText("⧗ Pending").count(), 0);
-  assert.notEqual(
-    await style(pend.locator(".px-tile-title"), "color"),
-    await style(plain.locator(".px-tile-title"), "color"),
-    "a pending title is muted",
-  );
+  await pend.getByText("Waiting for an answer").waitFor();
+  assert.equal(await plain.getByText("Waiting for an answer").count(), 0);
 
-  assert.equal(await style(attn, "border-left-width"), "3px");
-  assert.equal(await style(plain, "border-left-width"), "1px");
   const warn = await page.evaluate(() =>
     getComputedStyle(document.documentElement)
       .getPropertyValue("--px-warn")
@@ -135,6 +126,7 @@ test("ux:UX-board-11 a pending card has a dashed border and ⧗ Pending; a card 
     return value;
   }, warn);
   assert.equal(await style(attn, "border-left-color"), probe);
+  assert.notEqual(await style(plain, "border-left-color"), probe);
   const first = attn.locator(".px-tile > *").first();
   assert.match(
     String(await first.textContent()),
@@ -510,9 +502,12 @@ test("ux:UX-board-15 a package renderer draws inside the core's tile frame, atte
   assert.equal(await tile.locator(".px-tile-title").count(), 0);
   assert.equal(await tile.locator(".px-tile .pkg-tile").count(), 1);
   assert.equal(await tile.getAttribute("draggable"), "true");
-  assert.equal(
-    await tile.evaluate((el) => getComputedStyle(el).borderLeftWidth),
-    "3px",
+  const border = (/** @type {import("@playwright/test").Locator} */ el) =>
+    el.evaluate((e) => getComputedStyle(e).borderLeftColor);
+  assert.notEqual(
+    await border(tile),
+    await border(page.locator('[data-card="job:other"]')),
+    "the attention border",
   );
   // Another kind keeps the core tile.
   await page.locator('[data-card="job:other"] .px-tile-title').waitFor();
@@ -804,7 +799,7 @@ test("ux:UX-board-files-01 the popup lists the job's files with View (new tab, .
   );
 });
 
-test("ux:UX-board-status-01 a tile shows Status and Next under the title, one line each, cut to the tile with the whole text as the tooltip", {
+test("ux:UX-board-status-01 a tile shows Status and Next under the title, up to two lines each, cut to the tile with the whole text as the tooltip", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const long = "Waiting for the runner image to be built and published ".repeat(
@@ -833,12 +828,14 @@ test("ux:UX-board-status-01 a tile shows Status and Next under the title, one li
   const status = tile.locator('[data-line="status"]');
   const next = tile.locator('[data-line="next"]');
   assert.equal(await next.textContent(), "Next: Switch CI");
-  assert.equal(await status.getAttribute("title"), `Status: ${long}`);
+  assert.equal(await status.getAttribute("title"), long);
   const cut = await status.evaluate((e) => ({
-    one: e.getBoundingClientRect().height < 24,
-    clipped: e.scrollWidth > e.clientWidth,
+    lines: Math.round(
+      e.clientHeight / Number.parseFloat(getComputedStyle(e).lineHeight),
+    ),
+    clipped: e.scrollHeight > e.clientHeight,
   }));
-  assert.deepEqual(cut, { one: true, clipped: true });
+  assert.deepEqual(cut, { lines: 2, clipped: true });
   const order = await tile
     .locator(".px-tile > *")
     .evaluateAll((els) => els.map((e) => e.className));
