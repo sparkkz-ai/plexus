@@ -8,6 +8,7 @@ export {
   runGit,
 } from "./git.js";
 export { createIdGenerator } from "./ids.js";
+export { linkFile } from "./links.js";
 export { isPlatformMatch, onlyOn, skipOn } from "./platform.js";
 export { createMemorySecretStore } from "./secrets.js";
 export { startTestServer } from "./server.js";

@@ -10,6 +10,7 @@ import {
   parseFiles,
   renderFiles,
 } from "../../../src/core/jobs/files.js";
+import { linkFile } from "../../helpers/index.js";
 import { cardText, OPTS, openJobsHarness } from "./harness.js";
 
 /** @param {any} res @param {string} code */
@@ -95,7 +96,7 @@ test(
 );
 
 test(
-  "plan:UI6-files job.addFile refuses a path outside the data folder, .plexus, .git, attachments, a symlink out, a directory and a missing file",
+  "plan:UI6-files job.addFile refuses a path outside the data folder, .plexus, .git, attachments, a folder link out, a directory and a missing file",
   OPTS,
   async (t) => {
     const h = await openJobsHarness(t);
@@ -104,7 +105,14 @@ test(
     await fs.writeFile(outside, "secret\n");
     await h.put("jobs/node22/runs/1/attachments/a.md", "x\n");
     await h.put(".plexus/state.md", "x\n");
-    await fs.symlink(outside, path.join(h.w.dataDir, "jobs/node22/link.md"));
+    const elsewhere = path.join(h.w.dataDir, "..", "elsewhere");
+    await fs.mkdir(elsewhere);
+    await fs.writeFile(path.join(elsewhere, "deep.md"), "secret\n");
+    await fs.symlink(
+      elsewhere,
+      path.join(h.w.dataDir, "jobs/node22/out"),
+      "junction",
+    );
     await fs.mkdir(path.join(h.w.dataDir, "jobs/node22/dir"), {
       recursive: true,
     });
@@ -116,7 +124,7 @@ test(
       "/.plexus/state.md",
       "/.git/config",
       "runs/1/attachments/a.md",
-      "link.md",
+      "out/deep.md",
       "dir",
     ]) {
       const res = await h.call("job.addFile", { id: "node22", path: p });
@@ -133,3 +141,16 @@ test(
     );
   },
 );
+
+test("plan:UI6-files job.addFile refuses a file link out", OPTS, async (t) => {
+  const h = await openJobsHarness(t);
+  await withJob(h);
+  const outside = path.join(h.w.dataDir, "..", "outside.md");
+  await fs.writeFile(outside, "secret\n");
+  const link = path.join(h.w.dataDir, "jobs/node22/link.md");
+  if (!(await linkFile(t, outside, link))) return;
+  refused(
+    await h.call("job.addFile", { id: "node22", path: "link.md" }),
+    "invalid",
+  );
+});
