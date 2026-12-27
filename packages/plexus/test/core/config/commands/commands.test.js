@@ -36,7 +36,6 @@ const COMMANDS = [
 const TOKENS = Object.freeze({
   user: "tok-user",
   agent: "tok-agent",
-  reviewer: "tok-reviewer",
 });
 
 const PLEXUS_YAML = [
@@ -147,7 +146,6 @@ async function open(t) {
     tokens: new Map([
       [TOKENS.user, { credential: "user" }],
       [TOKENS.agent, { credential: "agent" }],
-      [TOKENS.reviewer, { credential: "reviewer" }],
     ]),
   });
   /** @type {Record<string, { state: string, capabilities: any }>} */
@@ -317,7 +315,7 @@ test(
       "jobs:\n  archive_after_days: 3\n",
       h.w.configDir,
     );
-    for (const who of /** @type {const} */ (["agent", "reviewer", "user"])) {
+    for (const who of /** @type {const} */ (["agent", "user"])) {
       const all = (await h.ok("config.show", {}, who)).values;
       assert.deepEqual(all.timezone, {
         value: "Pacific/Auckland",
@@ -581,7 +579,7 @@ test(
     const h = await open(t);
     const plexusText = await h.w.read("plexus.yaml", h.w.configDir);
     const seq = h.lastSeq();
-    for (const who of /** @type {const} */ (["agent", "reviewer"])) {
+    for (const who of /** @type {const} */ (["agent"])) {
       refused(
         await h.call(
           "config.set",
@@ -609,7 +607,7 @@ test(
   OPTS,
   async (t) => {
     const h = await open(t);
-    for (const who of /** @type {const} */ (["agent", "reviewer", "user"])) {
+    for (const who of /** @type {const} */ (["agent", "user"])) {
       assert.deepEqual(await h.ok("host.status", {}, who), {
         host: "host-orca",
         runtime: "runtime-claude-code",
@@ -672,7 +670,7 @@ test(
   OPTS,
   async (t) => {
     const h = await open(t);
-    for (const who of /** @type {const} */ (["agent", "reviewer", "user"])) {
+    for (const who of /** @type {const} */ (["agent", "user"])) {
       const res = await h.ok("custom.list", {}, who);
       assert.deepEqual(
         res.resources.map((/** @type {any} */ r) => [
@@ -787,5 +785,33 @@ test(
     assert.equal(set.ok, true, JSON.stringify(set));
     const after = await post("config.show", { key: "timezone" });
     assert.equal(after.result.values.timezone.value, "Pacific/Auckland");
+  },
+);
+
+test(
+  "plan:NO-REVIEWER-5 config.set writes to files with the keys of reviewer mode",
+  OPTS,
+  async (t) => {
+    const h = await open(t);
+    await h.w.put(
+      "plexus.yaml",
+      `${PLEXUS_YAML}reviewers:\n  code: {skill: review-outward}\n`,
+      h.w.configDir,
+    );
+    await h.ok("config.set", { key: "proposals.custom", value: "auto" });
+    assert.match(
+      String(await h.w.read("plexus.yaml", h.w.configDir)),
+      /custom: auto/,
+    );
+    await h.w.put(
+      "config/settings.yaml",
+      "review: {decision_timeout_minutes: 5}\n",
+      h.w.configDir,
+    );
+    await h.ok("config.set", { key: "timezone", value: "UTC" });
+    assert.equal(
+      await h.w.read("config/settings.yaml", h.w.configDir),
+      "timezone: UTC\n",
+    );
   },
 );

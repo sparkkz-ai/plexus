@@ -279,11 +279,9 @@ test("behaviour:AC-33", OPTS, async (t) => {
   assert.equal(s.state, "sent");
   assert.equal(s.approval.via, "auto");
   assert.equal(s.approval.rule, null);
-  // A rule loosens an ask override and a review outlet.
-  h.plexus.reviewers.code = { skill: "review-outward" };
+  // A rule loosens an ask override and an ask outlet.
   h.plexus.send_policy.github = {
-    mode: "review",
-    reviewer: "code",
+    mode: "ask",
     actions: { push: "ask" },
     auto_when: [RULE],
   };
@@ -328,7 +326,6 @@ test("plan:AUTO-WHEN-3 policy.set round-trips auto_when", OPTS, async (t) => {
     outlet: "github",
     mode: "ask",
     actions: {},
-    reviewer: null,
     chat_approval: false,
   };
   assert.deepEqual(res.outlets[0], { ...github, auto_when: [rule] });

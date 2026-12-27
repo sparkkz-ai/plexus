@@ -174,22 +174,6 @@ test("behaviour:AC-07", OPTS, async (t) => {
 test("behaviour:AC-08", OPTS, async (t) => {
   const h = await openOutboxHarness(t);
   orchestrator(h);
-  h.plexus.reviewers = {
-    "code-reviewer": { skill: "review-outward", tier: "deep" },
-  };
-  h.plexus.send_policy.github = {
-    mode: "review",
-    reviewer: "code-reviewer",
-    chat_approval: true,
-  };
-  const s = await submitted(h);
-  assert.equal(s.policy, "review");
-  const before = h.rev();
-  refused(await fromChat(h, s, "tok-orch"), "conflict");
-  assert.equal(h.rev(), before);
-  assert.equal(row(h, s.id).state, "submitted");
-  assert.equal(h.plugins.count("actions.send"), 0);
-
   // A policy loosened after submit leaves the effective mode ask.
   h.plexus.send_policy.github = { mode: "ask", chat_approval: true };
   const s2 = await submitted(h, { content: "Second." });
@@ -302,17 +286,6 @@ test("plan:FU-28-2", OPTS, async (t) => {
   const res = await fromChat(h, s, "tok-next");
   assert.equal(res.ok, true, JSON.stringify(res));
   assert.equal(res.result.approval.session, next);
-});
-
-test("plan:FU-28-3", OPTS, async (t) => {
-  // A reviewer token may not approve from chat.
-  const h = await openOutboxHarness(t);
-  orchestrator(h);
-  h.plexus.send_policy.github = { mode: "ask", chat_approval: true };
-  const s = await submitted(h);
-  const before = h.rev();
-  refused(await fromChat(h, s, "tok-reviewer"), "forbidden");
-  untouched(h, s, before);
 });
 
 /**

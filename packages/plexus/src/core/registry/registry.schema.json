@@ -11,7 +11,7 @@
   "effects": {
    "type": "object",
    "description": "Effect class to the credential kinds that may call it.",
-   "additionalProperties": {"type": "array", "items": {"enum": ["agent", "reviewer", "user", "server"]}}
+   "additionalProperties": {"type": "array", "items": {"enum": ["agent", "user", "server"]}}
   },
   "errors": {
    "type": "object",
@@ -36,8 +36,8 @@
     "cli": {"type": "string", "description": "CLI words after 'plexus'; may contain one fixed --flag."},
     "positional": {"type": "array", "items": {"type": "string"}, "description": "Args taken positionally, in order."},
     "summary": {"type": "string"},
-    "effect": {"enum": ["read", "local", "review", "user", "client"]},
-    "callers": {"type": "array", "items": {"enum": ["agent", "reviewer", "user"]}, "description": "Credential kinds the server accepts. Default from effects; set explicitly only for exceptions."},
+    "effect": {"enum": ["read", "local", "user", "client"]},
+    "callers": {"type": "array", "items": {"enum": ["agent", "user"]}, "description": "Credential kinds the server accepts. Default from effects; set explicitly only for exceptions."},
     "transport": {"type": "array", "items": {"enum": ["cli", "mcp", "http"]}},
     "args": {"type": "object", "description": "JSON Schema of the input object."},
     "result": {"type": "object", "description": "JSON Schema of the result."},

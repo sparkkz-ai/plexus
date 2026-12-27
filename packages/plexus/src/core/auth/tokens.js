@@ -7,7 +7,6 @@ import { createHash, timingSafeEqual } from "node:crypto";
 export const PREFIX = Object.freeze({
   agent: "pxa_",
   user: "pxu_",
-  reviewer: "pxr_",
 });
 
 /**

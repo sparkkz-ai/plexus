@@ -12,7 +12,12 @@ import path from "node:path";
 import { mintToken, PREFIX, sha256Hex } from "../auth/tokens.js";
 import { appendEvents } from "../events/index.js";
 import { resolveShortId } from "../ids/index.js";
-import { findJob, openProjectOf, orchestratorJobOf } from "../jobs/read.js";
+import {
+  findJob,
+  openProjectOf,
+  orchestratorJobOf,
+  policyProjectOf,
+} from "../jobs/read.js";
 import { YOLO_PROFILE } from "../permissions/index.js";
 import { CommandError } from "../registry/errors.js";
 import {
@@ -43,7 +48,8 @@ import { leaseOf, sessionView } from "./view.js";
  *   randomBytes: (size: number) => Buffer,
  *   plugins: { call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>> },
  *   plexus: () => { host: string, runtime: string },
- *   permissionsFor?: (a: { runtime: string, role: string, profile?: string }) => Permissions | Promise<Permissions>,
+ *   permissionsFor?: (a: { runtime: string, role: string, profile?: string, project?: string }) => Permissions | Promise<Permissions>,
+ *   directWork?: (project?: string) => Promise<{ outlet: string, name: string, commands: string[] }[]>,
  *   prompts?: string,
  *   plexusVersion?: string,
  *   instructions?: import("./leases/commands.js").Instructions,
@@ -53,6 +59,7 @@ import { leaseOf, sessionView } from "./view.js";
  *   `ids` mints session ids; `plexus` is the `host` and `runtime` of
  *   `plexus.yaml`; `permissionsFor` gives the permission files of a role,
  *   or of the profile `worker-yolo` (no session is spawned without them);
+ *   `directWork` gives what a role does itself, for its instructions;
  *   `prompts` overrides the text of the `prompts.md` template;
  *   `instructions` is what `role.show` assembles from, read at call time;
  *   `sendMail` is the server's `mail.send` (it wakes the recipient); `sleep` waits between polls (injected in tests).
@@ -714,13 +721,18 @@ function sessionStart(deps) {
         "No permission files for the runtime.",
       );
     }
+    const project = args.job ? await policyProjectOf(deps, args.job) : null;
     /** @type {Permissions} */
     let perms;
     try {
       perms = await deps.permissionsFor(
         yolo
           ? { runtime, role: args.role, profile }
-          : { runtime, role: args.role },
+          : {
+              runtime,
+              role: args.role,
+              ...(project ? { project } : {}),
+            },
       );
     } catch (err) {
       throw new CommandError(
@@ -1097,12 +1109,6 @@ function sessionConfirm(deps) {
  * @param {Record<string, any>} args
  */
 function registerUsage(args) {
-  if (args.role === "reviewer") {
-    throw new CommandError(
-      "usage",
-      "Only the server starts reviewer sessions.",
-    );
-  }
   if (
     (args.role === "worker" || args.role === "job_orchestrator") &&
     !args.job
@@ -1116,8 +1122,7 @@ function registerUsage(args) {
 
 /**
  * Adopts a non-ended session whose recorded host ref matches the caller's:
- * stores the hash of a new token of the session's credential kind, which
- * revokes the old one, and keeps its
+ * stores the hash of a new token, which revokes the old one, and keeps its
  * host ref, role and lease (behaviour `runs-sessions.md` session.register
  * step 2).
  * @param {SessionsDeps} deps
@@ -1127,10 +1132,7 @@ function registerUsage(args) {
  */
 async function adopt(deps, ctx, row, pid) {
   const d = db(deps);
-  const token = mintToken(
-    row.credential === "reviewer" ? PREFIX.reviewer : PREFIX.agent,
-    deps.randomBytes,
-  );
+  const token = mintToken(PREFIX.agent, deps.randomBytes);
   await ctx.write({
     actor: /** @type {string} */ (ctx.actor),
     job: row.job ?? undefined,

@@ -15,6 +15,8 @@ import { normaliseLineEndings, splitFrontMatter } from "../layers/sections.js";
  * @property {Resolution} resolution The resolver's output for the active layers (selectLayers).
  * @property {Layer} core The core layer given to the resolver; its texts are the L5 reference.
  * @property {string} role
+ * @property {{ outlet: string, name: string, commands: string[] }[]} [direct]
+ *   What working roles do without the outbox; omitted, no section says so.
  * @property {string | null} [profile] Text of `config/profile.md`; omitted when absent or blank.
  * @property {{ type: string, text: string } | null} [playbook] With a job: the job type's playbook.
  * @property {string | null} [jobType] The session's job type; null or omitted without a job.
@@ -63,7 +65,6 @@ const FOOTER_LABELS = new Map([
       "Mode",
     ],
   ],
-  ["reviewer", ["Session", "Action", "Skill"]],
   ["poll", ["Session", "Source", "Cursor"]],
 ]);
 
@@ -151,6 +152,27 @@ function headed(heading, text) {
 const refuse = (message, path) => new LayerError(message, "L5", path);
 
 /**
+ * The "Direct work" section, from the same rules as the permission files.
+ * @param {{ outlet: string, name: string, commands: string[] }[]} direct
+ */
+function directText(direct) {
+  const lines =
+    direct.length === 0
+      ? "None: every outward action goes through the outbox."
+      : [
+          "Do these yourself, without the outbox and without asking:",
+          "",
+          ...direct.map(
+            (d) =>
+              `- ${d.outlet} ${d.name}: ${d.commands.map((c) => `\`${c}\``).join(", ")}`,
+          ),
+          "",
+          "Use them only for the branch and pull request of your own job. Never push to the default branch, never force a push and never delete a remote branch.",
+        ].join("\n");
+  return headed("## Direct work", lines);
+}
+
+/**
  * Builds one role's instruction text in the order of instructions README
  * 2.2, refusing it when a protected section differs from the core (L5). With
  * `environment` (a worker of a yolo run), the text is the environment, the
@@ -162,6 +184,7 @@ export function assembleRole({
   resolution,
   core,
   role,
+  direct,
   profile,
   playbook,
   jobType,
@@ -219,6 +242,7 @@ export function assembleRole({
 
   /** @type {string[]} */
   const parts = [rulesText];
+  if (direct && role !== "poll") parts.push(directText(direct));
   for (const r of [roleResource, ...fragments]) {
     if (r.error) throw refuse(r.error.message, r.path);
     const text = closeFence(body(r.text));

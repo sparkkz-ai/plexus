@@ -14,7 +14,7 @@ host-fake:
       env: { PLEXUS_TOKEN: pxa_fake_token_1 }
       keep_open: false
     - session: 01FAKE000000000000000000S2
-      role: reviewer
+      role: worker
       name: fake-review-2
       prompt: Review the action.
       placement: { kind: folder, path: /fake/folder-2 }
@@ -22,7 +22,7 @@ host-fake:
         name: fake
         model: fake-cheap
         argv: [fake-agent, --review]
-      env: { PLEXUS_TOKEN: pxr_fake_token_2 }
+      env: { PLEXUS_TOKEN: pxa_fake_token_2 }
       keep_open: false
   release:
     - ref: { host: fake, id: 01FAKE000000000000000000S2, name: fake-review-2 }

@@ -274,7 +274,12 @@ export async function runCli(argv, overrides = {}) {
           `${encodeURIComponent(k)}=${encodeURIComponent(typeof v === "string" ? v : JSON.stringify(v))}`,
       )
       .join("&");
-    const link = `http://127.0.0.1:${server.port}/#/cmd/${entry.name}${query ? `?${query}` : ""}`;
+    // An action is approved or rejected on its own screen, with its content.
+    const decides = /^outbox\.(approve|reject)$/.test(entry.name) && input.id;
+    const route = decides
+      ? `action/${encodeURIComponent(String(input.id))}`
+      : `cmd/${entry.name}${query ? `?${query}` : ""}`;
+    const link = `http://127.0.0.1:${server.port}/#/${route}`;
     if (globals.json) d.stdout.write(`${JSON.stringify({ ok: true, link })}\n`);
     else if (!globals.quiet)
       d.stdout.write(`Run this in the dashboard: ${link}\n`);

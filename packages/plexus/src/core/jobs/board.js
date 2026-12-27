@@ -83,7 +83,7 @@ function meta(deps, key) {
  */
 export function boardShow(deps) {
   return async (args, ctx) => {
-    // Agent and reviewer credentials get a lean board: no done cards (their
+    // The agent credential gets a lean board: no done cards (their
     // count is `done_count`) and no `rows`, unless `include_done` is true.
     const lean = ctx.caller.credential !== "user";
     const settings = settingsOf(deps);

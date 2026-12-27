@@ -112,13 +112,12 @@ export function createAuth(options) {
   }
 
   /**
-   * A session or reviewer token. An ended session's token is revoked; any
+   * A session token. An ended session's token is revoked; any
    * other state authenticates, and step 4 refuses one not starting or live.
    * @param {string} hash
-   * @param {"agent" | "reviewer"} credential
    * @returns {Identity | null}
    */
-  function bySession(hash, credential) {
+  function bySession(hash) {
     const row = /** @type {any} */ (
       db()
         .prepare(
@@ -127,14 +126,13 @@ export function createAuth(options) {
         .get(hash)
     );
     if (
-      !row ||
-      row.credential !== credential ||
+      row?.credential !== "agent" ||
       row.state === "ended" ||
       !hashesEqual(hash, row.token_sha256)
     ) {
       return null;
     }
-    return { credential, session: row.id, role: row.role };
+    return { credential: "agent", session: row.id, role: row.role };
   }
 
   /**
@@ -190,10 +188,7 @@ export function createAuth(options) {
           if (hashesEqual(hash, await currentFileHash())) {
             return { credential: "agent" };
           }
-          return bySession(hash, "agent");
-        }
-        if (token.startsWith(PREFIX.reviewer)) {
-          return bySession(hash, "reviewer");
+          return bySession(hash);
         }
         return null;
       }

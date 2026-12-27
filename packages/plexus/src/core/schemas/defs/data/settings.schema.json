@@ -126,11 +126,6 @@
       "additionalProperties": false,
       "properties": { "warn_size_gb": { "type": "number", "exclusiveMinimum": 0 } }
     },
-    "review": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": { "decision_timeout_minutes": { "type": "integer", "minimum": 1 } }
-    },
     "outbox": {
       "type": "object",
       "additionalProperties": false,

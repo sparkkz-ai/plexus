@@ -35,7 +35,6 @@ function action(over) {
     result: null,
     error: null,
     drafted_by: { credential: "agent" },
-    review_session: null,
     created: NOW.toISOString(),
     updated: NOW.toISOString(),
     rev: 1,
@@ -63,16 +62,15 @@ test("plan:DB-4-6 needs-you rows come first, then updated descending", () => {
     }),
     action({
       id: "C",
-      state: "submitted",
-      awaiting: "reviewer",
-      policy: "review",
+      state: "sending",
+      policy: "ask",
       updated: at(2),
     }),
     action({
       id: "D",
       state: "submitted",
       awaiting: "user",
-      policy: "review",
+      policy: "ask",
       updated: at(10),
     }),
   ];
@@ -90,33 +88,6 @@ test("plan:DB-4-7 each row indicator of section 3.4", () => {
   assert.equal(
     indicator(action({ state: "submitted", awaiting: "user", policy: "ask" })),
     "⚑ Needs you",
-  );
-  assert.equal(
-    indicator(
-      action({ state: "submitted", awaiting: "user", policy: "review" }),
-    ),
-    "⚑ The reviewer did not decide: you decide",
-  );
-  assert.equal(
-    indicator(
-      action({
-        state: "submitted",
-        awaiting: "reviewer",
-        policy: "review",
-        updated: since,
-      }),
-      "code-reviewer",
-    ),
-    "◔ In review by code-reviewer since 10:52",
-  );
-  assert.equal(
-    indicator(
-      action({
-        state: "rejected",
-        rejection: { by: "code-reviewer", at: since, note: "Too long" },
-      }),
-    ),
-    "✕ Rejected by code-reviewer: Too long",
   );
   assert.equal(
     indicator(

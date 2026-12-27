@@ -92,13 +92,12 @@ export async function runMcp(options = {}) {
       (pids ??= ancestorPids(execFile, platform, process.ppid)),
   };
 
-  // M3: the kind comes from the token prefix; the user credential is refused.
+  // M3: the user credential is refused.
   const startToken = env.PLEXUS_TOKEN ?? "";
   if (startToken.startsWith("pxu_")) {
     stderr.write(`${USER_REFUSED}\n`);
     return 6;
   }
-  const kind = startToken.startsWith("pxr_") ? "reviewer" : "agent";
 
   const dataDir =
     options.data ??
@@ -111,12 +110,12 @@ export async function runMcp(options = {}) {
 
   const loaded = loadRegistry();
   const api = loaded.registry.api;
-  // Calls are accepted for every tool of the credential kind; `tools/list`
+  // Calls are accepted for every tool of the agent credential; `tools/list`
   // shows only what the session's role may call (mcp.md T8).
-  const kindTools = buildTools(loaded.registry, kind);
+  const agentTools = buildTools(loaded.registry);
   /** @type {Map<string, import("../../core/registry/load.js").CommandEntry>} */
   const byTool = new Map();
-  const names = new Set(kindTools.map((x) => x.name));
+  const names = new Set(agentTools.map((x) => x.name));
   for (const entry of loaded.list()) {
     if (names.has(toolName(entry.name)))
       byTool.set(toolName(entry.name), entry);
@@ -257,7 +256,7 @@ export async function runMcp(options = {}) {
         return {};
       case "tools/list":
         return {
-          tools: buildTools(loaded.registry, kind, await sessionRole()),
+          tools: buildTools(loaded.registry, await sessionRole()),
         };
       case "tools/call": {
         const entry = byTool.get(params.name);

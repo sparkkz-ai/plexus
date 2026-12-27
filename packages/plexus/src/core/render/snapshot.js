@@ -22,7 +22,6 @@ const KIND = "Action snapshot";
  * @property {string | null} policy
  * @property {string | null} awaiting
  * @property {number} chat_approval
- * @property {string | null} reviewer
  * @property {string} content_sha256
  * @property {string} drafted_by
  * @property {number} created_at
@@ -112,10 +111,12 @@ export function snapshotFrontMatter(row, log, timezone) {
     summary: row.summary,
     state: row.state,
   };
-  if (row.policy !== null) fm.policy = row.policy;
-  if (row.awaiting !== null) fm.awaiting = row.awaiting;
+  // A row from before reviewer mode was removed may hold `review`.
+  if (row.policy !== null) {
+    fm.policy = row.policy === "review" ? "ask" : row.policy;
+  }
+  if (row.awaiting !== null) fm.awaiting = "user";
   if (Number(row.chat_approval) === 1) fm.chat_approval = true;
-  if (row.reviewer !== null) fm.reviewer = row.reviewer;
   fm.content_sha256 = row.content_sha256;
   fm.drafted_by = row.drafted_by;
   fm.created = time(Number(row.created_at));

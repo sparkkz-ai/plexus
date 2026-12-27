@@ -370,7 +370,7 @@ export const EVENT_CATALOGUE = Object.freeze({
       },
     },
   ),
-  // outlet is null for a change of reviewers alone (SCR-071).
+  // outlet is null in old events for a change of reviewers alone.
   "policy.changed": spec(
     { outlet: nul(str()), before: ANY, after: ANY },
     {

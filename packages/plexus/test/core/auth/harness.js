@@ -105,12 +105,11 @@ export async function openAuthHarness(t, options = {}) {
   const addSession = (s) => {
     const id = idGen.next();
     const role = s.role ?? "orchestrator";
-    const reviewer = role === "reviewer";
     row += 1;
     w.state.db
       .prepare(
-        `INSERT INTO sessions (id, role, job, run, name, host, runtime, report_to, credential, token_sha256, reviewer, action_id, state, created_at, ended_at)
-         VALUES (?, ?, ?, ?, ?, 'host-fake', 'runtime-fake', 'user', ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO sessions (id, role, job, run, name, host, runtime, report_to, credential, token_sha256, state, created_at, ended_at)
+         VALUES (?, ?, ?, ?, ?, 'host-fake', 'runtime-fake', 'user', 'agent', ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -118,10 +117,7 @@ export async function openAuthHarness(t, options = {}) {
         role === "worker" ? "node22" : null,
         role === "worker" ? "9" : null,
         `s${row}`,
-        reviewer ? "reviewer" : "agent",
         sha256Hex(s.token),
-        reviewer ? "reviewer-a" : null,
-        reviewer ? idGen.next() : null,
         s.state ?? "live",
         w.clock.nowMs(),
         s.state === "ended" ? w.clock.nowMs() : null,

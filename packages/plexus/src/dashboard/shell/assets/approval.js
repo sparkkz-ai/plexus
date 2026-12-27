@@ -44,7 +44,6 @@ import { inFlight } from "./write.js";
  * @property {string} outlet
  * @property {Mode} mode
  * @property {Record<string, Mode>} actions
- * @property {string | null} reviewer
  * @property {boolean} chat_approval
  *
  * @typedef {object} CatalogEntry
@@ -567,19 +566,13 @@ export const approvalView = {
       const mode = currentMode(outlet, a.action);
       const fixed = /** @type {Mode} */ (a.policy ?? mode ?? "ask");
 
-      const flag = indicator(a, outlet?.reviewer ?? undefined);
+      const flag = indicator(a);
       const indicatorPart =
         flag &&
         h(
           "p",
           { class: "px-flag-text", "data-indicator": "" },
           h("span", {}, flag),
-          a.state === "submitted" &&
-            a.awaiting === "reviewer" &&
-            a.review_session && [
-              " · ",
-              h("a", { href: "#/sessions" }, shortId(a.review_session)),
-            ],
           a.state === "failed" &&
             a.error?.reason === "outcome unknown" &&
             a.preview?.url && [" · ", safeLink(a.preview.url)],
@@ -592,7 +585,7 @@ export const approvalView = {
         h(
           "p",
           {},
-          `Outlet ${a.integration} · action ${a.action} · mode ${fixed.toUpperCase()}: ${modeText(fixed, outlet?.reviewer)}.`,
+          `Outlet ${a.integration} · action ${a.action} · mode ${fixed.toUpperCase()}: ${modeText(fixed)}.`,
         ),
         a.state === "submitted" &&
           a.policy &&
@@ -893,7 +886,7 @@ export const approvalView = {
             : h(
                 "p",
                 {},
-                `Approved by ${approval.by === "user" ? "you" : `reviewer ${approval.reviewer ?? ""}`} via ${approval.via} · ${clockText(approval.at)}`,
+                `Approved by you via ${approval.via} · ${clockText(approval.at)}`,
               ),
           approval.note && h("p", {}, `Note: ${approval.note}`),
         );

@@ -130,7 +130,7 @@ function firstLine(body) {
 
 /** @param {ActionView} action */
 function needsApproval(action) {
-  return action.state === "submitted" && action.awaiting === "user";
+  return action.state === "submitted";
 }
 
 /** The lines of a Summary the tile shows (`Status: ...`, `Next: ...`). */

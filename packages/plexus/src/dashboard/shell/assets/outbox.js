@@ -4,7 +4,7 @@
 
 import { h, shortId } from "./dom.js";
 import { tabBar } from "./tabs.js";
-import { clockText, timeText } from "./time.js";
+import { timeText } from "./time.js";
 
 /**
  * @typedef {import("./views.js").View} View
@@ -19,7 +19,6 @@ import { clockText, timeText } from "./time.js";
  * @property {string} state
  * @property {string | null} policy
  * @property {{ target_label?: string } | null} preview
- * @property {"user" | "reviewer" | null} awaiting
  * @property {{ by: string, note: string } | null} rejection
  * @property {{ code: string, reason: string } | null} error
  * @property {{ via: string, rule?: string | null } | null} [approval]
@@ -33,14 +32,14 @@ export const GROUPS = Object.freeze({
   closed: ["discarded"],
 });
 
-/** @param {Pick<Action, "state" | "awaiting">} a */
+/** @param {Pick<Action, "state">} a */
 export function needsYou(a) {
-  return a.state === "submitted" && a.awaiting === "user";
+  return a.state === "submitted";
 }
 
 /**
  * Needs-you rows first, then `updated` descending.
- * @template {Pick<Action, "state" | "awaiting" | "updated">} T
+ * @template {Pick<Action, "state" | "updated">} T
  * @param {T[]} items
  */
 export function sortOutbox(items) {
@@ -54,18 +53,10 @@ export function sortOutbox(items) {
 /**
  * The section 3.4 indicator for a row, or null when there is none.
  * @param {Action} a
- * @param {string} [reviewer] The outlet's reviewer name.
  * @returns {string | null}
  */
-export function indicator(a, reviewer) {
-  if (a.state === "submitted" && a.awaiting === "user") {
-    return a.policy === "review"
-      ? "⚑ The reviewer did not decide: you decide"
-      : "⚑ Needs you";
-  }
-  if (a.state === "submitted" && a.awaiting === "reviewer") {
-    return `◔ In review by ${reviewer ?? "the reviewer"} since ${clockText(a.updated)}`;
-  }
+export function indicator(a) {
+  if (needsYou(a)) return "⚑ Needs you";
   if (a.state === "rejected" && a.rejection) {
     const by = a.rejection.by === "user" ? "you" : a.rejection.by;
     return `✕ Rejected by ${by}: ${a.rejection.note}`;
@@ -105,9 +96,6 @@ export const outboxView = {
   mount(el, _route, ctx) {
     /** @type {keyof typeof GROUPS} */
     let group = "open";
-    /** @type {Map<string, string>} outlet -> reviewer */
-    const reviewers = new Map();
-    let policyRead = false;
     const body = h("div");
     const tabs = tabBar(
       [
@@ -136,7 +124,7 @@ export const outboxView = {
 
     /** @param {Action} a */
     function row(a) {
-      const flag = indicator(a, reviewers.get(a.integration));
+      const flag = indicator(a);
       return h(
         "div",
         { class: "px-row", "data-action-row": a.id },
@@ -183,27 +171,11 @@ export const outboxView = {
 
     const screen = ctx.screen({
       container: body,
-      load: async () => {
-        const reply = await ctx.api.read("outbox.list", {
+      load: () =>
+        ctx.api.read("outbox.list", {
           state: [...GROUPS[group]],
           limit: 500,
-        });
-        const inReview = reply.result.items.some(
-          (/** @type {Action} */ a) => a.awaiting === "reviewer",
-        );
-        if (inReview && !policyRead) {
-          policyRead = true;
-          await ctx.api
-            .read("policy.show")
-            .then((r) => {
-              for (const o of r.result.outlets) {
-                if (o.reviewer) reviewers.set(o.outlet, o.reviewer);
-              }
-            })
-            .catch(() => {});
-        }
-        return reply;
-      },
+        }),
       render(result) {
         const items = sortOutbox(/** @type {Action[]} */ (result.items));
         if (group === "open") tabs.count("open", items.length);

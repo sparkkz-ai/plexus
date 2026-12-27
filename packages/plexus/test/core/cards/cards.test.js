@@ -140,7 +140,6 @@ function action(over = {}) {
     result: null,
     error: null,
     drafted_by: "session:01JQ9A0000000000000000000A",
-    review_session: null,
     created: "2027-03-03T10:30:00+00:00",
     updated: "2027-03-03T10:35:00+00:00",
     rev: "1",
@@ -304,8 +303,6 @@ test("plan:DS-8-3 action card: tile, state and approval attention", () => {
     updated: "2027-03-03T10:35:00+00:00",
   });
   assertBothSchemas(submitted);
-  const inReview = buildActionCard(action({ awaiting: "reviewer" }));
-  assert.equal(inReview.attention, null);
   const sent = buildActionCard(action({ state: "sent", awaiting: null }));
   assert.equal(sent.status, "sent");
   assert.equal(sent.attention, null);
@@ -612,7 +609,7 @@ test("plan:DS-8-8 job attention uses the earliest approval of that job only", ()
   const card = buildJobCard(job("node22"), { actions });
   assert.equal(card.attention, "Approve: Earlier");
   const none = buildJobCard(job("node22"), {
-    actions: [action({ awaiting: "reviewer" })],
+    actions: [action({ state: "sent", awaiting: null })],
   });
   assert.equal(none.attention, null);
 });

@@ -14,13 +14,7 @@ import { normaliseLineEndings, splitFrontMatter } from "./sections.js";
  */
 
 const MANIFEST = "plexus-extension.yaml";
-const ROLES = [
-  "orchestrator",
-  "job_orchestrator",
-  "worker",
-  "poll",
-  "reviewer",
-];
+const ROLES = ["orchestrator", "job_orchestrator", "worker", "poll"];
 
 /**
  * Joins a relative path with "/" whatever the platform.

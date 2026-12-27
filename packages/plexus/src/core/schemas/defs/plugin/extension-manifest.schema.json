@@ -23,7 +23,7 @@
         "type": "object", "required": ["file", "roles"], "additionalProperties": false,
         "properties": {
           "file": {"$ref": "#/$defs/relPath"},
-          "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "runtime.schema.json#/$defs/role"}},
+          "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"description": "reviewer is a removed role; it is accepted so that older files load, and selects nothing.", "enum": ["orchestrator", "job_orchestrator", "worker", "poll", "reviewer"]}},
           "job_types": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 64}},
           "modes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["standard", "interactive", "yolo"]}}
         }
@@ -44,7 +44,7 @@
           "action": {"$ref": "runtime.schema.json#/$defs/action"},
           "effect": {"enum": ["deny", "ask"]},
           "unless_direct": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$", "description": "Name of an action of the package's own integration; the rule becomes an allow for working roles when that action's send mode is direct"},
-          "roles": {"type": "array", "uniqueItems": true, "items": {"$ref": "runtime.schema.json#/$defs/role"}}
+          "roles": {"type": "array", "uniqueItems": true, "items": {"description": "reviewer is a removed role; it is accepted so that older files load, and selects nothing.", "enum": ["orchestrator", "job_orchestrator", "worker", "poll", "reviewer"]}}
         }
       }
     },

@@ -213,6 +213,19 @@ export async function openProjectOf(deps, id) {
 }
 
 /**
+ * The project whose send policy applies to a job: the job itself when it is
+ * a project, else its open project, or null.
+ * @param {JobsDeps} deps
+ * @param {string} id
+ * @returns {Promise<string | null>}
+ */
+export async function policyProjectOf(deps, id) {
+  const place = await findJob(deps.dataDir, id);
+  const job = place ? await loadJob(deps, place) : null;
+  return job?.front.type === "project" ? id : openProjectOf(deps, id);
+}
+
+/**
  * The job whose orchestrator receives news about a job: its open project, or
  * the job itself (behaviour `runs-sessions.md`, orchestrator box).
  * @param {JobsDeps} deps

@@ -572,3 +572,20 @@ test("plan:SV-1-10", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   assert.equal(row.actor, "server");
   assert.equal(JSON.parse(String(row.data)).plugin, "integration-broken");
 });
+
+test("plan:NO-REVIEWER-8 the server starts on a config folder that still holds reviewer mode", {
+  timeout: TEST_TIMEOUT_MS,
+}, async (t) => {
+  const h = await openServerHarness(t);
+  await fs.appendFile(
+    path.join(h.configDir, "plexus.yaml"),
+    "send_policy:\n  github: {mode: review, reviewer: code}\nreviewers:\n  code: {skill: review-outward}\nagent_mcp:\n  reviewer:\n    stash: {access: read}\n",
+  );
+  await fs.appendFile(
+    path.join(h.configDir, "config", "settings.yaml"),
+    "review: {decision_timeout_minutes: 5}\n",
+  );
+  const handle = await h.start();
+  const res = await get(handle.port, "/health");
+  assert.equal(res.status, 200);
+});

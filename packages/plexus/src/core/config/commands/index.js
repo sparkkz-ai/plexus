@@ -1,7 +1,7 @@
 // The config commands (api `commands/config.md`, data `config.md`):
 // `config.show`, `config.set`, `host.status`, `host.use` and `custom.list`.
-// `config.set` and `host.use` are user-credential commands, so no agent or
-// reviewer can loosen a value; `invoke` refuses them before they get here.
+// `config.set` and `host.use` are user-credential commands, so no agent can
+// loosen a value; `invoke` refuses them before they get here.
 
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -21,6 +21,7 @@ import {
   LAYER_SETTINGS,
   loadSettings,
 } from "../index.js";
+import { withoutReviewer } from "../reviewer-mode.ts";
 
 /**
  * @typedef {import("../../registry/handlers.js").Handler} Handler
@@ -345,11 +346,18 @@ export function createConfigCommands(deps) {
       check: w.check,
       async documents(docs) {
         const doc = parseDoc(await readText(file));
+        const settingsFile = w.kind === "settings";
+        // The leftover setting of reviewer mode, which was removed.
+        if (settingsFile) doc.deleteIn(["review"]);
         keys = w.edit(doc);
         next = doc.toJS() ?? {};
-        validateOrRefuse(w.kind, next, w.rel);
+        validateOrRefuse(
+          w.kind,
+          settingsFile ? next : withoutReviewer(next),
+          w.rel,
+        );
         await docs.write(file, String(doc), RAW_KIND);
-        if (w.kind === "settings") {
+        if (settingsFile) {
           // A throw here makes the write path restore the file.
           try {
             merged = (await settings()).settings;

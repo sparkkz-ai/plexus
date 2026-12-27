@@ -54,9 +54,7 @@ export function actorOf(caller) {
   if (caller.session === undefined) {
     return caller.credential === "agent" ? "agent" : null;
   }
-  return caller.credential === "reviewer"
-    ? `reviewer:${caller.session}`
-    : `session:${caller.session}`;
+  return `session:${caller.session}`;
 }
 
 /** @param {unknown} err */

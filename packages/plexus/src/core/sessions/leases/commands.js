@@ -9,6 +9,7 @@ import {
   findJob,
   loadJob,
   openProjectOf,
+  policyProjectOf,
   projectTasksOf,
 } from "../../jobs/read.js";
 import { CommandError } from "../../registry/errors.js";
@@ -368,15 +369,6 @@ async function footer(deps, role, row, job, runArg) {
           : {}),
       };
     }
-    case "reviewer":
-      return {
-        Session: session,
-        Action: row?.action_id ?? none,
-        Skill:
-          (row?.reviewer &&
-            deps.settings?.().reviewers?.[row.reviewer]?.skill) ||
-          none,
-      };
     default:
       return { Session: session, Source: none, Cursor: none };
   }
@@ -461,10 +453,15 @@ function roleShow(deps) {
       }
     }
     const profile = await readOptional(path.join(ins.configDir, "profile.md"));
+    const jobId = row?.job ?? args.job;
+    const project = jobId
+      ? await policyProjectOf(/** @type {any} */ (deps), jobId)
+      : null;
     return assemble({
       resolution: ins.resolution,
       core: ins.core,
       role: args.role,
+      direct: await deps.directWork?.(project ?? undefined),
       profile,
       playbook,
       jobType,

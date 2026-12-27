@@ -1,5 +1,5 @@
 // The doctor checks of OP-3b (behaviour `doctor.md`, data `operations.md`
-// section 4): lock, port, version_mismatch, review_config, permissions,
+// section 4): lock, port, version_mismatch, permissions,
 // agent_mcp, overlays, delivery, schedules, backup, and proposals under `schema`. Each
 // reads only; the live ones read the running server's database.
 
@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
+import { directActions } from "../config/index.js";
 import { sha256Hex } from "../jcs/index.js";
 import { resolveLayers } from "../layers/index.js";
 import { overdueBoxes, overdueMs, renoticeNote } from "../mail/overdue.js";
@@ -183,54 +184,6 @@ export function checkAgentCommand(env, platform) {
 }
 
 /**
- * The `send_policy` keys that break the review rule: a `review` mode or
- * action without a reviewer, or a reviewer that is not a key of
- * `reviewers`.
- * @param {Record<string, any>} plexus plexus.yaml as parsed.
- * @returns {{ key: string, message: string }[]}
- */
-export function reviewProblems(plexus) {
-  const reviewers = plexus.reviewers ?? {};
-  /** @type {{ key: string, message: string }[]} */
-  const out = [];
-  for (const [outlet, policy] of Object.entries(plexus.send_policy ?? {})) {
-    if (!policy || typeof policy !== "object") continue;
-    const key = `send_policy.${outlet}.reviewer`;
-    const usesReview =
-      policy.mode === "review" ||
-      Object.values(policy.actions ?? {}).includes("review");
-    if (usesReview && policy.reviewer === undefined) {
-      out.push({
-        key,
-        message: `${key} is required when mode or an action is review`,
-      });
-    } else if (
-      policy.reviewer !== undefined &&
-      !Object.hasOwn(reviewers, policy.reviewer)
-    ) {
-      out.push({
-        key,
-        message: `${key} names unknown reviewer ${policy.reviewer}`,
-      });
-    }
-  }
-  return out;
-}
-
-/**
- * `review_config`: every `review` mode has a reviewer, and every named
- * reviewer is a key of `reviewers`.
- * @param {CheckContext} c
- * @returns {Finding[]}
- */
-export function checkReviewConfig(c) {
-  const file = path.join(c.configDir, "plexus.yaml");
-  return reviewProblems(c.plexus).map((p) =>
-    finding("review_config", "error", p.message, `Edit ${file}: ${p.key}`),
-  );
-}
-
-/**
  * The active packages (installed and enabled first-party) as the policy
  * takes them.
  * @param {CheckContext} c
@@ -304,7 +257,13 @@ export async function checkAgentMcp(c, live) {
     try {
       res = await live.call(`runtime-${c.plexus.runtime}`, "permissions", {
         role,
-        policy: corePolicy(role, packages, [], agentMcp),
+        policy: corePolicy(
+          role,
+          packages,
+          [],
+          agentMcp,
+          directActions(c.plexus),
+        ),
         plexus_command: [...PLEXUS_COMMAND],
         mcp_command: [...MCP_COMMAND],
         data_dir: c.dataDir,
@@ -352,7 +311,13 @@ export async function checkPermissions(c, live) {
     try {
       res = await live.call(runtime, "permissions", {
         role,
-        policy: corePolicy(profile, packages, [], c.plexus.agent_mcp),
+        policy: corePolicy(
+          profile,
+          packages,
+          [],
+          c.plexus.agent_mcp,
+          directActions(c.plexus),
+        ),
         plexus_command: [...PLEXUS_COMMAND],
         mcp_command: [...MCP_COMMAND],
         data_dir: c.dataDir,

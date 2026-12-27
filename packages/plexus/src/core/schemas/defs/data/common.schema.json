@@ -64,11 +64,11 @@
       "additionalProperties": { "type": "object" }
     },
     "actor": {
-      "description": "Who caused a change. Set by the server from the authenticated caller.",
+      "description": "Who caused a change. Set by the server from the authenticated caller. reviewer:<session> appears only in history from before reviewer mode was removed.",
       "type": "string",
       "pattern": "^(user|server|agent|session:[0-9A-HJKMNP-TV-Z]{26}|reviewer:[0-9A-HJKMNP-TV-Z]{26}|plugin:[a-z0-9]+(-[a-z0-9]+)*|schedule:[a-z0-9:/_-]+)$"
     },
-    "role": { "enum": ["orchestrator", "job_orchestrator", "worker", "poll", "reviewer"] },
+    "role": { "enum": ["orchestrator", "job_orchestrator", "worker", "poll"] },
     "mailbox": {
       "description": "Mailbox address.",
       "type": "string",

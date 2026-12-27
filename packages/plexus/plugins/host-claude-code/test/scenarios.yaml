@@ -27,7 +27,7 @@ host-claude-code:
       env: { PLEXUS_TOKEN: pxa_kit_token_1 }
       keep_open: false
     - session: 01KCC00000000000000000000S2
-      role: reviewer
+      role: worker
       name: review-7f3a
       prompt: Review the action.
       placement: { kind: folder, path: /w/review-7f3a }
@@ -43,10 +43,10 @@ host-claude-code:
           - --model
           - haiku
           - --settings
-          - /d/.plexus/permissions/runtime-claude-code/reviewer/settings.json
+          - /d/.plexus/permissions/runtime-claude-code/worker/settings.json
           - --
           - Review the action.
-      env: { PLEXUS_TOKEN: pxr_kit_token_2 }
+      env: { PLEXUS_TOKEN: pxa_kit_token_2 }
       keep_open: false
     # H11: a takeover spawn issues only the launch (no host-side routing).
     - session: 01KCC00000000000000000000S3

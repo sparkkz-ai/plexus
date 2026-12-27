@@ -14,9 +14,8 @@ const AUTO_TRUST = "The drafting agent, within the integration's target schema";
  * Fake `policy.show`, `policy.set` and `outbox.catalog` over one outlet;
  * `calls` collects the `policy.set` arguments.
  * @param {Record<string, unknown>} [fields] The outlet's starting policy.
- * @param {Record<string, { skill: string, tier: string }>} [reviewers]
  */
-function policyServer(fields = {}, reviewers = {}) {
+function policyServer(fields = {}) {
   /** @type {any[]} */
   const calls = [];
   const state = {
@@ -25,12 +24,10 @@ function policyServer(fields = {}, reviewers = {}) {
         outlet: OUTLET,
         mode: "ask",
         actions: {},
-        reviewer: null,
         chat_approval: false,
         ...fields,
       },
     ],
-    reviewers: { ...reviewers },
   };
   const handlers = {
     "policy.show": async () => structuredClone(state),
@@ -38,7 +35,7 @@ function policyServer(fields = {}, reviewers = {}) {
       calls.push(args);
       /** @type {any} */
       const o = state.outlets[0];
-      for (const key of ["mode", "reviewer", "chat_approval"]) {
+      for (const key of ["mode", "chat_approval"]) {
         if (key in args) o[key] = args[key];
       }
       if ("auto_when" in args) o.auto_when = args.auto_when;
@@ -118,7 +115,6 @@ test("ux:UX-settings-01 moving an outlet from ask to auto confirms with the trus
     outlet: OUTLET,
     mode: "auto",
     actions: {},
-    reviewer: null,
     chat_approval: false,
   });
 
@@ -128,38 +124,6 @@ test("ux:UX-settings-01 moving an outlet from ask to auto confirms with the trus
   await waitFor(() => fake.calls.length === 2, "second policy.set");
   assert.equal(fake.calls[1].mode, "ask");
   assert.equal(await page.getByRole("dialog").count(), 0);
-});
-
-test("ux:UX-settings-02 review with no reviewer shows Choose a reviewer and Save stays disabled", {
-  timeout: UX_TIMEOUT_MS,
-}, async (t) => {
-  const fake = policyServer(
-    {},
-    { "code-reviewer": { skill: "review-outward", tier: "deep" } },
-  );
-  const ux = await openPairedPage(t, { server: { handlers: fake.handlers } });
-  if (!ux) return;
-  const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/settings/policy`);
-  const outlet = page.getByRole("region", { name: `Outlet ${OUTLET}` });
-  const save = outlet.getByRole("button", { name: "Save" });
-  const hint = outlet.getByText("Choose a reviewer");
-
-  await outlet.getByLabel("Mode", { exact: true }).selectOption("review");
-  await hint.waitFor();
-  assert.equal(await save.isDisabled(), true);
-
-  await outlet.getByLabel("Reviewer").selectOption("code-reviewer");
-  await hint.waitFor({ state: "detached" });
-  assert.equal(await save.isDisabled(), false);
-
-  // The same for an action override.
-  await outlet.getByLabel("Reviewer").selectOption("");
-  await outlet.getByLabel("Mode", { exact: true }).selectOption("ask");
-  await outlet.getByLabel("Mode for comment").selectOption("review");
-  await hint.waitFor();
-  assert.equal(await save.isDisabled(), true);
-  assert.equal(fake.calls.length, 0);
 });
 
 test("ux:UX-settings-04 the Credentials tab shows no token and offers no copy; a secret value is cleared after secret.set returns", {

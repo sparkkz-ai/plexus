@@ -12,7 +12,6 @@ import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 
 const ACTION_A = "01JQ9D0000000000000000000A";
 const ACTION_F = "01JQ9D0000000000000000000F";
-const ACTION_R = "01JQ9D0000000000000000000R";
 const ACTION_S = "01JQ9D0000000000000000000S";
 const QUESTION = "01JQ9M0000000000000000000Q";
 const PERMISSION = "01JQ9M0000000000000000000P";
@@ -74,7 +73,7 @@ const action = (id, extra = {}) => ({
   ...extra,
 });
 
-/** The waiting, failed, in-review and sending actions the handlers serve. */
+/** The waiting, failed and sending actions the handlers serve. */
 const ACTIONS = [
   action(ACTION_A),
   action(ACTION_F, {
@@ -82,7 +81,6 @@ const ACTIONS = [
     awaiting: null,
     error: { code: "http_error", reason: "boom" },
   }),
-  action(ACTION_R, { awaiting: "reviewer" }),
   action(ACTION_S, { state: "sending", awaiting: null }),
 ];
 
@@ -140,7 +138,7 @@ const poke = (/** @type {import("../harness/index.js").PairedPage} */ ux) =>
 /** @param {import("@playwright/test").Page} page */
 const bar = (page) => page.getByTestId("attention-bar");
 
-test("ux:UX-board-attention-01 the For your attention row is the first row, with an Outbox section of approvals and failed sends and a Needs you section of the rest in order, and a footer counting actions in review and sending", {
+test("ux:UX-board-attention-01 the For your attention row is the first row, with an Outbox section of approvals and failed sends and a Needs you section of the rest in order, and a footer counting actions being sent", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t, {
@@ -205,7 +203,7 @@ test("ux:UX-board-attention-01 the For your attention row is the first row, with
       /\s+/g,
       " ",
     ),
-    "◔ 1 in review · ◌ 1 sending · Outbox history",
+    "◌ 1 sending · Outbox history",
   );
   assert.equal(
     await page
@@ -417,7 +415,7 @@ test("ux:UX-board-attention-05 neither section takes a drop, and the tooltip say
   assert.deepEqual(sent, []);
 });
 
-test("ux:UX-board-attention-06 a failed outbox read is shown in the Outbox footer, not drawn as zero in review", {
+test("ux:UX-board-attention-06 a failed outbox read is shown in the Outbox footer, not drawn as zero sending", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t, {
@@ -443,7 +441,7 @@ test("ux:UX-board-attention-06 a failed outbox read is shown in the Outbox foote
     /Could not read the outbox actions: The outbox is resting\./,
   );
   assert.equal(await footer.getAttribute("role"), "alert");
-  assert.doesNotMatch(String(await footer.textContent()), /in review/);
+  assert.doesNotMatch(String(await footer.textContent()), /sending/);
   // The tile still comes from needs_you.
   await page.locator(`[data-card="action:${ACTION_A}"]`).waitFor();
 });

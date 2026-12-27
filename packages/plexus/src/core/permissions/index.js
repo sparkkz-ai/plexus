@@ -10,6 +10,7 @@ export {
 export {
   AGENT_WORKSPACE_PATHS,
   corePolicy,
+  directable,
   directRules,
   mcpGrants,
   PROFILES,

@@ -20,8 +20,8 @@ const addFormats =
 const DEFS_ID = "https://plexus.local/api/1/registry-defs.json";
 
 /**
- * @typedef {"read" | "local" | "review" | "user" | "client"} Effect
- * @typedef {"agent" | "reviewer" | "user"} CredentialKind
+ * @typedef {"read" | "local" | "user" | "client"} Effect
+ * @typedef {"agent" | "user"} CredentialKind
  * @typedef {"cli" | "mcp" | "http"} Transport
  *
  * @typedef {object} CommandEntry One `commands[]` entry (API README 1.1).

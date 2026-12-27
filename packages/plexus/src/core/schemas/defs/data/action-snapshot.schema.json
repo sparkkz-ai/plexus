@@ -13,10 +13,9 @@
     "target": { "type": "object", "description": "Validated against the action's target_schema." },
     "summary": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\n]+$" },
     "state": { "enum": ["draft", "submitted", "sending", "sent", "failed", "rejected", "discarded"] },
-    "policy": { "enum": ["ask", "review", "auto"], "description": "The mode resolved for this action at submit time." },
-    "awaiting": { "enum": ["user", "reviewer"], "description": "Who a submitted action waits for. Present exactly while state is submitted." },
+    "policy": { "enum": ["ask", "auto"], "description": "The mode resolved for this action at submit time." },
+    "awaiting": { "enum": ["user"], "description": "Who a submitted action waits for. Present exactly while state is submitted." },
     "chat_approval": { "type": "boolean", "description": "Whether the outlet allowed chat approval at submit time. Absent means false." },
-    "reviewer": { "$ref": "common.schema.json#/$defs/slug", "description": "Reviewer name when policy is review." },
     "content_sha256": { "$ref": "common.schema.json#/$defs/sha256" },
     "drafted_by": { "$ref": "common.schema.json#/$defs/actor" },
     "created": { "$ref": "common.schema.json#/$defs/timestamp" },
@@ -30,12 +29,11 @@
           "required": ["by", "via", "at", "content_sha256"],
           "additionalProperties": false,
           "properties": {
-            "by": { "enum": ["user", "reviewer", "policy"] },
-            "via": { "enum": ["dashboard", "tray", "chat", "review", "auto"] },
+            "by": { "enum": ["user", "policy"] },
+            "via": { "enum": ["dashboard", "tray", "chat", "auto"] },
             "at": { "$ref": "common.schema.json#/$defs/timestamp" },
             "content_sha256": { "$ref": "common.schema.json#/$defs/sha256" },
-            "session": { "$ref": "common.schema.json#/$defs/ulid", "description": "Reviewer session (via review) or relaying session (via chat)." },
-            "reviewer": { "$ref": "common.schema.json#/$defs/slug" },
+            "session": { "$ref": "common.schema.json#/$defs/ulid", "description": "Relaying session (via chat)." },
             "words": { "type": "string", "minLength": 1, "maxLength": 2000 },
             "note": { "type": "string", "maxLength": 2000 },
             "rule": { "type": "string", "minLength": 1, "description": "The send_policy auto_when rule that matched (via auto)." }
@@ -43,7 +41,6 @@
           "allOf": [
             { "if": { "properties": { "via": { "enum": ["dashboard", "tray"] } } }, "then": { "properties": { "by": { "const": "user" } } } },
             { "if": { "properties": { "via": { "const": "chat" } } }, "then": { "required": ["words", "session"], "properties": { "by": { "const": "user" } } } },
-            { "if": { "properties": { "via": { "const": "review" } } }, "then": { "required": ["session", "reviewer"], "properties": { "by": { "const": "reviewer" } } } },
             { "if": { "properties": { "via": { "const": "auto" } } }, "then": { "properties": { "by": { "const": "policy" } } } }
           ]
         }
@@ -54,7 +51,7 @@
       "required": ["by", "at"],
       "additionalProperties": false,
       "properties": {
-        "by": { "enum": ["user", "reviewer"] },
+        "by": { "enum": ["user"] },
         "at": { "$ref": "common.schema.json#/$defs/timestamp" },
         "session": { "$ref": "common.schema.json#/$defs/ulid" },
         "note": { "type": "string", "maxLength": 2000 }
@@ -89,7 +86,6 @@
     { "if": { "properties": { "state": { "const": "sent" } } }, "then": { "required": ["sent", "submitted"], "properties": { "approval": { "type": "object" }, "result": { "type": "object" } } } },
     { "if": { "properties": { "state": { "const": "rejected" } } }, "then": { "required": ["rejection"] } },
     { "if": { "properties": { "state": { "const": "submitted" } } }, "then": { "required": ["awaiting"] }, "else": { "not": { "required": ["awaiting"] } } },
-    { "if": { "required": ["policy"], "properties": { "policy": { "const": "review" } } }, "then": { "required": ["reviewer"] } },
     { "if": { "properties": { "state": { "enum": ["draft", "discarded"] } } }, "else": { "required": ["policy"] } }
   ]
 }

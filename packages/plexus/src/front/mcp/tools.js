@@ -14,11 +14,7 @@ import { roleMayCall } from "../../core/roles/index.js";
  */
 
 /** Commands that may send outward (T7). */
-const OPEN_WORLD = new Set([
-  "outbox.approve",
-  "outbox.approveFromChat",
-  "outbox.submit",
-]);
+const OPEN_WORLD = new Set(["outbox.approveFromChat", "outbox.submit"]);
 
 /**
  * T3: `plexus_` + the command name with `.` replaced by `_`.
@@ -70,23 +66,22 @@ function toolOf(registry, entry) {
 }
 
 /**
- * T1, T8: one tool per command with `mcp` in `transport` and the credential
- * kind in `callers`, narrowed by the session role when it is known.
+ * T1, T8: one tool per command with `mcp` in `transport` and `agent` in
+ * `callers`, narrowed by the session role when it is known.
  * `role` is a session role. `null` (a credential with no session) and
- * `undefined` (not found out) give the list for the credential kind: a session
+ * `undefined` (not found out) give the whole list: a session
  * registered by the CLI sends no `tools/list_changed`, so a short list would
  * stay.
  * @param {Registry} registry
- * @param {"agent" | "reviewer"} kind
  * @param {string | null} [role]
  * @returns {Tool[]}
  */
-export function buildTools(registry, kind, role) {
+export function buildTools(registry, role) {
   return registry.commands
     .filter(
       (c) =>
         c.transport.includes("mcp") &&
-        (c.callers ?? registry.effects[c.effect] ?? []).includes(kind) &&
+        (c.callers ?? registry.effects[c.effect] ?? []).includes("agent") &&
         (role == null || roleMayCall(c, role)),
     )
     .map((c) => toolOf(registry, c));

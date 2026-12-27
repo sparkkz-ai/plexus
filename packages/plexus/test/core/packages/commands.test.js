@@ -397,13 +397,7 @@ test("plan:PS-6-5 package.inspect does not install", async (t) => {
       {
         action: { shell: ["gh", "pr", "create"] },
         effect: "deny",
-        roles: [
-          "orchestrator",
-          "job_orchestrator",
-          "worker",
-          "poll",
-          "reviewer",
-        ],
+        roles: ["orchestrator", "job_orchestrator", "worker", "poll"],
       },
     ],
     schedules: [

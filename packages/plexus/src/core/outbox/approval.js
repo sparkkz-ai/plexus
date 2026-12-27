@@ -15,38 +15,26 @@ import { holderOf } from "../sessions/leases/index.js";
 /** The reason on a draft the server discards. */
 const NEVER_SUBMITTED = "Never submitted";
 
-/** Modes from strictest to loosest. */
-const STRICTNESS = ["ask", "review", "auto"];
-
 /**
  * The stricter of the mode fixed at submit and the current mode.
  * @param {string | null} atSubmit
  * @param {string} now
- * @returns {string}
+ * @returns {"ask" | "auto" | "deny"}
  */
 export function effectiveMode(atSubmit, now) {
-  const rank = (/** @type {string | null} */ m) =>
-    Math.max(0, STRICTNESS.indexOf(m ?? "ask"));
-  return STRICTNESS[Math.min(rank(atSubmit), rank(now))];
+  if (now === "deny") return "deny";
+  return atSubmit === "auto" && ["auto", "direct"].includes(now)
+    ? "auto"
+    : "ask";
 }
 
 /**
- * Step 2 for `outbox.approve` and `outbox.reject`: the user credential may
- * decide in any mode; the reviewer credential only under API README 2.5.
+ * Step 2 for `outbox.approve` and `outbox.reject`: only the user decides.
  * @param {ActionRow} row
  * @param {Caller} caller
- * @param {string} mode The effective mode.
  */
-export function checkDecider(row, caller, mode) {
+export function checkDecider(row, caller) {
   if (caller.credential === "user") return;
-  if (
-    caller.credential === "reviewer" &&
-    mode === "review" &&
-    row.review_session === caller.session &&
-    row.drafted_by !== `session:${caller.session}`
-  ) {
-    return;
-  }
   throw new CommandError(
     "forbidden",
     `This credential may not decide action ${row.id}.`,
@@ -142,7 +130,7 @@ export function chatApprovalOf(row, caller, at, words) {
 }
 
 /**
- * The approval record of a user or reviewer decision. Keys with no value are
+ * The approval record of a user decision. Keys with no value are
  * left out, as the snapshot schema requires; the API view adds them as null.
  * @param {ActionRow} row
  * @param {Caller & { browser?: string }} caller
@@ -151,20 +139,12 @@ export function chatApprovalOf(row, caller, at, words) {
  */
 export function approvalOf(row, caller, at, note) {
   /** @type {Record<string, unknown>} */
-  const approval =
-    caller.credential === "reviewer"
-      ? {
-          by: "reviewer",
-          reviewer: row.reviewer,
-          via: "review",
-          session: caller.session,
-        }
-      : {
-          by: "user",
-          via: caller.browser === undefined ? "tray" : "dashboard",
-        };
-  approval.at = at;
-  approval.content_sha256 = row.content_sha256;
+  const approval = {
+    by: "user",
+    via: caller.browser === undefined ? "tray" : "dashboard",
+    at,
+    content_sha256: row.content_sha256,
+  };
   if (note !== undefined) approval.note = note;
   return approval;
 }
@@ -285,7 +265,7 @@ export function discardDrafts(tx, rows) {
         row,
         "discarded",
         "server",
-        { awaiting: null, review_session: null, review_deadline_at: null },
+        { awaiting: null },
         { note: NEVER_SUBMITTED },
       ),
       noticeDrafter(

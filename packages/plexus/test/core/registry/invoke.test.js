@@ -56,11 +56,10 @@ function assertFailure(res, code, command, status) {
   assert.equal(JSON.parse(JSON.stringify(res)).status, undefined);
 }
 
-/** The effect table of API README 2.1, as written there. */
+/** The credentials that may call the commands of each effect. */
 const EFFECT_CALLERS = Object.freeze({
-  read: ["agent", "reviewer", "user"],
+  read: ["agent", "user"],
   local: ["agent", "user"],
-  review: ["reviewer", "user"],
   user: ["user"],
 });
 
@@ -114,7 +113,7 @@ test("api:R6", OPTS, async (t) => {
 
   /** @type {Record<string, string[]>} */
   const seen = {};
-  for (const who of /** @type {const} */ (["agent", "reviewer", "user"])) {
+  for (const who of /** @type {const} */ (["agent", "user"])) {
     const res = await h.call("registry.list", {}, who);
     assert.equal(res.ok, true, JSON.stringify(res));
     assert.equal(res.result.api, 1);
@@ -141,15 +140,6 @@ test("api:R6", OPTS, async (t) => {
     ),
   );
   assert.deepEqual(
-    seen.reviewer,
-    names(
-      (c) =>
-        c.effect === "read" ||
-        c.name === "outbox.approve" ||
-        c.name === "outbox.reject",
-    ),
-  );
-  assert.deepEqual(
     seen.user,
     names(
       (c) =>
@@ -159,12 +149,12 @@ test("api:R6", OPTS, async (t) => {
     ),
   );
 
-  const mail = await h.call("registry.list", { group: "mail" }, "reviewer");
+  const mail = await h.call("registry.list", { group: "mail" }, "agent");
   assert.equal(mail.ok, true);
   assert.ok(mail.result.commands.length > 0);
   for (const c of mail.result.commands) {
     assert.equal(c.group, "mail");
-    assert.ok(seen.reviewer.includes(c.name));
+    assert.ok(seen.agent.includes(c.name));
   }
 });
 
@@ -216,7 +206,7 @@ test(
     for (const [name, who] of /** @type {const} */ ([
       ["policy.set", "orch"],
       ["outbox.approve", "agent"],
-      ["job.log", "reviewer"],
+      ["outbox.reject", "orch"],
       ["outbox.approveFromChat", "user"],
     ])) {
       const res = await h.call(name, { not_an_arg: 1 }, who);
@@ -295,14 +285,13 @@ test("plan:RG-1a-6 effect classes decide who may call", OPTS, async (t) => {
       });
     for (const [kind, who] of /** @type {const} */ ([
       ["agent", agent],
-      ["reviewer", "reviewer"],
       ["user", "user"],
     ])) {
       h.calls.length = 0;
       // A session reads only its own role's text (roles.md).
       const own =
         entry.name === "role.show" && kind !== "user"
-          ? { ...input, role: kind === "agent" ? "orchestrator" : "reviewer" }
+          ? { ...input, role: "orchestrator" }
           : input;
       const res = await h.call(entry.name, own, who);
       if (LOADED.callers(entry).includes(kind)) {
@@ -350,9 +339,6 @@ test("plan:RG-1a-7 caller restrictions", OPTS, async (t) => {
   await expect("job.list", {}, "unknown", false);
   h.standings.set(h.sessions.worker, { state: "ended" });
   await expect("job.list", {}, "worker", false);
-  h.standings.set(h.sessions.reviewer, { state: "lost" });
-  await expect("job.list", {}, "reviewer", false);
-  h.standings.set(h.sessions.reviewer, { state: "live" });
 
   // A poll session: read commands, inbox.add, cursor.set, session.done.
   await expect("job.list", {}, "poll", true);
@@ -377,20 +363,14 @@ test("plan:RG-1a-7 caller restrictions", OPTS, async (t) => {
   await expect("inbox.add", inbox, "user", true);
   await expect("cursor.set", cursor, "user", true);
 
-  // A reviewer session: read commands, outbox.approve, outbox.reject.
-  await expect("job.list", {}, "reviewer", true);
-  await expect(
-    "outbox.approve",
-    exampleInput("outbox.approve"),
-    "reviewer",
-    true,
-  );
-  await expect(
-    "outbox.reject",
-    exampleInput("outbox.reject"),
-    "reviewer",
-    true,
-  );
+  // No agent approves or rejects, whatever its role; the user does.
+  for (const name of ["outbox.approve", "outbox.reject"]) {
+    for (const who of /** @type {const} */ (["agent", "orch", "worker"])) {
+      await expect(name, exampleInput(name), who, false);
+    }
+    await expect(name, exampleInput(name), "poll", false);
+    await expect(name, exampleInput(name), "user", true);
+  }
 
   // Commands on the caller's session need a session token.
   for (const [name, input] of /** @type {const} */ ([

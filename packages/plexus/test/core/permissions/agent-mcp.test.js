@@ -90,16 +90,6 @@ const REFUSED = [
     "plexus.yaml: agent_mcp.worker.github.ask needs a person; worker runs unattended",
   ],
   [
-    "ask under reviewer",
-    "agent_mcp:\n  reviewer:\n    github: {access: read, ask: [create_issue]}\n",
-    "plexus.yaml: agent_mcp.reviewer.github.ask needs a person; reviewer runs unattended",
-  ],
-  [
-    "access write under reviewer",
-    "agent_mcp:\n  reviewer:\n    stash: {access: write}\n",
-    "plexus.yaml: agent_mcp.reviewer.stash.access must be read; reviewers only read",
-  ],
-  [
     "allow with access write",
     "agent_mcp:\n  worker:\n    stash: {access: write, allow: [search]}\n",
     "plexus.yaml: agent_mcp.worker.stash.allow applies only to access read",
@@ -172,7 +162,7 @@ test("plan:MCP-4-3 plexus.yaml takes the full agent_mcp config, and agent_mcp de
 
 test("plan:MCP-4-4 no agent_mcp keeps the MCP rules of the 4.1 table", () => {
   const pkgs = [denying("github", "create_issue")];
-  for (const role of ["worker", "reviewer", "orchestrator"]) {
+  for (const role of ["worker", "poll", "orchestrator"]) {
     assert.deepEqual(
       corePolicy(role, pkgs, [], {}),
       corePolicy(role, pkgs),
@@ -201,8 +191,8 @@ test("plan:MCP-4-5 a read grant excepts the server, allows it whole and keeps th
 });
 
 test("plan:MCP-4-6 a read grant with allow allows only those tools", () => {
-  const policy = corePolicy("reviewer", [], [], {
-    reviewer: { glean: { access: "read", allow: ["chat", "search"] } },
+  const policy = corePolicy("worker", [], [], {
+    worker: { glean: { access: "read", allow: ["chat", "search"] } },
   });
   assert.deepEqual(mcpRules(policy), [
     { action: { mcp: "*", except: ["plexus", "glean"] }, effect: "deny" },
@@ -285,7 +275,6 @@ test("plan:MCP-4-10 grants the config rules refuse, and malformed grants, are no
   const base = (/** @type {string} */ role) =>
     mcpRules(corePolicy(role, pkgs, [], {}));
   const cases = /** @type {[string, any][]} */ ([
-    ["reviewer", { reviewer: { stash: { access: "write" } } }],
     ["poll", { poll: { github: { access: "read" } } }],
     ["worker", { worker: { github: "read" } }],
     ["worker", { worker: { github: { access: "all" } } }],
@@ -451,7 +440,7 @@ test(
   OPTS,
   async (t) => {
     const { rootDir } = await createTempFolders(t);
-    for (const role of ["reviewer", "orchestrator"]) {
+    for (const role of ["poll", "orchestrator"]) {
       const res = await runtimeFiles(
         rootDir,
         role,

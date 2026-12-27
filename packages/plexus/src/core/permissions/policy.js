@@ -6,7 +6,6 @@ export const ROLES = Object.freeze([
   "job_orchestrator",
   "worker",
   "poll",
-  "reviewer",
 ]);
 
 /**
@@ -148,8 +147,7 @@ function wellFormed(server, grant) {
  * `{mcp, tool}` denies that apply to the role and the grant's `deny`. A read
  * grant with no write list and no `allow` is not applied. Grants the config
  * rules refuse are dropped here too (the server reads plexus.yaml
- * leniently): a malformed grant, any grant to `poll`, `access: write` for
- * `reviewer`, `allow` with `access: write`. `ask` is ignored for roles other
+ * leniently): a malformed grant, any grant to `poll`, `allow` with `access: write`. `ask` is ignored for roles other
  * than the coordinators.
  * @param {string} role
  * @param {AgentMcp} [agentMcp]
@@ -165,7 +163,6 @@ export function mcpGrants(role, agentMcp = {}, packages = []) {
   if (servers === null || typeof servers !== "object") return [];
   for (const [server, grant] of Object.entries(servers)) {
     if (!wellFormed(server, grant)) continue;
-    if (role === "reviewer" && grant.access !== "read") continue;
     if (grant.access === "write" && grant.allow !== undefined) continue;
     const list = [
       ...new Set([...(writes.get(server) ?? []), ...(grant.deny ?? [])]),
@@ -263,6 +260,26 @@ export function directRules(packages, direct) {
         : [],
     );
   });
+}
+
+/**
+ * The actions each outlet's integration lets agents take themselves, by
+ * outlet: those its rules name in `unless_direct`.
+ * @param {{ id: string, manifest: { agent_policy?: PackageRule[] } }[]} packages
+ * @returns {Record<string, string[]>}
+ */
+export function directable(packages) {
+  /** @type {Record<string, string[]>} */
+  const out = {};
+  for (const { id, manifest } of packages) {
+    const outlet = outletOf({ id });
+    if (outlet === null) continue;
+    const names = (manifest.agent_policy ?? []).flatMap(
+      (r) => r.unless_direct ?? [],
+    );
+    out[outlet] = [...new Set(names)].sort();
+  }
+  return out;
 }
 
 /**

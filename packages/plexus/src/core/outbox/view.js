@@ -1,11 +1,10 @@
-// The API `Action` view of an `actions` row (registry `$defs/Action`), with
-// the reviewer's `<external>` envelope (API README section 4.4).
+// The API `Action` view of an `actions` row (registry `$defs/Action`).
 
 import { canonicalizeActionContent } from "../jcs/index.js";
 import { isoWithOffset } from "../render/time.js";
 
 /**
- * @typedef {import("../render/snapshot.js").ActionRow & { updated_at: number, review_session: string | null, rev: number }} ActionRow
+ * @typedef {import("../render/snapshot.js").ActionRow & { updated_at: number, rev: number }} ActionRow
  */
 
 /** @param {string | null} text */
@@ -18,38 +17,8 @@ const json = (text) => (text === null ? null : JSON.parse(text));
 export function actorView(actor) {
   const [kind, session] = actor.split(":");
   if (kind === "session") return { credential: "agent", session };
-  if (kind === "reviewer") return { credential: "reviewer", session };
   if (kind === "user" || kind === "agent") return { credential: kind };
   return { credential: "server" };
-}
-
-/**
- * Wraps external text so it cannot close its envelope.
- * @param {string} id
- * @param {string} text
- */
-export function wrapExternal(id, text) {
-  const safe = text.replaceAll("</external", "<\\/external");
-  return `<external source="action" id="${id}">${safe}</external>`;
-}
-
-/**
- * @param {string} id
- * @param {Record<string, any> | null} preview
- */
-function wrapPreview(id, preview) {
-  if (!preview) return preview;
-  /** @param {unknown} v */
-  const w = (v) => (typeof v === "string" ? wrapExternal(id, v) : v);
-  /** @type {Record<string, any>} */
-  const out = { ...preview };
-  for (const key of ["title", "target_label", "text"]) {
-    if (key in out) out[key] = w(out[key]);
-  }
-  for (const key of ["lines", "warnings"]) {
-    if (Array.isArray(out[key])) out[key] = out[key].map(w);
-  }
-  return out;
 }
 
 /**
@@ -70,7 +39,6 @@ function timed(record, timezone) {
 function approvalView(approval) {
   if (!approval) return approval;
   return {
-    reviewer: null,
     session: null,
     words: null,
     note: null,
@@ -119,7 +87,6 @@ export function storedAutoSkipped(db, row) {
  * @param {Record<string, any> | null} o.preview
  * @param {{ rule: string | null, reason: string }[]} [o.autoSkipped]
  * @param {string} o.timezone
- * @param {boolean} o.wrap Wrap content and preview (reviewer credential).
  */
 export function actionView(row, o) {
   const target = json(row.target);
@@ -137,27 +104,22 @@ export function actionView(row, o) {
     integration: row.integration,
     action: row.action,
     target,
-    content: o.wrap
-      ? wrapExternal(
-          row.id,
-          typeof content === "string" ? content : JSON.stringify(content),
-        )
-      : content,
+    content,
     summary: row.summary,
     content_sha256: row.content_sha256,
     canonical,
     state: row.state,
-    policy: row.policy ?? null,
+    // A row from before reviewer mode was removed may hold `review`.
+    policy: row.policy === "review" ? "ask" : (row.policy ?? null),
     chat_approval: Number(row.chat_approval) === 1,
-    preview: o.wrap ? wrapPreview(row.id, o.preview) : o.preview,
-    awaiting: row.awaiting ?? null,
+    preview: o.preview,
+    awaiting: row.state === "submitted" ? "user" : null,
     auto_skipped: o.autoSkipped ?? [],
     approval: approvalView(timed(json(row.approval), o.timezone)),
     rejection: timed(json(row.rejection), o.timezone),
     result: json(row.result),
     error: json(row.error),
     drafted_by: actorView(row.drafted_by),
-    review_session: row.review_session ?? null,
     created: time(Number(row.created_at)),
     updated: time(Number(row.updated_at)),
     rev: String(row.rev),

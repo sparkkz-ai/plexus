@@ -83,37 +83,24 @@ test(
 );
 
 test(
-  "plan:FU-22-2 the adopted session keeps its role whatever role the caller names, reviewer included",
+  "plan:FU-22-2 the adopted session keeps its role whatever role the caller names",
   OPTS,
   async (t) => {
     const h = await openSessionsHarness(t);
     const w = await spawned(h, "worker");
-    const res = await register(h, { role: "reviewer", env: w.env });
+    const res = await register(h, { role: "orchestrator", env: w.env });
     assert.equal(res.ok, true, JSON.stringify(res));
     assert.equal(res.result.session.id, w.id);
     assert.equal(res.result.session.role, "worker");
     assert.equal(h.row(w.id).role, "worker");
     const again = await register(h, {
-      role: "orchestrator",
+      role: "job_orchestrator",
+      job: "node22",
       env: w.env,
     });
     assert.equal(again.ok, true, JSON.stringify(again));
     assert.equal(again.result.session.role, "worker");
     assert.equal(again.result.lease, null);
-  },
-);
-
-test(
-  "plan:FU-22-3 role reviewer is refused usage when no session is adopted",
-  OPTS,
-  async (t) => {
-    const h = await openSessionsHarness(t);
-    h.knows({ FAKE_SESSION: "r-1" }, "r-1");
-    refused(
-      await register(h, { role: "reviewer", env: { FAKE_SESSION: "r-1" } }),
-      "usage",
-    );
-    assert.equal(h.rows().length, 0);
   },
 );
 
@@ -125,8 +112,6 @@ test(
     const j = await spawned(h, "job_orchestrator");
     await h.ok("session.release", { session: j.id }, j.orch.token);
     assert.equal(h.row(j.id).state, "ended");
-    // A matching ended session with role reviewer named still refuses usage.
-    refused(await register(h, { role: "reviewer", env: j.env }), "usage");
     const res = await register(h, {
       role: "job_orchestrator",
       job: "node22",
@@ -256,50 +241,5 @@ test(
     ]);
     assert.ok(!text.includes(token), "the token leaked");
     assert.ok(!text.includes(token.slice(4)), "the token body leaked");
-  },
-);
-
-test(
-  "plan:FU-22-9 an adopted reviewer session gets a pxr_ token that auth accepts; its old token is refused",
-  OPTS,
-  async (t) => {
-    const h = await openSessionsHarness(t);
-    const old = mintToken(PREFIX.reviewer, (n) => Buffer.alloc(n, 202));
-    const id = "01JQB000000000000000FU2209";
-    const at = h.w.clock.nowMs();
-    // A live reviewer as the outbox review start records it, once its host
-    // ref is known.
-    h.sessions.state.db
-      .prepare(
-        `INSERT INTO sessions (id, role, name, host, runtime, host_ref, report_to, credential,
-           token_sha256, reviewer, action_id, state, created_at, started_at, last_seen_at)
-         VALUES (?, 'reviewer', 'review-1', 'host-fake', 'runtime-fake', ?, 'user', 'reviewer',
-           ?, 'default', '01JQB000000000000000ACT209', 'live', ?, ?, ?)`,
-      )
-      .run(
-        id,
-        JSON.stringify({ host: "fake", id: "h-r", name: "review-1" }),
-        sha256Hex(old),
-        at,
-        at,
-        at,
-      );
-    assert.equal((await h.ok("auth.whoami", {}, old)).session.id, id);
-    const env = { FAKE_SESSION: "r-adopt" };
-    h.knows(env, "h-r");
-    const res = await register(h, { role: "reviewer", env });
-    assert.equal(res.ok, true, JSON.stringify(res));
-    assert.equal(res.result.session.id, id);
-    assert.equal(res.result.session.role, "reviewer");
-    assert.match(res.result.token, /^pxr_[A-Za-z0-9_-]{43}$/);
-    assert.deepEqual(res.result.environment, [
-      `PLEXUS_TOKEN=${res.result.token}`,
-    ]);
-    assert.equal(
-      (await h.ok("auth.whoami", {}, res.result.token)).session.id,
-      id,
-    );
-    refused(await h.call("auth.whoami", {}, old), "forbidden");
-    assert.equal(h.row(id).token_sha256, sha256Hex(res.result.token));
   },
 );

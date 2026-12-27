@@ -4,7 +4,7 @@
 
 /**
  * @typedef {import("./load.js").CredentialKind} CredentialKind
- * @typedef {"orchestrator" | "job_orchestrator" | "worker" | "poll" | "reviewer"} Role
+ * @typedef {"orchestrator" | "job_orchestrator" | "worker" | "poll"} Role
  * @typedef {"dashboard" | "tray" | "cli" | "mcp" | "other"} Client
  *
  * @typedef {object} Presented What a request presents (API README 2.2).
@@ -12,8 +12,7 @@
  * @property {string} [cookie] The `plexus_session` cookie value.
  *
  * @typedef {object} Identity What a credential identifies (2.3), before
- *   `client` is added. `session` and `role` are set for a session token and a
- *   reviewer token only.
+ *   `client` is added. `session` and `role` are set for a session token only.
  * @property {CredentialKind} credential
  * @property {string} [session]
  * @property {Role} [role]

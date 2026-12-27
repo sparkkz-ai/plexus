@@ -13,7 +13,7 @@
       }
     },
     "tier": {"enum": ["cheap", "default", "deep", "orchestrator"]},
-    "role": {"enum": ["orchestrator", "job_orchestrator", "worker", "poll", "reviewer"]},
+    "role": {"enum": ["orchestrator", "job_orchestrator", "worker", "poll"]},
     "launchParams": {
       "type": "object",
       "required": ["role", "prompt", "model", "cwd", "interactive"],

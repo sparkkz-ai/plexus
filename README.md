@@ -18,7 +18,7 @@ Plexus is designed for a developer working on a single machine with coding-agent
 
 1. **Loopback-only server & three file zones:** The server binds strictly to `127.0.0.1` with host and origin validation; persistent files are strictly partitioned into read-only Config (`1. Config`), server-managed Data (`2. Server-owned`), and agent workspaces (`3. Agent workspace`).
 2. **Credential separation:** Working agents hold only session-scoped tokens; the user credential remains in the OS secret store or browser cookie, and agents never hold or receive it.
-3. **Outward actions gated by policy:** Outward actions (such as PR comments, issues, or messages) are drafted in the outbox and gated by `ask`, `review`, or `auto` policies, with JCS `content_sha256` hash verification before sending.
+3. **Outward actions gated by policy:** Outward actions (such as PR comments, issues, or messages) are drafted in the outbox and gated by `ask` or `auto` policies, with JCS `content_sha256` hash verification before sending.
 4. **Isolated child-process plugins:** Plugins execute as separate child processes over line-delimited JSON-RPC with strictly allow-listed secrets and environment variables, and cannot write directly to config or data repositories.
 5. **Full audit trail:** Every action, state transition, and run is durably recorded in git-versioned Markdown documents, immutable action snapshot commits, and append-only SQLite events.
 
