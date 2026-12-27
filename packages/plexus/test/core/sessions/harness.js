@@ -38,6 +38,7 @@ export const BRIEF = "# Brief\n\n## Goal\n\nUpdate the lockfile.\n";
  * @property {string} [focus] The fake host's `focus` capability.
  * @property {{ ok: false, code: string, reason: string } | null} [focusFails]
  *   The answer to every `focus`, when set.
+ * @property {string} [link] The `link` in every `focus` answer, when set.
  * @property {{ id: string, liveness: string }[] | null} listed What `list`
  *   returns; null answers `unsupported`.
  * @property {boolean} worktreeRefs `spawn` of a `new_worktree` placement
@@ -132,7 +133,13 @@ export function fakePlugins(host) {
         }
         if (method === "send") return { ok: true };
         if (method === "focus") {
-          return host.focusFails ?? { ok: true, focused: "workspace" };
+          return (
+            host.focusFails ?? {
+              ok: true,
+              focused: "workspace",
+              ...(host.link ? { link: host.link } : {}),
+            }
+          );
         }
         if (method === "whoami") {
           const ref = host.known.get(JSON.stringify(params.env));

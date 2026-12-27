@@ -561,6 +561,7 @@ function sessionFocus(deps) {
         focused: res.focused,
         hint: res.hint ?? null,
         command: res.command ?? null,
+        ...(res.link ? { link: res.link } : {}),
       };
     }
     // No reason for a host that simply has no such operation.

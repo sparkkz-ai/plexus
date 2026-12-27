@@ -138,7 +138,7 @@ plexus session list
 
 Leave out `--placement` for work that changes no code. For code, give `new_worktree` (Plexus asks the host for a fresh worktree) or an existing `worktree` of the repository. Plexus refuses a placement inside another Plexus's data folder or inside an orchestrator's folder.
 
-How a session you start opens is up to the host, which describes its own choices. Set them in Settings > Agent host, for every project or one, or for one start under "In <host>" in the start dialog. On Orca you choose a chat or a terminal, a tab in its workspace or its own window, and whether it comes to the front. On the command line: `plexus host set-options --options '{"surface":"terminal"}'`. Workers an orchestrator starts are not affected.
+How a session you start opens is up to the host, which describes its own choices. Set them in Settings > Agent host, for every project or one, or for one start under "In <host>" in the start dialog. On Orca you choose a chat or a terminal, a tab in its workspace or its own window, and whether it comes to the front. On the command line: `plexus host set-options --options '{"surface":"terminal"}'`. Workers an orchestrator starts are not affected. On Windows your browser asks the first time whether it may open Orca; allow it, and tick the box to always allow it, or Orca stays behind your browser.
 
 With the Orca host, Orca must be running and its `orca` command on your PATH (`plugins.host-orca.orca_bin` and `worktree_root` are in Settings > Plugins). With the Claude Code host, Claude Code must be installed, logged in once with `/login`, and its background service running.
 

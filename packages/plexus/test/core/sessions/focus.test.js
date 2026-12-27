@@ -2,9 +2,15 @@
 // session's view forward through the host plugin's optional `focus`.
 
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { OPTS, openSessionsHarness } from "./harness.js";
+
+const HOST_SCHEMA = new URL(
+  "../../../src/core/schemas/defs/plugin/host.schema.json",
+  import.meta.url,
+);
 
 /** @param {any} h */
 const workPath = (h) => path.resolve(h.w.dataDir, "..", "work");
@@ -54,6 +60,27 @@ test(
     const [call] = h.plugins.params("focus");
     assert.equal(call.ref.id, `h-${session.id}`);
     assert.equal(call.ref.worktree, session.cwd);
+  },
+);
+
+test(
+  "iter:ORCA-FRONT-3 a host's own link reaches the caller; a web or script link is refused",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t, {
+      host: { focus: "workspace", link: "fake://" },
+    });
+    const { session } = await worker(h);
+    const out = await h.ok("session.focus", { session: session.id });
+    assert.equal(out.link, "fake://");
+    const { $defs } = JSON.parse(await fs.readFile(HOST_SCHEMA, "utf8"));
+    for (const name of ["focusResult", "spawnResult"]) {
+      const link = new RegExp($defs[name].oneOf[0].properties.link.pattern);
+      assert.ok(link.test("orca://"), name);
+      for (const bad of ["https://example.com", "javascript:alert(1)", "x"]) {
+        assert.ok(!link.test(bad), `${name} ${bad}`);
+      }
+    }
   },
 );
 

@@ -3,6 +3,7 @@
 // the two calls that start one. The rules are free of the DOM so they can be
 // unit tested.
 
+import { followLink } from "./board/focus.js";
 import { errorText } from "./errors.js";
 
 /** @typedef {import("./views.js").ViewContext} ViewContext */
@@ -170,6 +171,7 @@ export async function startModeRun(ctx, job, mode, brief, options = {}) {
       ...(options.placement ? { placement: options.placement } : {}),
       ...(options.host ? { options: options.host } : {}),
     });
+    followLink(started.result);
     return { run, session: started.result.session };
   } catch (err) {
     if (err instanceof ctx.api.NetworkError) return { run, session: null };

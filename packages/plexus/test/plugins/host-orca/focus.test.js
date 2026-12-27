@@ -38,8 +38,9 @@ const bad = (code = "selector_not_found") => ({
   error: { code, message: code },
 });
 
-async function plugin() {
-  const p = createPlugin({ env: {} });
+/** @param {NodeJS.Platform} [platform] */
+async function plugin(platform = "linux") {
+  const p = createPlugin({ env: {}, platform });
   await p.init({ config: {} });
   return p;
 }
@@ -146,6 +147,28 @@ test("iter:HOST-OPEN-2 a session in a terminal opens its own tab; when no window
     { match: WINDOW, stdout: ok() },
   ]);
   assert.equal((await p.focus({ ref: chat }, calls)).focused, "workspace");
+});
+
+test("iter:ORCA-FRONT-1 on Windows every answer has the link that raises Orca, which `window focus` cannot do there", async () => {
+  const p = await plugin("win32");
+  const link = "orca://";
+  const session = fakeCtx([
+    { match: SWITCH, stdout: ok({ focus: { navigated: true } }) },
+    { match: WINDOW, stdout: ok() },
+  ]);
+  assert.deepEqual(await p.focus({ ref: IN_TERMINAL }, session), {
+    ok: true,
+    focused: "session",
+    link,
+  });
+  const workspace = fakeCtx([
+    { match: ACTIVATE, stdout: ok() },
+    { match: WINDOW, stdout: ok() },
+  ]);
+  assert.equal((await p.focus({ ref: REF }, workspace)).link, link);
+  const host = fakeCtx([{ match: WINDOW, stdout: ok() }]);
+  const bare = { host: "orca", id: "x", name: "x" };
+  assert.equal((await p.focus({ ref: bare }, host)).link, link);
 });
 
 test("plan:GS-6 focus rejects params that are not a session ref", async () => {

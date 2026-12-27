@@ -937,7 +937,12 @@ function sessionStart(deps) {
         cwd: placement.cwd,
         worktree: placement.root ? placement.host : null,
       });
-      return { session, host_call: null, instructions: null };
+      return {
+        session,
+        host_call: null,
+        instructions: null,
+        ...(res.link ? { link: res.link } : {}),
+      };
     }
     return {
       session: view(deps, id),

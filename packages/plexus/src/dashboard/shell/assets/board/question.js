@@ -5,7 +5,7 @@
 import { openDialog } from "../dialog.js";
 import { h } from "../dom.js";
 import { showToast } from "../toasts.js";
-import { openSession, readHost } from "./focus.js";
+import { followLink, openSession, readHost } from "./focus.js";
 
 /**
  * The box: Enter asks, Shift+Enter starts a line.
@@ -58,6 +58,7 @@ export function questionBox(ctx, job, asked) {
     if (!res) return;
     text.value = "";
     asked?.();
+    followLink(res);
     if (res.instructions) {
       showToast(res.instructions);
       return;
