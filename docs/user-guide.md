@@ -281,6 +281,7 @@ Triage is done by the orchestrator while it runs (the core accepts nothing by it
 
 - **Create job** (the New job form; the type is a select of your job types), **Link to job** (attach the item to a job you already have) and **Dismiss** (with an optional reason). A raw GitHub pull request tile also has **Start review**, which creates a `review` job and asks the orchestrator to start the review.
 - An item dismissed by mistake can be restored from the Inbox.
+- A `review` job finishes by itself: after each GitHub check, a review whose pull request was merged moves to done as `completed`, and one whose pull request was closed without merging as `cancelled`. A review an agent is still working on waits for a later check, one you bring back stays, and jobs of other types are left alone, as your own work often goes on after a merge.
 
 ```sh
 plexus inbox list

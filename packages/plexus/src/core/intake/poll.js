@@ -21,6 +21,8 @@ import { itemEvent, upsertItem } from "./items/upsert.js";
  *   Non-archived jobs with refs of `system` (PL7).
  * @property {(pluginId: string) => void | Promise<void>} [firstPollDone]
  *   Called after a poll that started from a null cursor was stored.
+ * @property {(pluginId: string) => Promise<void>} [polled]
+ *   Called after each poll whose results were all stored.
  * @property {(message: string, error: unknown) => void} [log]
  */
 
@@ -278,7 +280,12 @@ export function pollJob(deps, pluginId) {
     if (deps.plugins.capabilities?.(pluginId).poll === false) return;
     for (let n = 0; n <= MORE_LIMIT; n++) {
       if (run.signal?.aborted) return;
-      if (!(await once(run))) return;
+      if (!(await once(run))) break;
+    }
+    try {
+      await deps.polled?.(pluginId);
+    } catch (err) {
+      log(`${source}: after the poll: ${errorText(err)}`, err);
     }
   };
 }
