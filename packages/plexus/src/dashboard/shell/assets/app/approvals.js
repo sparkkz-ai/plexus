@@ -12,10 +12,13 @@ import {
   LONG_CONTENT,
   modeText,
   shortHash,
+  stricter,
   targetRows,
   verifyAction
 } from "/assets/approval-data.js";
-import { clockText } from "/assets/time.js";
+import { shortId as shortId2 } from "/assets/dom.js";
+import { indicator } from "/assets/outbox.js";
+import { clockText as clockText2 } from "/assets/time.js";
 
 // src/bar.tsx
 import { useEffect as useEffect2, useId as useId2, useState as useState2 } from "./react.js";
@@ -83,8 +86,8 @@ function useChanged(version, onChange) {
     if (!own.current) notify.current();
     own.current = false;
   }, [version]);
-  return () => {
-    own.current = true;
+  return (mine) => {
+    own.current = mine;
   };
 }
 function Field(props) {
@@ -119,6 +122,7 @@ function Field(props) {
 import { jsx as jsx2, jsxs as jsxs2 } from "./react.js";
 var SETTLE_MS = 600;
 function Bar(props) {
+  const { version, primary, onEdit, choice, edit } = props;
   const offline = useOffline();
   const [busy, setBusy] = useState2(false);
   const [note, setNote] = useState2(null);
@@ -126,10 +130,13 @@ function Bar(props) {
   const [settled, setSettled] = useState2("");
   const id = useId2();
   useEffect2(() => {
-    const timer = setTimeout(() => setSettled(props.version), SETTLE_MS);
+    const timer = setTimeout(() => setSettled(version), SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [props.version]);
-  const title = offline ? "Plexus server is not reachable" : void 0;
+  }, [version]);
+  const off = {
+    disabled: busy || offline,
+    title: offline ? "Plexus server is not reachable" : void 0
+  };
   async function once(work) {
     if (busy) return;
     setBusy(true);
@@ -139,33 +146,29 @@ function Bar(props) {
       setBusy(false);
     }
   }
-  function sendBack() {
-    const text = (note ?? "").trim();
-    if (!text) {
-      setError("Write a short note so the agent knows what to change.");
-      return;
-    }
-    void once(() => props.onReject(text));
-  }
-  if (props.editing) {
+  if (edit) {
     return /* @__PURE__ */ jsxs2("div", { className: "pa-bar", "data-actions": "", children: [
       /* @__PURE__ */ jsx2(
         "button",
         {
           type: "button",
           className: "pa-primary",
-          disabled: busy || offline,
-          title,
-          onClick: () => void once(props.onSave),
-          children: props.saveLabel
+          ...off,
+          onClick: () => void once(edit.run),
+          children: edit.save
         }
       ),
-      /* @__PURE__ */ jsx2("button", { type: "button", onClick: props.onCancelEdit, children: "Cancel" })
+      /* @__PURE__ */ jsx2("button", { type: "button", onClick: edit.cancel, children: "Cancel" })
     ] });
   }
-  if (note !== null) {
+  if (choice && note !== null) {
+    const send = () => {
+      const text = note.trim();
+      if (!text && choice.required) setError(choice.required);
+      else void once(() => choice.run(text));
+    };
     return /* @__PURE__ */ jsxs2("div", { className: "pa-bar pa-bar-note", "data-actions": "", children: [
-      /* @__PURE__ */ jsx2("label", { htmlFor: id, children: "What should change?" }),
+      /* @__PURE__ */ jsx2("label", { htmlFor: id, children: choice.question }),
       /* @__PURE__ */ jsx2(
         "textarea",
         {
@@ -182,61 +185,51 @@ function Bar(props) {
       ),
       /* @__PURE__ */ jsx2("p", { id: `${id}-error`, className: "pa-error", "aria-live": "polite", children: error }),
       /* @__PURE__ */ jsxs2("div", { className: "pa-buttons", children: [
-        /* @__PURE__ */ jsx2(
-          "button",
-          {
-            type: "button",
-            className: "pa-primary",
-            disabled: busy || offline,
-            title,
-            onClick: sendBack,
-            children: "Send back"
-          }
-        ),
+        /* @__PURE__ */ jsx2("button", { type: "button", className: "pa-primary", ...off, onClick: send, children: choice.confirm }),
         /* @__PURE__ */ jsx2("button", { type: "button", onClick: () => setNote(null), children: "Cancel" })
       ] })
     ] });
   }
+  if (!primary && !onEdit && !choice && !props.children) return null;
   return /* @__PURE__ */ jsxs2("div", { className: "pa-bar", "data-actions": "", children: [
-    /* @__PURE__ */ jsx2(
+    primary && /* @__PURE__ */ jsx2(
       "button",
       {
         type: "button",
         className: "pa-primary",
-        disabled: busy || offline || !props.ready || settled !== props.version,
-        title,
-        onClick: () => void once(props.onApprove),
-        children: props.approve
+        ...off,
+        disabled: off.disabled || !primary.ready || settled !== version,
+        onClick: () => void once(primary.run),
+        children: primary.label
       }
     ),
-    props.onEdit && /* @__PURE__ */ jsx2(
+    onEdit && /* @__PURE__ */ jsx2("button", { type: "button", ...off, onClick: onEdit, children: "Edit" }),
+    choice && /* @__PURE__ */ jsx2(
       "button",
       {
         type: "button",
-        disabled: busy || offline,
-        title,
-        onClick: props.onEdit,
-        children: "Edit"
-      }
-    ),
-    /* @__PURE__ */ jsx2(
-      "button",
-      {
-        type: "button",
-        disabled: busy || offline,
-        title,
+        ...off,
         onClick: () => {
           setNote("");
           setError("");
         },
-        children: "Reject\u2026"
+        children: choice.label
       }
-    )
+    ),
+    props.children
   ] });
 }
+var REJECT = {
+  label: "Reject\u2026",
+  question: "What should change?",
+  confirm: "Send back",
+  required: "Write a short note so the agent knows what to change."
+};
 
 // src/frame.tsx
-import { useEffect as useEffect3, useState as useState3 } from "./react.js";
+import { Component, useEffect as useEffect3, useState as useState3 } from "./react.js";
+import { shortId } from "/assets/dom.js";
+import { clockText } from "/assets/time.js";
 import { Fragment as Fragment2, jsx as jsx3, jsxs as jsxs3 } from "./react.js";
 function Why(props) {
   const { job, ctx, children } = props;
@@ -264,6 +257,81 @@ function Why(props) {
     "\u201D"
   ] });
 }
+var ELSEWHERE = "Changed elsewhere.";
+function History(props) {
+  const { ctx, kind, id, job, state } = props;
+  const [events, setEvents] = useState3([]);
+  useEffect3(() => {
+    let live = true;
+    ctx.api.read("event.list", {
+      type: `${kind}.state`,
+      ...job ? { job } : {},
+      limit: 500
+    }).then((r) => {
+      if (!live) return;
+      const mine = r.result.items.filter(
+        (e) => e.data?.[`${kind}_id`] === id
+      );
+      setEvents(mine.sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts)));
+    }).catch(() => {
+    });
+    return () => {
+      live = false;
+    };
+  }, [ctx, kind, id, job, state]);
+  if (events.length === 0) return null;
+  return /* @__PURE__ */ jsxs3(Fragment2, { children: [
+    /* @__PURE__ */ jsx3("h2", { children: "History" }),
+    /* @__PURE__ */ jsx3("ul", { className: "pa-lines", "data-history": "", children: events.map((e) => /* @__PURE__ */ jsxs3("li", { children: [
+      clockText(e.ts),
+      " ",
+      e.data.to,
+      who(e.actor),
+      e.data.url && /* @__PURE__ */ jsxs3(Fragment2, { children: [
+        " \xB7 ",
+        /* @__PURE__ */ jsx3(SafeLink, { url: e.data.url })
+      ] })
+    ] }, `${e.ts}${e.data.to}`)) })
+  ] });
+}
+function who(actor) {
+  if (!actor || typeof actor === "string") return "";
+  if (actor.session) return ` \xB7 session ${shortId(actor.session)}`;
+  return actor.credential === "user" ? " \xB7 you" : "";
+}
+function OpenInDashboard({ item }) {
+  return /* @__PURE__ */ jsx3(
+    "button",
+    {
+      type: "button",
+      onClick: () => window.open(`${location.origin}/#/approvals/${item}`, "_blank"),
+      children: "Open in dashboard"
+    }
+  );
+}
+function TooLong(props) {
+  return /* @__PURE__ */ jsxs3(Fragment2, { children: [
+    /* @__PURE__ */ jsx3("div", { className: "pa-body", children: /* @__PURE__ */ jsxs3("h1", { children: [
+      "This ",
+      props.kind,
+      " is too long to review here."
+    ] }) }),
+    /* @__PURE__ */ jsx3("div", { className: "pa-bar", children: /* @__PURE__ */ jsx3(OpenInDashboard, { item: `${props.kind}:${props.id}` }) })
+  ] });
+}
+var Drawn = class extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return /* @__PURE__ */ jsxs3("div", { className: "pa-body", role: "alert", children: [
+      /* @__PURE__ */ jsx3("h1", { children: "This item could not be shown" }),
+      /* @__PURE__ */ jsx3("p", { children: "Nothing was approved. Reload the page; if it stays like this, the browser console has the error." })
+    ] });
+  }
+};
 
 // src/action-detail.tsx
 import { Fragment as Fragment3, jsx as jsx4, jsxs as jsxs4 } from "./react.js";
@@ -279,12 +347,22 @@ function actionTitle(a) {
   return a.preview?.title || a.preview?.target_label || `${outletName(a.integration)} ${a.action}`;
 }
 var CHANGED = "The content changed after you opened it. Review it again.";
+var EDITABLE = /* @__PURE__ */ new Set(["submitted", "draft", "rejected"]);
+var DISCARDABLE = /* @__PURE__ */ new Set(["draft", "failed", "rejected"]);
+var DISCARD = {
+  label: "Discard\u2026",
+  question: "Why? (optional)",
+  confirm: "Discard"
+};
+var outcome = (a) => a?.state === "failed" ? `Approved, but not sent: ${a.error?.reason ?? "it failed"}. It is in the outbox history.` : a?.state === "sending" ? "Approved. Sending now." : "Sent.";
 function ActionDetail({
   item: a,
   ctx,
   onDone,
-  onReload
+  onReload,
+  window: win
 }) {
+  const waiting = a.state === "submitted";
   const [check, setCheck] = useState4(null);
   const [extra, setExtra] = useState4({ mode: null, schema: null });
   const [all, setAll] = useState4(false);
@@ -314,31 +392,62 @@ function ActionDetail({
       live = false;
     };
   }, [a, ctx]);
-  const ownChange = useChanged(a.content_sha256, () => setMessage(CHANGED));
+  const ownChange = useChanged(
+    `${a.content_sha256} ${a.state}`,
+    () => setMessage(waiting ? CHANGED : ELSEWHERE)
+  );
   const text = exactText(a.content);
   const partial = text.length > LONG_CONTENT && !all;
   const title = actionTitle(a);
   const sendsAtOnce = extra.mode === "auto";
-  async function approve() {
+  async function send(command) {
     setMessage("");
     try {
-      await ctx.api.write("outbox.approve", {
+      ownChange(true);
+      const { result } = await ctx.api.write(command, {
         id: a.id,
         content_sha256: check?.hash
       });
-      onDone("Sent.");
+      if (command === "outbox.approve") onDone(outcome(result));
+      else await onReload();
     } catch (err) {
-      if (isConflict(err)) {
-        await onReload();
-        setMessage(CHANGED);
-      } else setMessage(failure(err));
+      ownChange(false);
+      await onReload();
+      const changed = isConflict(err) && "current" in (err.details ?? {});
+      setMessage(changed ? CHANGED : failure(err));
+    }
+  }
+  async function submit() {
+    setMessage("");
+    try {
+      ownChange(true);
+      await ctx.api.write("outbox.submit", { id: a.id });
+      await onReload();
+    } catch (err) {
+      ownChange(false);
+      setMessage(failure(err));
+    }
+  }
+  async function discard(reason) {
+    try {
+      ownChange(true);
+      await ctx.api.write("outbox.discard", {
+        id: a.id,
+        ...reason ? { reason } : {}
+      });
+      onDone("Discarded.");
+    } catch (err) {
+      ownChange(false);
+      setMessage(failure(err));
     }
   }
   async function reject(note) {
     try {
+      ownChange(true);
       await ctx.api.write("outbox.reject", { id: a.id, note });
       onDone("Sent back with your note.");
     } catch (err) {
+      ownChange(false);
       setMessage(failure(err));
     }
   }
@@ -347,7 +456,7 @@ function ActionDetail({
     setMessage("");
     let next;
     try {
-      next = fromDraft(a, draft);
+      next = fromDraft(a, draft, extra.schema);
     } catch (err) {
       setMessage(`Could not save: ${err.message}`);
       return;
@@ -358,23 +467,49 @@ function ActionDetail({
         ...next,
         expect_rev: draft.rev
       });
-      ownChange();
+      ownChange(true);
       setDraft(null);
       try {
         await ctx.api.write("outbox.submit", { id: a.id });
       } catch (err) {
-        onDone(
-          `Saved as a draft, but not submitted: ${failure(err)} It is in the outbox history.`
-        );
+        ownChange(false);
+        await onReload();
+        setMessage(`Saved as a draft, but not submitted: ${failure(err)}`);
         return;
       }
       if (sendsAtOnce) onDone("Saved and sent.");
       else await onReload();
     } catch (err) {
+      ownChange(false);
       setMessage(
         isConflict(err) ? "This changed while you were editing. Copy your text, then cancel and open it again." : failure(err)
       );
     }
+  }
+  function main() {
+    const ready = check?.ok === true && !partial;
+    if (waiting) {
+      return {
+        label: "Approve and send",
+        ready,
+        run: () => send("outbox.approve")
+      };
+    }
+    if (win) return void 0;
+    if (a.state === "failed") {
+      return { label: "Retry", ready, run: () => send("outbox.retry") };
+    }
+    if (a.state === "draft") {
+      return {
+        label: sendsAtOnce ? "Submit and send" : "Submit",
+        ready,
+        run: submit
+      };
+    }
+    return void 0;
+  }
+  if (win && waiting && text.length > LONG_CONTENT) {
+    return /* @__PURE__ */ jsx4(TooLong, { kind: "action", id: a.id });
   }
   return /* @__PURE__ */ jsxs4(Fragment3, { children: [
     /* @__PURE__ */ jsxs4("div", { className: "pa-body", "data-approval": a.id, "data-action-state": a.state, children: [
@@ -382,7 +517,8 @@ function ActionDetail({
       a.preview?.target_label && a.preview.target_label !== title && /* @__PURE__ */ jsx4("p", { className: "pa-where", "data-preview-label": "", children: /* @__PURE__ */ jsx4(SafeLink, { url: a.preview.url, text: a.preview.target_label }) }),
       /* @__PURE__ */ jsx4(Why, { job: a.job, ctx, children: a.summary }),
       message && /* @__PURE__ */ jsx4("p", { className: "pa-error", role: "alert", "data-approval-message": "", children: message }),
-      check && !check.ok && /* @__PURE__ */ jsx4(Warning, { children: "The content could not be verified, so it cannot be sent. Reload the page." }),
+      /* @__PURE__ */ jsx4(Outcome, { action: a }),
+      check && !check.ok && (waiting || a.state === "failed") && /* @__PURE__ */ jsx4(Warning, { children: "The content could not be verified, so it cannot be sent. Reload the page." }),
       (a.preview?.warnings ?? []).map((w) => /* @__PURE__ */ jsx4(Warning, { children: w }, w)),
       draft ? /* @__PURE__ */ jsx4(Editor, { draft, onChange: setDraft }) : /* @__PURE__ */ jsxs4(Fragment3, { children: [
         (a.preview?.lines ?? []).length > 0 && /* @__PURE__ */ jsx4("ul", { className: "pa-lines", "data-preview-lines": "", children: a.preview?.lines?.map((l) => /* @__PURE__ */ jsx4("li", { children: l }, l)) }),
@@ -412,6 +548,14 @@ function ActionDetail({
               a.chat_approval && "; the orchestrator may also approve it from your words in chat"
             ] })
           ] }),
+          waiting && extra.mode && a.policy && stricter(extra.mode, a.policy) !== a.policy && /* @__PURE__ */ jsxs4("div", { children: [
+            /* @__PURE__ */ jsx4("dt", { children: "Policy now" }),
+            /* @__PURE__ */ jsxs4("dd", { children: [
+              "Changed since this was submitted:",
+              " ",
+              modeText(extra.mode)
+            ] })
+          ] }),
           (a.auto_skipped ?? []).map((r) => /* @__PURE__ */ jsxs4("div", { children: [
             /* @__PURE__ */ jsx4("dt", { children: "Not automatic" }),
             /* @__PURE__ */ jsxs4("dd", { children: [
@@ -423,44 +567,99 @@ function ActionDetail({
           ] }, `${r.rule}${r.reason}`)),
           /* @__PURE__ */ jsxs4("div", { children: [
             /* @__PURE__ */ jsx4("dt", { children: "Drafted" }),
-            /* @__PURE__ */ jsx4("dd", { children: clockText(a.created) })
+            /* @__PURE__ */ jsx4("dd", { children: clockText2(a.created) })
           ] }),
           /* @__PURE__ */ jsxs4("div", { children: [
             /* @__PURE__ */ jsx4("dt", { children: "SHA-256" }),
             /* @__PURE__ */ jsxs4("dd", { children: [
               /* @__PURE__ */ jsx4("code", { "data-hash": "", title: a.content_sha256, children: shortHash(a.content_sha256) }),
               " ",
-              /* @__PURE__ */ jsx4("span", { "data-hash-status": "", children: check?.ok ? "matches the content shown" : "not verified" })
+              /* @__PURE__ */ jsx4("span", { "data-hash-status": "", children: check === null ? "checking" : check.ok ? "matches the content shown" : "could not be verified" })
             ] })
           ] })
         ] }),
         /* @__PURE__ */ jsx4("h2", { children: "Exact content" }),
-        /* @__PURE__ */ jsx4("pre", { className: "pa-exact", "data-exact": "", children: partial ? text.slice(0, LONG_CONTENT) : text })
+        /* @__PURE__ */ jsx4("pre", { className: "pa-exact", "data-exact": "", children: partial ? text.slice(0, LONG_CONTENT) : text }),
+        /* @__PURE__ */ jsx4(
+          History,
+          {
+            ctx,
+            kind: "action",
+            id: a.id,
+            job: a.job,
+            state: a.state
+          }
+        )
       ] })
     ] }),
     /* @__PURE__ */ jsx4(
       Bar,
       {
-        approve: "Approve and send",
         version: a.content_sha256,
-        ready: check?.ok === true && !partial,
-        editing: draft !== null,
-        saveLabel: sendsAtOnce ? "Save and send" : "Save",
-        onEdit: () => {
+        primary: main(),
+        onEdit: !win && EDITABLE.has(a.state) ? () => {
           setMessage("");
-          setDraft(toDraft(a));
-        },
-        onApprove: approve,
-        onReject: reject,
-        onSave: save,
-        onCancelEdit: () => {
-          setMessage("");
-          setDraft(null);
-        }
+          setDraft(toDraft(a, extra.schema));
+        } : void 0,
+        choice: waiting ? { ...REJECT, run: reject } : !win && DISCARDABLE.has(a.state) ? { ...DISCARD, run: discard } : void 0,
+        edit: draft ? {
+          save: sendsAtOnce ? "Save and send" : waiting ? "Save" : "Save and submit",
+          run: save,
+          cancel: () => {
+            setMessage("");
+            setDraft(null);
+          }
+        } : void 0,
+        children: win && /* @__PURE__ */ jsx4(OpenInDashboard, { item: `action:${a.id}` })
       }
     )
   ] });
 }
+function Outcome({ action: a }) {
+  const state = indicator(a);
+  const by = a.approval;
+  if (a.state === "submitted") return null;
+  return /* @__PURE__ */ jsxs4(Fragment3, { children: [
+    /* @__PURE__ */ jsxs4("p", { "data-indicator": "", children: [
+      state ?? STATES[a.state] ?? a.state,
+      a.error?.reason === "outcome unknown" && a.preview?.url && /* @__PURE__ */ jsxs4(Fragment3, { children: [
+        " \xB7 ",
+        /* @__PURE__ */ jsx4(SafeLink, { url: a.preview.url })
+      ] }),
+      a.result?.url && /* @__PURE__ */ jsxs4(Fragment3, { children: [
+        " \xB7 ",
+        /* @__PURE__ */ jsx4(SafeLink, { url: a.result.url, text: "Open result" })
+      ] })
+    ] }),
+    a.state === "failed" && /* @__PURE__ */ jsx4("p", { className: "pa-muted", children: "Retry it as it is, or discard it and ask the agent for a new draft." }),
+    by && by.via !== "auto" && /* @__PURE__ */ jsxs4("div", { "data-approval-record": "", children: [
+      by.via === "chat" ? /* @__PURE__ */ jsxs4(Fragment3, { children: [
+        /* @__PURE__ */ jsxs4("p", { children: [
+          "Approved via chat. Words relayed by session",
+          " ",
+          shortId2(by.session ?? ""),
+          ":"
+        ] }),
+        /* @__PURE__ */ jsx4("blockquote", { children: by.words }),
+        /* @__PURE__ */ jsx4("p", { className: "pa-muted", children: "These words were reported by an agent; Plexus did not see you type them." })
+      ] }) : /* @__PURE__ */ jsxs4("p", { children: [
+        "Approved by you, ",
+        by.via,
+        ", ",
+        clockText2(by.at)
+      ] }),
+      by.note && /* @__PURE__ */ jsxs4("p", { children: [
+        "Note: ",
+        by.note
+      ] })
+    ] })
+  ] });
+}
+var STATES = {
+  draft: "A draft, not submitted yet",
+  sent: "Sent",
+  discarded: "Discarded"
+};
 function Content(props) {
   const { action: a, partial, text } = props;
   if (partial) return /* @__PURE__ */ jsx4(Markdown, { text: text.slice(0, LONG_CONTENT) });
@@ -480,20 +679,34 @@ var field = (key, label, v) => ({
   text: typeof v === "string" ? v : JSON.stringify(v, null, 2) ?? "",
   json: typeof v !== "string"
 });
-function toDraft(a) {
+function toDraft(a, schema) {
   const all = (v) => Object.entries(v).map(([k, value]) => field(k, k, value));
   return {
     rev: a.rev,
     content: isFields(a.content) ? all(a.content) : [field("", "Text", a.content)],
-    target: all(a.target)
+    // Optional fields the agent left out can be filled in.
+    target: targetKeys(a, schema).map((k) => field(k, k, a.target[k] ?? ""))
   };
 }
-function fromDraft(a, d) {
+var targetKeys = (a, schema) => [
+  .../* @__PURE__ */ new Set([
+    ...Object.keys(schema?.properties ?? {}),
+    ...Object.keys(a.target)
+  ])
+];
+function fromDraft(a, d, schema) {
   const value = (f) => f.json ? JSON.parse(f.text) : f.text;
   const all = (fields) => Object.fromEntries(fields.map((f) => [f.key, value(f)]));
   return {
     content: isFields(a.content) ? all(d.content) : value(d.content[0]),
-    target: all(d.target)
+    target: Object.fromEntries(
+      d.target.filter((f) => f.text !== "" || Object.hasOwn(a.target, f.key)).map((f) => {
+        const type = schema?.properties?.[f.key]?.type;
+        const added = !Object.hasOwn(a.target, f.key);
+        const json = f.json || added && type !== void 0 && type !== "string";
+        return [f.key, value({ ...f, json })];
+      })
+    )
   };
 }
 function Editor(props) {
@@ -530,17 +743,24 @@ function Editor(props) {
 
 // src/proposal-detail.tsx
 import { useState as useState5 } from "./react.js";
-import { shortHash as shortHash2 } from "/assets/approval-data.js";
 import {
+  LONG_CONTENT as LONG_CONTENT2,
+  shortHash as shortHash2
+} from "/assets/approval-data.js";
+import {
+  conflictMessage,
   diffRows,
   fileKind,
+  gitCommands,
   isMarkdown,
-  orderFiles
+  orderFiles,
+  splitFrontMatter
 } from "/assets/proposals-data.js";
-import { clockText as clockText2 } from "/assets/time.js";
+import { clockText as clockText3 } from "/assets/time.js";
 import { Fragment as Fragment4, jsx as jsx5, jsxs as jsxs5 } from "./react.js";
 function proposalTitle(p) {
   const effects = p.effects ?? [];
+  if (p.state !== "proposed") return p.reason;
   if (effects.length === 1) return effects[0].text;
   return effects.length === 0 ? "Change the layout or comments of your configuration" : `Change your configuration: ${effects.length} effects`;
 }
@@ -549,11 +769,16 @@ function ProposalDetail({
   item: p,
   ctx,
   onDone,
-  onReload
+  onReload,
+  window: win
 }) {
+  const waiting = p.state === "proposed";
   const [message, setMessage] = useState5("");
   const [drafts, setDrafts] = useState5(null);
-  const ownChange = useChanged(p.sha256, () => setMessage(CHANGED2));
+  const ownChange = useChanged(
+    `${p.sha256} ${p.state}`,
+    () => setMessage(waiting ? CHANGED2 : ELSEWHERE)
+  );
   const effects = p.effects ?? [];
   const files = orderFiles(p.files);
   const editable = files.filter((f) => f.text !== void 0);
@@ -561,6 +786,7 @@ function ProposalDetail({
   async function apply() {
     setMessage("");
     try {
+      ownChange(true);
       const { result } = await ctx.api.write("config.applyProposal", {
         id: p.id,
         confirm: p.sha256
@@ -570,11 +796,10 @@ function ProposalDetail({
         restart.length ? `Applied. Restart Plexus to use the new ${restart.join(", ")}.` : "Applied."
       );
     } catch (err) {
+      ownChange(false);
       const paths = isConflict(err) ? err.details.paths : void 0;
       if (paths?.length) {
-        setMessage(
-          `${paths.join(", ")} changed since this was proposed. Reject it, so the agent proposes it again.`
-        );
+        setMessage(conflictMessage({ paths }).text);
       } else if (isConflict(err)) {
         await onReload();
         setMessage(CHANGED2);
@@ -583,9 +808,11 @@ function ProposalDetail({
   }
   async function reject(note) {
     try {
+      ownChange(true);
       await ctx.api.write("config.rejectProposal", { id: p.id, note });
       onDone("Sent back with your note.");
     } catch (err) {
+      ownChange(false);
       setMessage(failure(err));
     }
   }
@@ -604,11 +831,12 @@ function ProposalDetail({
           text
         });
         confirm = result.sha256;
-        ownChange();
+        ownChange(true);
       }
       setDrafts(null);
       await onReload();
     } catch (err) {
+      ownChange(false);
       setMessage(failure(err));
       if (confirm !== drafts.sha256) {
         setDrafts({ ...drafts, sha256: confirm });
@@ -616,10 +844,12 @@ function ProposalDetail({
       }
     }
   }
+  const long = p.files.reduce((n, f) => n + f.diff.length, 0) > LONG_CONTENT2;
+  if (win && waiting && long) return /* @__PURE__ */ jsx5(TooLong, { kind: "proposal", id: p.id });
   return /* @__PURE__ */ jsxs5(Fragment4, { children: [
     /* @__PURE__ */ jsxs5("div", { className: "pa-body", "data-proposal": p.id, children: [
       /* @__PURE__ */ jsx5("h1", { children: proposalTitle(p) }),
-      /* @__PURE__ */ jsx5(Why, { job: p.job, ctx, children: p.reason }),
+      waiting ? /* @__PURE__ */ jsx5(Why, { job: p.job, ctx, children: p.reason }) : /* @__PURE__ */ jsx5(Decision, { proposal: p }),
       message && /* @__PURE__ */ jsx5("p", { className: "pa-error", role: "alert", children: message }),
       effects.filter((e) => e.loosens).map((e) => /* @__PURE__ */ jsxs5(Warning, { children: [
         /* @__PURE__ */ jsx5("strong", { children: "Less safe:" }),
@@ -658,51 +888,95 @@ function ProposalDetail({
           /* @__PURE__ */ jsxs5("div", { children: [
             /* @__PURE__ */ jsx5("dt", { children: "Proposed" }),
             /* @__PURE__ */ jsxs5("dd", { children: [
-              clockText2(p.created),
+              clockText3(p.created),
               " as ",
               /* @__PURE__ */ jsx5("code", { children: p.name })
             ] })
+          ] }),
+          p.commit && /* @__PURE__ */ jsxs5("div", { children: [
+            /* @__PURE__ */ jsx5("dt", { children: "Commit" }),
+            /* @__PURE__ */ jsx5("dd", { children: /* @__PURE__ */ jsx5("code", { children: p.commit }) })
           ] }),
           /* @__PURE__ */ jsxs5("div", { children: [
             /* @__PURE__ */ jsx5("dt", { children: "SHA-256" }),
             /* @__PURE__ */ jsx5("dd", { children: /* @__PURE__ */ jsx5("code", { title: p.sha256, children: shortHash2(p.sha256) }) })
           ] })
-        ] })
+        ] }),
+        /* @__PURE__ */ jsx5(
+          History,
+          {
+            ctx,
+            kind: "proposal",
+            id: p.id,
+            job: p.job,
+            state: p.state
+          }
+        )
       ] })
     ] }),
     /* @__PURE__ */ jsx5(
       Bar,
       {
-        approve: "Approve this change",
         version: p.sha256,
-        ready: true,
-        editing: drafts !== null,
-        saveLabel: "Save",
-        onEdit: editable.length > 0 ? () => {
+        primary: waiting ? { label: "Approve this change", ready: true, run: apply } : void 0,
+        onEdit: waiting && !win && editable.length > 0 ? () => {
           setMessage("");
           setDrafts({ sha256: p.sha256, texts: {} });
         } : void 0,
-        onApprove: apply,
-        onReject: reject,
-        onSave: save,
-        onCancelEdit: () => {
-          setMessage("");
-          setDrafts(null);
-        }
+        choice: waiting ? { ...REJECT, run: reject } : void 0,
+        edit: drafts ? {
+          save: "Save",
+          run: save,
+          cancel: () => {
+            setMessage("");
+            setDrafts(null);
+          }
+        } : void 0,
+        children: win && /* @__PURE__ */ jsx5(OpenInDashboard, { item: `proposal:${p.id}` })
       }
     )
   ] });
 }
+function Decision({ proposal: p }) {
+  const d = p.decision;
+  const [show, revert] = p.commit ? gitCommands(p.commit) : [];
+  const state = p.state === "applied" ? "Applied" : "Rejected";
+  return /* @__PURE__ */ jsxs5(Fragment4, { children: [
+    /* @__PURE__ */ jsxs5("p", { "data-decision": "", children: [
+      d?.by === "policy" ? "Applied automatically" : `${state} by you`,
+      d && `, ${clockText3(d.at)}`
+    ] }),
+    d?.note && /* @__PURE__ */ jsxs5("p", { children: [
+      "Note: ",
+      d.note
+    ] }),
+    d?.by === "policy" && show && /* @__PURE__ */ jsxs5("p", { className: "pa-muted", children: [
+      "In the config folder, ",
+      /* @__PURE__ */ jsx5("code", { children: show }),
+      " shows it and",
+      " ",
+      /* @__PURE__ */ jsx5("code", { children: revert }),
+      " undoes it."
+    ] })
+  ] });
+}
 var CHANGE = { add: "New", modify: "Changed", delete: "Deleted" };
 function File({ file: f, open }) {
-  const asText = f.change === "add" && isMarkdown(f.path) && f.text;
+  const whole = f.change === "add" && isMarkdown(f.path) ? f.text : void 0;
   return /* @__PURE__ */ jsxs5("details", { className: "pa-file", "data-file": f.path, open, children: [
     /* @__PURE__ */ jsxs5("summary", { children: [
       CHANGE[f.change],
       ": ",
       fileKind(f.path)
     ] }),
-    asText ? /* @__PURE__ */ jsx5("div", { className: "pa-content", children: /* @__PURE__ */ jsx5(Markdown, { text: asText.replace(/^---\n[\s\S]*?\n---\n/, "") }) }) : /* @__PURE__ */ jsx5(Diff, { text: f.diff })
+    whole !== void 0 ? /* @__PURE__ */ jsx5(NewText, { text: whole }) : /* @__PURE__ */ jsx5(Diff, { text: f.diff })
+  ] });
+}
+function NewText({ text }) {
+  const { front, body } = splitFrontMatter(text);
+  return /* @__PURE__ */ jsxs5("div", { className: "pa-content", "data-proposed": "", children: [
+    front !== null && /* @__PURE__ */ jsx5("pre", { "data-front": "", children: front }),
+    /* @__PURE__ */ jsx5(Markdown, { text: body })
   ] });
 }
 function Diff({ text }) {
@@ -747,9 +1021,12 @@ async function readItem(ctx, key) {
   try {
     if (key.startsWith("action:")) {
       const a = (await ctx.api.read("outbox.show", { id })).result;
-      return a.state === "submitted" ? asAction(a) : null;
+      return asAction(a);
     }
-    const reply = await ctx.api.read("config.listProposals", { id });
+    const reply = await ctx.api.read("config.listProposals", {
+      id,
+      state: ["proposed", "applied", "rejected"]
+    });
     const p = reply.result.items[0];
     return p ? asProposal(p) : null;
   } catch (err) {
@@ -758,7 +1035,7 @@ async function readItem(ctx, key) {
   }
 }
 function Approvals(props) {
-  const { ctx, initial, handle } = props;
+  const { ctx, initial, window: win, handle } = props;
   const [queue, setQueue] = useState6(null);
   const [selected, setSelected] = useState6(initial);
   const [item, setItem] = useState6();
@@ -787,7 +1064,7 @@ function Approvals(props) {
         if (next && next.key !== key) {
           wanted.current = next.key;
           setSelected(next.key);
-          ctx.replaceHash(`#/approvals/${next.key}`);
+          ctx.replaceHash(`#/approvals/${next.key}${win ? "?window=1" : ""}`);
         }
         setItem(
           (old) => old && JSON.stringify(old) === JSON.stringify(next) ? old : next
@@ -796,7 +1073,7 @@ function Approvals(props) {
         if (wanted.current === key) setError(failure(err));
       }
     },
-    [ctx]
+    [ctx, win]
   );
   const select = useCallback(
     (key) => {
@@ -808,22 +1085,29 @@ function Approvals(props) {
     [ctx]
   );
   useEffect5(() => {
+    if (win) return;
     void loadQueue().then((items) => {
       if (items?.length && !wanted.current) select(items[0].key);
     });
-  }, [loadQueue, select]);
+  }, [loadQueue, select, win]);
   useEffect5(() => {
     if (selected) void loadItem(selected);
   }, [selected, loadItem]);
   useEffect5(() => {
     handle.refetch = () => {
-      void loadQueue().then((items) => {
-        if (items?.length && !wanted.current) select(items[0].key);
-      });
+      if (!win) {
+        void loadQueue().then((items) => {
+          if (items?.length && !wanted.current) select(items[0].key);
+        });
+      }
       if (wanted.current) void loadItem(wanted.current);
     };
-  }, [handle, loadQueue, loadItem, select]);
+  }, [handle, loadQueue, loadItem, select, win]);
   async function done(text) {
+    if (win) {
+      globalThis.close();
+      return;
+    }
     setMessage(text);
     const at = order.current.indexOf(selected);
     const rest = order.current.filter((k) => k !== selected);
@@ -832,8 +1116,8 @@ function Approvals(props) {
   }
   const reload = () => loadItem(selected);
   const count = queue?.length ?? 0;
-  return /* @__PURE__ */ jsxs6("div", { className: "pa", "data-approvals": "", children: [
-    /* @__PURE__ */ jsxs6("nav", { className: "pa-queue", "aria-label": "Waiting for you", children: [
+  return /* @__PURE__ */ jsxs6("div", { className: win ? "pa pa-window" : "pa", "data-approvals": "", children: [
+    !win && /* @__PURE__ */ jsxs6("nav", { className: "pa-queue", "aria-label": "Waiting for you", children: [
       /* @__PURE__ */ jsx6("h2", { children: queue === null ? "Loading\u2026" : `${count} waiting` }),
       /* @__PURE__ */ jsx6("ul", { children: (queue ?? []).map((i) => /* @__PURE__ */ jsx6("li", { children: /* @__PURE__ */ jsxs6(
         "button",
@@ -866,42 +1150,52 @@ function Approvals(props) {
           /* @__PURE__ */ jsx6("a", { href: "#/outbox", children: "Outbox history" })
         ] })
       ] }),
-      selected && item === null && /* @__PURE__ */ jsxs6("div", { className: "pa-body", "data-decided": "", children: [
-        /* @__PURE__ */ jsx6("h1", { children: "This is no longer waiting for you" }),
+      selected && item === null && /* @__PURE__ */ jsxs6("div", { className: "pa-body", children: [
+        /* @__PURE__ */ jsx6("h1", { children: "Not found" }),
         /* @__PURE__ */ jsxs6("p", { children: [
-          "It was decided or withdrawn.",
+          "It does not exist, or its record was cleaned up.",
           " ",
-          /* @__PURE__ */ jsx6("a", { href: `#/${selected.replace(":", "/")}`, children: "Open its record" })
+          /* @__PURE__ */ jsx6("a", { href: "#/outbox", children: "Outbox history" })
         ] })
       ] }),
-      item?.kind === "action" && /* @__PURE__ */ jsx6(
+      item?.kind === "action" && /* @__PURE__ */ jsx6(Drawn, { children: /* @__PURE__ */ jsx6(
         ActionDetail,
         {
           item: item.value,
           ctx,
           onDone: (text) => void done(text),
-          onReload: reload
-        },
-        item.key
-      ),
-      item?.kind === "proposal" && /* @__PURE__ */ jsx6(
+          onReload: reload,
+          window: win
+        }
+      ) }, item.key),
+      item?.kind === "proposal" && /* @__PURE__ */ jsx6(Drawn, { children: /* @__PURE__ */ jsx6(
         ProposalDetail,
         {
           item: item.value,
           ctx,
           onDone: (text) => void done(text),
-          onReload: reload
-        },
-        item.key
-      )
+          onReload: reload,
+          window: win
+        }
+      ) }, item.key)
     ] })
   ] });
 }
-function mount(el, param, ctx) {
+function mount(el, param, ctx, options) {
   const handle = { refetch: () => {
   } };
   const root = createRoot(el);
-  root.render(/* @__PURE__ */ jsx6(Approvals, { ctx, initial: param, handle }));
+  root.render(
+    /* @__PURE__ */ jsx6(
+      Approvals,
+      {
+        ctx,
+        initial: param,
+        window: options.window,
+        handle
+      }
+    )
+  );
   return {
     refetch: () => handle.refetch(),
     unmount: () => root.unmount()

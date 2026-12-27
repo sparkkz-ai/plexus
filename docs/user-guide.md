@@ -39,7 +39,7 @@ If you keep everything under one parent folder, for example `~/plexus/data`, the
 
 - **Board**: what waits for you at the top, then your jobs, with the header controls described below.
 - **Inbox**: raw items brought in by integrations, waiting for you or the orchestrator.
-- **Outbox history** (`#/outbox`, linked from the board's For your attention bar, or `g o`): actions agents submitted, waiting for your approval, sent and closed. A draft an agent has not submitted is not listed; the server discards it when the drafting session ends, or after `outbox.draft_ttl_hours` (24 by default) once the session is no longer live, and it then appears under Closed. An action opens as a popup over the page you were on, with its text shown as wrapped Markdown; for a Jira action the text is the comment or description as Jira will show it, under the action, the linked issue and the fields it changes. **Exact** shows the unrendered stored content. Approving, rejecting or discarding closes the popup.
+- **Outbox history** (`#/outbox`, linked from the board's For your attention bar, or `g o`): actions agents submitted, waiting for your approval, sent and closed. A draft an agent has not submitted is not listed; the server discards it when the drafting session ends, or after `outbox.draft_ttl_hours` (24 by default) once the session is no longer live, and it then appears under Closed. An action opens on the approval screen, with its text shown as wrapped Markdown; for a Jira action the text is the comment or description as Jira will show it, under the action, the linked issue and the fields it changes. **Details** shows the unrendered stored content.
 - **Sessions**: every agent session and who holds the orchestrator role.
 - **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Config files, Proposals and Appearance tabs.
 
@@ -242,7 +242,7 @@ plexus outbox list
 plexus outbox show <id>
 ```
 
-**The approval screen** (`#/approvals`, opened by **Review** wherever something waits for you) lists everything waiting, outward actions and config changes together, the oldest first. For each one:
+**The approval screen** (`#/approvals`, opened by **Review** wherever something waits for you) lists everything waiting, outward actions and config changes together, the oldest first. An item you have already decided opens on the same screen, with what happened to it, and so does a Review from the tray, in a small window of its own. For each one:
 
 - The heading says what will happen and where; under it are the job it is for and the agent's reason.
 - An action shows the text that will be sent. A config change says what it does in plain words, marks anything that lets agents do more without asking you as **Less safe**, and has the changed lines folded below.

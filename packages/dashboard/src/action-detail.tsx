@@ -9,12 +9,15 @@ import {
   LONG_CONTENT,
   modeText,
   shortHash,
+  stricter,
   targetRows,
   verifyAction,
 } from "../../plexus/src/dashboard/shell/assets/approval-data.js";
+import { shortId } from "../../plexus/src/dashboard/shell/assets/dom.js";
+import { indicator } from "../../plexus/src/dashboard/shell/assets/outbox.js";
 import { clockText } from "../../plexus/src/dashboard/shell/assets/time.js";
-import { Bar } from "./bar.tsx";
-import { Why } from "./frame.tsx";
+import { Bar, REJECT } from "./bar.tsx";
+import { ELSEWHERE, History, OpenInDashboard, TooLong, Why } from "./frame.tsx";
 import {
   Field,
   failure,
@@ -48,18 +51,39 @@ export function actionTitle(a: Action): string {
 
 const CHANGED = "The content changed after you opened it. Review it again.";
 
+/** Editing one of these puts it in the queue again. */
+const EDITABLE = new Set(["submitted", "draft", "rejected"]);
+const DISCARDABLE = new Set(["draft", "failed", "rejected"]);
+const DISCARD = {
+  label: "Discard…",
+  question: "Why? (optional)",
+  confirm: "Discard",
+};
+
+/** What an approved action came to. */
+const outcome = (a: Action | undefined) =>
+  a?.state === "failed"
+    ? `Approved, but not sent: ${a.error?.reason ?? "it failed"}. It is in the outbox history.`
+    : a?.state === "sending"
+      ? "Approved. Sending now."
+      : "Sent.";
+
 type Checked = { ok: boolean; hash: string };
 type Extra = {
   mode: string | null;
-  schema: { properties?: Record<string, unknown> } | null;
+  schema: Schema;
 };
+type Schema = { properties?: Record<string, { type?: string }> } | null;
+type Mode = "ask" | "auto";
 
 export function ActionDetail({
   item: a,
   ctx,
   onDone,
   onReload,
+  window: win,
 }: DetailProps<Action>) {
+  const waiting = a.state === "submitted";
   const [check, setCheck] = useState<Checked | null>(null);
   const [extra, setExtra] = useState<Extra>({ mode: null, schema: null });
   const [all, setAll] = useState(false);
@@ -100,33 +124,66 @@ export function ActionDetail({
     };
   }, [a, ctx]);
 
-  const ownChange = useChanged(a.content_sha256, () => setMessage(CHANGED));
+  const ownChange = useChanged(`${a.content_sha256} ${a.state}`, () =>
+    setMessage(waiting ? CHANGED : ELSEWHERE),
+  );
   const text = exactText(a.content);
   const partial = text.length > LONG_CONTENT && !all;
   const title = actionTitle(a);
   const sendsAtOnce = extra.mode === "auto";
 
-  async function approve() {
+  /** Approves, or retries, exactly the content the page has checked. */
+  async function send(command: "outbox.approve" | "outbox.retry") {
     setMessage("");
     try {
-      await ctx.api.write("outbox.approve", {
+      ownChange(true);
+      const { result } = await ctx.api.write(command, {
         id: a.id,
         content_sha256: check?.hash,
       });
-      onDone("Sent.");
+      if (command === "outbox.approve") onDone(outcome(result));
+      else await onReload();
     } catch (err) {
-      if (isConflict(err)) {
-        await onReload();
-        setMessage(CHANGED);
-      } else setMessage(failure(err));
+      ownChange(false);
+      await onReload();
+      const changed = isConflict(err) && "current" in (err.details ?? {});
+      setMessage(changed ? CHANGED : failure(err));
+    }
+  }
+
+  async function submit() {
+    setMessage("");
+    try {
+      ownChange(true);
+      await ctx.api.write("outbox.submit", { id: a.id });
+      await onReload();
+    } catch (err) {
+      ownChange(false);
+      setMessage(failure(err));
+    }
+  }
+
+  async function discard(reason: string) {
+    try {
+      ownChange(true);
+      await ctx.api.write("outbox.discard", {
+        id: a.id,
+        ...(reason ? { reason } : {}),
+      });
+      onDone("Discarded.");
+    } catch (err) {
+      ownChange(false);
+      setMessage(failure(err));
     }
   }
 
   async function reject(note: string) {
     try {
+      ownChange(true);
       await ctx.api.write("outbox.reject", { id: a.id, note });
       onDone("Sent back with your note.");
     } catch (err) {
+      ownChange(false);
       setMessage(failure(err));
     }
   }
@@ -136,7 +193,7 @@ export function ActionDetail({
     setMessage("");
     let next: Pick<Action, "content" | "target">;
     try {
-      next = fromDraft(a, draft);
+      next = fromDraft(a, draft, extra.schema);
     } catch (err) {
       setMessage(`Could not save: ${(err as Error).message}`);
       return;
@@ -148,19 +205,20 @@ export function ActionDetail({
         expect_rev: draft.rev,
       });
       // An edited action is a draft again, so it goes back in the queue.
-      ownChange();
+      ownChange(true);
       setDraft(null);
       try {
         await ctx.api.write("outbox.submit", { id: a.id });
       } catch (err) {
-        onDone(
-          `Saved as a draft, but not submitted: ${failure(err)} It is in the outbox history.`,
-        );
+        ownChange(false);
+        await onReload();
+        setMessage(`Saved as a draft, but not submitted: ${failure(err)}`);
         return;
       }
       if (sendsAtOnce) onDone("Saved and sent.");
       else await onReload();
     } catch (err) {
+      ownChange(false);
       setMessage(
         isConflict(err)
           ? "This changed while you were editing. Copy your text, then cancel and open it again."
@@ -169,6 +227,32 @@ export function ActionDetail({
     }
   }
 
+  function main() {
+    const ready = check?.ok === true && !partial;
+    if (waiting) {
+      return {
+        label: "Approve and send",
+        ready,
+        run: () => send("outbox.approve"),
+      };
+    }
+    if (win) return undefined;
+    if (a.state === "failed") {
+      return { label: "Retry", ready, run: () => send("outbox.retry") };
+    }
+    if (a.state === "draft") {
+      return {
+        label: sendsAtOnce ? "Submit and send" : "Submit",
+        ready,
+        run: submit,
+      };
+    }
+    return undefined;
+  }
+
+  if (win && waiting && text.length > LONG_CONTENT) {
+    return <TooLong kind="action" id={a.id} />;
+  }
   return (
     <>
       <div className="pa-body" data-approval={a.id} data-action-state={a.state}>
@@ -186,7 +270,8 @@ export function ActionDetail({
             {message}
           </p>
         )}
-        {check && !check.ok && (
+        <Outcome action={a} />
+        {check && !check.ok && (waiting || a.state === "failed") && (
           <Warning>
             The content could not be verified, so it cannot be sent. Reload the
             page.
@@ -236,6 +321,18 @@ export function ActionDetail({
                   "; the orchestrator may also approve it from your words in chat"}
               </dd>
             </div>
+            {waiting &&
+              extra.mode &&
+              a.policy &&
+              stricter(extra.mode as Mode, a.policy as Mode) !== a.policy && (
+                <div>
+                  <dt>Policy now</dt>
+                  <dd>
+                    Changed since this was submitted:{" "}
+                    {modeText(extra.mode as Mode)}
+                  </dd>
+                </div>
+              )}
             {(a.auto_skipped ?? []).map((r) => (
               <div key={`${r.rule}${r.reason}`}>
                 <dt>Not automatic</dt>
@@ -255,7 +352,11 @@ export function ActionDetail({
                   {shortHash(a.content_sha256)}
                 </code>{" "}
                 <span data-hash-status="">
-                  {check?.ok ? "matches the content shown" : "not verified"}
+                  {check === null
+                    ? "checking"
+                    : check.ok
+                      ? "matches the content shown"
+                      : "could not be verified"}
                 </span>
               </dd>
             </div>
@@ -264,29 +365,114 @@ export function ActionDetail({
           <pre className="pa-exact" data-exact="">
             {partial ? text.slice(0, LONG_CONTENT) : text}
           </pre>
+          <History
+            ctx={ctx}
+            kind="action"
+            id={a.id}
+            job={a.job}
+            state={a.state}
+          />
         </details>
       </div>
       <Bar
-        approve="Approve and send"
         version={a.content_sha256}
-        ready={check?.ok === true && !partial}
-        editing={draft !== null}
-        saveLabel={sendsAtOnce ? "Save and send" : "Save"}
-        onEdit={() => {
-          setMessage("");
-          setDraft(toDraft(a));
-        }}
-        onApprove={approve}
-        onReject={reject}
-        onSave={save}
-        onCancelEdit={() => {
-          setMessage("");
-          setDraft(null);
-        }}
-      />
+        primary={main()}
+        onEdit={
+          !win && EDITABLE.has(a.state)
+            ? () => {
+                setMessage("");
+                setDraft(toDraft(a, extra.schema));
+              }
+            : undefined
+        }
+        choice={
+          waiting
+            ? { ...REJECT, run: reject }
+            : !win && DISCARDABLE.has(a.state)
+              ? { ...DISCARD, run: discard }
+              : undefined
+        }
+        edit={
+          draft
+            ? {
+                save: sendsAtOnce
+                  ? "Save and send"
+                  : waiting
+                    ? "Save"
+                    : "Save and submit",
+                run: save,
+                cancel: () => {
+                  setMessage("");
+                  setDraft(null);
+                },
+              }
+            : undefined
+        }
+      >
+        {win && <OpenInDashboard item={`action:${a.id}`} />}
+      </Bar>
     </>
   );
 }
+
+/** What has become of an action that no longer waits. */
+function Outcome({ action: a }: { action: Action }) {
+  const state = indicator(a);
+  const by = a.approval;
+  if (a.state === "submitted") return null;
+  return (
+    <>
+      <p data-indicator="">
+        {state ?? STATES[a.state] ?? a.state}
+        {a.error?.reason === "outcome unknown" && a.preview?.url && (
+          <>
+            {" · "}
+            <SafeLink url={a.preview.url} />
+          </>
+        )}
+        {a.result?.url && (
+          <>
+            {" · "}
+            <SafeLink url={a.result.url} text="Open result" />
+          </>
+        )}
+      </p>
+      {a.state === "failed" && (
+        <p className="pa-muted">
+          Retry it as it is, or discard it and ask the agent for a new draft.
+        </p>
+      )}
+      {by && by.via !== "auto" && (
+        <div data-approval-record="">
+          {by.via === "chat" ? (
+            <>
+              <p>
+                Approved via chat. Words relayed by session{" "}
+                {shortId(by.session ?? "")}:
+              </p>
+              <blockquote>{by.words}</blockquote>
+              <p className="pa-muted">
+                These words were reported by an agent; Plexus did not see you
+                type them.
+              </p>
+            </>
+          ) : (
+            <p>
+              Approved by you, {by.via}, {clockText(by.at)}
+            </p>
+          )}
+          {by.note && <p>Note: {by.note}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+const STATES: Record<string, string> = {
+  draft: "A draft, not submitted yet",
+  sent: "Sent",
+  discarded: "Discarded",
+};
 
 function Content(props: { action: Action; partial: boolean; text: string }) {
   const { action: a, partial, text } = props;
@@ -326,7 +512,7 @@ const field = (key: string, label: string, v: unknown): DraftField => ({
   json: typeof v !== "string",
 });
 
-function toDraft(a: Action): Draft {
+function toDraft(a: Action, schema: Schema): Draft {
   const all = (v: Record<string, unknown>) =>
     Object.entries(v).map(([k, value]) => field(k, k, value));
   return {
@@ -334,17 +520,39 @@ function toDraft(a: Action): Draft {
     content: isFields(a.content)
       ? all(a.content)
       : [field("", "Text", a.content)],
-    target: all(a.target),
+    // Optional fields the agent left out can be filled in.
+    target: targetKeys(a, schema).map((k) => field(k, k, a.target[k] ?? "")),
   };
 }
 
-function fromDraft(a: Action, d: Draft): Pick<Action, "content" | "target"> {
+const targetKeys = (a: Action, schema: Schema) => [
+  ...new Set([
+    ...Object.keys(schema?.properties ?? {}),
+    ...Object.keys(a.target),
+  ]),
+];
+
+function fromDraft(
+  a: Action,
+  d: Draft,
+  schema: Schema,
+): Pick<Action, "content" | "target"> {
   const value = (f: DraftField) => (f.json ? JSON.parse(f.text) : f.text);
   const all = (fields: DraftField[]) =>
     Object.fromEntries(fields.map((f) => [f.key, value(f)]));
   return {
     content: isFields(a.content) ? all(d.content) : value(d.content[0]),
-    target: all(d.target),
+    target: Object.fromEntries(
+      d.target
+        .filter((f) => f.text !== "" || Object.hasOwn(a.target, f.key))
+        .map((f) => {
+          const type = schema?.properties?.[f.key]?.type;
+          const added = !Object.hasOwn(a.target, f.key);
+          const json =
+            f.json || (added && type !== undefined && type !== "string");
+          return [f.key, value({ ...f, json })];
+        }),
+    ),
   };
 }
 

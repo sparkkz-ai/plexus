@@ -177,7 +177,10 @@ test("plan:TR-4a-11 a Review button opens the approval window; no button approve
   );
   n.events.action({}, 0);
   await until(() => fake.windows.length === 1);
-  assert.equal(fake.windows[0].urls[0], `${ORIGIN}/#/action/act_1?window=1`);
+  assert.equal(
+    fake.windows[0].urls[0],
+    `${ORIGIN}/#/approvals/action:act_1?window=1`,
+  );
 });
 
 test("plan:TR-4a-12 the crash notice's Start and Open log buttons run the menu's actions", async () => {

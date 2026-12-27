@@ -147,7 +147,9 @@ async function open(t, options = {}) {
         }),
         "config.listProposals": async (/** @type {any} */ i) => ({
           items: [...proposals.values()].filter(
-            (p) => p.state === "proposed" && (!i.id || p.id === i.id),
+            (p) =>
+              (i.state ?? ["proposed"]).includes(p.state) &&
+              (!i.id || p.id === i.id),
           ),
           next_cursor: null,
         }),
@@ -368,22 +370,34 @@ test(
 );
 
 test(
-  "ux:UX-approvals-06 an empty queue says so, and a decided item links to its record",
+  "ux:UX-approvals-06 an empty queue says so, a decided config change shows its record, and an unknown one says Not found",
   OPTS,
   async (t) => {
     const o = await open(t);
     if (!o) return;
     const { page, actions, proposals } = o;
     for (const a of actions.values()) a.state = "sent";
-    proposals.clear();
+    Object.assign(proposals.get(id("0C")), {
+      state: "applied",
+      commit: "4f2a9c1",
+      decision: {
+        by: "policy",
+        via: "auto",
+        at: "2027-03-03T10:30:00.000Z",
+        note: null,
+      },
+    });
     await o.show("approvals");
     await o.heading("Nothing is waiting for you");
-    await o.show(`approvals/action:${id("0A")}`);
-    await o.heading("This is no longer waiting for you");
-    assert.equal(
-      await page.locator("[data-decided] a").getAttribute("href"),
-      `#/action/${id("0A")}`,
-    );
+    await o.show(`approvals/proposal:${id("0C")}`);
+    await o.heading("You approve every comment unchanged");
+    await page
+      .locator("[data-decision]", { hasText: "automatically" })
+      .waitFor();
+    await page.getByText("git revert 4f2a9c1").waitFor();
+    assert.equal(await page.locator("[data-actions]").count(), 0);
+    await o.show(`approvals/action:${id("ZZ")}`);
+    await o.heading("Not found");
   },
 );
 
@@ -465,5 +479,20 @@ test(
         assert.deepEqual(found, [], `${theme} ${name}`);
       }
     }
+  },
+);
+
+test(
+  "ux:UX-approvals-09 an item that cannot be drawn says so and has no Approve, and the others still open",
+  OPTS,
+  async (t) => {
+    const o = await open(t);
+    if (!o) return;
+    o.actions.get(id("0A")).target = null;
+    await o.show(`approvals/action:${id("0A")}`);
+    await o.heading("This item could not be shown");
+    assert.equal(await o.page.locator("[data-actions]").count(), 0);
+    await o.show(`approvals/action:${id("0B")}`);
+    await o.button("Approve and send").waitFor();
   },
 );

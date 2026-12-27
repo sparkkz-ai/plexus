@@ -331,23 +331,23 @@ export function createWindows(d) {
       show(
         `approval:${id}`,
         "approval",
-        `/#/action/${encodeURIComponent(id)}?window=1`,
+        `/#/approvals/action:${encodeURIComponent(id)}?window=1`,
       ),
     /**
      * The proposal window of one proposal (section 5), or, while the app
-     * window is open, the proposal as a popup in it.
+     * window is open, the proposal in it.
      * @param {string} id
      */
     proposal: (id) => {
       const app = open.get("app");
       if (app && !app.isDestroyed() && d.tray.origin()) {
         open.get(`proposal:${id}`)?.close();
-        return navigateApp(`/#/proposal/${encodeURIComponent(id)}`);
+        return navigateApp(`/#/approvals/proposal:${encodeURIComponent(id)}`);
       }
       return show(
         `proposal:${id}`,
         "proposal",
-        `/#/proposal/${encodeURIComponent(id)}?window=1`,
+        `/#/approvals/proposal:${encodeURIComponent(id)}?window=1`,
       );
     },
     closeAll() {

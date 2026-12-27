@@ -15,8 +15,6 @@ const AUTO_TEXT =
   "Agents will add or change skills, role fragments, overlays, job types and ordinary settings without asking you. Send policy, plugins, packages, retention and dashboard colours always need your approval. Each change is a commit in the config folder that you can review and revert.";
 const EMPTY =
   "No config proposals waiting. Agents propose changes to your configuration here.";
-const YAML_NOTE =
-  "Send policy, plugins, packages, approval or retention settings.";
 
 const SKILL_FILE = {
   path: "custom/skills/release-notes/SKILL.md",
@@ -232,7 +230,6 @@ async function open(t, fake, extra = {}) {
 }
 
 /** A modal opened over the proposal popup (the popup is a dialog too). */
-const MODAL = '.px-dialog[role="dialog"]:not([data-testid="popup"])';
 
 /** @param {import("@playwright/test").Locator} el */
 async function text(el) {
@@ -297,56 +294,41 @@ test("ux:UX-proposals-02 choosing auto in the proposals.custom select confirms b
   await page.locator(".px-warn-text", { hasText: AUTO_TEXT }).waitFor();
 });
 
-test("ux:UX-proposals-03 plexus.yaml is the first file block, marked protected with its text; diffs are text with + and - markers", {
+test("ux:UX-proposals-03 plexus.yaml is the first file, a protected change says so, and diffs are text with + and - markers", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const fake = proposalServer();
   const ux = await open(t, fake);
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/proposal/${fake.f.prot.id}`);
+  await page.goto(`${baseUrl}/#/approvals/proposal:${fake.f.prot.id}`);
   const view = page.locator(`[data-proposal="${fake.f.prot.id}"]`);
   const blocks = view.locator("[data-file]");
   await blocks.first().waitFor();
-  // The view opens on Rendered (UX-proposals-12); the diffs are under Changes.
-  await view.getByRole("tab", { name: "Changes" }).click();
-  await view.locator("[data-diff-line]").first().waitFor();
   assert.deepEqual(
     await blocks.evaluateAll((els) =>
       els.map((e) => e.getAttribute("data-file")),
     ),
     ["plexus.yaml", SKILL_FILE.path],
   );
-  const yaml = blocks.first();
-  assert.match(await text(yaml), /modify · protected/);
-  assert.ok((await text(yaml)).includes(YAML_NOTE));
-  const lines = await yaml
-    .locator("[data-diff-line]")
-    .evaluateAll((els) => els.map((e) => e.textContent));
-  assert.ok(
-    lines.some((l) => /14\s*-\s*mode: ask/.test(l ?? "")),
-    String(lines),
-  );
-  assert.ok(
-    lines.some((l) => /14\s*\+\s*mode: auto/.test(l ?? "")),
-    String(lines),
-  );
+  for (const more of await view.locator("summary").all()) await more.click();
+  assert.match(await text(blocks.first()), /-\s*mode: ask/);
+  assert.match(await text(blocks.first()), /\+\s*mode: auto/);
 
   // A diff line is text, never markup.
   const skill = blocks.nth(1);
-  assert.match(await text(skill), /add/);
+  assert.match(await text(skill), /New/);
   assert.ok((await text(skill)).includes("<b>bold</b>"));
   assert.equal(await skill.locator("b, script").count(), 0);
   assert.equal(
     await page.evaluate(() => /** @type {any} */ (window).pxInjected),
     undefined,
   );
-
   assert.match(await text(view), /Always needs your approval/);
-  assert.match(await text(view), /proposed by session/);
+  assert.match(await text(view), /proposed · session/);
 });
 
-test("ux:UX-proposals-04 Apply on a custom proposal sends the fetched sha256; on a protected one a confirm lists the protected files first", {
+test("ux:UX-proposals-04 approving sends the fetched sha256, and the next waiting item follows", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const fake = proposalServer();
@@ -354,35 +336,16 @@ test("ux:UX-proposals-04 Apply on a custom proposal sends the fetched sha256; on
   if (!ux) return;
   const { page, baseUrl } = ux;
   const calls = fake.calls["config.applyProposal"];
-
-  await page.goto(`${baseUrl}/#/proposal/${fake.f.skill.id}`);
-  const view = page.locator(`[data-proposal="${fake.f.skill.id}"]`);
-  await view.getByRole("button", { name: "Apply" }).click();
+  await page.goto(`${baseUrl}/#/approvals/proposal:${fake.f.skill.id}`);
+  await page.getByRole("button", { name: "Approve this change" }).click();
   await waitFor(() => calls.length === 1, "config.applyProposal");
   assert.deepEqual(calls[0], {
     id: fake.f.skill.id,
     confirm: fake.f.skill.sha256,
   });
-  // A decision closes the popup and returns to the Board behind it.
-  await page
-    .getByTestId("popup")
-    .waitFor({ state: "detached", timeout: 10000 });
-  assert.equal(await page.evaluate(() => location.hash), "#/board");
-
-  await page.goto(`${baseUrl}/#/proposal/${fake.f.prot.id}`);
-  const prot = page.locator(`[data-proposal="${fake.f.prot.id}"]`);
-  await prot.getByRole("button", { name: "Apply" }).click();
-  const dialog = page.locator(MODAL);
-  await dialog.waitFor();
-  const body = await text(dialog);
-  assert.ok(body.includes("plexus.yaml"), body);
-  assert.ok(body.includes(YAML_NOTE), body);
-  assert.equal(calls.length, 1, "nothing is sent before the confirm");
-  await dialog.getByRole("button", { name: "Apply" }).click();
-  await waitFor(() => calls.length === 2, "second config.applyProposal");
-  assert.deepEqual(calls[1], {
-    id: fake.f.prot.id,
-    confirm: fake.f.prot.sha256,
+  await page.locator(".pa-status", { hasText: "Applied." }).waitFor();
+  await page.locator(`[data-proposal="${fake.f.skill.id}"]`).waitFor({
+    state: "detached",
   });
 });
 
@@ -397,15 +360,15 @@ test("ux:UX-proposals-05 a conflict with details.paths names the paths, says the
   const ux = await open(t, fake);
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/proposal/${fake.f.skill.id}`);
+  await page.goto(`${baseUrl}/#/approvals/proposal:${fake.f.skill.id}`);
   const view = page.locator(`[data-proposal="${fake.f.skill.id}"]`);
-  await view.getByRole("button", { name: "Apply" }).click();
+  await page.getByRole("button", { name: "Approve this change" }).click();
   await view
     .getByText(
       `These files changed since the proposal: ${SKILL_FILE.path}. The agent must propose again.`,
     )
     .waitFor();
-  const reject = view.getByRole("button", { name: "Reject…" });
+  const reject = page.getByRole("button", { name: "Reject…" });
   assert.equal(await reject.isEnabled(), true);
 });
 
@@ -416,17 +379,13 @@ test("ux:UX-proposals-06 Reject needs a note before config.rejectProposal", {
   const ux = await open(t, fake);
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/proposal/${fake.f.prot.id}`);
-  const view = page.locator(`[data-proposal="${fake.f.prot.id}"]`);
-  await view.getByRole("button", { name: "Reject…" }).click();
-  const dialog = page.locator(MODAL);
-  await dialog.waitFor();
-  const send = dialog.getByRole("button", { name: "Reject", exact: true });
-  assert.equal(await send.isDisabled(), true);
+  await page.goto(`${baseUrl}/#/approvals/proposal:${fake.f.prot.id}`);
+  await page.getByRole("button", { name: "Reject…" }).click();
+  const send = page.getByRole("button", { name: "Send back" });
+  await send.click();
+  await page.getByText("Write a short note").waitFor();
   assert.equal(fake.calls["config.rejectProposal"].length, 0);
-  await dialog
-    .getByLabel("Tell the proposing session why")
-    .fill("Keep github on ask");
+  await page.getByLabel("What should change?").fill("Keep github on ask");
   await send.click();
   await waitFor(
     () => fake.calls["config.rejectProposal"].length === 1,
@@ -436,12 +395,10 @@ test("ux:UX-proposals-06 Reject needs a note before config.rejectProposal", {
     id: fake.f.prot.id,
     note: "Keep github on ask",
   });
-  await page
-    .getByTestId("popup")
-    .waitFor({ state: "detached", timeout: 10000 });
+  await page.locator(".pa-status", { hasText: "Sent back" }).waitFor();
 });
 
-test("ux:UX-proposals-07 a proposal applied by policy is only in the Applied tab with AUTO and its commit; the view offers git show and git revert to copy", {
+test("ux:UX-proposals-07 a proposal applied by policy is only in the Applied tab with AUTO and its commit; its record names git show and git revert", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const fake = proposalServer();
@@ -466,29 +423,21 @@ test("ux:UX-proposals-07 a proposal applied by policy is only in the Applied tab
   const view = page.locator(`[data-proposal="${fake.f.auto.id}"]`);
   await view.getByText(`git show ${COMMIT}`).waitFor();
   await view.getByText(`git revert ${COMMIT}`).waitFor();
-  assert.equal(
-    (await view.getByRole("button", { name: "Copy" }).count()) >= 2,
-    true,
-  );
-  assert.equal(await view.getByRole("button", { name: "Apply" }).count(), 0);
-  assert.equal(await view.getByRole("button", { name: "Reject…" }).count(), 0);
-  assert.match(
-    await text(view),
-    /Applied by policy: custom proposals are set to auto/,
-  );
+  await view.getByText("Applied automatically").waitFor();
+  assert.equal(await page.locator("[data-actions]").count(), 0);
 });
 
-test("ux:UX-proposals-08 offline disables Apply and Reject; no key applies or rejects", {
+test("ux:UX-proposals-08 offline disables Approve and Reject; no key approves or rejects", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const fake = proposalServer();
   const ux = await open(t, fake);
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/proposal/${fake.f.skill.id}`);
+  await page.goto(`${baseUrl}/#/approvals/proposal:${fake.f.skill.id}`);
   const view = page.locator(`[data-proposal="${fake.f.skill.id}"]`);
-  const apply = view.getByRole("button", { name: "Apply" });
-  const reject = view.getByRole("button", { name: "Reject…" });
+  const apply = page.getByRole("button", { name: "Approve this change" });
+  const reject = page.getByRole("button", { name: "Reject…" });
   await apply.waitFor();
 
   await view.getByRole("heading", { level: 1 }).click();
@@ -497,7 +446,6 @@ test("ux:UX-proposals-08 offline disables Apply and Reject; no key applies or re
   }
   assert.equal(fake.calls["config.applyProposal"].length, 0);
   assert.equal(fake.calls["config.rejectProposal"].length, 0);
-  assert.equal(await page.locator(MODAL).count(), 0);
 
   await page.route("**/api/events", (route) =>
     route.abort("connectionrefused"),
@@ -547,10 +495,10 @@ test("ux:UX-proposals-09 with a contributed renderer for an action kind the prop
     }),
   );
   await page.goto("about:blank");
-  await page.goto(`${baseUrl}/#/proposal/${fake.f.prot.id}`);
+  await page.goto(`${baseUrl}/#/approvals/proposal:${fake.f.prot.id}`);
   const view = page.locator(`[data-proposal="${fake.f.prot.id}"]`);
   await view.locator("[data-file]").first().waitFor();
-  await view.getByRole("button", { name: "Apply" }).waitFor();
+  await page.getByRole("button", { name: "Approve this change" }).waitFor();
   assert.equal(await page.locator(".pkg-tile, .pkg-popup").count(), 0);
 });
 
@@ -580,19 +528,18 @@ test("plan:DB-9-1 a config.applyProposal command link previews the proposal and 
   });
 });
 
-test("plan:DB-9-2 an unknown proposal shows Not found with a link to the list", {
+test("plan:DB-9-2 an unknown proposal shows Not found", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const fake = proposalServer();
   const ux = await open(t, fake);
   if (!ux) return;
   const { page, baseUrl } = ux;
-  await page.goto(`${baseUrl}/#/proposal/01JQ9D00000000000000000099`);
+  await page.goto(`${baseUrl}/#/approvals/proposal:01JQ9D00000000000000000099`);
   await page.getByText("Not found").waitFor();
-  await page.locator('a[href="#/settings/proposals"]').first().waitFor();
 });
 
-test("ux:UX-proposals-10 a proposal opens as a popup over the list it was opened from, and closing returns to the list", {
+test("ux:UX-proposals-10 a proposal opens from its list, and Back returns to the list", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const fake = proposalServer();
@@ -600,40 +547,16 @@ test("ux:UX-proposals-10 a proposal opens as a popup over the list it was opened
   if (!ux) return;
   const { page, baseUrl } = ux;
   await page.goto(`${baseUrl}/#/settings/proposals`);
-  // One that waits is decided on the approval screen instead.
   await page
     .locator(`a[href="#/approvals/proposal:${fake.f.prot.id}"]`)
     .first()
-    .waitFor();
-  await page.getByRole("tab", { name: "Applied" }).click();
-  const row = page.locator(`a[href="#/proposal/${fake.f.auto.id}"]`).first();
-  await row.click();
-  const popup = page.getByTestId("popup");
-  await popup
-    .locator(`[data-proposal="${fake.f.auto.id}"]`)
-    .waitFor({ timeout: 10000 });
-  assert.equal(
-    await page.evaluate(() => location.hash),
-    `#/proposal/${fake.f.auto.id}`,
-  );
-  assert.equal(
-    await page.locator(`a[href="#/proposal/${fake.f.auto.id}"]`).count(),
-    1,
-    "the list stays behind the popup",
-  );
-  assert.equal(
-    await popup.getByRole("heading", { level: 1 }).getAttribute("id"),
-    "px-popup-title",
-  );
-  await popup.getByRole("button", { name: "Close" }).click();
-  await popup.waitFor({ state: "detached", timeout: 10000 });
-  assert.equal(
-    await page.evaluate(() => location.hash),
-    "#/settings/proposals",
-  );
+    .click();
+  await page.locator(`[data-proposal="${fake.f.prot.id}"]`).waitFor();
+  await page.goBack();
+  await page.locator(`[data-proposal-row="${fake.f.prot.id}"]`).waitFor();
 });
 
-test("ux:UX-proposals-11 a direct link opens the popup over the Board, and Reject closes it", {
+test("ux:UX-proposals-11 an old #/proposal link opens the approval screen", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const fake = proposalServer();
@@ -641,16 +564,8 @@ test("ux:UX-proposals-11 a direct link opens the popup over the Board, and Rejec
   if (!ux) return;
   const { page, baseUrl } = ux;
   await page.goto(`${baseUrl}/#/proposal/${fake.f.prot.id}`);
-  const popup = page.getByTestId("popup");
-  await popup
-    .locator(`[data-proposal="${fake.f.prot.id}"]`)
-    .waitFor({ timeout: 10000 });
-  await popup.getByRole("button", { name: "Reject…" }).click();
-  const dialog = page.locator(MODAL);
-  await dialog.getByLabel("Tell the proposing session why").fill("No");
-  await dialog.getByRole("button", { name: "Reject", exact: true }).click();
-  await popup.waitFor({ state: "detached", timeout: 10000 });
-  assert.equal(await page.evaluate(() => location.hash), "#/board");
+  await page.locator(`[data-proposal="${fake.f.prot.id}"]`).waitFor();
+  await page.getByRole("button", { name: "Reject…" }).waitFor();
 });
 
 const LONG_LINE = `The worker reads the brief, ${"keeps the card current and ".repeat(12)}reports.`;
@@ -677,14 +592,24 @@ const FRAGMENT_FILE = {
   ].join("\n"),
 };
 
-test("ux:UX-proposals-12 the view opens on Rendered with the reason and files in plain words; Changes shows the diff wrapped", {
+test("ux:UX-proposals-12 a new fragment shows as it will read with its settings block, and long lines wrap in a narrow window", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const fake = proposalServer();
   const p = proposal("G", {
     name: "sdlc-on-plexus",
-    reason: "Add the bankfeeds-sdlc on Plexus fragment",
-    files: [FRAGMENT_FILE, YAML_FILE],
+    reason: "Add the SDLC on Plexus fragment",
+    files: [
+      {
+        ...FRAGMENT_FILE,
+        text: FRAGMENT_FILE.diff
+          .split("\n")
+          .slice(3)
+          .map((l) => l.slice(1))
+          .join("\n"),
+      },
+      { ...YAML_FILE, diff: `${YAML_FILE.diff}+    # ${LONG_LINE}\n` },
+    ],
     tier: "protected",
   });
   fake.items.push(p);
@@ -692,28 +617,20 @@ test("ux:UX-proposals-12 the view opens on Rendered with the reason and files in
   if (!ux) return;
   const { page, baseUrl } = ux;
   await page.setViewportSize({ width: 640, height: 640 });
-  await page.goto(`${baseUrl}/#/proposal/${p.id}?window=1`);
+  await page.goto(`${baseUrl}/#/approvals/proposal:${p.id}?window=1`);
   const view = page.locator(`[data-proposal="${p.id}"]`);
   await view.locator("[data-file]").first().waitFor();
+  for (const more of await view.locator(".pa-file summary").all()) {
+    await more.click();
+  }
+  assert.match(await text(view), /Add the SDLC on Plexus fragment/);
 
-  // The reason and each file in plain words, at the top.
-  assert.equal(await text(view.locator("h1")), p.reason);
-  assert.deepEqual(
-    await view
-      .locator("[data-proposal-summary] li")
-      .evaluateAll((els) => els.map((e) => e.textContent)),
-    [
-      "Main configuration (plexus.yaml): changed",
-      "Role fragment sdlc-on-plexus, for roles worker, job_orchestrator: new file",
-    ],
-  );
-
-  // Rendered: the fragment as it will read, with its front matter as text.
-  const rendered = view.getByRole("tab", { name: "Rendered" });
-  assert.equal(await rendered.getAttribute("aria-selected"), "true");
   const fragment = view.locator(`[data-file="${FRAGMENT_FILE.path}"]`);
+  assert.match(
+    await text(fragment.locator("[data-front]")),
+    /roles: \[worker, job_orchestrator\]/,
+  );
   const md = fragment.locator("[data-proposed] .px-md");
-  await md.waitFor();
   assert.equal(
     await md.locator("strong", { hasText: "Where stages run" }).count(),
     1,
@@ -726,42 +643,21 @@ test("ux:UX-proposals-12 the view opens on Rendered with the reason and files in
     await md.locator("a", { hasText: "the guide" }).getAttribute("href"),
     "https://example.com/guide",
   );
-  assert.match(
-    await text(fragment.locator("[data-proposed] pre")),
-    /roles: \[worker, job_orchestrator\]/,
-  );
-  assert.equal(await fragment.locator("[data-diff-line]").count(), 0);
-  // A changed file shows only its changed parts and says so.
-  const yaml = view.locator('[data-file="plexus.yaml"] [data-proposed]');
-  assert.match(await text(yaml), /Only the changed parts/);
-  assert.match(await text(yaml), /mode: auto/);
-  assert.doesNotMatch(await text(yaml), /mode: ask/);
 
-  // Changes: the diff, its long line wrapped inside the window.
-  await view.getByRole("tab", { name: "Changes" }).click();
-  const long = fragment.locator("[data-diff-line]", { hasText: "reports." });
-  await long.waitFor();
-  const box = await long.evaluate((el) => {
-    const text = /** @type {HTMLElement} */ (el.querySelector(".px-diff-text"));
-    return {
-      lineHeight: parseFloat(getComputedStyle(text).lineHeight) || 16,
-      height: text.getBoundingClientRect().height,
-      right: el.getBoundingClientRect().right,
-      scroll: document.scrollingElement?.scrollWidth ?? 0,
-      width: document.documentElement.clientWidth,
-    };
-  });
+  const long = view.locator("[data-diff] > div", { hasText: "reports." });
+  const box = await long.evaluate((el) => ({
+    lineHeight: parseFloat(getComputedStyle(el).lineHeight) || 16,
+    height: el.getBoundingClientRect().height,
+    right: el.getBoundingClientRect().right,
+    scroll: document.scrollingElement?.scrollWidth ?? 0,
+    width: document.documentElement.clientWidth,
+  }));
   assert.ok(
     box.height > box.lineHeight * 1.5,
     `wrapped: ${JSON.stringify(box)}`,
   );
   assert.ok(
-    box.right <= box.width,
+    box.right <= box.width && box.scroll <= box.width,
     `inside the window: ${JSON.stringify(box)}`,
   );
-  assert.ok(
-    box.scroll <= box.width,
-    `no sideways scroll: ${JSON.stringify(box)}`,
-  );
-  assert.equal(await fragment.locator("[data-proposed]").count(), 0);
 });

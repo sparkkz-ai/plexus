@@ -80,6 +80,15 @@ export function parseRoute(hash) {
   } catch {
     return unknown;
   }
+  // The approval screen's addresses before it had its own.
+  if (name === "action" || name === "proposal") {
+    return {
+      name: "approvals",
+      param: `${name}:${param}`,
+      query,
+      unknown: false,
+    };
+  }
   if (name === "settings" && !SETTINGS_TABS.includes(param)) return unknown;
   return { name, param, query, unknown: false };
 }

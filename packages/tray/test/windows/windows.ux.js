@@ -321,18 +321,14 @@ async function drawn(page, actionId) {
     .waitFor({ timeout: 15000 });
   await waitFor(
     async () =>
-      /✓|✕/.test(
-        (await page.locator("[data-hash-status]").textContent()) ?? "",
-      ),
+      (await page.locator("[data-hash-status]").textContent()) !== "checking",
     "the hash check",
   );
 }
 
 /** @param {import("@playwright/test").Page} page */
 const approveButton = (page) =>
-  page
-    .locator("[data-approval]")
-    .getByRole("button", { name: "Approve and send", exact: true });
+  page.getByRole("button", { name: "Approve and send", exact: true });
 
 test(
   "ux:UX-tray-05 a canonical that does not hash to content_sha256 keeps Approve and send disabled; with a matching hash Approve calls outbox.approve, recorded via: tray",
@@ -349,7 +345,7 @@ test(
     await drawn(badPage, bad.id);
     assert.match(
       (await badPage.locator("[data-hash-status]").textContent()) ?? "",
-      /✕/,
+      /could not be verified/,
     );
     assert.equal(await approveButton(badPage).isDisabled(), true);
 
@@ -357,7 +353,7 @@ test(
     await drawn(page, good.id);
     assert.match(
       (await page.locator("[data-hash-status]").textContent()) ?? "",
-      /✓/,
+      /matches the content shown/,
     );
     await approveButton(page).click();
     await waitFor(() => o.approvals.length === 1, "outbox.approve");
@@ -376,22 +372,21 @@ test(
   "ux:UX-tray-06 when the action is approved elsewhere the window's buttons give way to its new state; Enter never approves",
   OPTS,
   async (t) => {
-    // Partial (SCR-094, FU-30): the window-only text "Changed elsewhere.
-    // [Open in dashboard]" belongs to the views' window mode; here the
-    // dashboard's own view replaces Approve with the new state.
     const o = await openTray(t);
     if (!o) return;
     const a = makeAction(id("06"), o.now);
     o.actions.set(a.id, a);
     const page = await pageOf(o.windows.approval(a.id));
     await drawn(page, a.id);
-    assert.equal(await approveButton(page).isEnabled(), true);
+    await waitFor(() => approveButton(page).isEnabled(), "Approve enabled");
 
-    await page.locator("[data-exact]").focus();
+    await page.locator(".pa-body summary").focus();
     await page.keyboard.press("Enter");
-    const note = page.locator("[data-approval] .px-note input");
+    await page.getByRole("button", { name: "Reject…" }).click();
+    const note = page.getByLabel("What should change?");
     await note.fill("looks fine");
     await note.press("Enter");
+    await page.getByRole("button", { name: "Cancel" }).click();
     await page.keyboard.press("Control+Enter");
     await page.keyboard.press("Meta+Enter");
     await approveButton(page).focus();
@@ -440,7 +435,7 @@ test(
     o.actions.set(a.id, a);
     const page = await pageOf(o.windows.approval(a.id));
     await drawn(page, a.id);
-    assert.match(page.url(), /#\/action\/[^?]+\?window=1$/);
+    assert.match(page.url(), /#\/approvals\/action:[^?]+\?window=1$/);
     const open = page.getByRole("button", {
       name: "Open in dashboard",
       exact: true,
@@ -477,7 +472,7 @@ test(
 );
 
 test(
-  "ux:UX-tray-06 the proposal window loads window mode and closes on Apply",
+  "ux:UX-tray-06 the proposal window loads window mode and closes on approval",
   OPTS,
   async (t) => {
     const o = await openTray(t);
@@ -490,12 +485,8 @@ test(
     });
     const page = await pageOf(o.windows.proposal(PROPOSAL.id));
     await page.getByRole("button", { name: "Open in dashboard" }).waitFor();
-    assert.match(page.url(), /#\/proposal\/[^?]+\?window=1$/);
-    await page.getByRole("button", { name: "Apply", exact: true }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Apply", exact: true })
-      .click();
+    assert.match(page.url(), /#\/approvals\/proposal:[^?]+\?window=1$/);
+    await page.getByRole("button", { name: "Approve this change" }).click();
     await waitFor(
       async () =>
         (await page.evaluate(() => /** @type {any} */ (window).__closed)) === 1,
@@ -506,7 +497,7 @@ test(
 );
 
 test(
-  "ux:UX-tray-07 Apply on a proposal with plexus.yaml shows the confirm of proposals.md 2.1 before config.applyProposal",
+  "ux:UX-tray-07 Enter does not approve a proposal with plexus.yaml; the button sends its hash",
   OPTS,
   async (t) => {
     const o = await openTray(t);
@@ -515,13 +506,9 @@ test(
     const view = page.locator(`[data-proposal="${PROPOSAL.id}"]`);
     await view.waitFor({ timeout: 15000 });
     await page.keyboard.press("Enter");
-    await view.getByRole("button", { name: "Apply" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.waitFor();
-    const body = (await dialog.textContent()) ?? "";
-    assert.ok(body.includes("plexus.yaml"), body);
-    assert.equal(o.applied.length, 0, "nothing is applied before the confirm");
-    await dialog.getByRole("button", { name: "Apply" }).click();
+    assert.match((await view.textContent()) ?? "", /plexus\.yaml/);
+    assert.equal(o.applied.length, 0);
+    await page.getByRole("button", { name: "Approve this change" }).click();
     await waitFor(() => o.applied.length === 1, "config.applyProposal");
     assert.deepEqual(o.applied[0], {
       id: PROPOSAL.id,
@@ -566,7 +553,7 @@ test(
 
     await page.evaluate((h) => {
       location.hash = h;
-    }, `#/action/${a.id}`);
+    }, `#/approvals/action:${a.id}`);
     await drawn(page, a.id);
     await approveButton(page).click();
     await waitFor(() => o.approvals.length === 1, "outbox.approve");
@@ -586,12 +573,14 @@ test(
     if (!o) return;
     const a = makeAction(id("10"), o.now);
     o.actions.set(a.id, a);
+    const app = await pageOf(o.windows.app());
+    // Before the proposal, which opens in this window.
+    await boardShown(o, app);
     const pages = [
-      await pageOf(o.windows.app()),
+      app,
       await pageOf(o.windows.approval(a.id)),
       await pageOf(o.windows.proposal(PROPOSAL.id)),
     ];
-    await boardShown(o, pages[0]);
     await drawn(pages[1], a.id);
     await pages[2]
       .locator(`[data-proposal="${PROPOSAL.id}"]`)
@@ -698,7 +687,7 @@ const inOrder = (names, order) => {
 };
 
 test(
-  "plan:TR-3-13 Tab order in the approval window is content, note, Open in dashboard, Reject, Approve and send",
+  "plan:TR-3-13 Tab order in the approval window is Details, Approve and send, Reject, Open in dashboard",
   OPTS,
   async (t) => {
     const o = await openTray(t);
@@ -707,31 +696,26 @@ test(
     o.actions.set(a.id, a);
     const page = await pageOf(o.windows.approval(a.id));
     await drawn(page, a.id);
-    const names = await tabOrder(page, "[data-exact]");
+    await page.locator(".pa-primary:enabled").waitFor();
+    const names = await tabOrder(page, ".pa-body summary");
     assert.ok(
-      inOrder(names, [
-        "note",
-        "Open in dashboard",
-        "Reject",
-        "Approve and send",
-      ]),
+      inOrder(names, ["Approve and send", "Reject…", "Open in dashboard"]),
       names.join(" | "),
     );
   },
 );
 
 test(
-  "plan:TR-3-14 Tab order in the proposal window is the file blocks, Open in dashboard, Reject, Apply",
+  "plan:TR-3-14 Tab order in the proposal window is the files, Approve, Reject, Open in dashboard",
   OPTS,
   async (t) => {
     const o = await openTray(t);
     if (!o) return;
     const page = await pageOf(o.windows.proposal(PROPOSAL.id));
-    await page.getByRole("button", { name: "Apply", exact: true }).waitFor();
-    // From the view's start: its Rendered text is a `pre` too, so the start is the section.
-    const names = await tabOrder(page, `[data-proposal="${PROPOSAL.id}"]`);
+    await page.locator(".pa-primary:enabled").waitFor();
+    const names = await tabOrder(page, ".pa-file summary");
     assert.ok(
-      inOrder(names, ["Open in dashboard", "Reject…", "Apply"]),
+      inOrder(names, ["Approve this change", "Reject…", "Open in dashboard"]),
       names.join(" | "),
     );
   },

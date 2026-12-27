@@ -159,7 +159,11 @@ test("plan:DB-6b-7 Markdown inline: code, strong, em, safe links and job and act
       { type: "text", text: " [bad](javascript:x) " },
       { type: "ref", text: "job:node22", href: "#/card/job:node22" },
       { type: "text", text: " " },
-      { type: "ref", text: `action:${action}`, href: `#/action/${action}` },
+      {
+        type: "ref",
+        text: `action:${action}`,
+        href: `#/approvals/action:${action}`,
+      },
     ],
   );
 });

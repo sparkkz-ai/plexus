@@ -5,7 +5,6 @@
 
 import { mountAnnouncer } from "./announce.js";
 import * as api from "./api.js";
-import { approvalView } from "./approval.js";
 import { approvalsView } from "./approvals.js";
 import { attentionView } from "./attention.js";
 import { confirmDialog } from "./board/labels.js";
@@ -22,7 +21,6 @@ import { globalAction, isTextField, SHORTCUTS } from "./keys.js";
 import { createLive } from "./live.js";
 import { mailboxView } from "./mailbox.js";
 import { outboxView } from "./outbox.js";
-import { proposalView } from "./proposals.js";
 import { parseRoute } from "./routes.js";
 import { createScreen } from "./screen.js";
 import { sessionsView } from "./sessions.js";
@@ -49,7 +47,6 @@ const BOARD_EVERY_MS = 1000;
 const views = new Map([
   ["board", boardView],
   ["card", cardView],
-  ["action", approvalView],
   ["approvals", approvalsView],
   ["inbox", inboxView],
   ["outbox", outboxView],
@@ -57,7 +54,6 @@ const views = new Map([
   ["attention", attentionView],
   ["settings", settingsView],
   ["cmd", cmdView],
-  ["proposal", proposalView],
   ["mailbox", mailboxView],
   ["setup", setupView],
 ]);

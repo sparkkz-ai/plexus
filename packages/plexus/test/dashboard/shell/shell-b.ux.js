@@ -217,7 +217,6 @@ test("ux:UX-README-06 a failed drag-and-drop move puts the card back with an err
 const SCREENS = [
   "#/board",
   "#/card/job:a",
-  `#/action/${ACTION_ID}`,
   "#/approvals",
   `#/approvals/action:${ACTION_ID}`,
   "#/inbox",
@@ -225,7 +224,7 @@ const SCREENS = [
   "#/sessions",
   "#/needs-you",
   "#/settings/policy",
-  "#/proposal/p1",
+  "#/approvals/proposal:p1",
   "#/setup",
 ];
 
@@ -350,7 +349,10 @@ test("ux:UX-README-12 keyboard: Alt+Right moves the focused card and announces i
   await page.keyboard.press("Escape");
   await page.getByTestId("popup").waitFor({ state: "hidden" });
 
-  for (const hash of [`#/action/${ACTION_ID}`, "#/proposal/p1"]) {
+  for (const hash of [
+    `#/approvals/action:${ACTION_ID}`,
+    "#/approvals/proposal:p1",
+  ]) {
     await page.goto(`${baseUrl}/${hash}`);
     await page.getByTestId("screen").waitFor();
     await page.locator("body").focus();

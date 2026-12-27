@@ -8,7 +8,6 @@ import {
   sha256Hex as nodeSha,
 } from "../../../src/core/jcs/index.js";
 import {
-  buttonsFor,
   currentMode,
   deepEqual,
   exactText,
@@ -119,21 +118,6 @@ test("plan:DB-5-6 modes: the stricter mode, the mode text and the outlet's curre
   assert.equal(currentMode(outlet, "comment"), "auto");
   assert.equal(currentMode(outlet, "pr.create"), "ask");
   assert.equal(currentMode(null, "pr.create"), null);
-});
-
-test("plan:DB-5-7 the buttons of each state follow section 3.5", () => {
-  assert.deepEqual(buttonsFor("draft"), ["submit", "edit", "discard"]);
-  assert.deepEqual(buttonsFor("submitted"), [
-    "approve",
-    "reject",
-    "edit",
-    "discard",
-  ]);
-  assert.deepEqual(buttonsFor("sending"), []);
-  assert.deepEqual(buttonsFor("sent"), ["open"]);
-  assert.deepEqual(buttonsFor("failed"), ["retry", "discard"]);
-  assert.deepEqual(buttonsFor("rejected"), ["edit", "discard"]);
-  assert.deepEqual(buttonsFor("discarded"), []);
 });
 
 test("plan:DB-5-8 target rows follow the target_schema order, then any other field", () => {

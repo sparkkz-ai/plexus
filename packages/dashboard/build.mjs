@@ -28,7 +28,7 @@ const LICENSE = fs
 
 /** Everything the screens take from React. */
 const REACT = `
-export { createElement, Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
+export { Component, createElement, Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 export { jsx, jsxs } from "react/jsx-runtime";
 export { createRoot } from "react-dom/client";
 `;

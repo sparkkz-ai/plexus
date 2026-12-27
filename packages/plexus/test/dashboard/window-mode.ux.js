@@ -108,6 +108,7 @@ async function openWindows(t) {
     server: {
       handlers: {
         "outbox.show": async () => state.action,
+        "outbox.list": async () => ({ items: [], next_cursor: null }),
         "policy.show": async () => ({ outlets: [] }),
         "outbox.catalog": async () => ({ actions: [] }),
         "event.list": async () => ({ items: [], next_cursor: null }),
@@ -173,26 +174,27 @@ async function verified(page) {
   await page.locator("[data-approval]").waitFor({ timeout: 10000 });
   await waitFor(
     async () =>
-      /✓/.test((await page.locator("[data-hash-status]").textContent()) ?? ""),
+      (await page.locator("[data-hash-status]").textContent()) ===
+      "matches the content shown",
     "the hash check",
   );
 }
 
 test(
-  "plan:FU-30-1 in window mode the approval view has Open in dashboard, no Edit or Discard, and Approve closes the window; the dashboard mode is unchanged",
+  "plan:FU-30-1 in window mode the approval view has Open in dashboard, no Edit, and Approve closes the window; the dashboard has Edit",
   OPTS,
   async (t) => {
     const o = await openWindows(t);
     if (!o) return;
     const { page } = o;
     o.state.action = makeAction({ state: "draft", policy: null });
-    await o.open(`/action/${ACTION_ID}`);
+    await o.open(`/approvals/action:${ACTION_ID}`);
     await page.locator("[data-approval]").waitFor();
     assert.equal(await button(page, "Edit").count(), 1);
     assert.equal(await button(page, "Open in dashboard").count(), 0);
 
     o.state.action = makeAction();
-    await o.open(`/action/${ACTION_ID}?window=1`);
+    await o.open(`/approvals/action:${ACTION_ID}?window=1`);
     await verified(page);
     assert.equal(await button(page, "Open in dashboard").count(), 1);
     assert.equal(await button(page, "Edit").count(), 0);
@@ -210,14 +212,11 @@ test(
     const o = await openWindows(t);
     if (!o) return;
     const { page } = o;
-    await o.open(`/action/${ACTION_ID}?window=1`);
+    await o.open(`/approvals/action:${ACTION_ID}?window=1`);
     await verified(page);
-    await button(page, "Reject").click();
-    await page.locator("#px-reject-note").fill("No");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Reject" })
-      .click();
+    await button(page, "Reject…").click();
+    await page.getByLabel("What should change?").fill("No");
+    await button(page, "Send back").click();
     await waitFor(async () => (await o.closed()) === 1, "the window closing");
     assert.equal(o.state.rejected.length, 1);
   },
@@ -230,13 +229,13 @@ test(
     const o = await openWindows(t);
     if (!o) return;
     const { page } = o;
-    await o.open(`/action/${ACTION_ID}?window=1`);
+    await o.open(`/approvals/action:${ACTION_ID}?window=1`);
     await verified(page);
     o.state.action = makeAction({ state: "sent", rev: "4" });
     await o.refetch();
     await page.getByText("Changed elsewhere.").waitFor();
     assert.equal(await button(page, "Approve and send").count(), 0);
-    assert.equal(await button(page, "Reject").count(), 0);
+    assert.equal(await button(page, "Reject…").count(), 0);
     assert.equal(await button(page, "Open in dashboard").count(), 1);
     assert.equal(await o.closed(), 0);
   },
@@ -250,23 +249,23 @@ test(
     if (!o) return;
     const { page } = o;
     o.state.action = makeAction({ content: "x".repeat(LONG) });
-    await o.open(`/action/${ACTION_ID}?window=1`);
+    await o.open(`/approvals/action:${ACTION_ID}?window=1`);
     await page.getByText("This action is too long to review here.").waitFor();
     assert.equal(await button(page, "Open in dashboard").count(), 1);
     assert.equal(await button(page, "Approve and send").count(), 0);
-    assert.equal(await button(page, "Reject").count(), 0);
+    assert.equal(await button(page, "Reject…").count(), 0);
     assert.equal(await page.locator("[data-exact]").count(), 0);
   },
 );
 
 test(
-  "plan:FU-30-5 a conflict on Approve reloads the window view with 'The content changed. Review it again.' and keeps it open",
+  "plan:FU-30-5 a conflict on Approve reloads the window view with a message and keeps it open",
   OPTS,
   async (t) => {
     const o = await openWindows(t);
     if (!o) return;
     const { page } = o;
-    await o.open(`/action/${ACTION_ID}?window=1`);
+    await o.open(`/approvals/action:${ACTION_ID}?window=1`);
     await verified(page);
     const changed = makeAction({ content: "A newer text." });
     o.state.approveError = new CommandError("conflict", "The content changed", {
@@ -274,8 +273,10 @@ test(
     });
     o.state.action = changed;
     await button(page, "Approve and send").click();
-    await page.getByText("The content changed. Review it again.").waitFor();
-    await page.getByText("A newer text.").waitFor();
+    await page.getByText("The content changed after you opened it.").waitFor();
+    await page.locator("[data-exact]", { hasText: "A newer text." }).waitFor({
+      state: "attached",
+    });
     assert.equal(await o.closed(), 0);
   },
 );
@@ -287,37 +288,39 @@ test(
     const o = await openWindows(t);
     if (!o) return;
     const { page } = o;
-    await o.open(`/action/${ACTION_ID}?window=1`);
+    await o.open(`/approvals/action:${ACTION_ID}?window=1`);
     await verified(page);
     const popup = page.waitForEvent("popup");
     await button(page, "Open in dashboard").click();
     const url = (await popup).url();
-    assert.equal(url, `${o.baseUrl}/#/action/${ACTION_ID}`);
+    assert.equal(url, `${o.baseUrl}/#/approvals/action:${ACTION_ID}`);
   },
 );
 
 test(
-  "plan:FU-30-7 in window mode Apply closes the window, and an applied or conflicting proposal keeps it open with Open in dashboard",
+  "plan:FU-30-7 in window mode approving closes the window, and an applied or conflicting proposal keeps it open with Open in dashboard",
   OPTS,
   async (t) => {
     const o = await openWindows(t);
     if (!o) return;
     const { page } = o;
-    await o.open(`/proposal/${PROPOSAL_ID}`);
-    await button(page, "Apply").waitFor();
+    await o.open(`/approvals/proposal:${PROPOSAL_ID}`);
+    await button(page, "Approve this change").waitFor();
     assert.equal(await button(page, "Open in dashboard").count(), 0);
 
-    o.state.applyError = new CommandError("conflict", "Changed", {});
-    await o.open(`/proposal/${PROPOSAL_ID}?window=1`);
+    o.state.applyError = new CommandError("conflict", "Changed", {
+      current: "e".repeat(64),
+    });
+    await o.open(`/approvals/proposal:${PROPOSAL_ID}?window=1`);
     await button(page, "Open in dashboard").waitFor();
-    await button(page, "Apply").click();
+    await button(page, "Approve this change").click();
     await page
       .getByText("The proposal changed after you opened it. Review it again.")
       .waitFor();
     assert.equal(await o.closed(), 0);
 
     o.state.applyError = null;
-    await button(page, "Apply").click();
+    await button(page, "Approve this change").click();
     await waitFor(async () => (await o.closed()) === 1, "the window closing");
     assert.equal(o.state.applied.length, 1);
   },
@@ -330,13 +333,10 @@ test(
     const o = await openWindows(t);
     if (!o) return;
     const { page } = o;
-    await o.open(`/proposal/${PROPOSAL_ID}?window=1`);
+    await o.open(`/approvals/proposal:${PROPOSAL_ID}?window=1`);
     await button(page, "Reject…").click();
-    await page.locator("#px-proposal-note").fill("No");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Reject" })
-      .click();
+    await page.getByLabel("What should change?").fill("No");
+    await button(page, "Send back").click();
     await waitFor(async () => (await o.closed()) === 1, "the window closing");
 
     o.state.proposal = makeProposal({
@@ -349,7 +349,7 @@ test(
       },
     });
     await o.refetch();
-    await button(page, "Apply").waitFor({ state: "detached" });
+    await button(page, "Approve this change").waitFor({ state: "detached" });
     assert.equal(await button(page, "Open in dashboard").count(), 1);
   },
 );
@@ -365,9 +365,9 @@ test(
     o.state.proposal = makeProposal({
       files: [{ ...file, diff: `+${"x".repeat(LONG)}\n` }],
     });
-    await o.open(`/proposal/${PROPOSAL_ID}?window=1`);
+    await o.open(`/approvals/proposal:${PROPOSAL_ID}?window=1`);
     await page.getByText("This proposal is too long to review here.").waitFor();
     assert.equal(await button(page, "Open in dashboard").count(), 1);
-    assert.equal(await button(page, "Apply").count(), 0);
+    assert.equal(await button(page, "Approve this change").count(), 0);
   },
 );

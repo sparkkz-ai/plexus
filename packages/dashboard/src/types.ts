@@ -17,6 +17,18 @@ export type Action = {
   state: string;
   policy: string | null;
   chat_approval: boolean;
+  approval: {
+    via: string;
+    at: string;
+    session: string | null;
+    words: string | null;
+    note: string | null;
+    rule?: string | null;
+  } | null;
+  rejection: { by: string; note: string } | null;
+  result: { url?: string } | null;
+  error: { code: string; reason: string } | null;
+  awaiting: string | null;
   preview: {
     title?: string;
     target_label?: string;
@@ -27,6 +39,7 @@ export type Action = {
   } | null;
   auto_skipped?: { rule: string | null; reason: string }[];
   created: string;
+  updated: string;
   rev: string;
 };
 
@@ -50,7 +63,27 @@ export type Proposal = {
   effects?: Effect[];
   restart?: string[];
   sha256: string;
+  decision: {
+    by: string;
+    via: string;
+    at: string;
+    note: string | null;
+  } | null;
+  commit: string | null;
   created: string;
+};
+
+/** A change of state, from the event log. */
+export type StateEvent = {
+  ts: string;
+  actor?: { credential?: string; session?: string } | string | null;
+  data: {
+    action_id?: string;
+    proposal_id?: string;
+    from: string | null;
+    to: string;
+    url?: string;
+  };
 };
 
 /** What a detail view tells the screen. */
@@ -61,4 +94,6 @@ export type DetailProps<T> = {
   onDone: (message: string) => void;
   /** Read the item again. */
   onReload: () => Promise<void>;
+  /** The item alone in a tray window, to approve or reject. */
+  window: boolean;
 };
