@@ -9,10 +9,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PluginCommandError } from "../supervisor/commands.js";
+import { retryBusy } from "../util/index.js";
 import { isInside } from "./validate.js";
 
 const NPM_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
-const RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 const NPM_TIMEOUT_MS = 10 * 60_000;
 
 /**
@@ -74,25 +74,9 @@ export function runProcess(command, args, options) {
   });
 }
 
-/**
- * Retries a file operation on the transient Windows codes.
- * @template T @param {() => Promise<T>} fn @returns {Promise<T>}
- */
-export async function withRetry(fn) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      const code = /** @type {any} */ (err)?.code;
-      if (attempt >= 6 || !RETRY_CODES.has(code)) throw err;
-      await new Promise((r) => setTimeout(r, 25 * 2 ** attempt));
-    }
-  }
-}
-
 /** @param {string} p */
 export function removeTree(p) {
-  return withRetry(() =>
+  return retryBusy(() =>
     fs.rm(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
   );
 }

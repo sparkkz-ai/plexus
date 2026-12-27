@@ -11,6 +11,7 @@ import { applyPlexusDefaults } from "../config/index.js";
 import { coreJobTypes, findJob, loadJob } from "../jobs/index.js";
 import { loadLayer, loadUserLayer, resolveLayers } from "../layers/index.js";
 import { MANIFEST_FILE } from "../packages/index.js";
+import { errorText } from "../util/index.js";
 import { selectLayers } from "./select.js";
 
 /**
@@ -31,9 +32,6 @@ const FIRST_PARTY_DIR = fileURLToPath(
 // plexus.yaml is not a front matter document: a kind with no grammar has the
 // store write the text as given (as `policy.set` does).
 const RAW_KIND = "Run record";
-
-/** @param {unknown} err */
-const errorText = (err) => (err instanceof Error ? err.message : String(err));
 
 /**
  * plexus.yaml with its defaults. The server reads it leniently: `plexus

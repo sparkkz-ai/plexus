@@ -1,6 +1,7 @@
 // Plugin config subtrees across the settings layers (layers.md 4; data config.md 1).
 
 import { compileCustomSchema, escapeJsonPointer } from "../schemas/index.js";
+import { isObject } from "../util/index.js";
 import { LAYER_CORE, LAYER_ENV, LAYER_LOCAL, LAYER_SETTINGS } from "./index.js";
 
 /**
@@ -41,11 +42,6 @@ import { LAYER_CORE, LAYER_ENV, LAYER_LOCAL, LAYER_SETTINGS } from "./index.js";
 
 const SECRET_NAME = /_(token|secret|password|key)$/;
 
-/** @param {unknown} v @returns {v is Record<string, any>} */
-function isMapping(v) {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
 /**
  * The plugin's own `config_schema`, else the package's (layers.md 4).
  * @param {PluginConfigSource} plugin
@@ -60,11 +56,11 @@ export function pluginConfigSchema(plugin) {
  * @returns {unknown}
  */
 function defaultsOf(node) {
-  if (!isMapping(node)) return undefined;
+  if (!isObject(node)) return undefined;
   /** @type {any} */
   let value =
     node.default === undefined ? undefined : structuredClone(node.default);
-  if (isMapping(node.properties) && (value === undefined || isMapping(value))) {
+  if (isObject(node.properties) && (value === undefined || isObject(value))) {
     for (const [k, sub] of Object.entries(node.properties)) {
       const d = defaultsOf(sub);
       if (d === undefined) continue;
@@ -83,7 +79,7 @@ function defaultsOf(node) {
  */
 export function schemaDefaults(schema) {
   const value = defaultsOf(schema);
-  return isMapping(value) ? value : {};
+  return isObject(value) ? value : {};
 }
 
 /**
@@ -109,21 +105,21 @@ export function pluginPackageDefaults(plugins) {
  * @param {SchemaProblem[]} problems
  */
 function walkSecretNames(node, pointer, problems) {
-  if (!isMapping(node)) return;
+  if (!isObject(node)) return;
   for (const kw of [
     "properties",
     "patternProperties",
     "$defs",
     "definitions",
   ]) {
-    if (!isMapping(node[kw])) continue;
+    if (!isObject(node[kw])) continue;
     for (const [name, sub] of Object.entries(node[kw])) {
       const at = `${pointer}/${kw}/${escapeJsonPointer(name)}`;
       if (
         kw === "properties" &&
         SECRET_NAME.test(name) &&
         !(
-          isMapping(sub) &&
+          isObject(sub) &&
           sub["x-secret-name"] === true &&
           (sub.type === undefined || sub.type === "string")
         )
@@ -164,7 +160,7 @@ function walkSecretNames(node, pointer, problems) {
  * @returns {SchemaProblem[]}
  */
 export function checkConfigSchema(schema) {
-  if (!isMapping(schema) || schema.type !== "object") {
+  if (!isObject(schema) || schema.type !== "object") {
     return [
       {
         rule: "M8",
@@ -260,12 +256,12 @@ function pointerToKey(pointer) {
  * @returns {{ plugins: Map<string, PluginConfig>, findings: ConfigFinding[] }}
  */
 export function pluginSettings({ settings, sources, plugins }) {
-  const all = isMapping(settings.plugins) ? settings.plugins : {};
+  const all = isObject(settings.plugins) ? settings.plugins : {};
   /** @type {Map<string, PluginConfig>} */
   const out = new Map();
   for (const plugin of plugins) {
     const id = plugin.pluginId;
-    const value = structuredClone(isMapping(all[id]) ? all[id] : {});
+    const value = structuredClone(isObject(all[id]) ? all[id] : {});
     const schema = pluginConfigSchema(plugin);
     const result = schema
       ? validatorFor(schema)(value)

@@ -3,10 +3,10 @@
 
 import type http from "node:http";
 import { lockPath, removeFile, serverJsonPath } from "../lock/index.js";
+import { errorText } from "../util/index.js";
 import type { Folders, InFlight } from "./folders.ts";
 import type { Setup } from "./options.ts";
 import type { Services } from "./services.ts";
-import { errorText } from "./startup-error.ts";
 
 export function createShutdown(
   setup: Setup,

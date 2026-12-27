@@ -11,6 +11,7 @@ import {
   logPath,
 } from "../../../../core/server/commands/index.js";
 import { StartupError, startServer } from "../../../../core/server/index.js";
+import { errorText } from "../../../../core/util/index.js";
 import { configDir, dataDir } from "../../folders.js";
 import { findServer } from "../../server.js";
 import { withLoginPath } from "./login-path.js";
@@ -76,7 +77,7 @@ async function foreground(input, d, data, clock) {
       d.stdout.write(`already running at ${err.url}\n`);
       return 0;
     }
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorText(err);
     log(message, err);
     d.stderr.write(`plexus: unavailable: ${message}\n`);
     return 8;

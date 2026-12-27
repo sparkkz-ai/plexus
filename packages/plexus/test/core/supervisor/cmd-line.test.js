@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { cmdLine } from "../../../src/core/supervisor/cmd-line.js";
+import { cmdLine } from "plexus-plugin-sdk";
 import { launchCommand } from "../../../src/core/supervisor/index.js";
 import { onlyOn } from "../../helpers/platform.js";
 import { FAKES, setup } from "./harness.js";

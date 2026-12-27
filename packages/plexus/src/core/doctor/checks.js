@@ -30,6 +30,7 @@ import { validate } from "../schemas/index.js";
 import { secretAccount, USER_TOKEN } from "../secrets/store.js";
 import { measureSize, sizeFinding } from "../storage/size.js";
 import { FORMAT_VERSION, stateDbPath } from "../store/state/index.js";
+import { errorText } from "../util/index.js";
 import { GITIGNORE_LINES } from "../write/index.js";
 
 /**
@@ -87,9 +88,6 @@ export const finding = (check, severity, message, fix = null) => ({
 
 /** @param {string} root @param {string} file */
 const rel = (root, file) => path.relative(root, file).split(path.sep).join("/");
-
-/** @param {unknown} err */
-const errorText = (err) => (err instanceof Error ? err.message : String(err));
 
 /** @param {string} file */
 async function exists(file) {

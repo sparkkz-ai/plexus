@@ -1,7 +1,9 @@
 // integration-github actions (plugin/integration.md 4, 5 and 5.1): the
 // action list, validate, preview and send for pr.create, comment, review,
 // push, pr.merge and ci.rerun.
+
 import path from "node:path";
+import { fail, invalid, isObject, schemaError } from "plexus-plugin-sdk";
 
 const WEB = "https://github.com";
 const NAME = "[A-Za-z0-9_.-]+";
@@ -117,69 +119,6 @@ const ACTIONS = Object.freeze([
   },
 ]);
 const DEFAULT_CONTENT = { type: "string", maxLength: 65536 };
-
-/** @param {unknown} v @returns {v is Record<string, any>} */
-const isObject = (v) =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
-/** @param {string} code @param {string} reason @param {string} [field] */
-const fail = (code, reason, field = undefined) =>
-  field === undefined
-    ? { ok: false, code, reason }
-    : { ok: false, code, reason, field };
-
-/** @param {string} reason @param {string} field */
-const invalid = (reason, field) => fail("invalid", reason, field);
-
-/**
- * The first schema error of `value`, for the keywords the action schemas use.
- * @param {any} schema @param {unknown} value @param {string} at
- * @returns {{reason: string, field: string} | null}
- */
-function schemaError(schema, value, at) {
-  const bad = (/** @type {string} */ what) => ({
-    reason: `${at} ${what}`,
-    field: at,
-  });
-  if (schema.type === "object") {
-    if (!isObject(value)) return bad("must be an object");
-    for (const k of schema.required ?? []) {
-      if (!(k in value))
-        return { reason: `${at}/${k} is required`, field: `${at}/${k}` };
-    }
-    for (const [k, v] of Object.entries(value)) {
-      const sub = schema.properties?.[k];
-      if (!sub) {
-        if (schema.additionalProperties === false) {
-          return { reason: `${at}/${k} is not allowed`, field: `${at}/${k}` };
-        }
-        continue;
-      }
-      const e = schemaError(sub, v, `${at}/${k}`);
-      if (e) return e;
-    }
-    return null;
-  }
-  if (schema.type === "string") {
-    if (typeof value !== "string") return bad("must be a string");
-    if (schema.minLength !== undefined && value.length < schema.minLength)
-      return bad("is too short");
-    if (schema.maxLength !== undefined && value.length > schema.maxLength)
-      return bad(schema.maxLength === 0 ? "must be empty" : "is too long");
-    if (schema.pattern && !new RegExp(schema.pattern).test(value))
-      return bad("has the wrong form");
-  }
-  if (schema.type === "boolean" && typeof value !== "boolean")
-    return bad("must be true or false");
-  if (schema.type === "integer") {
-    if (!Number.isInteger(value)) return bad("must be an integer");
-    if (schema.minimum !== undefined && Number(value) < schema.minimum)
-      return bad(`must be at least ${schema.minimum}`);
-  }
-  if (schema.enum && !schema.enum.includes(value))
-    return bad(`must be one of ${schema.enum.join(", ")}`);
-  return null;
-}
 
 /**
  * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse

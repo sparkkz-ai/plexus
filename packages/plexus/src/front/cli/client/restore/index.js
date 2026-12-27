@@ -17,12 +17,9 @@ import {
   createSecretStore,
   USER_TOKEN,
 } from "../../../../core/secrets/index.js";
-import {
-  createGitRun,
-  fileSha256,
-  withRetry,
-} from "../../../../core/storage/index.js";
+import { createGitRun, fileSha256 } from "../../../../core/storage/index.js";
 import { FORMAT_VERSION } from "../../../../core/store/state/index.js";
+import { errorText, retryBusy } from "../../../../core/util/index.js";
 import { configDir, dataDir } from "../../folders.js";
 
 /** cli.md section 5. */
@@ -124,7 +121,7 @@ async function checkManifest(backup) {
  */
 async function undo(dir, wasAbsent) {
   const rm = (/** @type {string} */ p) =>
-    withRetry(() =>
+    retryBusy(() =>
       fs.rm(p, {
         recursive: true,
         force: true,
@@ -253,7 +250,7 @@ export async function runRestore(input, d) {
   } catch (err) {
     await undo(data, absent.data);
     await undo(config, absent.config);
-    const why = err instanceof Error ? err.message : String(err);
+    const why = errorText(err);
     return fail(EXIT.internal, `${why}; nothing was kept.`);
   }
   d.stdout.write(

@@ -4,9 +4,9 @@
 // uses `<role>/<hash of its MCP rules>/`), and tracks the hashes of
 // folder files in `plugin_state` key `core.permissions`.
 
-import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { sha256Hex } from "../jcs/index.js";
 import { atomicWrite } from "../store/documents/store.js";
 import { corePolicy, directRules, PROFILES, profileRole } from "./policy.js";
 
@@ -40,10 +40,6 @@ const FILE_REF = /\{file:([^}]*)\}/g;
  *   `project` or for no project
  * @property {() => string} [randomHex] temporary file names for atomic writes
  */
-
-/** @param {string} text */
-const sha256 = (text) =>
-  crypto.createHash("sha256").update(text, "utf8").digest("hex");
 
 /** @param {ReadonlySet<string>} a @param {ReadonlySet<string>} b */
 const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
@@ -134,7 +130,7 @@ export function createPermissions(deps) {
       const out = folder.map((f) => {
         const earlier = known[f.path] ?? [];
         next[f.path] = [
-          ...new Set([...(next[f.path] ?? []), sha256(f.content)]),
+          ...new Set([...(next[f.path] ?? []), sha256Hex(f.content)]),
         ].sort();
         return { path: f.path, content: f.content, replace_if: [...earlier] };
       });
@@ -205,7 +201,7 @@ export function createPermissions(deps) {
     const base = permissionsDir(deps.dataDir, runtime, profile);
     const key = mcp ?? (own ? [...direct].sort() : null);
     const dir = key
-      ? path.join(base, sha256(JSON.stringify(key)).slice(0, 12))
+      ? path.join(base, sha256Hex(JSON.stringify(key)).slice(0, 12))
       : base;
     for (const f of /** @type {{ name: string, content: string }[]} */ (
       res.launch.files

@@ -16,6 +16,7 @@ import {
   probeHealth as defaultProbeHealth,
 } from "../lock/index.js";
 import { createSecretStore } from "../secrets/store.js";
+import { errorText } from "../util/index.js";
 import {
   activePluginSources,
   checkConfig,
@@ -288,7 +289,7 @@ export function createOfflineDoctor(o) {
       });
     } catch (err) {
       // Doctor never throws: with no config folder the other checks cannot run.
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorText(err);
       return [finding("config", "error", message)];
     }
     const { findings } = await runDoctor({

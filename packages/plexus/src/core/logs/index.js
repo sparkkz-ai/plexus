@@ -9,6 +9,7 @@ import {
   setSection,
 } from "../store/documents/index.js";
 import { dayTime, localDayTime, zoneGetter } from "../time/index.js";
+import { errorText } from "../util/index.js";
 import {
   compactEntries,
   historyWithEntries,
@@ -167,10 +168,7 @@ export function createLogs(options) {
       /** @param {string} name @param {() => Promise<void>} write */
       const attempt = (name, write) =>
         write().catch((err) =>
-          options.log(
-            `writing to ${name} failed: ${err instanceof Error ? err.message : String(err)}`,
-            err,
-          ),
+          options.log(`writing to ${name} failed: ${errorText(err)}`, err),
         );
       for (const [day, lines] of days) {
         await attempt(`journal ${day}`, () => appendJournal(day, lines));

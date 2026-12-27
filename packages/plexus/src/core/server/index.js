@@ -9,6 +9,7 @@ import {
   serverJsonPath,
 } from "../lock/index.js";
 import { loadRegistry } from "../registry/index.js";
+import { errorText } from "../util/index.js";
 import { createAgentFiles } from "./agent-files.ts";
 import { buildCommands } from "./command-table.ts";
 import { createInFlight, openFolders } from "./folders.ts";
@@ -16,7 +17,7 @@ import { listen } from "./listen.ts";
 import { withDefaults } from "./options.ts";
 import { createServices } from "./services.ts";
 import { createShutdown } from "./shutdown.ts";
-import { errorText, StartupError } from "./startup-error.ts";
+import { StartupError } from "./startup-error.ts";
 
 export { StartupError } from "./startup-error.ts";
 

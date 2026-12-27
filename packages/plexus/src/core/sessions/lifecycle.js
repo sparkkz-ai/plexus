@@ -28,6 +28,7 @@ import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
 import { abandoned, statusEvent } from "../runs/commands.js";
 import { parseDuration } from "../time/index.js";
+import { errorText } from "../util/index.js";
 import {
   db,
   endRows,
@@ -475,7 +476,7 @@ function sessionRelease(deps) {
       } catch (err) {
         throw new CommandError(
           "unavailable",
-          `${row.host} release failed: ${err instanceof Error ? err.message : String(err)}`,
+          `${row.host} release failed: ${errorText(err)}`,
         );
       }
       // Already gone from the host, or a host that cannot close sessions:
@@ -541,7 +542,7 @@ function sessionFocus(deps) {
         return {
           ok: false,
           code: "unavailable",
-          reason: err instanceof Error ? err.message : String(err),
+          reason: errorText(err),
         };
       }
     };
@@ -718,10 +719,7 @@ export function createSessionReconciler(deps) {
         try {
           await step(writePath, actor, row, present, liveness, lostAfter);
         } catch (err) {
-          deps.log?.(
-            `${ENTRY}: session ${row.id}: ${err instanceof Error ? err.message : String(err)}`,
-            err,
-          );
+          deps.log?.(`${ENTRY}: session ${row.id}: ${errorText(err)}`, err);
         }
       }
     }
@@ -887,7 +885,7 @@ export function createWorktreeSweep(deps) {
         await deleteBranch(deps, wt.path);
       } catch (err) {
         deps.log?.(
-          `${SWEEP_ENTRY}: worktree ${wt.path}: ${err instanceof Error ? err.message : String(err)}`,
+          `${SWEEP_ENTRY}: worktree ${wt.path}: ${errorText(err)}`,
           err,
         );
       }

@@ -7,7 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { jcsSha256 } from "../jcs/index.js";
 import { CommandError } from "../registry/errors.js";
-import { withRetry } from "./backup.js";
+import { errorText, retryBusy } from "../util/index.js";
 import { createGitRun } from "./git-run.js";
 
 /** @typedef {import("./backup.js").StorageDeps} StorageDeps */
@@ -231,7 +231,7 @@ async function rewrite(git, dir, specs, touching, heads) {
     map.set(sha, next);
     changed++;
   }
-  await withRetry(() => fs.rm(indexFile, { force: true }));
+  await retryBusy(() => fs.rm(indexFile, { force: true }));
   for (const line of heads) {
     const [old, ref] = line.split(" ");
     const next = map.get(old) ?? old;
@@ -314,7 +314,7 @@ export function createCompaction(deps) {
         }
         throw new CommandError(
           "internal",
-          `Rewriting history failed; every branch is back where it was: ${err instanceof Error ? err.message : String(err)}`,
+          `Rewriting history failed; every branch is back where it was: ${errorText(err)}`,
         );
       }
       for (const ref of lines(

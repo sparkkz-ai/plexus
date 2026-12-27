@@ -23,6 +23,7 @@ import {
   createSupervisor,
   osCacheDir,
 } from "../../../../core/supervisor/index.js";
+import { errorText } from "../../../../core/util/index.js";
 import { configDir, dataDir, sessionsDir } from "../../folders.js";
 import { callCommand, findServer } from "../../server.js";
 
@@ -68,9 +69,6 @@ async function terminalPrompt(question) {
     rl.close();
   }
 }
-
-/** @param {unknown} err */
-const errorText = (err) => (err instanceof Error ? err.message : String(err));
 
 /**
  * Starts the configured runtime plugin, calls `installSkills` with an empty

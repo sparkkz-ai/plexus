@@ -4,6 +4,7 @@
 // acted on.
 
 import { validate } from "../schemas/index.js";
+import { errorText } from "../util/index.js";
 import { itemEvent, upsertItem } from "./items/upsert.js";
 
 /**
@@ -171,9 +172,7 @@ export function pollJob(deps, pluginId) {
         jobs: (await deps.openJobs?.(integration)) ?? [],
       });
     } catch (err) {
-      throw new Error(
-        `${pluginId} poll failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      throw new Error(`${pluginId} poll failed: ${errorText(err)}`);
     }
     if (res?.ok !== true) {
       throw new Error(

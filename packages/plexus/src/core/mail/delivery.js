@@ -20,6 +20,7 @@
  */
 
 import { parseDuration } from "../time/index.js";
+import { errorText } from "../util/index.js";
 
 /** The scheduler entry. */
 export const DELIVERY = "core:delivery";
@@ -176,7 +177,7 @@ export function createDelivery(deps) {
       });
       if (res?.ok !== true) error = String(res?.code ?? "failed");
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      error = errorText(err);
     }
     await write({
       rows(tx) {
@@ -268,7 +269,7 @@ export function createDelivery(deps) {
       });
       if (res?.ok !== true) error = String(res?.code ?? "failed");
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      error = errorText(err);
     }
     await write({
       rows(tx) {

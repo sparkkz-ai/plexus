@@ -5,6 +5,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { validate } from "../schemas/index.js";
+import { isObject } from "../util/index.js";
 import { withoutReviewer } from "./reviewer-mode.ts";
 
 /**
@@ -263,14 +264,6 @@ function validateOrThrow(kind, value, layer, file) {
     `${layer}: ${key === "" ? "(root)" : key} ${err.message}`,
     { key: key === "" ? undefined : key, layer, file },
   );
-}
-
-/**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-function isMapping(v) {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
 /**
@@ -548,7 +541,7 @@ export function parseEnvOverrides(env) {
     }
     let target = layer;
     for (const seg of segments.slice(0, -1)) {
-      if (!isMapping(target[seg])) target[seg] = {};
+      if (!isObject(target[seg])) target[seg] = {};
       target = target[seg];
     }
     target[segments[segments.length - 1]] = doc.toJS();
@@ -569,7 +562,7 @@ function recordSources(sources, prefix, value, layer) {
     if (key === prefix || key.startsWith(`${prefix}.`)) delete sources[key];
   }
   sources[prefix] = layer;
-  if (isMapping(value)) {
+  if (isObject(value)) {
     for (const [k, v] of Object.entries(value)) {
       recordSources(sources, `${prefix}.${k}`, v, layer);
     }
@@ -589,7 +582,7 @@ function recordSources(sources, prefix, value, layer) {
 function mergeLayer(target, higher, layer, sources, prefix = "") {
   for (const [k, v] of Object.entries(higher)) {
     const key = prefix === "" ? k : `${prefix}.${k}`;
-    if (isMapping(v) && isMapping(target[k])) {
+    if (isObject(v) && isObject(target[k])) {
       if (Object.keys(v).length === 0) continue;
       delete sources[key];
       mergeLayer(target[k], v, layer, sources, key);

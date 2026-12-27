@@ -4,11 +4,18 @@
 // /rest/api/3, which takes ADF; Data Center (`auth: bearer`) has only
 // /rest/api/2, which takes text. A body string that holds an ADF document
 // (JSON with `type: "doc"`) is that document, not text.
+import { fail, invalid, isObject, schemaError } from "plexus-plugin-sdk";
 import { adfToMarkdown, markdownToAdf } from "./adf.js";
 
 const KEY = "^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$";
 const PROJECT = "^[A-Z][A-Z0-9]{1,9}$";
 const CUSTOM = "^customfield_[0-9]+$";
+/** What a value that does not match a pattern should be. */
+const HINTS = Object.freeze({
+  [KEY]: "must be an issue key like ABC-12",
+  [PROJECT]: "must be a project key like ABC",
+  [CUSTOM]: "is not a custom field id like customfield_10010",
+});
 const MAX_TEXT = 65536;
 const MAX_LINE = 400;
 const MAX_REASON = 300;
@@ -124,114 +131,6 @@ const ACTIONS = Object.freeze([
     content_schema: { type: "string", maxLength: 0 },
   },
 ]);
-
-/** @param {unknown} v @returns {v is Record<string, any>} */
-const isObject = (v) =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
-/** @param {string} code @param {string} reason @param {string} [field] */
-const fail = (code, reason, field = undefined) =>
-  field === undefined
-    ? { ok: false, code, reason }
-    : { ok: false, code, reason, field };
-
-/** @param {string} reason @param {string} field */
-const invalid = (reason, field) => fail("invalid", reason, field);
-
-/**
- * The first error of `value` against `schema`, for the keywords the action
- * schemas use.
- * @param {any} schema @param {unknown} value @param {string} at
- * @returns {{reason: string, field: string} | null}
- */
-function schemaError(schema, value, at) {
-  const bad = (/** @type {string} */ what) => ({
-    reason: `${at} ${what}`,
-    field: at,
-  });
-  if (schema.oneOf) {
-    // The alternatives are a string and an object, so the value's type picks one.
-    const pick = schema.oneOf.find(
-      (/** @type {any} */ s) =>
-        (s.type === "string") === (typeof value === "string"),
-    );
-    return schemaError(pick, value, at);
-  }
-  if (schema.not?.type === "null" && value === null)
-    return bad("must not be null");
-  if ("const" in schema && value !== schema.const)
-    return bad(`must be ${JSON.stringify(schema.const)}`);
-  if (schema.type === "object") {
-    if (!isObject(value)) return bad("must be an object");
-    for (const k of schema.required ?? []) {
-      if (!(k in value))
-        return { reason: `${at}/${k} is required`, field: `${at}/${k}` };
-    }
-    const keys = Object.keys(value);
-    if (
-      schema.minProperties !== undefined &&
-      keys.length < schema.minProperties
-    )
-      return bad("must name at least one field");
-    if (
-      schema.maxProperties !== undefined &&
-      keys.length > schema.maxProperties
-    )
-      return bad(`must have at most ${schema.maxProperties} entries`);
-    for (const [k, v] of Object.entries(value)) {
-      if (
-        schema.propertyNames?.pattern &&
-        !new RegExp(schema.propertyNames.pattern).test(k)
-      ) {
-        return {
-          reason: `${at}/${k} is not a custom field id like customfield_10010`,
-          field: `${at}/${k}`,
-        };
-      }
-      const sub =
-        schema.properties?.[k] ??
-        (isObject(schema.additionalProperties)
-          ? schema.additionalProperties
-          : undefined);
-      if (!sub) {
-        if (schema.additionalProperties === false)
-          return { reason: `${at}/${k} is not allowed`, field: `${at}/${k}` };
-        continue;
-      }
-      const e = schemaError(sub, v, `${at}/${k}`);
-      if (e) return e;
-    }
-    return null;
-  }
-  if (schema.type === "array") {
-    if (!Array.isArray(value)) return bad("must be a list");
-    if (schema.maxItems !== undefined && value.length > schema.maxItems)
-      return bad(`must have at most ${schema.maxItems} items`);
-    if (schema.uniqueItems && new Set(value).size !== value.length)
-      return bad("must not repeat an item");
-    for (const [i, v] of schema.items ? value.entries() : []) {
-      const e = schemaError(schema.items, v, `${at}/${i}`);
-      if (e) return e;
-    }
-    return null;
-  }
-  if (schema.type === "string") {
-    if (typeof value !== "string") return bad("must be a string");
-    if (schema.minLength !== undefined && value.length < schema.minLength)
-      return bad(schema.minLength === 1 ? "must not be empty" : "is too short");
-    if (schema.maxLength !== undefined && value.length > schema.maxLength)
-      return bad(schema.maxLength === 0 ? "must be empty" : "is too long");
-    if (schema.pattern && !new RegExp(schema.pattern).test(value))
-      return bad(
-        schema.pattern === KEY
-          ? "must be an issue key like ABC-12"
-          : schema.pattern === PROJECT
-            ? "must be a project key like ABC"
-            : "has the wrong form",
-      );
-  }
-  return null;
-}
 
 /** @param {unknown} v */
 const isAdf = (v) => isObject(v);
@@ -358,8 +257,8 @@ export function createActions({ read, failed, write, base, cloud }) {
       };
     }
     const e =
-      schemaError(def.target_schema, params.target, "/target") ??
-      schemaError(def.content_schema, params.content, "/content");
+      schemaError(def.target_schema, params.target, "/target", HINTS) ??
+      schemaError(def.content_schema, params.content, "/content", HINTS);
     if (e) return { failed: invalid(e.reason, e.field) };
     const withDescription = fielded(def.name);
     const raw = withDescription
@@ -370,7 +269,7 @@ export function createActions({ read, failed, write, base, cloud }) {
     const at = withDescription ? "/content/description" : "/content";
     const inString = adfInString(raw);
     if (inString) {
-      const bad = schemaError(ADF, inString, at);
+      const bad = schemaError(ADF, inString, at, HINTS);
       if (bad) {
         return {
           failed: invalid(

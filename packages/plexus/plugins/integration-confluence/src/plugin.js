@@ -3,6 +3,13 @@
 // with the v2 API, the body as ADF converted from Markdown; labels are added
 // with the v1 API, which is the only one that writes them.
 import {
+  fail,
+  invalid,
+  isObject,
+  retryAfterSeconds,
+  schemaError,
+} from "plexus-plugin-sdk";
+import {
   adfToMarkdown,
   markdownToAdf,
 } from "../../integration-jira/src/adf.js";
@@ -11,6 +18,11 @@ const V2 = "/wiki/api/v2";
 const V1 = "/wiki/rest/api";
 const SPACE = "^~?[A-Za-z0-9]{1,255}$";
 const PAGE_ID = "^[1-9][0-9]{0,19}$";
+/** What a value that does not match a pattern should be. */
+const HINTS = Object.freeze({
+  [SPACE]: "must be a space key like ENG",
+  [PAGE_ID]: "must be a page id like 123456",
+});
 const MAX_BODY = 200000;
 /** The longest preview `text`; longer text is cut with a note. */
 const MAX_PREVIEW_TEXT = 65536;
@@ -73,77 +85,6 @@ const ACTIONS = Object.freeze([
  * @typedef {{name: string, target: Record<string, any>, content: {title: string, body: string, labels?: string[]}}} Checked
  */
 
-/** @param {unknown} v @returns {v is Record<string, any>} */
-const isObject = (v) =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
-/** @param {string} code @param {string} reason @param {string} [field] */
-const fail = (code, reason, field = undefined) =>
-  field === undefined
-    ? { ok: false, code, reason }
-    : { ok: false, code, reason, field };
-
-/** @param {string} reason @param {string} field */
-const invalid = (reason, field) => fail("invalid", reason, field);
-
-/**
- * The first error of `value` against `schema`, for the keywords the action
- * schemas use.
- * @param {any} schema @param {unknown} value @param {string} at
- * @returns {{reason: string, field: string} | null}
- */
-function schemaError(schema, value, at) {
-  const bad = (/** @type {string} */ what) => ({
-    reason: `${at} ${what}`,
-    field: at,
-  });
-  if (schema.type === "object") {
-    if (!isObject(value)) return bad("must be an object");
-    for (const k of schema.required) {
-      if (!(k in value))
-        return { reason: `${at}/${k} is required`, field: `${at}/${k}` };
-    }
-    for (const [k, v] of Object.entries(value)) {
-      const sub = schema.properties[k];
-      if (!sub)
-        return { reason: `${at}/${k} is not allowed`, field: `${at}/${k}` };
-      const e = schemaError(sub, v, `${at}/${k}`);
-      if (e) return e;
-    }
-    return null;
-  }
-  if (schema.type === "array") {
-    if (!Array.isArray(value)) return bad("must be a list");
-    if (value.length > schema.maxItems)
-      return bad(`must have at most ${schema.maxItems} items`);
-    if (new Set(value).size !== value.length)
-      return bad("must not repeat an item");
-    for (const [i, v] of value.entries()) {
-      const e = schemaError(schema.items, v, `${at}/${i}`);
-      if (e) return e;
-    }
-    return null;
-  }
-  if (schema.type === "integer") {
-    if (!Number.isInteger(value) || Number(value) < schema.minimum)
-      return bad(`must be a whole number of at least ${schema.minimum}`);
-    return null;
-  }
-  if (typeof value !== "string") return bad("must be a string");
-  if (value.length < schema.minLength)
-    return bad(schema.minLength === 1 ? "must not be empty" : "is too short");
-  if (value.length > schema.maxLength) return bad("is too long");
-  if (schema.pattern && !new RegExp(schema.pattern).test(value))
-    return bad(
-      schema.pattern === SPACE
-        ? "must be a space key like ENG"
-        : schema.pattern === PAGE_ID
-          ? "must be a page id like 123456"
-          : "has the wrong form",
-    );
-  return null;
-}
-
 /** The draft checked against its action's schemas. @param {any} params @returns {Checked | {failed: Record<string, any>}} */
 function checked(params) {
   const def = ACTIONS.find((a) => a.name === params?.action);
@@ -153,8 +94,8 @@ function checked(params) {
     };
   }
   const e =
-    schemaError(def.target_schema, params.target, "/target") ??
-    schemaError(def.content_schema, params.content, "/content");
+    schemaError(def.target_schema, params.target, "/target", HINTS) ??
+    schemaError(def.content_schema, params.content, "/content", HINTS);
   if (e) return { failed: invalid(e.reason, e.field) };
   return { name: def.name, target: params.target, content: params.content };
 }
@@ -196,14 +137,6 @@ function confluenceErrors(body) {
     body?.message,
   ].filter((m) => typeof m === "string" && m);
   return messages.join("; ");
-}
-
-/** @param {HttpResponse} res */
-function retryAfter(res) {
-  const after = Number(res.headers.get("retry-after"));
-  return Number.isFinite(after) && after > 0
-    ? Math.ceil(after)
-    : DEFAULT_RETRY_S;
 }
 
 /**
@@ -271,7 +204,7 @@ export function createPlugin() {
         ok: false,
         code: "rate_limited",
         reason: "Confluence's rate limit was reached",
-        retry_after_s: retryAfter(res),
+        retry_after_s: retryAfterSeconds(res) ?? DEFAULT_RETRY_S,
       };
     }
     const detail = confluenceErrors(parsed);

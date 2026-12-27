@@ -3,6 +3,7 @@ import nodeFs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as nodeSleep } from "node:timers/promises";
 import { sha256Hex } from "../../jcs/index.js";
+import { retryBusy } from "../../util/index.js";
 import { checkLimits } from "./limits.js";
 import { DocumentError, normaliseText, parseDocument } from "./parse.js";
 import { renderDocument, setSection } from "./render.js";
@@ -44,9 +45,6 @@ import { renderDocument, setSection } from "./render.js";
 const TEMP_MAX_AGE_MS = 60 * 60 * 1000;
 const TEMP_NAME = /^\..+\.plexus-tmp-[0-9a-f]{8}$/;
 // SP-1 FINDINGS section 2 item 7.
-const RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
-const RETRY_TRIES = 6;
-const RETRY_FIRST_DELAY_MS = 25;
 
 const JOB_FILES = new Set(["job.md", "charter.md", "history.md"]);
 const RUN_FILES = new Set(["brief.md", "report.md", "run.json"]);
@@ -108,26 +106,6 @@ export function documentRev(bytes) {
 }
 
 /**
- * @param {() => Promise<T>} fn
- * @param {(ms: number) => Promise<unknown>} sleep
- * @returns {Promise<T>}
- * @template T
- */
-async function withRetry(fn, sleep) {
-  let delay = RETRY_FIRST_DELAY_MS;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      const code = /** @type {any} */ (err)?.code;
-      if (attempt >= RETRY_TRIES || !RETRY_CODES.has(code)) throw err;
-      await sleep(delay);
-      delay *= 2;
-    }
-  }
-}
-
-/**
  * Writes bytes atomically: temporary file in the same folder, fsync, rename
  * over the target (retried on transient Windows errors), fsync the folder
  * except on Windows (documents.md section 7).
@@ -157,7 +135,7 @@ export async function atomicWrite(filePath, data, deps = {}) {
     await handle.close();
   }
   try {
-    await withRetry(() => fsx.rename(temp, filePath), sleep);
+    await retryBusy(() => fsx.rename(temp, filePath), sleep);
   } catch (err) {
     await fsx.unlink(temp).catch(() => {});
     throw err;
@@ -588,7 +566,7 @@ export function createDocumentStore(options) {
         await commitBytes(abs, bytes);
         return;
       }
-      await withRetry(() => fsx.unlink(abs), options.sleep ?? nodeSleep).catch(
+      await retryBusy(() => fsx.unlink(abs), options.sleep ?? nodeSleep).catch(
         (/** @type {any} */ err) => {
           if (err?.code !== "ENOENT") throw err;
         },
@@ -600,7 +578,7 @@ export function createDocumentStore(options) {
      */
     async function rename(from, to) {
       await fsx.mkdir(path.dirname(to), { recursive: true });
-      await withRetry(() => fsx.rename(from, to), options.sleep ?? nodeSleep);
+      await retryBusy(() => fsx.rename(from, to), options.sleep ?? nodeSleep);
     }
     return {
       paths,
@@ -641,7 +619,7 @@ export function createDocumentStore(options) {
           throw new StoreError("not_found", `${display(abs)} does not exist.`);
         }
         remember(abs, current);
-        await withRetry(() => fsx.unlink(abs), options.sleep ?? nodeSleep);
+        await retryBusy(() => fsx.unlink(abs), options.sleep ?? nodeSleep);
         return { path: abs, rev: null };
       },
       /**
@@ -723,7 +701,7 @@ export function createDocumentStore(options) {
         } else if (entry.isFile() && TEMP_NAME.test(entry.name)) {
           const stat = await fsx.stat(full);
           if (stat.mtimeMs < cutoff) {
-            await withRetry(() => fsx.unlink(full), options.sleep ?? nodeSleep);
+            await retryBusy(() => fsx.unlink(full), options.sleep ?? nodeSleep);
             removed.push(full);
           }
         }

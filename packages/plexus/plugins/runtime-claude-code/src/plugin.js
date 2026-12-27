@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isObject } from "plexus-plugin-sdk";
 
 const DEFAULT_MODELS = Object.freeze({
   cheap: "haiku",
@@ -60,10 +61,6 @@ const isString = (v) => typeof v === "string";
 
 /** @param {unknown} v @returns {v is string[]} */
 const isStrings = (v) => Array.isArray(v) && v.every(isString);
-
-/** @param {unknown} v @returns {v is Record<string, any>} */
-const isObject = (v) =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 
 /**
  * The root-anchored form Claude Code gives an absolute folder in a path rule
