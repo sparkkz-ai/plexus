@@ -54,6 +54,8 @@ Done when: `spec/` is gone, CI is green, and adding a command argument touches t
 
 ## Phase 2: Direct work
 
+**Built, 27 December 2026.** Still to see: a real worker going from commit to a green pull request with no approval.
+
 Each action has one of four modes.
 
 | Mode | Meaning | Default for |
@@ -66,8 +68,8 @@ Each action has one of four modes.
 - A project can loosen or tighten any of these.
 - The permission files and the instructions agents read are both generated from these modes, so they cannot disagree.
 - **Losing the outbox record.** Worktree clean-up and the `pushed_by_job` rule find a job's branch from actions sent through the outbox. They switch to the worktree's own branch and the pull request GitHub reports for it. The pull request is added to the card either way.
-- **Limits.** Permission rules match the start of a command, so they cannot reliably tell one branch from another. Branch protection on GitHub is the real guard for the default branch, and `doctor` warns when it is missing.
-- **Remove the reviewer agent:** the `review` mode, the reviewer role, its skill, credentials and settings. **Done, 27 December 2026.**
+- **Limits.** Permission rules match the start of a command, so they stop only the usual forms of a force-push and cannot tell one branch from another. Branch protection on GitHub is the real guard for the default branch, and `doctor` warns when it is missing.
+- **Remove the reviewer agent:** the `review` mode, the reviewer role, its skill, credentials and settings.
 - Yolo runs stay, for sessions you drive yourself. `auto_when` rules stay until direct mode has been used for a while, then go if nothing needs them.
 
 Done when: a worker goes from commit to a green pull request with no approval, and a merge still asks.
