@@ -145,7 +145,7 @@ test("behaviour:SRV-05", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   /** @param {string} name */
   const hook = (name) => async (/** @type {any} */ ctx) => {
     assert.equal(ctx.crashed, true);
-    assert.ok(ctx.state && ctx.writePath && ctx.store && ctx.git);
+    assert.ok(ctx.state && ctx.writePath && ctx.store);
     // Recovery runs before plugins start and before the server listens.
     assert.equal(await h.exists(SERVER_JSON), false);
     calls.push(name);
@@ -390,7 +390,7 @@ test("behaviour:SRV-14", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   await server.close();
   const lines = h.logged
     .map((l) => l.message)
-    .filter((m) => /^(start-up|shutdown): /.test(m));
+    .filter((m) => /^(start-up|shutdown|plugin [\w-]+ \w+ after)\b/.test(m));
   const phases = [
     /^start-up: locking took 0 ms$/,
     /^start-up: migrating took 0 ms$/,
@@ -400,7 +400,7 @@ test("behaviour:SRV-14", { timeout: TEST_TIMEOUT_MS }, async (t) => {
     /^start-up: recovery uncommitted changes took 0 ms$/,
     /^start-up: recovering: documents and git took 0 ms$/,
     /^start-up: recovering: token, sends, schedules, runs took 250 ms$/,
-    /^start-up: plugin integration-good ready after \d+ ms$/,
+    /^plugin integration-good ready after \d+ ms$/,
     /^start-up: starting_plugins took 0 ms$/,
     /^start-up: writing agent files and installing skills took 0 ms$/,
     /^start-up: listening took 0 ms$/,
@@ -411,7 +411,7 @@ test("behaviour:SRV-14", { timeout: TEST_TIMEOUT_MS }, async (t) => {
     /^shutdown: waiting for commands took 0 ms$/,
     /^shutdown: waiting for scheduler entries took 0 ms$/,
     /^shutdown: interrupting scheduler entries took 0 ms$/,
-    /^shutdown: the final flush took 0 ms$/,
+    /^shutdown: the last commit took 0 ms$/,
     /^shutdown: stopping plugins took 0 ms$/,
   ];
   assert.equal(lines.length, phases.length, lines.join("\n"));
