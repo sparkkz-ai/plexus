@@ -4,6 +4,7 @@ import { appendEvents, eventsAfter, eventText } from "../events/index.js";
 import { commitMessage } from "../git/index.js";
 import { createLogs } from "../logs/index.js";
 import { atomicWrite, StoreError } from "../store/documents/index.js";
+import { errorText } from "../util/index.js";
 
 /** Changes are committed to git at most this long after they are made. */
 export const COMMIT_DELAY_MS = 5 * 60 * 1000;
@@ -86,11 +87,6 @@ function defaultSchedule(fn, ms) {
   const timer = setTimeout(fn, ms);
   timer.unref?.();
   return () => clearTimeout(timer);
-}
-
-/** @param {unknown} err */
-function errorText(err) {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /**

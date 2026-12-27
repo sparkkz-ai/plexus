@@ -3,13 +3,14 @@
 // and 3), and the runtime's agent files kept current at start-up
 // (migrations.md "Upgrade" step 4; runtime.md 4.3 and 5).
 
-import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
+import { sha256Hex } from "../jcs/index.js";
 import { pluginDefs as defsOf, MANIFEST_FILE } from "../packages/index.js";
 import { MCP_COMMAND, PROFILES, profileRole } from "../permissions/index.js";
+import { errorText } from "../util/index.js";
 
 /**
  * @typedef {import("../supervisor/index.js").PluginDef} PluginDef
@@ -23,13 +24,6 @@ export const FIRST_PARTY_DIR = fileURLToPath(
 
 /** The `plugin_state` key holding the hash of the last installed skills. */
 export const SKILLS_KEY = "core.skills";
-
-/** @param {unknown} err */
-const errorText = (err) => (err instanceof Error ? err.message : String(err));
-
-/** @param {string} text */
-const sha256 = (text) =>
-  crypto.createHash("sha256").update(text, "utf8").digest("hex");
 
 /**
  * Every plugin that can run: the first-party plugins, then those of the
@@ -135,7 +129,7 @@ async function installSkills(o) {
   const skills = [...o.skills].sort((a, b) =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
   );
-  const hash = sha256(
+  const hash = sha256Hex(
     JSON.stringify({
       skills: skills.map((s) => [s.name, s.text]),
       mcp_command: MCP_COMMAND,

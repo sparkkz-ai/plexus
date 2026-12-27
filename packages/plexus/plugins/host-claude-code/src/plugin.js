@@ -5,6 +5,13 @@
 import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import {
+  errorText,
+  firstLine,
+  invalid,
+  isObject,
+  isText,
+} from "plexus-plugin-sdk";
 import { writeSocket as defaultWriteSocket } from "./socket.js";
 
 export const HOST = "claude-code";
@@ -42,24 +49,9 @@ const BACKGROUNDED = /^\s*backgrounded\s+\u00b7\s+(\S+)\s+\u00b7\s+(.+?)\s*$/;
  * @typedef {(socketPath: string, payload: string) => Promise<void>} SocketWriter
  */
 
-/** @param {unknown} v @returns {v is Record<string, any>} */
-const isObject = (v) =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
-/** @param {unknown} v @returns {v is string} */
-const isText = (v) => typeof v === "string" && v.length > 0;
-
 /** @param {unknown} v @returns {v is Record<string, string>} */
 const isStringMap = (v) =>
   isObject(v) && Object.values(v).every((x) => typeof x === "string");
-
-/** @param {string} reason @param {string} [field] */
-const invalid = (reason, field) => ({
-  ok: /** @type {const} */ (false),
-  code: "invalid",
-  reason,
-  ...(field ? { field } : {}),
-});
 
 /** @param {string} code @param {string} reason */
 const failure = (code, reason) => ({
@@ -433,16 +425,6 @@ function checkSend(p) {
 const errCode = (err) =>
   isObject(err) && typeof err.code === "string" ? err.code : "";
 
-/** @param {string} text */
-const firstLine = (text) =>
-  String(text)
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .find(Boolean) ?? "";
-
-/** @param {unknown} err */
-const message = (err) => (err instanceof Error ? err.message : String(err));
-
 const RETRY_DELAY_MS = 500;
 const RETRY_BUDGET_MS = 10000;
 const IN_USE =
@@ -460,7 +442,10 @@ async function run(ctx, argv, options) {
   try {
     out = await ctx.exec(argv, options);
   } catch (err) {
-    return failure("unavailable", `could not run ${argv[0]}: ${message(err)}`);
+    return failure(
+      "unavailable",
+      `could not run ${argv[0]}: ${errorText(err)}`,
+    );
   }
   if (out.exit !== 0)
     return failure(
@@ -517,11 +502,11 @@ export function createPlugin({
           } catch (err) {
             if (
               m >= attempts ||
-              (!IN_USE.test(message(err)) && !IN_USE.test(errCode(err)))
+              (!IN_USE.test(errorText(err)) && !IN_USE.test(errCode(err)))
             )
               return failure(
                 "unavailable",
-                `could not remove ${worktree}: ${message(err)}`,
+                `could not remove ${worktree}: ${errorText(err)}`,
               );
             await sleep(RETRY_DELAY_MS);
           }
@@ -663,7 +648,7 @@ export function createPlugin({
         } catch (err) {
           return failure(
             "unavailable",
-            `could not run ${GIT}: ${message(err)}`,
+            `could not run ${GIT}: ${errorText(err)}`,
           );
         }
         // rev-parse --verify --quiet exits 0 for a branch, 1 for none.
@@ -716,7 +701,7 @@ export function createPlugin({
       } catch (err) {
         return failure(
           "unavailable",
-          `could not start ${runtime.argv[0]}: ${message(err)}${leftBehind}`,
+          `could not start ${runtime.argv[0]}: ${errorText(err)}${leftBehind}`,
         );
       }
       if (out.exit !== 0)
@@ -762,7 +747,7 @@ export function createPlugin({
           return failure("not_found", `session ${id} socket is gone (${code})`);
         return failure(
           "unavailable",
-          `could not write to session ${id}: ${message(err)}`,
+          `could not write to session ${id}: ${errorText(err)}`,
         );
       }
       return { ok: true };

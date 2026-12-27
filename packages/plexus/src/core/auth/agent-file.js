@@ -4,6 +4,7 @@
 import { execFile as nodeExecFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { retryBusy } from "../util/index.js";
 import { windowsOwnerOnly } from "./owner-only.js";
 import { mintToken, PREFIX } from "./tokens.js";
 
@@ -49,21 +50,6 @@ export async function readAgentToken(dataDir) {
   }
 }
 
-/** @param {() => Promise<void>} fn */
-async function withRetry(fn) {
-  for (let i = 0, wait = 50; ; i++, wait *= 2) {
-    try {
-      return await fn();
-    } catch (err) {
-      const code = /** @type {{ code?: string }} */ (err).code;
-      if (i >= 4 || !["EPERM", "EBUSY", "EACCES"].includes(code ?? "")) {
-        throw err;
-      }
-      await new Promise((r) => setTimeout(r, wait));
-    }
-  }
-}
-
 /**
  * Writes a new file token, owner-only before it holds the token, and
  * replaces the file atomically.
@@ -75,7 +61,7 @@ export async function writeAgentToken(dataDir, deps) {
   const file = agentTokenPath(dataDir);
   const temp = `${file}.tmp`;
   const token = mintToken(PREFIX.agent, deps.randomBytes);
-  await withRetry(() => fs.rm(temp, { force: true }));
+  await retryBusy(() => fs.rm(temp, { force: true }));
   const handle = await fs.open(temp, "wx", 0o600);
   try {
     if (deps.platform === "win32") await windowsOwnerOnly(deps.execFile, temp);
@@ -84,7 +70,7 @@ export async function writeAgentToken(dataDir, deps) {
   } finally {
     await handle.close();
   }
-  await withRetry(() => fs.rename(temp, file));
+  await retryBusy(() => fs.rename(temp, file));
   return token;
 }
 

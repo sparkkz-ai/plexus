@@ -24,11 +24,11 @@ import {
 } from "../sessions/index.js";
 import { createMaintenance, storageJobs } from "../storage/index.js";
 import { createSupervisor } from "../supervisor/index.js";
+import { errorText } from "../util/index.js";
 import type { Folders } from "./folders.ts";
 import type { Handler } from "./handlers.js";
 import type { SchedulerHooks, Setup } from "./options.ts";
 import { enabledRule, pluginDefs } from "./plugins.js";
-import { errorText } from "./startup-error.ts";
 
 export async function createServices(
   setup: Setup,

@@ -2,6 +2,8 @@
 // refs.parse, poll, actions.list and actions.validate are built; refs.get,
 // actions.preview and actions.send answer `unsupported` until the full plugin.
 
+import { invalid, isObject, retryAfterSeconds } from "plexus-plugin-sdk";
+
 const API = "https://slack.com/api/";
 const MAX_TEXT = 100000;
 const MAX_REFS = 100;
@@ -91,10 +93,6 @@ const ACTIONS = Object.freeze([
  * @typedef {{item: PollItem, at: bigint, sources: Set<string>, mentioned: boolean}} Found
  */
 
-/** @param {unknown} v @returns {v is Record<string, any>} */
-const isObject = (v) =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
 /** @param {unknown} v @returns {v is string} */
 const isTs = (v) => typeof v === "string" && TS.test(v);
 
@@ -115,15 +113,6 @@ const tsOfMs = (ms) => `${Math.floor(ms / 1000)}.000000`;
 
 /** @param {string} ts */
 const isoOf = (ts) => new Date(Number(tsValue(ts) / 1000n)).toISOString();
-
-/**
- * @param {string} reason @param {string} [field]
- * @returns {Fail}
- */
-const invalid = (reason, field) =>
-  field === undefined
-    ? { ok: false, code: "invalid", reason }
-    : { ok: false, code: "invalid", reason, field };
 
 /**
  * @param {any} [_params] @param {any} [_ctx]
@@ -318,15 +307,11 @@ export function createPlugin({ now, sleep = realSleep }) {
 
   /** @param {HttpResponse} res @returns {Fail} */
   function limited(res) {
-    const after = Number(res.headers.get("retry-after"));
     return {
       ok: false,
       code: "rate_limited",
       reason: "Slack rate limit reached",
-      retry_after_s:
-        Number.isFinite(after) && after >= 1
-          ? Math.ceil(after)
-          : DEFAULT_RETRY_S,
+      retry_after_s: retryAfterSeconds(res) ?? DEFAULT_RETRY_S,
     };
   }
 

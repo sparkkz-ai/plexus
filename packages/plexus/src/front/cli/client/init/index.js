@@ -27,6 +27,7 @@ import {
   USER_TOKEN,
 } from "../../../../core/secrets/index.js";
 import { atomicWrite } from "../../../../core/store/documents/index.js";
+import { errorText } from "../../../../core/util/index.js";
 import { GITIGNORE_LINES } from "../../../../core/write/index.js";
 import { configDir, dataDir } from "../../folders.js";
 import { findServer } from "../../server.js";
@@ -372,7 +373,7 @@ export async function runInit(input, d) {
       try {
         await secrets.set(USER_TOKEN, mintToken(PREFIX.user, randomBytes));
       } catch (err) {
-        const why = err instanceof Error ? err.message : String(err);
+        const why = errorText(err);
         throw new StepError(
           `the OS secret store refused the user token: ${why}`,
         );
@@ -429,7 +430,7 @@ export async function runInit(input, d) {
     }
     return 0;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = errorText(err);
     d.stderr.write(`plexus: init: step ${step} failed: ${msg}\n`);
     try {
       await log(step, `failed: ${msg}`, "error");

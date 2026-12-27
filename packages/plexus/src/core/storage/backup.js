@@ -11,6 +11,7 @@ import { settingsOf, timezoneOf } from "../records/jobs.js";
 import { CommandError } from "../registry/errors.js";
 import { FORMAT_VERSION } from "../store/state/index.js";
 import { isoWithOffset } from "../time/index.js";
+import { errorText, retryBusy } from "../util/index.js";
 import { createGitRun } from "./git-run.js";
 import { attachmentFolders } from "./retention.js";
 import { measureSize } from "./size.js";
@@ -41,15 +42,11 @@ import { measureSize } from "./size.js";
 
 /** Free space needed, as a multiple of the estimated backup size. */
 const SPACE_FACTOR = 1.2;
-const RETRY_CODES = ["EPERM", "EBUSY", "EACCES"];
 /** Backups kept in a folder when `backup.keep` is not set. */
 const DEFAULT_KEEP = 2;
 const BACKUP_NAME = /^plexus-backup-\d{8}T\d{6}Z$/;
 const DIALOG_TITLE = "Choose the backup folder";
 const DIALOG_TIMEOUT_MS = 10 * 60 * 1000;
-
-/** @param {unknown} err */
-const errorText = (err) => (err instanceof Error ? err.message : String(err));
 
 /**
  * `yyyymmddThhmmssZ` in UTC.
@@ -57,25 +54,6 @@ const errorText = (err) => (err instanceof Error ? err.message : String(err));
  */
 export function backupStamp(ms) {
   return `${new Date(ms).toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`;
-}
-
-/**
- * Retries a rename or delete that Windows refuses while a scanner holds the
- * file: 5 tries, 50 ms doubling.
- * @template T
- * @param {() => Promise<T>} fn
- * @returns {Promise<T>}
- */
-export async function withRetry(fn) {
-  for (let i = 0, wait = 50; ; i++, wait *= 2) {
-    try {
-      return await fn();
-    } catch (err) {
-      const code = /** @type {{ code?: string }} */ (err).code ?? "";
-      if (i >= 4 || !RETRY_CODES.includes(code)) throw err;
-      await new Promise((r) => setTimeout(r, wait));
-    }
-  }
 }
 
 /**
@@ -269,7 +247,7 @@ async function prune(dir, keep, current, remove) {
   for (const name of older) {
     const target = path.join(dir, name);
     try {
-      await withRetry(() => remove(target));
+      await retryBusy(() => remove(target));
       pruned.push(target);
     } catch (err) {
       warnings.push(`Could not delete ${target}: ${errorText(err)}`);
@@ -311,9 +289,9 @@ export function createBackup(deps) {
     }
     try {
       await fill(deps, partial, attachments, now);
-      await withRetry(() => fs.rename(partial, final));
+      await retryBusy(() => fs.rename(partial, final));
     } catch (err) {
-      await withRetry(() =>
+      await retryBusy(() =>
         fs.rm(partial, {
           recursive: true,
           force: true,

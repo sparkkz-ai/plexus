@@ -1,5 +1,12 @@
 // integration-jira (plugin/integration.md 6): refs (with watch), poll and
 // actions. The actions are in actions.js.
+import {
+  invalid,
+  isObject,
+  isoSecond,
+  mapBounded,
+  retryAfterSeconds,
+} from "plexus-plugin-sdk";
 import { createActions } from "./actions.js";
 
 const SYSTEM = "jira";
@@ -54,23 +61,7 @@ const timeOf = (v) =>
     ? Date.parse(v.replace(/([+-]\d\d)(\d\d)$/, "$1:$2"))
     : Number.NaN;
 
-/** @param {number} ms */
-const isoSecond = (ms) =>
-  new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(".000Z", "Z");
-
-/** @param {unknown} v @returns {v is Record<string, any>} */
-const isObject = (v) =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
 const EMAIL = /^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/;
-
-/** @param {string} reason @param {string} field */
-const invalid = (reason, field) => ({
-  ok: false,
-  code: "invalid",
-  reason,
-  field,
-});
 
 /** @param {Miss} miss */
 function failed(miss) {
@@ -87,27 +78,6 @@ function failed(miss) {
     code: miss.code,
     reason: `a tracker request failed (${miss.code})`,
   };
-}
-
-/**
- * Maps `list` through `fn`, at most `limit` at a time, keeping input order.
- * @template T, R
- * @param {T[]} list @param {number} limit @param {(v: T) => Promise<R>} fn
- * @returns {Promise<R[]>}
- */
-async function mapBounded(list, limit, fn) {
-  /** @type {R[]} */
-  const out = new Array(list.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < list.length) {
-      const i = next++;
-      out[i] = await fn(list[i]);
-    }
-  };
-  const workers = Math.min(limit, list.length);
-  await Promise.all(Array.from({ length: workers }, worker));
-  return out;
 }
 
 /**
@@ -202,12 +172,8 @@ export function createPlugin(deps = {}) {
   /** @param {HttpResponse} res @returns {Miss} */
   function failure(res) {
     if (res.status === 429) {
-      const after = Number(res.headers.get("retry-after"));
       return {
-        retryAfter:
-          Number.isFinite(after) && after > 0
-            ? Math.ceil(after)
-            : DEFAULT_RETRY_S,
+        retryAfter: retryAfterSeconds(res) ?? DEFAULT_RETRY_S,
       };
     }
     if (res.status === 404) return { code: "not_found" };
@@ -452,6 +418,7 @@ export function createPlugin(deps = {}) {
     /**
      * Checks the token with one cheap call (integration.md 1).
      * @param {any} params @param {Ctx} ctx
+     * @returns {Promise<any>}
      */
     async init(params, ctx) {
       const config = isObject(params?.config) ? params.config : {};
@@ -523,6 +490,7 @@ export function createPlugin(deps = {}) {
      * first poll (PL2) and only for issues updated since the cursor minus
      * 2 minutes (PL3). Tracked refs outside the query are read by key.
      * @param {any} params @param {Ctx} ctx
+     * @returns {Promise<any>}
      */
     async poll(params, ctx) {
       if (!isObject(params?.config)) {
@@ -672,6 +640,7 @@ export function createPlugin(deps = {}) {
        * Bare `<KEY>-<n>` for configured projects, which also covers
        * `<base_url>/browse/<KEY>-<n>`. Makes no request.
        * @param {any} params @param {Ctx} [_ctx]
+       * @returns {Promise<any>}
        */
       async parse(params, _ctx) {
         const text = params?.text;
@@ -690,7 +659,7 @@ export function createPlugin(deps = {}) {
         return { ok: true, refs };
       },
 
-      /** @param {any} params @param {Ctx} ctx */
+      /** @param {any} params @param {Ctx} ctx @returns {Promise<any>} */
       async get(params, ctx) {
         const refs = params?.refs;
         if (!Array.isArray(refs) || refs.length < 1 || refs.length > MAX_GET) {
@@ -727,6 +696,7 @@ export function createPlugin(deps = {}) {
        * The descendants of an issue, or the result of a JQL query
        * (integration.md 2 and 6).
        * @param {any} params @param {Ctx} ctx
+       * @returns {Promise<any>}
        */
       async watch(params, ctx) {
         const watch = params?.watch;

@@ -1,6 +1,7 @@
 // `invoke(name, input, request)`: the one function every front end calls
 // (API README section 1.2, steps 1 to 9).
 
+import { errorText } from "../util/index.js";
 import { failure, INTERNAL_MESSAGE, isErrorCode } from "./errors.js";
 import { DEFAULT_LIMIT, decodeCursor } from "./paging.js";
 import { checkRestrictions } from "./restrictions.js";
@@ -55,11 +56,6 @@ export function actorOf(caller) {
     return caller.credential === "agent" ? "agent" : null;
   }
   return `session:${caller.session}`;
-}
-
-/** @param {unknown} err */
-function errorText(err) {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /**

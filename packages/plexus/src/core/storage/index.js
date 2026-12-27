@@ -11,7 +11,6 @@ export {
   backupStamp,
   fileSha256,
   listFiles,
-  withRetry,
 } from "./backup.js";
 export { createGitRun } from "./git-run.js";
 export { createMaintenance, MAINTENANCE_MESSAGE } from "./maintenance.js";

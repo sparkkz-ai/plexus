@@ -11,11 +11,11 @@ import { readDecl } from "../oauth/index.js";
 import { atomicWrite } from "../store/documents/store.js";
 import { PluginCommandError } from "../supervisor/commands.js";
 import { isoWithOffset } from "../time/index.js";
+import { retryBusy } from "../util/index.js";
 import {
   runProcess as defaultRunProcess,
   fetchPackage,
   removeTree,
-  withRetry,
 } from "./fetch.js";
 import {
   isInside,
@@ -406,11 +406,11 @@ export function createPackageCommands(o) {
           const previous = path.join(staged.workDir, "previous");
           try {
             await fs.lstat(target);
-            await withRetry(() => fs.rename(target, previous));
+            await retryBusy(() => fs.rename(target, previous));
           } catch (err) {
             if (/** @type {any} */ (err)?.code !== "ENOENT") throw err;
           }
-          await withRetry(() => fs.rename(staged.dir, target));
+          await retryBusy(() => fs.rename(staged.dir, target));
           const now = new Date(o.clock.nowMs());
           await fs.utimes(target, now, now);
           const entry = { id, source: staged.recorded, version: plan.version };
@@ -467,7 +467,7 @@ export function createPackageCommands(o) {
         await writePlexus(id, null, pluginIds, []);
         if (present) {
           const st = await fs.lstat(dir);
-          if (st.isSymbolicLink()) await withRetry(() => fs.unlink(dir));
+          if (st.isSymbolicLink()) await retryBusy(() => fs.unlink(dir));
           else await removeTree(dir);
         }
         emit({ type: "package.changed", data: { package: id, op: "removed" } });

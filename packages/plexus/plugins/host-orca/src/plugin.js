@@ -5,6 +5,13 @@
 import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import {
+  errorText,
+  firstLine,
+  invalid,
+  isObject,
+  isText,
+} from "plexus-plugin-sdk";
 
 export const HOST = "orca";
 const RUNTIMES = Object.freeze(["claude-code"]);
@@ -82,13 +89,6 @@ const TERMINAL_AGENT = "agent_terminal_unsupported";
  * @typedef {{path: string, content: string, replace_if?: string[]}} FolderFile
  */
 
-/** @param {unknown} v @returns {v is Record<string, any>} */
-const isObject = (v) =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
-/** @param {unknown} v @returns {v is string} */
-const isText = (v) => typeof v === "string" && v.length > 0;
-
 /** @param {unknown} v @returns {v is Record<string, string>} */
 const isStringMap = (v) =>
   isObject(v) && Object.values(v).every((x) => typeof x === "string");
@@ -96,30 +96,12 @@ const isStringMap = (v) =>
 /** @param {unknown} v @returns {v is SessionRef} */
 const isRef = (v) => isObject(v) && isText(v.id);
 
-/** @param {string} reason @param {string} [field] @returns {Failure} */
-const invalid = (reason, field) => ({
-  ok: false,
-  code: "invalid",
-  reason,
-  ...(field ? { field } : {}),
-});
-
 /** @param {string} code @param {string} reason @returns {Failure} */
 const failure = (code, reason) => ({
   ok: false,
   code,
   reason: reason.slice(0, MAX_REASON) || code,
 });
-
-/** @param {unknown} err */
-const message = (err) => (err instanceof Error ? err.message : String(err));
-
-/** @param {string} text */
-const firstLine = (text) =>
-  String(text)
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .find(Boolean) ?? "";
 
 /** @param {string | Buffer} text */
 const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
@@ -449,7 +431,7 @@ export function createPlugin({ env, platform }) {
         env: { ...orcaEnv(env, os), ...options.env },
       });
     } catch (err) {
-      return failure("unavailable", `could not run ${bin}: ${message(err)}`);
+      return failure("unavailable", `could not run ${bin}: ${errorText(err)}`);
     }
     /** @type {any} */
     let parsed = null;
@@ -509,7 +491,7 @@ export function createPlugin({ env, platform }) {
       ctx.log?.warn(
         `folder files in ${folder} were not added to git's exclude file`,
         {
-          error: message(err),
+          error: errorText(err),
         },
       );
     }
@@ -749,7 +731,7 @@ export function createPlugin({ env, platform }) {
         `refs/heads/${branch}`,
       ]);
     } catch (err) {
-      return failure("unavailable", `could not run ${GIT}: ${message(err)}`);
+      return failure("unavailable", `could not run ${GIT}: ${errorText(err)}`);
     }
     // rev-parse --verify --quiet exits 0 for a branch, 1 for none.
     if (found.exit === 0)
@@ -1110,7 +1092,7 @@ export function createPlugin({ env, platform }) {
         } catch (err) {
           wrote = failure(
             "unavailable",
-            `could not write folder files in ${folder}: ${message(err)}`,
+            `could not write folder files in ${folder}: ${errorText(err)}`,
           );
         }
         if (wrote)

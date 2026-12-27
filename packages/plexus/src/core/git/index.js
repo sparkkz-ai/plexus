@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
+import { errorText } from "../util/index.js";
 
 /** Limits of a commit message: characters of the subject, lines of the body. */
 const SUBJECT_MAX = 72;
@@ -173,7 +174,7 @@ export function createGitLayer(options) {
       ]);
       return { ok: true, committed: true };
     } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
+      const error = errorText(err);
       log(`git commit failed (${repo}): ${error}`, err);
       return { ok: false, committed: false, error };
     }

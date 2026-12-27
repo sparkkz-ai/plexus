@@ -15,12 +15,12 @@ import { createPackageCommands } from "../packages/index.js";
 import { directable } from "../permissions/index.js";
 import { policyProjectOf } from "../records/jobs.js";
 import type { loadRegistry } from "../registry/index.js";
+import { errorText } from "../util/index.js";
 import type { AgentFiles } from "./agent-files.ts";
 import type { Folders } from "./folders.ts";
 import { createHandlers, type Handler } from "./handlers.js";
 import type { Setup } from "./options.ts";
 import type { Services } from "./services.ts";
-import { errorText } from "./startup-error.ts";
 
 export function buildCommands(
   setup: Setup,

@@ -5,7 +5,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { cmdLine } from "./cmd-line.js";
+import { cmdLine } from "plexus-plugin-sdk";
+import { errorText, isObject } from "../util/index.js";
 import { buildPluginEnv, pluginDirFor } from "./env.js";
 import { createPluginLog, redactSecrets } from "./log.js";
 import { PluginInstance, serverFail } from "./plugin.js";
@@ -417,10 +418,10 @@ export function createSupervisor(options) {
       await giveUp("disabled", "identity_mismatch");
       return;
     }
-    if (isRecord(described.capabilities)) {
+    if (isObject(described.capabilities)) {
       rec.capabilities = described.capabilities;
     }
-    if (isRecord(described.timeouts)) {
+    if (isObject(described.timeouts)) {
       rec.declaredTimeouts = described.timeouts;
     }
     if (
@@ -741,21 +742,11 @@ export function createSupervisor(options) {
 function configErrors(answer) {
   const list = Array.isArray(answer) ? answer : [answer];
   return list.map((e) =>
-    isRecord(e)
+    isObject(e)
       ? {
           path: typeof e.path === "string" ? e.path : "",
           message: String(e.message ?? ""),
         }
       : { path: "", message: String(e) },
   );
-}
-
-/** @param {unknown} err */
-function errorText(err) {
-  return err instanceof Error ? err.message : String(err);
-}
-
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-function isRecord(v) {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
 }

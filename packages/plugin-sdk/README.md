@@ -29,4 +29,6 @@ serve({
 });
 ```
 
+The SDK also exports the small helpers the bundled plugins share: `fail` and `invalid` (failure answers), `schemaError` (checks a draft against an action schema, in words a person can act on), `retryAfterSeconds`, `mapBounded`, `isObject`, `isText`, `errorText`, `firstLine` and `isoSecond`.
+
 Test a plugin with [`plexus-plugin-testkit`](../plugin-testkit/README.md). The step-by-step guide, from an empty folder to an installed plugin, is the [plugin author guide](https://github.com/sparkkz-ai/plexus/blob/main/docs/plugin-author-guide.md); the message formats are the [plugin schemas](https://github.com/sparkkz-ai/plexus/tree/main/packages/plexus/src/core/schemas/defs/plugin). Licensed under Apache-2.0.

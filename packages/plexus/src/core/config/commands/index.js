@@ -20,6 +20,7 @@ import {
 import { CommandError } from "../../registry/errors.js";
 import { compileCustomSchema, validate } from "../../schemas/index.js";
 import { PROTOCOL } from "../../supervisor/index.js";
+import { isObject } from "../../util/index.js";
 import {
   applyPlexusDefaults,
   ConfigError,
@@ -110,14 +111,6 @@ const NO_CAPABILITIES = Object.freeze({
 });
 
 /**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-function isMapping(v) {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
-/**
  * Every leaf of `value` under its dotted key. A non-empty mapping is not a
  * leaf; a scalar, list, null or empty mapping is.
  * @param {unknown} value
@@ -125,7 +118,7 @@ function isMapping(v) {
  * @param {Record<string, unknown>} out
  */
 function flatten(value, prefix, out) {
-  if (isMapping(value) && Object.keys(value).length > 0) {
+  if (isObject(value) && Object.keys(value).length > 0) {
     for (const [k, v] of Object.entries(value)) {
       flatten(v, prefix === "" ? k : `${prefix}.${k}`, out);
     }
@@ -143,7 +136,7 @@ function has(root, segments) {
   /** @type {unknown} */
   let node = root;
   for (const seg of segments) {
-    if (!isMapping(node) || !Object.hasOwn(node, seg)) return false;
+    if (!isObject(node) || !Object.hasOwn(node, seg)) return false;
     node = node[seg];
   }
   return true;
@@ -222,7 +215,7 @@ function validateOrRefuse(kind, value, file) {
  * @returns {unknown}
  */
 function mergeValues(base, over) {
-  if (!isMapping(base) || !isMapping(over))
+  if (!isObject(base) || !isObject(over))
     return over === undefined ? base : over;
   /** @type {Record<string, unknown>} */
   const out = { ...base };
@@ -405,7 +398,7 @@ export function createConfigCommands(deps) {
     if (!schema) return;
     const value = mergeValues(
       schemaDefaults(schema),
-      isMapping(merged.plugins) ? merged.plugins[id] : undefined,
+      isObject(merged.plugins) ? merged.plugins[id] : undefined,
     );
     const result = compileCustomSchema(schema)(value ?? {});
     if (result.ok) return;
@@ -433,7 +426,7 @@ export function createConfigCommands(deps) {
       }
       const raw =
         YAML.parse(await readText(abs(PLEXUS_FILE)), { version: "1.2" }) ?? {};
-      const plexus = applyPlexusDefaults(isMapping(raw) ? raw : {});
+      const plexus = applyPlexusDefaults(isObject(raw) ? raw : {});
       for (const [k, value] of Object.entries(flatten(plexus, "", {}))) {
         all[k] = {
           value,

@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { knownSecrets } from "../../secrets/redact.js";
+import { errorText } from "../../util/index.js";
 
 /** @param {number} ms */
 const utc = (ms) => new Date(ms).toISOString();
@@ -44,7 +45,7 @@ export function createServerLog(options) {
       msg: message,
     };
     if (error !== undefined) {
-      record.error = error instanceof Error ? error.message : String(error);
+      record.error = errorText(error);
     }
     const file = logPath(options.dataDir, ms);
     try {

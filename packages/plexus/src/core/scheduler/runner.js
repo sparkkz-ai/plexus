@@ -9,6 +9,7 @@ import { runArchive } from "../jobs/index.js";
 import { FAILING_EXITS, latestRun } from "../records/streak.js";
 import { CommandError } from "../registry/errors.js";
 import { isoWithOffset, parseDuration } from "../time/index.js";
+import { errorText } from "../util/index.js";
 import { createPlanner, resolveEntries, TICK_MS } from "./index.js";
 
 /**
@@ -42,10 +43,6 @@ import { createPlanner, resolveEntries, TICK_MS } from "./index.js";
 /** @param {string} id */
 const kindOf = (id) =>
   /** @type {"core" | "poll" | "source"} */ (id.split(":")[0]);
-
-/** @param {unknown} err */
-const errorText = (err) =>
-  err instanceof Error ? err.message : String(err ?? "error");
 
 /**
  * Records the end of a run on its row and as a `schedule.run` event. A failed

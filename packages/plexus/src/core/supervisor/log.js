@@ -4,11 +4,10 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { retryBusySync } from "../util/index.js";
 
 export const LOG_MAX_BYTES = 5 * 1024 * 1024;
 export const LOG_KEEP = 3;
-
-const RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 
 /**
  * Replaces each secret value in `text` with `[secret:<name>]`, longest first.
@@ -35,25 +34,6 @@ export function redactSecrets(text, secrets) {
   return out;
 }
 
-/** @param {() => void} fn */
-function withRetry(fn) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      fn();
-      return;
-    } catch (err) {
-      const code = /** @type {any} */ (err)?.code;
-      if (attempt >= 6 || !RETRY_CODES.has(code)) throw err;
-      Atomics.wait(
-        new Int32Array(new SharedArrayBuffer(4)),
-        0,
-        0,
-        25 * attempt,
-      );
-    }
-  }
-}
-
 /**
  * @param {{
  *   file: string,
@@ -73,13 +53,14 @@ export function createPluginLog({
   let size = -1;
 
   const rotate = () => {
-    withRetry(() => fs.rmSync(`${file}.${keep}`, { force: true }));
+    retryBusySync(() => fs.rmSync(`${file}.${keep}`, { force: true }));
     for (let n = keep - 1; n >= 1; n--) {
       if (fs.existsSync(`${file}.${n}`)) {
-        withRetry(() => fs.renameSync(`${file}.${n}`, `${file}.${n + 1}`));
+        retryBusySync(() => fs.renameSync(`${file}.${n}`, `${file}.${n + 1}`));
       }
     }
-    if (fs.existsSync(file)) withRetry(() => fs.renameSync(file, `${file}.1`));
+    if (fs.existsSync(file))
+      retryBusySync(() => fs.renameSync(file, `${file}.1`));
     size = 0;
   };
 
@@ -100,7 +81,7 @@ export function createPluginLog({
             size = fs.existsSync(file) ? fs.statSync(file).size : 0;
           }
           if (size > 0 && size + bytes > maxBytes) rotate();
-          withRetry(() => fs.appendFileSync(file, text));
+          retryBusySync(() => fs.appendFileSync(file, text));
           size += bytes;
           return;
         } catch {

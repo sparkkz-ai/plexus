@@ -2,11 +2,11 @@
 // after a change of configuration.
 
 import { installedPackages, loadResolver } from "../assembler/assembly.js";
+import { errorText } from "../util/index.js";
 import type { Folders } from "./folders.ts";
 import type { Setup } from "./options.ts";
 import { syncAgentFiles } from "./plugins.js";
 import type { Services } from "./services.ts";
-import { errorText } from "./startup-error.ts";
 
 export function createAgentFiles(
   { dataDir, configDir, log }: Setup,

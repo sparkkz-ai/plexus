@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { windowsOwnerOnly } from "../../core/auth/owner-only.js";
+import { retryBusy } from "../../core/util/index.js";
 import { sessionsDir } from "./folders.js";
 
 /**
@@ -86,20 +87,6 @@ export async function chooseToken(ctx, data) {
   }
 }
 
-/** @param {() => Promise<void>} fn */
-async function withRetry(fn) {
-  for (let i = 0, wait = 50; ; i++, wait *= 2) {
-    try {
-      return await fn();
-    } catch (err) {
-      const code = /** @type {{ code?: string }} */ (err).code;
-      if (i >= 4 || !["EPERM", "EBUSY", "EACCES"].includes(code ?? ""))
-        throw err;
-      await new Promise((r) => setTimeout(r, wait));
-    }
-  }
-}
-
 /**
  * Writes one cache entry atomically, owner-only.
  * @param {Ctx} ctx
@@ -123,12 +110,12 @@ export async function writeCacheEntry(ctx, entry) {
   } finally {
     await handle.close();
   }
-  await withRetry(() => fs.rename(temp, file));
+  await retryBusy(() => fs.rename(temp, file));
 }
 
 /** @param {string} file */
 export async function deleteCacheFile(file) {
-  await withRetry(() => fs.rm(file, { force: true }));
+  await retryBusy(() => fs.rm(file, { force: true }));
 }
 
 /**

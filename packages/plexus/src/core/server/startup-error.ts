@@ -17,9 +17,6 @@ export const DOCTOR_CHECKS: Partial<Record<Step, string>> = Object.freeze({
   listening: "port",
 });
 
-export const errorText = (err: unknown) =>
-  err instanceof Error ? err.message : String(err);
-
 /** A start-up failure: one line naming the step and the doctor check. */
 export class StartupError extends Error {
   step: Step;

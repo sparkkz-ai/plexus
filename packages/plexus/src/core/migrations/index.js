@@ -21,6 +21,7 @@ import {
 } from "../store/documents/index.js";
 import { scanSections } from "../store/documents/parse.js";
 import { FORMAT_VERSION, stateDbPath } from "../store/state/index.js";
+import { errorText } from "../util/index.js";
 
 /** The core's step folder (operations.md section 1.3). */
 export const STEPS_DIR = fileURLToPath(
@@ -624,7 +625,7 @@ export async function migrate(options) {
         );
         for (const dir of repos) await commit(dir, message, false);
       } catch (err) {
-        const text = err instanceof Error ? err.message : String(err);
+        const text = errorText(err);
         note("error", `${step.id} failed: ${text}`);
         await flush();
         options.log?.(`migration ${step.id} failed: ${text}`, err);

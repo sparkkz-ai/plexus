@@ -5,6 +5,7 @@
 // failed send is never sent again except by `outbox.retry`.
 
 import { timeoutFor } from "../../supervisor/timeouts.js";
+import { errorText } from "../../util/index.js";
 import { noticeDrafter, transition } from "../approval.js";
 import { actionDefs, pluginIdOf } from "../plugins.js";
 
@@ -129,7 +130,7 @@ async function callSend(plugins, row) {
     res = {
       ok: false,
       code: "internal",
-      reason: err instanceof Error ? err.message : String(err),
+      reason: errorText(err),
     };
   }
   return outcomeOf(res, timeoutMs);

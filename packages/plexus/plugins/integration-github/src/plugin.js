@@ -1,4 +1,11 @@
 // integration-github: refs, poll and actions (plugin/integration.md 2 to 5).
+import {
+  invalid,
+  isObject,
+  isoSecond,
+  mapBounded,
+  retryAfterSeconds,
+} from "plexus-plugin-sdk";
 import { createActions } from "./actions.js";
 
 const DEFAULT_API = "https://api.github.com";
@@ -97,41 +104,8 @@ function canonicalId(owner, repo, number) {
   return `${owner.toLowerCase()}/${repo.toLowerCase()}#${n}`;
 }
 
-/** @param {unknown} v @returns {v is Record<string, any>} */
-const isObject = (v) =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
 /** @param {unknown} v @returns {number} epoch ms, NaN when not a time */
 const timeOf = (v) => (typeof v === "string" ? Date.parse(v) : Number.NaN);
-
-/** @param {number} ms ISO time to the second */
-const isoSecond = (ms) =>
-  new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(".000Z", "Z");
-
-/**
- * Maps `list` through `fn`, at most `limit` at a time, keeping input order.
- * Once `halt` holds for a result, no further item is started.
- * @template T, R
- * @param {T[]} list @param {number} limit
- * @param {(v: T) => Promise<R>} fn @param {(r: R) => boolean} [halt]
- * @returns {Promise<(R | undefined)[]>}
- */
-async function mapBounded(list, limit, fn, halt = () => false) {
-  /** @type {(R | undefined)[]} */
-  const out = new Array(list.length).fill(undefined);
-  let next = 0;
-  let halted = false;
-  const worker = async () => {
-    while (!halted && next < list.length) {
-      const i = next++;
-      out[i] = await fn(list[i]);
-      if (halt(out[i])) halted = true;
-    }
-  };
-  const workers = Math.min(limit, list.length);
-  await Promise.all(Array.from({ length: workers }, worker));
-  return out;
-}
 
 /**
  * The URL of the `rel="<rel>"` page in a Link header.
@@ -144,16 +118,6 @@ function linkOf(link, rel) {
   }
   return null;
 }
-
-/**
- * @param {string} reason @param {string} field
- */
-const invalid = (reason, field) => ({
-  ok: false,
-  code: "invalid",
-  reason,
-  field,
-});
 
 /** @param {{retryAfter: number}} o */
 const rateLimited = (o) => ({
@@ -327,8 +291,8 @@ export function createPlugin({ now }) {
 
   /** @param {HttpResponse} res @returns {number} */
   function retryAfter(res) {
-    const after = Number(res.headers.get("retry-after"));
-    if (Number.isFinite(after) && after > 0) return Math.ceil(after);
+    const after = retryAfterSeconds(res);
+    if (after !== null) return after;
     const reset = Number(res.headers.get("x-ratelimit-reset"));
     if (Number.isFinite(reset) && reset > 0) {
       return Math.max(1, Math.ceil(reset - now() / 1000));
@@ -808,6 +772,7 @@ export function createPlugin({ now }) {
     /**
      * Checks each account's token with one cheap call (integration.md 1, 5).
      * @param {any} params @param {Ctx} ctx
+     * @returns {Promise<any>}
      */
     async init(params, ctx) {
       const config = isObject(params?.config) ? params.config : {};
@@ -1189,7 +1154,7 @@ export function createPlugin({ now }) {
     }),
 
     refs: {
-      /** Offline: parsing makes no request. @param {any} params @param {Ctx} [_ctx] */
+      /** Offline: parsing makes no request. @param {any} params @param {Ctx} [_ctx] @returns {Promise<any>} */
       async parse(params, _ctx) {
         const text = params?.text;
         if (typeof text !== "string") {
@@ -1220,7 +1185,7 @@ export function createPlugin({ now }) {
         return { ok: true, refs };
       },
 
-      /** @param {any} params @param {Ctx} ctx */
+      /** @param {any} params @param {Ctx} ctx @returns {Promise<any>} */
       async get(params, ctx) {
         const refs = params?.refs;
         if (!Array.isArray(refs) || refs.length < 1 || refs.length > MAX_GET) {

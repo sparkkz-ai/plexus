@@ -5,6 +5,7 @@
 import path from "node:path";
 import { loadJobs, logOf, settingsOf, timezoneOf } from "../records/jobs.js";
 import { dayTime } from "../time/index.js";
+import { errorText } from "../util/index.js";
 
 /**
  * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
@@ -82,7 +83,7 @@ export async function runArchive(deps, writePath) {
       });
       archived.push(job.id);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorText(err);
       logOf(deps, `${ENTRY}: archiving ${job.id} failed: ${message}`, err);
     }
   }

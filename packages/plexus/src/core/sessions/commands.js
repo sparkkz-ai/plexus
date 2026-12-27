@@ -37,6 +37,7 @@ import {
 import { leaseOf, sessionView } from "../records/sessions.js";
 import { CommandError } from "../registry/errors.js";
 import { parseDuration } from "../time/index.js";
+import { errorText } from "../util/index.js";
 import { moveLease } from "./leases/commands.js";
 import { repoFolders } from "./repo-folders.ts";
 
@@ -160,7 +161,7 @@ async function callOk(deps, plugin, method, params) {
   } catch (err) {
     throw new CommandError(
       "unavailable",
-      `${plugin} ${method} failed: ${err instanceof Error ? err.message : String(err)}`,
+      `${plugin} ${method} failed: ${errorText(err)}`,
     );
   }
   if (res?.ok !== true) throw pluginError(plugin, method, res ?? {});
@@ -282,7 +283,7 @@ function defaultPlacement(deps, role) {
   } catch (err) {
     throw new CommandError(
       "unavailable",
-      `The folder ${folder} cannot be created: ${err instanceof Error ? err.message : String(err)}`,
+      `The folder ${folder} cannot be created: ${errorText(err)}`,
     );
   }
   return { kind: "folder", path: folder };
@@ -739,7 +740,7 @@ function sessionStart(deps) {
     } catch (err) {
       throw new CommandError(
         "unavailable",
-        `The permission files of ${profile === args.role ? `role ${args.role}` : `profile ${profile}`} are not available: ${err instanceof Error ? err.message : String(err)}`,
+        `The permission files of ${profile === args.role ? `role ${args.role}` : `profile ${profile}`} are not available: ${errorText(err)}`,
       );
     }
 
@@ -903,7 +904,7 @@ function sessionStart(deps) {
       res = {
         ok: false,
         code: "unavailable",
-        reason: err instanceof Error ? err.message : String(err),
+        reason: errorText(err),
       };
     }
 
@@ -1056,7 +1057,7 @@ function sessionStartOrchestrator(deps) {
     } catch (err) {
       throw new CommandError(
         "invalid",
-        `The folder ${folder} cannot be created: ${err instanceof Error ? err.message : String(err)}`,
+        `The folder ${folder} cannot be created: ${errorText(err)}`,
       );
     }
     return /** @type {Promise<Record<string, any>>} */ (
@@ -1282,7 +1283,7 @@ function sessionRegister(deps) {
     } catch (err) {
       throw new CommandError(
         "unavailable",
-        `${host} whoami failed: ${err instanceof Error ? err.message : String(err)}`,
+        `${host} whoami failed: ${errorText(err)}`,
       );
     }
     if (who?.ok !== true) {

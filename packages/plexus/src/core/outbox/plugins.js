@@ -5,6 +5,7 @@
 import { canonicalize } from "../jcs/index.js";
 import { CommandError } from "../registry/errors.js";
 import { compileCustomSchema } from "../schemas/index.js";
+import { errorText } from "../util/index.js";
 
 /**
  * @typedef {object} PluginCaller The plugin supervisor, as the outbox uses it.
@@ -80,7 +81,7 @@ async function call(plugins, id, method, params) {
     return {
       ok: false,
       code: "internal",
-      reason: err instanceof Error ? err.message : String(err),
+      reason: errorText(err),
     };
   }
 }
