@@ -80,6 +80,20 @@ test("data:rev-missing", async (t) => {
   assert.equal(await store.read(path.join(dataDir, "STATE.md")), null);
 });
 
+test("data:read-outside-edit a read sees an edit of the same length with the same modification time", async (t) => {
+  const { dataDir, store } = await setup(t);
+  const file = await seedCard(dataDir);
+  const at = new Date("2027-03-02T10:00:00.000Z");
+  await fs.utimes(file, at, at);
+  const before = String((await store.read(file))?.text);
+  const after = before.replace("node22", "node23");
+  assert.equal(after.length, before.length);
+  assert.notEqual(after, before);
+  await fs.writeFile(file, after);
+  await fs.utimes(file, at, at);
+  assert.equal((await store.read(file))?.text, after);
+});
+
 test("data:rev-write", async (t) => {
   const { dataDir, store } = await setup(t);
   const file = await seedCard(dataDir);
