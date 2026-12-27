@@ -154,6 +154,15 @@ In order: board, job card, chat and sessions, inbox, settings. Each replaces its
 - Updates never lose focus, scroll position or typed text.
 - Settings shows only what you would change; the rest is in the config files.
 
+From use, to build with the board:
+
+- Only integrations that are set up are shown. A disabled or unused one is not mentioned.
+- Completed, Cancelled, Dismissed and Parked are four places to drop a card, always in view, and no dialog asks for the outcome. Dropping on a Done column means Completed. A closed row still takes drops.
+- Every move can be undone.
+- Icons are larger and have names.
+- A review whose pull request has merged or closed is finished by the next GitHub check. Work of your own is not: a merged pull request may not be the end of the job.
+- GitHub Issues as a tracker, beside Jira: assigned issues already arrive; still to do are choosing repositories, showing an issue on its job, and creating, editing and closing issues.
+
 Done when: the old dashboard code is deleted.
 
 ## Working rules
