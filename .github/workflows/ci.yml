@@ -50,26 +50,16 @@ jobs:
       - run: npm run check:docs
       - run: npm run check:changes
 
-  unit:
-    name: unit (${{ matrix.os }}, Node ${{ matrix.node-version }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node-version":"22.18.0"},{"os":"windows-latest","node-version":"22.18.0"}]' || '[{"os":"ubuntu-latest","node-version":"22.18.0"},{"os":"ubuntu-latest","node-version":"22.x"},{"os":"macos-latest","node-version":"22.18.0"},{"os":"windows-latest","node-version":"22.18.0"},{"os":"windows-latest","node-version":"22.x"}]') }}
-    runs-on: ${{ matrix.os }}
-    # Windows runs the tests in 10 to 15 minutes (no single slow test; about
-    # 1,600 tests, many spawning processes), so 15 cancelled slow runs.
-    timeout-minutes: 30
+  # Whether the tests run: not for a pull request that changes only Markdown or
+  # text files. The lint, check:docs and dco jobs still run then.
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.files.outputs.run }}
     steps:
-      # Pull requests schedule only Node 22.18.0 on Linux and Windows, and skip
-      # the tests when the change is only Markdown or text files (the lint,
-      # check:docs and dco jobs still run). Every push to main runs
-      # five legs: macOS runs only Node 22.18.0, to reduce demand on scarce
-      # macOS runners. A macOS leg cancelled with no steps and "The job was not
-      # acquired by Runner of type hosted" never started: GitHub had no macOS
-      # arm64 runner free. timeout-minutes cannot limit that wait; rerun it.
-      - id: gate
-        shell: bash
+      - id: files
         env:
           EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
@@ -78,25 +68,82 @@ jobs:
         run: |
           run=true
           if [ "$EVENT" = "pull_request" ]; then
-            other=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[].filename' | grep -v -E '\.(md|txt)$' | head -n 1 || true)
-            if [ -z "$other" ]; then run=false; fi
+            files=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[].filename')
+            if ! echo "$files" | grep -q -v -E '\.(md|txt)$'; then run=false; fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
-      - if: steps.gate.outputs.run == 'true'
+
+  # Pull requests run only Node 22.18.0 on Linux and Windows. A push to main
+  # also runs 22.x on both, and macOS on 22.18.0 only, to reduce demand on
+  # scarce macOS runners. A macOS leg cancelled with no steps and "The job was
+  # not acquired by Runner of type hosted" never started: GitHub had no macOS
+  # arm64 runner free. timeout-minutes cannot limit that wait; rerun it.
+  # The steps are conditional, not the job: a skipped matrix job never reports
+  # under the names that the ruleset of main waits for.
+  unit:
+    name: unit (${{ matrix.os }}, Node ${{ matrix.node-version }})
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node-version":"22.18.0"}]' || '[{"os":"ubuntu-latest","node-version":"22.18.0"},{"os":"ubuntu-latest","node-version":"22.x"},{"os":"macos-latest","node-version":"22.18.0"}]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - if: needs.gate.outputs.run == 'true'
         uses: actions/checkout@v4
-      - if: steps.gate.outputs.run == 'true'
+      - if: needs.gate.outputs.run == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
-      - if: steps.gate.outputs.run == 'true'
+      - if: needs.gate.outputs.run == 'true'
         run: npm ci
-      - if: steps.gate.outputs.run == 'true'
-        run: npm run lint
-      - if: steps.gate.outputs.run == 'true'
-        run: npm run typecheck
-      - if: steps.gate.outputs.run == 'true'
+      - if: needs.gate.outputs.run == 'true'
         run: npm test
+
+  # Windows takes about three times as long as Linux (many tests start
+  # processes), so four machines share the test files.
+  windows:
+    name: windows ${{ matrix.shard }} (Node ${{ matrix.node-version }})
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+        node-version: ${{ fromJSON(github.event_name == 'pull_request' && '["22.18.0"]' || '["22.18.0","22.x"]') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+      - run: npm ci
+      - run: node scripts/test-shard.mjs
+        env:
+          SHARD: ${{ matrix.shard }}
+
+  # One result for the Windows machines, under the name that the ruleset of
+  # main requires. Skipped machines pass only when the gate said not to run.
+  windows-result:
+    name: unit (windows-latest, Node 22.18.0)
+    needs: [gate, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env:
+          GATE: ${{ needs.gate.result }}
+          RUN: ${{ needs.gate.outputs.run }}
+          WINDOWS: ${{ needs.windows.result }}
+        run: |
+          echo "gate: $GATE, run: $RUN, windows: $WINDOWS"
+          if [ "$GATE" != "success" ]; then exit 1; fi
+          if [ "$RUN" = "false" ] && [ "$WINDOWS" = "skipped" ]; then exit 0; fi
+          if [ "$WINDOWS" != "success" ]; then exit 1; fi
 
   contract-kit:
     name: contract-kit

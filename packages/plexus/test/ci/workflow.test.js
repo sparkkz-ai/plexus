@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import yaml from "yaml";
+import { shardArgs } from "../../../../scripts/test-shard.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -66,47 +67,66 @@ test("plan:SK-3-02 workflow defines all required jobs", () => {
   }
 });
 
-test("plan:SK-3-03 workflow unit job matrix: pull requests run Node 22.18.0 on Linux and Windows, main runs five legs (Linux and Windows on both Node versions, macOS on 22.18.0), fail-fast false", () => {
-  const ci = loadCiWorkflow();
-  const unit = ci.jobs.unit;
-  assert.ok(unit, "unit job must exist");
-  assert.ok(unit.strategy, "unit job must have strategy");
-  assert.equal(
-    unit.strategy["fail-fast"],
-    false,
-    "unit strategy fail-fast must be false",
-  );
-
-  const include = unit.strategy.matrix?.include;
-  assert.equal(
-    typeof include,
-    "string",
-    "matrix.include must be an expression",
-  );
-  const match = include.match(
+/** @param {string} text A `fromJSON(<pull request> || <main>)` expression. */
+function byEvent(text) {
+  const match = text.match(
     /^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(.*)' \|\| '(.*)'\) \}\}$/,
   );
-  assert.ok(
-    match,
-    "matrix.include must choose its legs by event with fromJSON",
-  );
-  const pull = JSON.parse(match[1]);
-  const main = JSON.parse(match[2]);
-  const keys = (legs) => legs.map((l) => `${l.os}|${l["node-version"]}`).sort();
+  assert.ok(match, `must choose its legs by event with fromJSON: ${text}`);
+  return { pull: JSON.parse(match[1]), main: JSON.parse(match[2]) };
+}
 
-  assert.deepEqual(keys(pull), [
+test("plan:SK-3-03 pull requests run the tests on Node 22.18.0 on Linux and Windows; main also on 22.x, and on macOS with 22.18.0", () => {
+  const { unit, windows } = loadCiWorkflow().jobs;
+  assert.equal(unit.strategy["fail-fast"], false);
+  assert.equal(windows.strategy["fail-fast"], false);
+  const legs = byEvent(unit.strategy.matrix.include);
+  const keys = (/** @type {any[]} */ list) =>
+    list.map((l) => `${l.os}|${l["node-version"]}`).sort();
+  assert.deepEqual(keys(legs.pull), ["ubuntu-latest|22.18.0"]);
+  assert.deepEqual(keys(legs.main), [
+    "macos-latest|22.18.0",
     "ubuntu-latest|22.18.0",
-    "windows-latest|22.18.0",
+    "ubuntu-latest|22.x",
   ]);
-  const expectedMain = [];
-  for (const os of ["ubuntu-latest", "macos-latest", "windows-latest"]) {
-    for (const node of ["22.18.0", "22.x"]) {
-      // macOS runs only Node 22.18.0, to reduce demand on scarce runners.
-      if (os === "macos-latest" && node === "22.x") continue;
-      expectedMain.push(`${os}|${node}`);
-    }
+  assert.equal(windows["runs-on"], "windows-latest");
+  assert.deepEqual(byEvent(windows.strategy.matrix["node-version"]), {
+    pull: ["22.18.0"],
+    main: ["22.18.0", "22.x"],
+  });
+});
+
+test("the Windows machines share every test file, and one required check holds their result", () => {
+  const { gate, windows, "windows-result": result } = loadCiWorkflow().jobs;
+  const { shard } = windows.strategy.matrix;
+  assert.deepEqual(
+    shard,
+    shard.map((_, /** @type {number} */ i) => `${i + 1}/${shard.length}`),
+  );
+  const step = windows.steps.at(-1);
+  assert.equal(step.run, "node scripts/test-shard.mjs");
+  assert.equal(step.env.SHARD, "${{ matrix.shard }}");
+  assert.equal(windows.if, "needs.gate.outputs.run == 'true'");
+  assert.ok(gate.outputs.run);
+  // The ruleset of main requires this name.
+  assert.equal(result.name, "unit (windows-latest, Node 22.18.0)");
+  assert.equal(result.if, "always()");
+  assert.deepEqual(result.needs, ["gate", "windows"]);
+});
+
+test("a shard runs the test script's own arguments, with the shard before the file pattern", () => {
+  const { test: script } = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"),
+  ).scripts;
+  const args = shardArgs(script, "2/4");
+  assert.deepEqual(args.slice(0, 2), ["--test", "--test-shard=2/4"]);
+  assert.equal(
+    ["node", ...args.filter((a) => a !== "--test-shard=2/4")].join(" "),
+    script.replaceAll('"', ""),
+  );
+  for (const bad of ["", "0/4", "5/4", "2"]) {
+    assert.throws(() => shardArgs(script, bad), /SHARD/);
   }
-  assert.deepEqual(keys(main), expectedMain.sort());
 });
 
 test("plan:SK-3-04 workflow uses setup-node with npm cache in jobs", () => {
@@ -163,7 +183,7 @@ test("plan:SK-3-08 every CI job has timeout-minutes and the test script has a pe
     );
     assert.equal(
       limit,
-      jobId === "unit" ? 30 : 10,
+      ["unit", "windows"].includes(jobId) ? 30 : 10,
       `Job '${jobId}' timeout-minutes`,
     );
   }
