@@ -20,9 +20,14 @@ import {
 } from "../config/index.js";
 import { reviewerLeftovers } from "../config/reviewer-mode.ts";
 import { jcsSha256, sha256Hex } from "../jcs/index.js";
-import { resolveLayers } from "../layers/index.js";
-import { frontMatterYaml } from "../layers/overlay.js";
-import { normaliseLineEndings, splitFrontMatter } from "../layers/sections.js";
+import {
+  changedOverrides,
+  frontMatterYaml,
+  normaliseLineEndings,
+  recordOverrides,
+  resolveLayers,
+  splitFrontMatter,
+} from "../layers/index.js";
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
 import { isoWithOffset } from "../render/time.js";
@@ -97,9 +102,9 @@ const EXACT_PATHS = new Set([
   "custom/ui/tokens.css",
 ]);
 const PREFIX_PATHS = [
+  "custom/roles/",
   "custom/skills/",
   "custom/fragments/",
-  "custom/overlays/",
   "custom/job-types/",
 ];
 /** A proposal holding one of these is tier `protected` (S18). */
@@ -292,8 +297,7 @@ function asText(bytes) {
 }
 
 /**
- * The user layer as it would be with the proposed files under `custom/`
- * (layers.md 1): each file adds a resource or replaces the one at its path.
+ * The user layer as it would be with the proposed files under `custom/`: each file adds a resource or replaces the one at its path.
  * @param {Layer | undefined} base
  * @param {{ path: string, text: string }[]} files
  * @param {ProposalError[]} errors Receives fragment front matter errors.
@@ -308,9 +312,9 @@ function proposedUserLayer(base, files, errors, removed = new Set()) {
     id: "user",
     type: /** @type {const} */ ("user"),
     version: null,
+    roles: kept(base?.roles),
     skills: kept(base?.skills),
     fragments: kept(base?.fragments),
-    overlays: kept(base?.overlays),
     jobTypes: kept(base?.jobTypes),
     problems: kept(base?.problems),
   };
@@ -330,7 +334,9 @@ function proposedUserLayer(base, files, errors, removed = new Set()) {
   for (const f of files) {
     const parts = f.path.split("/");
     if (parts[0] !== "custom") continue;
-    if (
+    if (parts[1] === "roles" && parts.length === 3 && f.path.endsWith(".md")) {
+      put(layer.roles, { name: name(f.path), text: f.text, path: f.path });
+    } else if (
       parts[1] === "skills" &&
       parts.length === 4 &&
       parts[3] === "SKILL.md"
@@ -373,13 +379,6 @@ function proposedUserLayer(base, files, errors, removed = new Set()) {
         path: f.path,
       });
     } else if (
-      parts[1] === "overlays" &&
-      parts.length === 4 &&
-      ["roles", "skills", "fragments"].includes(parts[2]) &&
-      f.path.endsWith(".md")
-    ) {
-      put(layer.overlays, { path: f.path, text: f.text });
-    } else if (
       parts[1] === "job-types" &&
       parts.length === 3 &&
       f.path.endsWith(".yaml")
@@ -417,8 +416,8 @@ export function changeName(rel) {
       return `skill:${parts[2]}`;
     case "fragments":
       return `fragment:${stem(parts.slice(2).join("/"))}`;
-    case "overlays":
-      return `overlay ${parts[2].replace(/s$/, "")}:${stem(parts.slice(3).join("/"))}`;
+    case "roles":
+      return `role:${stem(last)}`;
     case "job-types":
       return `job_type:${stem(last)}`;
     default:
@@ -1047,6 +1046,8 @@ export function createProposalCommands(deps) {
     let files = [];
     /** @type {{ file: string, keys: string[] }[]} */
     let changed = [];
+    /** @type {Layer[]} */
+    let layers = [];
     await ctx.write({
       job: row.job,
       detail: row.name,
@@ -1071,6 +1072,7 @@ export function createProposalCommands(deps) {
       },
       async documents(docs) {
         changed = await writeChanges(docs, files, row.reason);
+        layers = (await deps.layers?.()) ?? [];
       },
       rows(tx) {
         const now = /** @type {Record<string, any>} */ (
@@ -1084,6 +1086,11 @@ export function createProposalCommands(deps) {
           )
           .run(tx.nowMs, JSON.stringify({ by: how.by, via: how.via }), id);
         dropManifest(tx.db, row.path);
+        recordOverrides(
+          tx.db,
+          layers,
+          files.map((f) => f.path),
+        );
         return {
           events: [
             {
@@ -1223,11 +1230,16 @@ export function createProposalCommands(deps) {
       if (args.path && files.length === 0) {
         throw new CommandError("not_found", `${args.path} does not exist.`);
       }
+      const { overrides } = resolveLayers((await deps.layers?.()) ?? []);
+      const changed = changedOverrides(db(), overrides);
+      const builtIn = overrides.find((o) => o.path === args.path)?.base;
       return {
         files: files.map((f) => ({
           path: f.path,
           sha256: sha256Hex(f.bytes),
+          built_in_changed: changed.has(f.path),
           ...(args.path ? { text: f.bytes.toString("utf8") } : {}),
+          ...(builtIn === undefined ? {} : { built_in_text: builtIn }),
         })),
       };
     },
@@ -1252,6 +1264,17 @@ export function createProposalCommands(deps) {
         throw new CommandError("invalid", errors[0].message, { errors });
       }
       const old = await readOrNull(configFile(args.path));
+      if (bytes && old?.equals(bytes)) {
+        // Saved as it is, to keep it although the built-in version changed.
+        const { overrides } = resolveLayers((await deps.layers?.()) ?? []);
+        const problem = overrides.find((o) => o.path === args.path)?.problem;
+        if (problem) {
+          throw new CommandError(
+            "invalid",
+            `${args.path} is not in use: ${problem}.`,
+          );
+        }
+      }
       const effects = configEffects([
         {
           path: args.path,
@@ -1264,6 +1287,8 @@ export function createProposalCommands(deps) {
       let files = [];
       /** @type {{ file: string, keys: string[] }[]} */
       let changed = [];
+      /** @type {Layer[]} */
+      let layers = [];
       const actor = /** @type {string} */ (ctx.actor);
       await ctx.write({
         detail: args.path,
@@ -1281,14 +1306,18 @@ export function createProposalCommands(deps) {
         },
         async documents(docs) {
           changed = await writeChanges(docs, files, "Edited in Settings");
+          layers = (await deps.layers?.()) ?? [];
         },
-        rows: () => ({
-          events: changed.map((c) => ({
-            type: "config.changed",
-            actor,
-            data: c,
-          })),
-        }),
+        rows(tx) {
+          recordOverrides(tx.db, layers, [args.path]);
+          return {
+            events: changed.map((c) => ({
+              type: "config.changed",
+              actor,
+              data: c,
+            })),
+          };
+        },
       });
       return {
         path: args.path,

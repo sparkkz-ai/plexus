@@ -409,7 +409,6 @@ test("plan:PS-6-5 package.inspect does not install", async (t) => {
         mcp_read: [],
       },
     ],
-    overlays: [],
   });
   assertRegistryShape(command("package.inspect").result, plan);
 

@@ -7,7 +7,7 @@ import { showToast } from "./toasts.js";
 
 /**
  * @typedef {{ text: string, loosens: boolean }} Effect
- * @typedef {{ path: string, sha256: string | null, text: string }} OpenFile
+ * @typedef {{ path: string, sha256: string | null, text: string, built_in_changed?: boolean, built_in_text?: string }} OpenFile
  *   `sha256` is null for a file that does not exist yet.
  */
 
@@ -90,6 +90,18 @@ export const configFilesTab = {
         "Delete…",
       )
     );
+    const builtIn = h("pre", { class: "px-config-built-in", tabindex: "0" });
+    const notice = h(
+      "div",
+      { class: "px-config-notice", hidden: true },
+      h("p", {}, "The built-in version changed since you wrote this."),
+      h(
+        "button",
+        { type: "button", "data-px-write": true, onclick: () => void keep() },
+        "Keep mine",
+      ),
+      h("details", {}, h("summary", {}, "Show the built-in version"), builtIn),
+    );
     el.append(
       h(
         "p",
@@ -97,6 +109,7 @@ export const configFilesTab = {
         "Everything Plexus reads from your config folder. Each save is checked first and kept in the folder's history. Settings for this computer only (config/local.yaml) and secrets are not shown.",
       ),
       h("div", { class: "px-config-pick" }, select, pathInput),
+      notice,
       editor,
       h("div", { class: "px-config-actions" }, save, remove),
       status,
@@ -109,11 +122,33 @@ export const configFilesTab = {
       save.disabled = !dirty();
       remove.hidden = isNew || open?.path === "plexus.yaml";
       pathInput.hidden = !isNew;
+      notice.hidden = !open?.built_in_changed;
+      builtIn.textContent = open?.built_in_text ?? "";
+    }
+
+    /** Saves the file as it is on disk, which takes the notice away. */
+    async function keep() {
+      if (!open) return;
+      const { path, text, sha256 } = open;
+      try {
+        await ctx.api.write("config.saveFile", {
+          path,
+          text,
+          base_sha256: sha256,
+        });
+        if (open?.path === path) open.built_in_changed = false;
+        update();
+        await list(path);
+      } catch (err) {
+        status.textContent = problem(err);
+      }
     }
 
     /** @param {string} path */
     async function load(path) {
       const reply = await ctx.api.read("config.files", { path });
+      // The user picked another file meanwhile.
+      if (select.value !== path) return;
       open = reply.result.files[0];
       editor.value = open?.text ?? "";
       update();
@@ -211,10 +246,15 @@ export const configFilesTab = {
     /** Fills the file list; opens `path` unless a file is open. @param {string} path */
     async function list(path) {
       const reply = await ctx.api.read("config.files", {});
-      const paths = reply.result.files.map((/** @type {any} */ f) => f.path);
       const current = open?.sha256 === null ? NEW_FILE : (open?.path ?? path);
       select.replaceChildren(
-        ...paths.map((/** @type {string} */ p) => h("option", { value: p }, p)),
+        ...reply.result.files.map((/** @type {any} */ f) =>
+          h(
+            "option",
+            { value: f.path },
+            f.built_in_changed ? `${f.path} (built-in changed)` : f.path,
+          ),
+        ),
         h("option", { value: NEW_FILE }, "New file…"),
       );
       select.value = current;

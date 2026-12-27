@@ -230,7 +230,6 @@ test(
         frag("mode-miss", { modes: ["yolo"] }),
         frag("plain", {}),
       ],
-      overlays: [],
       jobTypes: [],
     };
     /** @type {any} */ (h.sessions).instructions = {

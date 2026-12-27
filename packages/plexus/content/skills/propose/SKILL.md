@@ -1,6 +1,6 @@
 ---
 name: propose
-description: Propose a change to Plexus configuration or customisation - a skill, an instruction fragment, an overlay, a job type, settings, the user's profile, or plexus.yaml - as a config proposal the user approves. Use when the user asks to change how Plexus or any of its agents works ("from now on, when you…"), or when a task needs a config change. Agents never write the config folder directly.
+description: Propose a change to Plexus configuration or customisation - a skill, a role's instructions, an instruction fragment, a job type, settings, the user's profile, or plexus.yaml - as a config proposal the user approves. Use when the user asks to change how Plexus or any of its agents works ("from now on, when you…"), or when a task needs a config change. Agents never write the config folder directly.
 ---
 The config folder is read only to agents. To change it, edit a copy in your workspace and propose the result. The server validates it; the user approves the diff, or, for the custom tier with `proposals.custom: auto`, the server applies it at once. Any setting can be changed this way: propose it, do not ask the user to edit a file.
 
@@ -15,21 +15,21 @@ The config folder is read only to agents. To change it, edit a copy in your work
 
 | Path | Holds | Tier |
 |---|---|---|
-| `custom/skills/<name>/SKILL.md` | A skill | custom |
+| `custom/skills/<name>/SKILL.md` | A skill: a new one, or the whole text of a built-in one of that name | custom |
+| `custom/roles/<role>.md` (`orchestrator`, `job_orchestrator`, `worker`, `poll`) | The whole text of a built-in role | custom |
 | `custom/fragments/<name>.md` | Instruction text added to roles; front matter `roles: [...]`, optional `job_types: [...]` and `modes: [...]` | custom |
-| `custom/overlays/<kind>s/<name>.md` (kind `role`, `skill` or `fragment`) | Section changes to an existing resource | custom |
 | `custom/job-types/<name>.yaml` | A job type | custom |
 | `config/settings.yaml`, `config/profile.md` | Settings; the user's profile, which holds their lasting preferences about how they work | custom |
 | `plexus.yaml` | Send policy, plugins, packages, proposal approval, retention | protected: always the user |
 | `custom/ui/tokens.css` | Dashboard colours | protected: always the user |
 
-5. Prefer the smallest change: an overlay of one section over a replaced skill; a fragment over an overlay of a role.
+5. To add instructions, prefer a fragment: it stays small and keeps getting built-in updates.
 
-## Overlays
+## Change a built-in skill or role
 
-- Front matter: `target: {kind: skill|role|fragment, name: <name>}`, `mode: extend`, `base: {version, sha256}`, `reason`. Take `base.sha256` from `custom.list` for the target.
-- Body: `## ` sections. A section whose heading exists in the target replaces it; a new heading is added at the end. `sections: {<heading>: append|remove}` changes that.
-- The Rules, and the Approval section of the `send` skill, are protected. Any overlay, fragment or skill that touches them is refused, and so is every overlay of `core/rules`.
+- `custom.list <name>` returns the built-in text as `text`. Copy the whole of it into the file named above, front matter included, and change only what the request needs: your file replaces the built-in one completely. If the user already has a version, change that one.
+- Keep protected sections exactly as they are: the Approval section of the `send` skill. Do not add a `## Approval` or `## Rules` section anywhere. A file that breaks this is refused. The Rules themselves and other built-in fragments cannot be replaced.
+- When the built-in text changes later, the user is told and keeps their version until someone updates it.
 
 ## Propose
 

@@ -29,7 +29,6 @@
         }
       }
     },
-    "overlays": {"type": "array", "default": [], "items": {"$ref": "#/$defs/relPath"}},
     "job_types": {"type": "array", "default": [], "items": {"$ref": "#/$defs/relPath"}},
     "schedules": {"type": "array", "default": [], "items": {"$ref": "#/$defs/schedule"}},
     "dashboard": {"type": "array", "default": [], "items": {"$ref": "#/$defs/contribution"}},

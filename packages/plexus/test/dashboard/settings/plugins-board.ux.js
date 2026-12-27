@@ -36,7 +36,6 @@ const PLAN = {
       mcp_read: [{ server: "github", tools: ["list_issues"] }],
     },
   ],
-  overlays: ["overlays/skills/send.md"],
   plan_sha256: HASH_1,
 };
 
@@ -200,8 +199,6 @@ function assertWholePlan(text) {
     "every 1h",
     "list_issues",
     "These run agent sessions on a schedule.",
-    "overlays/skills/send.md",
-    "These change the text of skills or role instructions.",
     "skills/release-notes",
     "job-types/review.yaml",
   ]) {

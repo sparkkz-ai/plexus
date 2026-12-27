@@ -14,7 +14,6 @@ export const PLAN_TEXT = {
   renderers: "These modules run in this page with your session.",
   env: "These variables from your environment will be passed to the plugin.",
   schedules: "These run agent sessions on a schedule.",
-  overlays: "These change the text of skills or role instructions.",
 };
 
 /**

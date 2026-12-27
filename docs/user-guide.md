@@ -26,7 +26,7 @@ plexus doctor   # check that everything is healthy
 | What | Default | Notes |
 |---|---|---|
 | Data folder | `~/plexus-data` | A git repository: jobs, cards, briefs, run reports, outbox actions, the journal. `plexus init --data <dir>` or `PLEXUS_DATA` chooses another. |
-| Config folder | `~/Library/Application Support/plexus` (macOS), `%APPDATA%\plexus` (Windows), `~/.config/plexus` (Linux) | A git repository: `plexus.yaml`, `config/settings.yaml`, `config/profile.md`, `custom/` (your skills, fragments, job types), `location.json` (points at the data folder). `PLEXUS_CONFIG_DIR` chooses another. |
+| Config folder | `~/Library/Application Support/plexus` (macOS), `%APPDATA%\plexus` (Windows), `~/.config/plexus` (Linux) | A git repository: `plexus.yaml`, `config/settings.yaml`, `config/profile.md`, `custom/` (your skills, roles, fragments, job types), `location.json` (points at the data folder). `PLEXUS_CONFIG_DIR` chooses another. |
 | Session folders | Beside the data folder: `orchestrator`, `workers`, `workers-yolo`, `job-orchestrators`, `quick` | Plain folders (not git repositories) where Plexus starts agent sessions that were given no place of their own. Plexus creates them. |
 | Login item | macOS: launchd agent `plexus.server`; Windows: a Startup shortcut; Linux: a systemd user unit `plexus.service` | Runs `plexus start --foreground` at login. |
 | Tray app | Optional; see the [operations guide](operations-guide.md) | A menu bar icon that shows status and needs-you items. |
@@ -306,6 +306,14 @@ roles: [orchestrator]
 Commit the file in the config folder and run `plexus restart` (instruction text is read when the server starts). Check it with `plexus role orchestrator`, which prints the text the orchestrator receives. Agents can also propose a fragment, or any other change to your configuration, including `plexus.yaml` and deleting files: they edit a copy, and nothing changes until you approve the proposal in Settings > Proposals. Changes to `plexus.yaml` always need your approval. Which job types exist: `plexus job-type list`.
 
 A fragment can be narrowed with `job_types: [review, ticket]` (the job's type) and `modes: [interactive]` (the run's mode: `standard`, `interactive` or `yolo`). It then loads only for a session whose job and run match; a session with no job or no run does not match a condition that needs one. Conditions combine with `roles` by AND.
+
+### Replace a built-in skill or role
+
+A fragment adds instructions. To change built-in ones, put your own whole file in the config folder: `custom/skills/<name>/SKILL.md` for a skill, or `custom/roles/<role>.md` for a role (`orchestrator`, `job_orchestrator`, `worker` or `poll`). Start from the built-in text, which `plexus custom list <name>` returns, or ask an agent to propose the change. A changed role needs a restart.
+
+The Approval section of the `send` skill must stay exactly as it is, and the Rules cannot be replaced. A file that breaks this is refused when saved; if it is already in the folder, Plexus uses the built-in version and `plexus doctor` says why.
+
+Your file does not receive later built-in changes. When the built-in version changes, `plexus doctor` warns, and Settings > Config files shows a notice on the file with the new built-in text. Update your file, or press **Keep mine**.
 
 ## Settings
 

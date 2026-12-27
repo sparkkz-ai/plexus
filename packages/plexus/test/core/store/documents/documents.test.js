@@ -42,7 +42,6 @@ const CONFORMING_EXAMPLES = [
   ["journal/2027-03-03.md", "Journal day"],
   ["STATE.md", "Handover"],
   ["config-folder/config/profile.md", "Profile"],
-  ["config-folder/custom/overlays/skills/send.md", "Overlay"],
   ["config-folder/custom/fragments/ci-triage.md", "Fragment"],
   ["config-folder/custom/fragments/review-tone.md", "Fragment"],
   ["config-folder/custom/CHANGES.md", "Change list"],

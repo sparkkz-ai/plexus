@@ -1,6 +1,6 @@
 // OP-3b: the remaining doctor checks (behaviour `doctor.md`, data
 // `operations.md` section 4): lock, port, version_mismatch,
-// plugin_state, permissions, overlays, delivery, schedules, backup, and
+// plugin_state, permissions, overrides, delivery, schedules, backup, and
 // proposals under `schema`.
 
 import assert from "node:assert/strict";
@@ -14,7 +14,6 @@ import {
   createDoctorCommands,
   runDoctor,
 } from "../../../src/core/doctor/index.js";
-import { resourceSha256 } from "../../../src/core/layers/index.js";
 import { corePolicy } from "../../../src/core/permissions/index.js";
 import {
   openStateDb,
@@ -63,6 +62,10 @@ Waiting for the CI runner image.
 
 const CORE_WORKER = fileURLToPath(
   new URL("../../../content/roles/worker.md", import.meta.url),
+);
+
+const CORE_SEND = fileURLToPath(
+  new URL("../../../content/skills/send/SKILL.md", import.meta.url),
 );
 
 /** @param {number} n A 26-character id. */
@@ -253,39 +256,63 @@ test("behaviour:DR-14 plugin_state warns when no plexus command is on the server
   assert.deepEqual(await run(), []);
 });
 
-test("behaviour:DR-06 an overlay whose target heading was removed: overlays names the overlay and the heading", async (t) => {
+test("iter:OVERRIDES-8 overrides: a file that is not used is an error that says why, leftover overlays are one warning", async (t) => {
   const f = await install(t);
-  const worker = await fs.readFile(CORE_WORKER, "utf8");
-  const overlay = path.join(
-    f.configDir,
-    "custom",
-    "overlays",
-    "roles",
-    "worker.md",
-  );
+  const custom = path.join(f.configDir, "custom");
+  assert.deepEqual(of(await f.run({ live: {} }), "overrides"), []);
+  const send = await fs.readFile(CORE_SEND, "utf8");
   await f.write(
-    overlay,
-    [
-      "---",
-      "target: {kind: role, name: worker}",
-      "mode: extend",
-      `base: {version: 1.0.0, sha256: ${resourceSha256(worker)}}`,
-      "sections: {Old rules: replace}",
-      "reason: Test overlay",
-      "---",
-      "## Old rules",
-      "",
-      "Keep it short.",
-      "",
-    ].join("\n"),
+    path.join(custom, "skills", "send", "SKILL.md"),
+    send.replace("## Approval", "## Approvals"),
   );
-  const r = await f.run({ live: {} });
-  const found = of(r, "overlays");
-  assert.equal(found.length, 1);
-  assert.equal(found[0].severity, "warn");
-  assert.match(found[0].message, /custom\/overlays\/roles\/worker\.md/);
-  assert.match(found[0].message, /Old rules/);
-  assert.equal(found[0].fix, `Review ${overlay}`);
+  await f.write(path.join(custom, "roles", "nobody.md"), "# Nobody\n");
+  await fs.mkdir(path.join(custom, "overlays", "fragments"), {
+    recursive: true,
+  });
+  const found = of(await f.run({ live: {} }), "overrides");
+  assert.deepEqual(
+    found.map((x) => x.severity),
+    ["error", "error"],
+  );
+  assert.match(found[0].message, /custom\/roles\/nobody\.md/);
+  assert.match(found[1].message, /custom\/skills\/send\/SKILL\.md/);
+  assert.match(found[1].message, /"Approval" must stay exactly/);
+
+  await fs.rm(path.join(custom, "skills"), { recursive: true });
+  await fs.rm(path.join(custom, "roles"), { recursive: true });
+  await f.write(path.join(custom, "overlays", "skills", "send.md"), "x\n");
+  await f.write(path.join(custom, "overlays", "roles", "worker.md"), "x\n");
+  const old = of(await f.run(), "overrides");
+  assert.equal(old.length, 1);
+  assert.equal(old[0].severity, "warn");
+  assert.match(old[0].message, /custom\/overlays are no longer read/);
+  assert.match(old[0].fix ?? "", /whole-file version/);
+});
+
+test("iter:OVERRIDES-9 overrides: a warning for each file whose built-in version changed, also with the server stopped", async (t) => {
+  const f = await install(t);
+  const file = path.join(f.configDir, "custom", "roles", "worker.md");
+  await f.write(file, "# Mine\n");
+  const seen = (/** @type {string} */ base) =>
+    f.sql((db) => {
+      db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(
+        "override_bases",
+        JSON.stringify({
+          "custom/roles/worker.md": { own: sha256("# Mine\n"), base },
+        }),
+      );
+    });
+  await seen(sha256(await fs.readFile(CORE_WORKER, "utf8")));
+  assert.deepEqual(of(await f.run(), "overrides"), []);
+  await seen(sha256("older"));
+  const [found, ...more] = of(await f.run(), "overrides");
+  assert.deepEqual(more, []);
+  assert.equal(found.severity, "warn");
+  assert.match(
+    found.message,
+    /custom\/roles\/worker\.md: the built-in version/,
+  );
+  assert.match(found.fix ?? "", /Settings > Config files/);
 });
 
 test("behaviour:DR-07 a backup 8 days old and no other finding: backup warns and doctor passes; with --check backup it fails", async (t) => {
@@ -465,32 +492,6 @@ test("plan:OP-3b-5 permissions: a launch file missing or out of date; unmapped r
     ["info"],
     "the runtime plugin is only reachable through the running server",
   );
-});
-
-test("plan:OP-3b-6 overlays: target changed since its base; an overlay whose target does not exist", async (t) => {
-  const f = await install(t);
-  const dir = path.join(f.configDir, "custom", "overlays", "roles");
-  /** @param {string} target @param {string} base */
-  const overlay = (target, base) =>
-    [
-      "---",
-      `target: {kind: role, name: ${target}}`,
-      "mode: extend",
-      `base: {version: 1.0.0, sha256: ${base}}`,
-      "reason: Test overlay",
-      "---",
-      "",
-    ].join("\n");
-  await f.write(path.join(dir, "worker.md"), overlay("worker", sha256("x")));
-  await f.write(path.join(dir, "nobody.md"), overlay("nobody", sha256("x")));
-  const found = of(await f.run({ live: {} }), "overlays");
-  const drift = found.find((x) => /worker\.md/.test(x.message));
-  assert.equal(drift?.severity, "warn");
-  assert.match(drift?.message, /target changed since overlay base/);
-  assert.equal(drift?.fix, `Review ${path.join(dir, "worker.md")}`);
-  const invalid = found.find((x) => /nobody\.md/.test(x.message));
-  assert.equal(invalid?.severity, "error");
-  assert.equal(invalid?.fix, `Review ${path.join(dir, "nobody.md")}`);
 });
 
 test("plan:OP-3b-7 delivery: overdue messages with counts per mailbox, from doctor.run", async (t) => {

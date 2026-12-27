@@ -2,14 +2,17 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { validate } from "../schemas/index.js";
-import { frontMatterYaml, LayerError } from "./overlay.js";
-import { normaliseLineEndings, splitFrontMatter } from "./sections.js";
+import { LayerError } from "./protected.ts";
+import {
+  frontMatterYaml,
+  normaliseLineEndings,
+  splitFrontMatter,
+} from "./sections.js";
 
 /**
  * @typedef {import("./resolve.js").Layer} Layer
  * @typedef {import("./resolve.js").NamedSource} NamedSource
  * @typedef {import("./resolve.js").FragmentSource} FragmentSource
- * @typedef {import("./resolve.js").OverlaySource} OverlaySource
  * @typedef {import("./resolve.js").LayerProblem} LayerProblem
  */
 
@@ -117,12 +120,6 @@ export async function loadLayer(dir) {
       path: p,
     });
   }
-  /** @type {OverlaySource[]} */
-  const overlays = [];
-  for (const o of manifest.overlays ?? []) {
-    const p = rel(o);
-    overlays.push({ path: p, text: await read(p) });
-  }
   /** @type {NamedSource[]} */
   const jobTypes = [];
   for (const j of manifest.job_types ?? []) {
@@ -148,14 +145,13 @@ export async function loadLayer(dir) {
     ...(isCore ? { protected: manifest.protected ?? [], roles } : {}),
     skills,
     fragments,
-    overlays,
     jobTypes,
   };
 }
 
 /**
- * Loads the user layer from `custom/` in the config folder (data
- * documents.md 12; layers.md 1). Paths are relative to the config folder.
+ * Loads the user layer from `custom/` in the config folder.
+ * Paths are relative to the config folder.
  * @param {string} configDir
  * @returns {Promise<Layer>}
  */
@@ -221,18 +217,16 @@ export async function loadUserLayer(configDir) {
     });
   }
 
-  /** @type {OverlaySource[]} */
-  const overlays = [];
-  for (const kinds of ["roles", "skills", "fragments"]) {
-    for (const entry of await list(path.join(custom, "overlays", kinds))) {
-      if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
-      overlays.push({
-        path: rel("custom", "overlays", kinds, entry.name),
-        text: await readText(path.join(custom, "overlays", kinds, entry.name)),
-      });
-    }
+  /** @type {NamedSource[]} */
+  const roles = [];
+  for (const entry of await list(path.join(custom, "roles"))) {
+    if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
+    roles.push({
+      name: stem(entry.name),
+      text: await readText(path.join(custom, "roles", entry.name)),
+      path: rel("custom", "roles", entry.name),
+    });
   }
-  overlays.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
   /** @type {NamedSource[]} */
   const jobTypes = [];
@@ -249,9 +243,9 @@ export async function loadUserLayer(configDir) {
     id: "user",
     type: "user",
     version: null,
+    roles,
     skills,
     fragments,
-    overlays,
     jobTypes,
     problems,
   };

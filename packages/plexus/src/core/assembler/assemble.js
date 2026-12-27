@@ -4,7 +4,12 @@ import {
   normaliseHeading,
   parseResource,
 } from "../layers/index.js";
-import { normaliseLineEndings, splitFrontMatter } from "../layers/sections.js";
+import {
+  FENCE_CLOSE,
+  FENCE_OPEN,
+  normaliseLineEndings,
+  splitFrontMatter,
+} from "../layers/sections.js";
 
 /**
  * @typedef {import("../layers/index.js").Layer} Layer
@@ -42,8 +47,6 @@ import { normaliseLineEndings, splitFrontMatter } from "../layers/sections.js";
 
 const RULES = "core/rules";
 const RULES_STEM = "rules";
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
-const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
 /** Footer labels per role, in table order (behaviour roles.md). */
 const FOOTER_LABELS = new Map([
@@ -119,7 +122,7 @@ function body(text) {
 
 /**
  * Closes a fenced code block left open at the end of the text, so that it
- * cannot absorb the next part (layers.md 2.1 section model).
+ * cannot absorb the next part.
  * @param {string} text
  */
 function closeFence(text) {
@@ -215,7 +218,6 @@ export function assembleRole({
   if (!coreRules || !rules) {
     throw refuse(`fragment ${RULES} is missing; role ${role} has no Rules`);
   }
-  if (rules.error) throw refuse(rules.error.message, rules.path);
   // IT1, L6: the Rules are the whole core fragment, unchanged.
   const rulesText = body(rules.text);
   if (rulesText !== body(coreRules.text)) {
@@ -244,7 +246,6 @@ export function assembleRole({
   const parts = [rulesText];
   if (direct && role !== "poll") parts.push(directText(direct));
   for (const r of [roleResource, ...fragments]) {
-    if (r.error) throw refuse(r.error.message, r.path);
     const text = closeFence(body(r.text));
     // L4, checked again on the text as it is assembled.
     const bad = parseResource(text).sections.find((s) =>
@@ -305,7 +306,6 @@ function assembleYolo({
   const parts = [closeFence(body(environment))];
   const commands = resolution.fragments.find((f) => f.name === COMMANDS);
   if (commands && (commands.roles ?? []).includes(role)) {
-    if (commands.error) throw refuse(commands.error.message, commands.path);
     parts.push(closeFence(body(commands.text)));
   }
   for (const text of parts) {

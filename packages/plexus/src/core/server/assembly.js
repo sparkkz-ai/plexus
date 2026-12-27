@@ -230,7 +230,6 @@ export async function loadResolver({ configDir, packages, log, plexus }) {
     ["task", { ...coreJobTypes("task"), name: "task", layer: "core" }],
   ]);
   for (const [name, r] of resolution.jobTypes) {
-    if (r.error) continue;
     try {
       const parsed = YAML.parse(r.text, { version: "1.2" }) ?? {};
       types.set(name, { ...parsed, name, layer: r.layer });
@@ -244,11 +243,13 @@ export async function loadResolver({ configDir, packages, log, plexus }) {
     listJobTypes: () => [...types.values()],
     /** The resolved skills a runtime installs (runtime.md 5). */
     skills: () =>
-      [...resolution.skills.values()]
-        .filter((r) => !r.error)
-        .map((r) => ({ name: r.name, text: r.text })),
+      [...resolution.skills.values()].map((r) => ({
+        name: r.name,
+        text: r.text,
+      })),
     // For role.show (SE-2).
     resolution,
+    layers,
     core: layers.find((l) => l.id === "core") ?? null,
   };
 }

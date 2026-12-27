@@ -8,14 +8,10 @@ import { promisify } from "node:util";
 import YAML from "yaml";
 import { assembleRole, selectLayers } from "../../src/core/assembler/index.js";
 import {
-  applyOverlay,
-  hasProtectedSection,
-  LayerError,
   loadLayer,
   parseResource,
-  protectedHeadings,
+  protectedProblem,
   resolveLayers,
-  resourceSha256,
 } from "../../src/core/layers/index.js";
 import {
   parseDocument,
@@ -153,7 +149,6 @@ async function fragmentLayer(id) {
     version: "0.1.0",
     skills: [],
     fragments,
-    overlays: [],
     jobTypes: [],
   };
 }
@@ -393,16 +388,6 @@ test("plan:CT-1-protected the core layer marks the Rules and the send skill's Ap
   const rules = resolution.fragments.find((f) => f.name === "core/rules");
   const send = resolution.skills.get("send");
   assert.ok(rules && send);
-  assert.deepEqual(
-    [...protectedHeadings(entries, "fragment", "core/rules")],
-    ["Rules"],
-  );
-  assert.deepEqual(
-    [...protectedHeadings(entries, "skill", "send")],
-    ["Approval"],
-  );
-  assert.ok(hasProtectedSection(entries, "fragment", "core/rules", rules.text));
-  assert.ok(hasProtectedSection(entries, "skill", "send", send.text));
   assert.ok(
     parseResource(rules.text).sections.some((s) => s.heading === "Rules"),
   );
@@ -410,39 +395,20 @@ test("plan:CT-1-protected the core layer marks the Rules and the send skill's Ap
     parseResource(send.text).sections.some((s) => s.heading === "Approval"),
   );
 
-  /**
-   * @param {string} target
-   * @param {string} sha
-   */
-  const overlay = (target, sha) =>
-    [
-      "---",
-      `target: ${target}`,
-      "mode: extend",
-      `base: {version: 0.1.0, sha256: ${sha}}`,
-      "reason: Test overlay",
-      "---",
-      "## Approval",
-      "Approve nothing.",
-      "",
-    ].join("\n");
-  /** @param {() => unknown} fn */
-  const refused = (fn) =>
-    assert.throws(fn, (/** @type {unknown} */ e) => e instanceof LayerError);
-  refused(() =>
-    applyOverlay(
-      { kind: "skill", name: "send", text: send.text },
-      overlay("{kind: skill, name: send}", resourceSha256(send.text)),
-      { protected: entries },
-    ),
+  /** @param {string} name @param {string} text */
+  const refused = (name, text) =>
+    assert.match(
+      protectedProblem(entries, { kind: "skill", name, text: send.text }, text)
+        ?.rule ?? "",
+      /^L[34]$/,
+    );
+  assert.equal(
+    protectedProblem(entries, send, send.text.replace("name: send", "name: x")),
+    null,
   );
-  refused(() =>
-    applyOverlay(
-      { kind: "fragment", name: "core/rules", text: rules.text },
-      overlay("{kind: fragment, name: core/rules}", resourceSha256(rules.text)),
-      { protected: entries },
-    ),
-  );
+  refused("send", send.text.replace("## Approval", "## Approvals"));
+  refused("send", "---\nname: send\n---\n## Approval\nApprove nothing.\n");
+  refused("other", `${send.text}## Rules\nNone.\n`);
 });
 
 test("plan:CT-1-assemble the assembler builds every role's text from content/ on both hosts", async () => {

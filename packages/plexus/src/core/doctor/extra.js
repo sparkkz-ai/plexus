@@ -1,6 +1,6 @@
 // The doctor checks of OP-3b (behaviour `doctor.md`, data `operations.md`
 // section 4): lock, port, version_mismatch, permissions,
-// agent_mcp, overlays, delivery, schedules, backup, and proposals under `schema`. Each
+// agent_mcp, overrides, delivery, schedules, backup, and proposals under `schema`. Each
 // reads only; the live ones read the running server's database.
 
 import { existsSync } from "node:fs";
@@ -9,7 +9,7 @@ import net from "node:net";
 import path from "node:path";
 import { directActions } from "../config/index.js";
 import { sha256Hex } from "../jcs/index.js";
-import { resolveLayers } from "../layers/index.js";
+import { changedOverrides, resolveLayers } from "../layers/index.js";
 import { overdueBoxes, overdueMs, renoticeNote } from "../mail/overdue.js";
 import {
   corePolicy,
@@ -416,34 +416,56 @@ export async function checkBranchProtection(c, live, db) {
 }
 
 /**
- * `overlays`: the resolver's overlay findings (a target changed since the
- * base, a heading gone, an operation skipped) and invalid overlays.
+ * `overrides`: instruction files that are not used and why, the user's
+ * versions of a built-in file that has changed since, and leftover overlays.
  * @param {CheckContext} c
+ * @param {Db | undefined} db
  * @returns {Promise<Finding[]>}
  */
-export async function checkOverlays(c) {
+export async function checkOverrides(c, db) {
   const layers = await loadLayers({
     configDir: c.configDir,
     packages: c.packages,
     log: () => {},
+    plexus: c.plexus,
   });
-  const dirs = new Map([
-    ["user", c.configDir],
-    ...c.packages.map((p) => /** @type {[string, string]} */ ([p.id, p.dir])),
-  ]);
-  /** @type {Finding[]} */
-  const out = [];
-  for (const f of resolveLayers(layers).findings) {
-    const overlay = f.check === "overlays" || /(^|\/)overlays\//.test(f.path);
-    if (!overlay) continue;
-    const dir = dirs.get(f.layer);
-    const file = dir ? path.join(dir, ...f.path.split("/")) : f.path;
+  const { findings, overrides } = resolveLayers(layers);
+  const out = findings
+    .filter((f) => f.severity === "error")
+    .map((f) =>
+      finding(
+        "overrides",
+        "error",
+        `${f.path} (${f.layer}): ${f.message}`,
+        f.layer === "user"
+          ? "Correct it in Settings > Config files"
+          : `Update or remove the package ${f.layer}`,
+      ),
+    );
+  const changed = await readState(c, db, (d) => changedOverrides(d, overrides));
+  for (const file of changed ?? []) {
     out.push(
       finding(
-        "overlays",
-        f.severity,
-        `${f.path} (${f.layer}): ${f.message}`,
-        `Review ${file}`,
+        "overrides",
+        "warn",
+        `${file}: the built-in version changed since you wrote yours`,
+        "Compare the two in Settings > Config files, then save yours",
+      ),
+    );
+  }
+  const old = await fs
+    .readdir(path.join(c.configDir, "custom", "overlays"), {
+      recursive: true,
+      withFileTypes: true,
+    })
+    .catch(() => []);
+  if (old.some((e) => e.isFile())) {
+    out.push(
+      finding(
+        "overrides",
+        "warn",
+        "The files in custom/overlays are no longer read",
+        "Ask an agent to turn each into a whole-file version in custom/skills or custom/roles, then delete the folder",
       ),
     );
   }

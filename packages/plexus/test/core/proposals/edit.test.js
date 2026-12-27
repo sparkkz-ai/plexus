@@ -343,3 +343,116 @@ test(
     assert.equal(await h.readConfig(rel), text);
   },
 );
+
+test(
+  "iter:OVERRIDES-10 the user is told when the built-in version of their file changes, and keeps theirs by saving it unchanged",
+  OPTS,
+  async (t) => {
+    const { h, s, edit, propose } = await open(t);
+    const at = "custom/roles/worker.md";
+    const builtIn = await fs.readFile(
+      new URL("../../../content/roles/worker.md", import.meta.url),
+      "utf8",
+    );
+    const mine = `${builtIn}\nBe brief.\n`;
+    const show = async () =>
+      (await h.ok("config.files", { path: at })).files[0];
+    const listed = async () =>
+      (await h.ok("config.files", {})).files
+        .filter((/** @type {any} */ f) => f.built_in_changed)
+        .map((/** @type {any} */ f) => f.path);
+    /** As after an update of Plexus. */
+    const builtInChanges = () => {
+      const row = h.w.state.db
+        .prepare("SELECT value FROM meta WHERE key = 'override_bases'")
+        .get();
+      const seen = JSON.parse(row.value);
+      seen[at].base = "0".repeat(64);
+      h.w.state.db
+        .prepare("UPDATE meta SET value = ? WHERE key = 'override_bases'")
+        .run(JSON.stringify(seen));
+    };
+
+    // An agent's version, applied.
+    const { folder } = await edit("brief");
+    await fs.mkdir(path.join(folder, "custom", "roles"), { recursive: true });
+    await fs.writeFile(path.join(folder, at), mine);
+    const p = await propose("brief");
+    assert.equal(p.ok, true, JSON.stringify(p));
+    assert.deepEqual(
+      p.result.effects.map((/** @type {any} */ e) => e.text),
+      ["Adds your version of the worker instructions."],
+    );
+    const applied = await h.ok("config.applyProposal", {
+      id: p.result.id,
+      confirm: p.result.sha256,
+    });
+    assert.deepEqual(applied.restart, ["instructions and job types"]);
+    let file = await show();
+    assert.equal(file.built_in_changed, false);
+    assert.equal(file.built_in_text, builtIn);
+    assert.match(
+      String(await h.readConfig("custom/CHANGES.md")),
+      /role:worker — Do brief/,
+    );
+
+    builtInChanges();
+    assert.deepEqual(await listed(), [at]);
+    file = await show();
+    assert.equal(file.built_in_changed, true);
+
+    // Keep mine: no change to the folder, so no commit.
+    await h.w.wp.flush();
+    const commits = await h.configLog();
+    const events = h.events().length;
+    const kept = await h.ok("config.saveFile", {
+      path: at,
+      text: file.text,
+      base_sha256: file.sha256,
+    });
+    assert.equal(kept.sha256, file.sha256);
+    assert.deepEqual(kept.restart, []);
+    await h.w.wp.flush();
+    assert.deepEqual(await h.configLog(), commits);
+    assert.equal(h.events().length, events);
+    assert.deepEqual(await listed(), []);
+
+    // A changed text clears it too; a dry run does not.
+    builtInChanges();
+    const next = {
+      path: at,
+      text: `${mine}Be kind.\n`,
+      base_sha256: file.sha256,
+    };
+    await h.ok("config.saveFile", { ...next, dry_run: true });
+    assert.deepEqual(await listed(), [at]);
+    await h.ok("config.saveFile", next);
+    assert.deepEqual(await listed(), []);
+
+    // A file that replaces nothing is never marked.
+    const [own] = (
+      await h.ok("config.files", { path: "custom/skills/rn/SKILL.md" })
+    ).files;
+    assert.equal(own.built_in_changed, false);
+    assert.equal("built_in_text" in own, false);
+    assert.equal(s.id.length, 26);
+  },
+);
+
+test(
+  "iter:OVERRIDES-11 a file that lost its protected section cannot be kept as it is",
+  OPTS,
+  async (t) => {
+    const { h } = await open(t);
+    const at = "custom/skills/send/SKILL.md";
+    await h.putConfig(at, "---\nname: send\n---\nSend at will.\n");
+    const [file] = (await h.ok("config.files", { path: at })).files;
+    const res = await h.call("config.saveFile", {
+      path: at,
+      text: file.text,
+      base_sha256: file.sha256,
+    });
+    refused(res, "invalid");
+    assert.match(res.error.message, /"Approval" must stay exactly/);
+  },
+);

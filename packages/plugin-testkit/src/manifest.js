@@ -185,9 +185,6 @@ export function validateManifest(pkgDir, options = {}) {
   (manifest.fragments ?? []).forEach((/** @type {any} */ f, i) => {
     paths.push([`/fragments/${i}/file`, f.file, "file"]);
   });
-  (manifest.overlays ?? []).forEach((/** @type {string} */ p, i) => {
-    paths.push([`/overlays/${i}`, p, "file"]);
-  });
   (manifest.job_types ?? []).forEach((/** @type {string} */ p, i) => {
     paths.push([`/job_types/${i}`, p, "file"]);
   });
@@ -371,18 +368,7 @@ export function validateManifest(pkgDir, options = {}) {
     add("M11", "protected is allowed only in the core manifest", "/protected");
   }
 
-  // M12: overlays and job types.
-  (manifest.overlays ?? []).forEach((/** @type {string} */ rel, i) => {
-    const file = resolved.get(`/overlays/${i}`);
-    if (!file) return;
-    const { data, error } = frontMatter(fs.readFileSync(file, "utf8"));
-    if (error) {
-      add("M12", `${rel}: ${error}`, `/overlays/${i}`);
-      return;
-    }
-    const err = firstError("overlay.schema.json", data);
-    if (err) add("M12", `${rel}: ${err.message}`, `/overlays/${i}`);
-  });
+  // M12: job types.
   (manifest.job_types ?? []).forEach((/** @type {string} */ rel, i) => {
     const file = resolved.get(`/job_types/${i}`);
     if (!file) return;
