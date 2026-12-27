@@ -275,7 +275,6 @@ test("plan:CT-1-templates every template validates as its document kind", async 
         "Findings",
         "Review rounds",
         "Decisions",
-        "Sessions",
         "Log",
       ],
     );

@@ -4,7 +4,30 @@ import { canonicalizeActionContent } from "../jcs/index.js";
 import { isoWithOffset } from "../time/index.js";
 
 /**
- * @typedef {import("../render/snapshot.js").ActionRow & { updated_at: number, rev: number }} ActionRow
+ * @typedef {object} ActionRow An `actions` row as SQLite returns it.
+ * @property {string} id
+ * @property {string | null} job
+ * @property {string} integration
+ * @property {string} action
+ * @property {string} target JSON text.
+ * @property {string} content JSON text.
+ * @property {string} summary
+ * @property {string} state
+ * @property {string | null} policy
+ * @property {string | null} awaiting
+ * @property {number} chat_approval
+ * @property {string} content_sha256
+ * @property {string} drafted_by
+ * @property {number} created_at
+ * @property {number | null} submitted_at
+ * @property {number | null} sent_at
+ * @property {string | null} approval JSON text.
+ * @property {string | null} rejection JSON text.
+ * @property {string | null} result JSON text.
+ * @property {string | null} error JSON text.
+ * @property {number} attempts
+ * @property {number} updated_at
+ * @property {number} rev
  */
 
 /** @param {string | null} text */

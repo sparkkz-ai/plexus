@@ -182,7 +182,6 @@ CREATE TABLE actions (
   attempts         INTEGER NOT NULL DEFAULT 0,
   review_session   TEXT,
   review_deadline_at INTEGER,
-  snapshot_path    TEXT NOT NULL,          -- 'actions/<yyyy-mm>/<id>.md'
   rev              INTEGER NOT NULL DEFAULT 1,
   CHECK (state IN ('draft','discarded') OR submitted_at IS NOT NULL),
   CHECK (state <> 'sent' OR (approval IS NOT NULL AND sent_at IS NOT NULL)),  -- auto writes approval {by: policy, via: auto}
@@ -215,13 +214,11 @@ CREATE TABLE events (
   job      TEXT,
   run      TEXT,
   session  TEXT,
-  data     TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data)),
-  rendered INTEGER NOT NULL DEFAULT 0 CHECK (rendered IN (0,1))
+  data     TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data))
 ) STRICT;
 CREATE INDEX events_by_job      ON events (job, seq);
 CREATE INDEX events_by_type     ON events (type, seq);
 CREATE INDEX events_by_ts       ON events (ts);
-CREATE INDEX events_unrendered  ON events (seq) WHERE rendered = 0;
 
 CREATE TABLE schedules (
   id               TEXT PRIMARY KEY,       -- 'core:<name>', 'poll:<plugin-id>', 'source:<package-id>/<name>'
@@ -331,4 +328,4 @@ CREATE TABLE watch_cache (
   PRIMARY KEY (project, ref)
 ) STRICT;
 
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;

@@ -527,34 +527,32 @@ test(
   },
 );
 
-test(
-  "plan:SC-1b-1 R5 commits as plexus: startup schedules, once",
-  OPTS,
-  async (t) => {
-    const h = await openServerHarness(t);
-    const since = Date.parse("2027-03-03T09:58:00Z");
-    await h.db((db) =>
+test("plan:SC-1b-1 R5 records a stale lock once", OPTS, async (t) => {
+  const h = await openServerHarness(t);
+  const since = Date.parse("2027-03-03T09:58:00Z");
+  await h.db((db) =>
+    db
+      .prepare(
+        "INSERT INTO schedules (id, owner, kind, interval_s, running_since) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run("core:size-report", "core", "core", 21600, since),
+  );
+  await (await h.start({ recovery: { staleSchedules } })).close();
+  const interrupted = () =>
+    h.db((db) =>
       db
-        .prepare(
-          "INSERT INTO schedules (id, owner, kind, interval_s, running_since) VALUES (?, ?, ?, ?, ?)",
-        )
-        .run("core:size-report", "core", "core", 21600, since),
+        .prepare("SELECT data FROM events WHERE type = 'schedule.run'")
+        .all()
+        .filter((r) => /interrupted/.test(String(r.data))),
     );
-    await (await h.start({ recovery: { staleSchedules } })).close();
-    const first = await h.subjects();
-    assert.equal(
-      first.filter((s) => s === "plexus: startup schedules").length,
-      1,
-    );
-    await (await h.start({ recovery: { staleSchedules } })).close();
-    const second = await h.subjects();
-    assert.equal(
-      second.filter((s) => s === "plexus: startup schedules").length,
-      1,
-      "a start with no stale lock records nothing",
-    );
-  },
-);
+  assert.equal((await interrupted()).length, 1);
+  await (await h.start({ recovery: { staleSchedules } })).close();
+  assert.equal(
+    (await interrupted()).length,
+    1,
+    "a start with no stale lock records nothing",
+  );
+});
 
 test(
   "plan:SC-1b-2 shutdown interrupts a running entry and kills its run",

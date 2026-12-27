@@ -28,7 +28,6 @@ const CORE_SECTIONS = [
   "Where I am",
   "Next steps",
   "Decisions",
-  "Sessions",
   "Log",
 ];
 
@@ -68,7 +67,7 @@ test("behaviour:JOB-01", OPTS, async (t) => {
     ],
   );
 
-  // Steps 5 and 6: the Log line is rendered and the card committed.
+  // The Log line is written and the card committed.
   await h.w.fire();
   assert.match(
     /** @type {string} */ (await h.w.read("jobs/node23/job.md")),
@@ -618,9 +617,9 @@ test(
     h.w.state.db
       .prepare(
         `INSERT INTO actions (id, job, integration, action, target, content, summary, state,
-         policy, awaiting, content_sha256, drafted_by, created_at, updated_at, submitted_at, snapshot_path)
+         policy, awaiting, content_sha256, drafted_by, created_at, updated_at, submitted_at)
        VALUES (?, 'node22', 'github', 'pr.create', '{}', '{}', 'Open the PR', 'submitted',
-         'ask', 'user', ?, 'user', ?, ?, ?, 'actions/2027-03/x.md')`,
+         'ask', 'user', ?, 'user', ?, ?, ?)`,
       )
       .run("01JQ9C4RXT2M8B5K7Q3W1Z6Y0D", "0".repeat(64), now, now, now);
     const board = await h.ok("board.show", {});

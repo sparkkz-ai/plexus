@@ -369,8 +369,8 @@ async function squashedWorktree(h, { pr = true, job = "node22" } = {}) {
       tx.db
         .prepare(
           `INSERT INTO actions (id, job, integration, action, target, content, summary, state,
-             content_sha256, drafted_by, created_at, updated_at, submitted_at, sent_at, result, approval, snapshot_path)
-           VALUES (?, ?, 'github', 'pr.create', ?, '"# t"', 's', 'sent', ?, 'user', ?, ?, ?, ?, ?, '{"by":"user"}', 'actions/x')`,
+             content_sha256, drafted_by, created_at, updated_at, submitted_at, sent_at, result, approval)
+           VALUES (?, ?, 'github', 'pr.create', ?, '"# t"', 's', 'sent', ?, 'user', ?, ?, ?, ?, ?, '{"by":"user"}')`,
         )
         .run(
           "01JQ9C4RXT2M8B5K7Q3W1Z6Y0D",
@@ -860,10 +860,10 @@ function insertDraft(h, id, by) {
   h.w.state.db
     .prepare(
       `INSERT INTO actions (id, integration, action, target, content, summary, state,
-         content_sha256, drafted_by, created_at, updated_at, snapshot_path)
-       VALUES (?, 'github', 'comment', '{}', '"x"', 's', 'draft', ?, ?, 0, 0, ?)`,
+         content_sha256, drafted_by, created_at, updated_at)
+       VALUES (?, 'github', 'comment', '{}', '"x"', 's', 'draft', ?, ?, 0, 0)`,
     )
-    .run(id, "0".repeat(64), by, `actions/2026-12/${id}.md`);
+    .run(id, "0".repeat(64), by);
 }
 
 /** @param {any} h @param {string} id */

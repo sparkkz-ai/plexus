@@ -143,7 +143,7 @@ test("ux:UX-board-11 a pending card has a dashed border and ⧗ Pending; a card 
   assert.equal(await plain.locator(".px-tile-attention").count(), 0);
 });
 
-test("ux:UX-board-12 a section edit saved with Ctrl+Enter carries expect_rev; Sessions and Log have no Edit", {
+test("ux:UX-board-12 a section edit saved with Ctrl+Enter carries expect_rev; the Log has no Edit", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
@@ -160,7 +160,7 @@ test("ux:UX-board-12 a section edit saved with Ctrl+Enter carries expect_rev; Se
   // Parts other than Summary and In flight start collapsed (UX-board-popup-08).
   await openPart(popup, "Where I am");
   await where.getByText("Unit tests pass locally on Node 22.").waitFor();
-  for (const name of ["Sessions", "Log"]) {
+  for (const name of ["Log"]) {
     const part = popup.locator(`[data-section="${name}"]`);
     await part.waitFor();
     assert.equal(
@@ -908,7 +908,6 @@ test("ux:UX-board-popup-07 the popup's Sessions line names the mode and the sess
             Summary: "",
             "Where I am": "",
             "Next steps": "",
-            Sessions: "- worker",
             Log: "",
           },
           runs: [run("4", "interactive"), run("5", "standard")],

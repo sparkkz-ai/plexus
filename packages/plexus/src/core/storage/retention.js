@@ -229,7 +229,7 @@ export async function runRetention(deps, writePath, limits) {
         mailCut,
       );
       deleted.events = del(
-        "DELETE FROM events WHERE rendered = 1 AND ts < ?",
+        "DELETE FROM events WHERE ts < ?",
         before(limits.events_days),
       );
 

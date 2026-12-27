@@ -196,7 +196,6 @@ function dataZone(segs) {
   if (top === ".git") return "repository";
   if (n === 1 && (top === ".gitignore" || top === "STATE.md")) return "server";
   if (top === ".plexus" && n > 1) return "server";
-  if (top === "actions" && n === 3) return "server";
   if (top === "journal" && n === 2) return "server";
   /** @type {string[] | null} */
   let job = null;

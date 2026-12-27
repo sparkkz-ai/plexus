@@ -39,7 +39,6 @@ export const SERVER_OWNED_PATHS = Object.freeze([
   ".gitignore",
   ".plexus/**",
   "STATE.md",
-  "actions/**",
   "journal/**",
   ...JOB_FOLDERS.flatMap((j) =>
     [

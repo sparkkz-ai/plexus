@@ -17,12 +17,11 @@ const PLAN_TTL_MS = 10 * 60_000;
 const PRE_COMPACT = "refs/plexus/pre-compact";
 const ZERO = /^0+$/;
 
-/** Paths compaction never drops: cards, run reports and actions. */
+/** Paths compaction never drops: cards and run reports. */
 function isProtected(/** @type {string} */ p) {
   return (
     /^(jobs|archive)\/(.+\/)?job\.md$/.test(p) ||
-    /(^|\/)runs\/[^/]+\/report\.md$/.test(p) ||
-    p.startsWith("actions/")
+    /(^|\/)runs\/[^/]+\/report\.md$/.test(p)
   );
 }
 

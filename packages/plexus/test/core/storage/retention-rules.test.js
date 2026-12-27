@@ -499,8 +499,8 @@ function insertDraft(h, o) {
   h.w.state.db
     .prepare(
       `INSERT INTO actions (id, integration, action, target, content, summary, state,
-         content_sha256, drafted_by, created_at, updated_at, submitted_at, awaiting, snapshot_path)
-       VALUES (?, 'github', 'comment', '{}', '"x"', 's', ?, ?, ?, ?, ?, ?, ?, ?)`,
+         content_sha256, drafted_by, created_at, updated_at, submitted_at, awaiting)
+       VALUES (?, 'github', 'comment', '{}', '"x"', 's', ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       o.id,
@@ -511,7 +511,6 @@ function insertDraft(h, o) {
       at,
       o.state === "submitted" ? at : null,
       o.state === "submitted" ? "user" : null,
-      `actions/2026-12/${o.id}.md`,
     );
 }
 

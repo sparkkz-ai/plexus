@@ -173,8 +173,6 @@ export function cardText(o) {
     "",
     "## Decisions",
     "",
-    "## Sessions",
-    "",
     "## Log",
     "",
   ].join("\n");

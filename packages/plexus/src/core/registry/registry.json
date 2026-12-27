@@ -3388,7 +3388,6 @@
       "Where I am": "…",
       "Next steps": "…",
       "Decisions": "…",
-      "Sessions": "…",
       "Log": "…"
      },
      "charter": null,
@@ -3889,7 +3888,7 @@
     },
     {
      "code": "invalid",
-     "when": "The section is Decisions, Sessions, Log or Files (generated or command-only), or not a section of the job type"
+     "when": "The section is Decisions, Log or Files (generated or command-only), or not a section of the job type"
     },
     {
      "code": "invalid",
@@ -4866,7 +4865,6 @@
         "Where I am",
         "Next steps",
         "Decisions",
-        "Sessions",
         "Log"
        ]
       }
@@ -7966,7 +7964,7 @@
     "content"
    ],
    "since": "1.0.0",
-   "notes": "content_sha256 is computed as README.md \"Content hash\" states. Drafting writes the action snapshot.",
+   "notes": "content_sha256 is computed as README.md \"Content hash\" states.",
    "example": {
     "input": {
      "job": "node22",
@@ -11974,7 +11972,7 @@
     },
     {
      "code": "invalid",
-     "when": "A path matches jobs/*/job.md, runs/*/report.md or actions/** (never deleted)"
+     "when": "A path matches jobs/*/job.md, or runs/*/report.md (never deleted)"
     }
    ],
    "idempotent": "no",

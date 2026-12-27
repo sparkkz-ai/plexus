@@ -31,7 +31,6 @@ const SCHEMA_FILES = {
   charter: path.join(DEFS, "data", "charter.schema.json"),
   brief: path.join(DEFS, "data", "brief.schema.json"),
   report: path.join(DEFS, "data", "report.schema.json"),
-  "action-snapshot": path.join(DEFS, "data", "action-snapshot.schema.json"),
   fragment: path.join(DEFS, "data", "fragment.schema.json"),
 };
 

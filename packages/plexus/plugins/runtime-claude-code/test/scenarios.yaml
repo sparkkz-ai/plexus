@@ -26,7 +26,6 @@ runtime-claude-code:
                     "Edit(//kit/data/.gitignore)",
                     "Edit(//kit/data/.plexus/**)",
                     "Edit(//kit/data/STATE.md)",
-                    "Edit(//kit/data/actions/**)",
                     "Edit(//kit/data/journal/**)",
                     "Edit(//kit/data/jobs/*/job.md)",
                     "Edit(//kit/data/jobs/*/charter.md)",
@@ -85,11 +84,6 @@ runtime-claude-code:
         - rule:
             action:
               write: STATE.md
-            effect: deny
-          note: file tools only
-        - rule:
-            action:
-              write: actions/**
             effect: deny
           note: file tools only
         - rule:
@@ -250,7 +244,6 @@ runtime-claude-code:
                   "Edit(//kit/data/.gitignore)",
                   "Edit(//kit/data/.plexus/**)",
                   "Edit(//kit/data/STATE.md)",
-                  "Edit(//kit/data/actions/**)",
                   "Edit(//kit/data/journal/**)",
                   "Edit(//kit/data/jobs/*/job.md)",
                   "Edit(//kit/data/jobs/*/charter.md)",
@@ -305,7 +298,6 @@ runtime-claude-code:
                     "Edit(//kit/data/.gitignore)",
                     "Edit(//kit/data/.plexus/**)",
                     "Edit(//kit/data/STATE.md)",
-                    "Edit(//kit/data/actions/**)",
                     "Edit(//kit/data/journal/**)",
                     "Edit(//kit/data/jobs/*/job.md)",
                     "Edit(//kit/data/jobs/*/charter.md)",
@@ -364,11 +356,6 @@ runtime-claude-code:
         - rule:
             action:
               write: STATE.md
-            effect: deny
-          note: file tools only
-        - rule:
-            action:
-              write: actions/**
             effect: deny
           note: file tools only
         - rule:
@@ -529,7 +516,6 @@ runtime-claude-code:
                   "Edit(//kit/data/.gitignore)",
                   "Edit(//kit/data/.plexus/**)",
                   "Edit(//kit/data/STATE.md)",
-                  "Edit(//kit/data/actions/**)",
                   "Edit(//kit/data/journal/**)",
                   "Edit(//kit/data/jobs/*/job.md)",
                   "Edit(//kit/data/jobs/*/charter.md)",
@@ -584,7 +570,6 @@ runtime-claude-code:
                     "Edit(//kit/data/.gitignore)",
                     "Edit(//kit/data/.plexus/**)",
                     "Edit(//kit/data/STATE.md)",
-                    "Edit(//kit/data/actions/**)",
                     "Edit(//kit/data/journal/**)",
                     "Edit(//kit/data/jobs/*/job.md)",
                     "Edit(//kit/data/jobs/*/charter.md)",
@@ -658,11 +643,6 @@ runtime-claude-code:
         - rule:
             action:
               write: STATE.md
-            effect: deny
-          note: file tools only
-        - rule:
-            action:
-              write: actions/**
             effect: deny
           note: file tools only
         - rule:
@@ -835,7 +815,6 @@ runtime-claude-code:
                     "Edit(//kit/data/.gitignore)",
                     "Edit(//kit/data/.plexus/**)",
                     "Edit(//kit/data/STATE.md)",
-                    "Edit(//kit/data/actions/**)",
                     "Edit(//kit/data/journal/**)",
                     "Edit(//kit/data/jobs/*/job.md)",
                     "Edit(//kit/data/jobs/*/charter.md)",
@@ -910,11 +889,6 @@ runtime-claude-code:
         - rule:
             action:
               write: STATE.md
-            effect: deny
-          note: file tools only
-        - rule:
-            action:
-              write: actions/**
             effect: deny
           note: file tools only
         - rule:
@@ -1072,7 +1046,6 @@ runtime-claude-code:
                     "Edit(//c/Users/alice/plexus-data/.gitignore)",
                     "Edit(//c/Users/alice/plexus-data/.plexus/**)",
                     "Edit(//c/Users/alice/plexus-data/STATE.md)",
-                    "Edit(//c/Users/alice/plexus-data/actions/**)",
                     "Edit(//c/Users/alice/plexus-data/journal/**)",
                     "Edit(//c/Users/alice/plexus-data/jobs/*/job.md)",
                     "Edit(//c/Users/alice/plexus-data/jobs/*/charter.md)",
@@ -1146,11 +1119,6 @@ runtime-claude-code:
         - rule:
             action:
               write: STATE.md
-            effect: deny
-          note: file tools only
-        - rule:
-            action:
-              write: actions/**
             effect: deny
           note: file tools only
         - rule:

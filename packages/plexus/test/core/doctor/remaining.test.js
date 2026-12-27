@@ -37,8 +37,8 @@ const NOW = Date.parse("2027-03-10T09:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const JOB_ID = "node22";
 
-const PLEXUS_YAML = `format_version: 4
-migrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions]
+const PLEXUS_YAML = `format_version: 5
+migrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions, 0005-one-home]
 host: fake
 runtime: fake
 plugins: [host-fake, runtime-fake]

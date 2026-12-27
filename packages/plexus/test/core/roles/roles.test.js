@@ -207,11 +207,6 @@ test(
     });
     assert.equal(sent.state, "sent");
     assert.equal(h.fakePlugins.count("actions.send"), 1);
-    await h.w.fire();
-    assert.match(
-      String(await h.w.read(`actions/2027-03/${s.id}.md`)),
-      /state: sent/,
-    );
     await h.ok("run.report", report("done", worker.run), worker.token);
     await h.ok("session.done", {}, worker.token);
     const done = box(h, "role:orchestrator").filter(

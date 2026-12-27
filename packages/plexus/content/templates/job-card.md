@@ -25,6 +25,4 @@ Not started.
 {{type_sections}}
 ## Decisions
 
-## Sessions
-
 ## Log

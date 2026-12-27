@@ -165,7 +165,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 4\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions]\ngit_commits: true\npackages:\n  - id: pack\n",
+      "format_version: 5\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions, 0005-one-home]\ngit_commits: true\npackages:\n  - id: pack\n",
       "seed packages",
     );
     const server = await h.start({ secrets: memorySecrets() });
@@ -202,7 +202,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 4\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions]\ngit_commits: true\npackages:\n  - id: pack\n",
+      "format_version: 5\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions, 0005-one-home]\ngit_commits: true\npackages:\n  - id: pack\n",
       "seed packages",
     );
     const server = await h.start({ secrets: memorySecrets() });
@@ -365,9 +365,8 @@ test(
       db
         .prepare(
           `INSERT INTO actions (id, integration, action, target, content, summary, state,
-             content_sha256, drafted_by, created_at, updated_at, submitted_at, approval,
-             snapshot_path)
-           VALUES (?, 'good', 'comment', '{}', '{}', 'Hi', 'sending', ?, 'user', ?, ?, ?, ?, ?)`,
+             content_sha256, drafted_by, created_at, updated_at, submitted_at, approval)
+           VALUES (?, 'good', 'comment', '{}', '{}', 'Hi', 'sending', ?, 'user', ?, ?, ?, ?)`,
         )
         .run(
           action,
@@ -376,7 +375,6 @@ test(
           since,
           since,
           JSON.stringify({ by: "user", via: "tray", at: since }),
-          `actions/2027-03/${action}.md`,
         ),
     );
 
@@ -419,7 +417,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 4\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions]\ngit_commits: true\nplugins:\n  - integration-good\n",
+      "format_version: 5\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions, 0005-one-home]\ngit_commits: true\nplugins:\n  - integration-good\n",
       "seed plugins",
     );
     const plugins = [pluginDef("integration-good")];
@@ -485,7 +483,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 4\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions]\ngit_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n",
+      "format_version: 5\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions, 0005-one-home]\ngit_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n",
       "seed host and runtime",
     );
     /** @param {string} id @param {"host" | "runtime"} kind */
@@ -522,7 +520,7 @@ test(
     await commitFile(
       h.configDir,
       "plexus.yaml",
-      "format_version: 4\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions]\ngit_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n",
+      "format_version: 5\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions, 0005-one-home]\ngit_commits: true\nhost: fake\nruntime: fake\nplugins:\n  - host-fake\n  - runtime-fake\n",
       "seed host and runtime",
     );
     await commitFile(
@@ -595,7 +593,7 @@ test(
         "plexus.yaml",
         // Both hosts enabled for orca; no `plugins:` at all for claude-code,
         // where the selected host and runtime still count.
-        `format_version: 4\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions]\ngit_commits: true\nhost: ${host}\nruntime: claude-code\n${host === "orca" ? "plugins:\n  - host-orca\n  - host-claude-code\n  - runtime-claude-code\n" : ""}`,
+        `format_version: 5\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions, 0005-one-home]\ngit_commits: true\nhost: ${host}\nruntime: claude-code\n${host === "orca" ? "plugins:\n  - host-orca\n  - host-claude-code\n  - runtime-claude-code\n" : ""}`,
         "seed host and runtime",
       );
       const server = await h.start({ secrets: memorySecrets(), plugins: [] });

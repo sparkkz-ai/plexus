@@ -10,12 +10,6 @@ export const LOG_KEEP = 10;
 export const DECISIONS_KEEP = 20;
 export const DECISIONS_MAX_BYTES = 4096;
 
-/**
- * Number of trailing entries of a target a renderer compares a new entry
- * line against (state.md section 3), so re-rendering is idempotent.
- */
-export const ENTRY_DEDUP_WINDOW = 20;
-
 const HISTORY_KIND = "History";
 
 /**
@@ -40,12 +34,6 @@ export function compactEntries(entries, limits) {
   return { kept, moved };
 }
 
-/** @param {string} entry */
-export function firstLine(entry) {
-  const nl = entry.indexOf("\n");
-  return nl === -1 ? entry : entry.slice(0, nl);
-}
-
 /**
  * The entries of one section of a parsed document.
  * @param {import("../store/documents/parse.js").ParsedDocument | null} doc
@@ -58,48 +46,23 @@ export function sectionEntries(doc, name) {
 }
 
 /**
- * Entries of `candidates` whose first line is not among the last
- * ENTRY_DEDUP_WINDOW entries of `existing` plus those already accepted.
- * @param {string[]} existing
- * @param {string[]} candidates
- * @returns {string[]}
- */
-export function newEntries(existing, candidates) {
-  const seen = existing.map(firstLine);
-  /** @type {string[]} */
-  const added = [];
-  for (const entry of candidates) {
-    const line = firstLine(entry);
-    if (seen.slice(-ENTRY_DEDUP_WINDOW).includes(line)) continue;
-    seen.push(line);
-    added.push(entry);
-  }
-  return added;
-}
-
-/**
- * Compaction step 4: `history.md` with `entries` appended to `section`,
- * creating the file with preamble `# History: <job>` and the section when
- * absent. Entries already among the section's last 20 are skipped, so a
- * re-render after a crash between the two writes moves nothing twice.
+ * `history.md` with `entries` appended to `section`, starting the file with
+ * `# History: <job>` when absent.
  * @param {string | null} text Current history.md, or null when absent.
  * @param {string} job
  * @param {string} section
  * @param {string[]} entries
  * @param {import("../store/documents/kinds.js").KindOptions} [kindOptions]
- * @returns {string | null} The new text, or null when nothing changes.
+ * @returns {string} The new text.
  */
 export function historyWithEntries(text, job, section, entries, kindOptions) {
   const current = text ?? `# History: ${job}\n`;
   const doc = parseDocument(current, HISTORY_KIND, kindOptions);
-  const existing = sectionEntries(doc, section);
-  const added = newEntries(existing, entries);
-  if (added.length === 0) return null;
   return setSection(
     current,
     HISTORY_KIND,
     section,
-    [...existing, ...added].join("\n"),
+    [...sectionEntries(doc, section), ...entries].join("\n"),
     kindOptions,
   );
 }

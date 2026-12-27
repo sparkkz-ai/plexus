@@ -199,7 +199,6 @@ function jobCreate(deps) {
               body("Next steps", ""),
               ...(type.sections ?? []).map((s) => body(s.name, "")),
               body("Decisions", ""),
-              body("Sessions", ""),
               body("Log", ""),
             ],
           },

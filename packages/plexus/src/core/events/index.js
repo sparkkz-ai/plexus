@@ -2,7 +2,7 @@ import { shortUlid } from "../ids/index.js";
 
 /**
  * The events catalogue of `data/state.md` section 4: the event types,
- * their `data` fields, which renderers use them, and the rendered text.
+ * their `data` fields, which log lines they leave, and their text.
  *
  * @typedef {object} EventInput
  * @property {string} type A catalogue type.
@@ -22,7 +22,6 @@ import { shortUlid } from "../ids/index.js";
  * @property {string | null} run
  * @property {string | null} session
  * @property {Record<string, any>} data
- * @property {0 | 1} rendered
  *
  * @typedef {object} FieldRule
  * @property {"string" | "number" | "integer" | "boolean" | "array" | "object" | "any"} type
@@ -501,7 +500,6 @@ export const EVENT_CATALOGUE = Object.freeze({
     },
   ),
   "retention.run": spec({ deleted: OBJ }, {}),
-  "doc.external_edit": spec({ path: str(), rev: REV }, {}),
   "git.commit_failed": spec(
     { repo: oneOf(["data", "config"]), error: ANY },
     {
@@ -617,22 +615,6 @@ export function usesJournal(event) {
 }
 
 /**
- * A renderer of state.md section 3 step 4 uses the event: the card Log, the
- * journal, the card and charter Sessions (every `session.*` event) or the
- * action snapshot (every `action.state` event).
- * @param {EventLike} event
- * @returns {boolean} The event is inserted with `rendered = 0`.
- */
-export function needsRendering(event) {
-  return (
-    usesCardLog(event) ||
-    usesJournal(event) ||
-    event.type.startsWith("session.") ||
-    event.type === "action.state"
-  );
-}
-
-/**
  * The rendered text of an event, after the date or time prefix; null for a
  * type that has none.
  * @param {EventLike} event
@@ -661,11 +643,10 @@ export function appendEvent(tx, input) {
     session: input.session ?? null,
     data,
   };
-  const rendered = needsRendering(like) ? 0 : 1;
   const id = tx.nextId();
   const result = tx.db
     .prepare(
-      "INSERT INTO events (id, ts, type, actor, job, run, session, data, rendered) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO events (id, ts, type, actor, job, run, session, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run(
       id,
@@ -676,7 +657,6 @@ export function appendEvent(tx, input) {
       like.run ?? null,
       like.session ?? null,
       JSON.stringify(data),
-      rendered,
     );
   return {
     seq: Number(result.lastInsertRowid),
@@ -688,7 +668,6 @@ export function appendEvent(tx, input) {
     run: like.run ?? null,
     session: like.session ?? null,
     data,
-    rendered,
   };
 }
 
@@ -718,46 +697,18 @@ export function eventFromRow(row) {
     run: row.run ?? null,
     session: row.session ?? null,
     data: JSON.parse(row.data),
-    rendered: Number(row.rendered) === 1 ? 1 : 0,
   };
 }
 
 /**
- * Events with `rendered = 0`, in `seq` order.
+ * The events after revision `seq`, in order.
  * @param {import("node:sqlite").DatabaseSync} db
- * @param {{ limit?: number, afterSeq?: number }} [options]
+ * @param {number} seq
  * @returns {EventRecord[]}
  */
-export function listUnrendered(db, options = {}) {
-  const limit = options.limit ?? -1;
-  const after = options.afterSeq ?? 0;
-  const rows = db
-    .prepare(
-      "SELECT * FROM events WHERE rendered = 0 AND seq > ? ORDER BY seq LIMIT ?",
-    )
-    .all(after, limit);
-  return rows.map(eventFromRow);
-}
-
-const MARK_CHUNK = 500;
-
-/**
- * Sets `rendered = 1` on the given events.
- * @param {import("node:sqlite").DatabaseSync} db
- * @param {number[]} seqs
- * @returns {number} Rows changed.
- */
-export function markRendered(db, seqs) {
-  let changed = 0;
-  for (let i = 0; i < seqs.length; i += MARK_CHUNK) {
-    const chunk = seqs.slice(i, i + MARK_CHUNK);
-    const marks = chunk.map(() => "?").join(", ");
-    const result = db
-      .prepare(
-        `UPDATE events SET rendered = 1 WHERE rendered = 0 AND seq IN (${marks})`,
-      )
-      .run(...chunk);
-    changed += Number(result.changes);
-  }
-  return changed;
+export function eventsAfter(db, seq) {
+  return db
+    .prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq")
+    .all(seq)
+    .map(eventFromRow);
 }

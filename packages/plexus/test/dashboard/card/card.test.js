@@ -134,9 +134,9 @@ test("plan:DB-3-4 popup sections keep the card's order, hide empty ones but Wher
       "Where I am": "",
       Decisions: "- 2027-03-02 Keep Node 20",
       Empty: "  ",
-      Sessions: "- worker",
       Log: log,
     },
+    sessions: [{}],
   });
   assert.deepEqual(
     sections.map((s) => [s.name, s.edit]),
@@ -361,11 +361,11 @@ test("plan:iter-popup-order parts: In flight and Plan for a project, Summary, th
     "Next steps": "",
     Report: "r",
     Decisions: "",
-    Sessions: "- worker",
     Log: "- x",
   };
+  const sessions = [{}];
   const tail = ["Links", "Outbox", "Runs", "Notes", "Reminders"];
-  assert.deepEqual(partOrder({ type: "task", sections }), [
+  assert.deepEqual(partOrder({ type: "task", sections, sessions }), [
     "Summary",
     "Where I am",
     "Next steps",
@@ -376,7 +376,7 @@ test("plan:iter-popup-order parts: In flight and Plan for a project, Summary, th
     "Files",
     "Charter",
   ]);
-  assert.deepEqual(partOrder({ type: "review", sections }), [
+  assert.deepEqual(partOrder({ type: "review", sections, sessions }), [
     "Files",
     "Summary",
     "Where I am",

@@ -1616,7 +1616,7 @@ export function jobPopup(el, slug, ctx, failed) {
               e.type.startsWith("message.") ||
               e.type.startsWith("action.") ||
               e.type.startsWith("reminder.") ||
-              e.type === "doc.external_edit"),
+              e.type.startsWith("session.")),
         )
       ) {
         refetch();

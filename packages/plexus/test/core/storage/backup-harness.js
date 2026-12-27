@@ -139,7 +139,6 @@ export async function openStorageHarness(t) {
     storage: {
       ...jobs,
       configDir: w.configDir,
-      git: w.git,
       writePath: w.wp,
       maintenance,
       plexusVersion: "1.0.0",

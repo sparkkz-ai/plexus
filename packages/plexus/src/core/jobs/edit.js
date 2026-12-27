@@ -6,6 +6,13 @@ import path from "node:path";
 import { SUMMARY_LINES, withSummaryLine } from "../cards/index.js";
 import { appendEvent } from "../events/index.js";
 import {
+  compactEntries,
+  DECISIONS_KEEP,
+  DECISIONS_MAX_BYTES,
+  historyWithEntries,
+  sectionEntries,
+} from "../logs/compaction.js";
+import {
   CARD_KIND,
   coreJobTypes,
   findJob,
@@ -16,13 +23,6 @@ import {
   timezoneOf,
 } from "../records/jobs.js";
 import { CommandError } from "../registry/errors.js";
-import {
-  compactEntries,
-  DECISIONS_KEEP,
-  DECISIONS_MAX_BYTES,
-  historyWithEntries,
-  sectionEntries,
-} from "../render/compaction.js";
 import { compileCustomSchema } from "../schemas/index.js";
 import { checkLogText, parseDocument } from "../store/documents/index.js";
 import { dayTime, isoWithOffset } from "../time/index.js";
@@ -46,7 +46,7 @@ import {
 const CHARTER_KIND = "Charter";
 const HISTORY_KIND = "History";
 /** Sections no `job.setSection` writes (documents.md 3.2). */
-const COMMAND_ONLY = new Set(["Decisions", "Sessions", "Log", FILES_SECTION]);
+const COMMAND_ONLY = new Set(["Decisions", "Log", FILES_SECTION]);
 const CORE_REPLACE = ["Card", "Summary", "Where I am", "Next steps"];
 /** Entries a job type append section keeps by default (documents.md 1.5). */
 const APPEND_KEEP = 20;
@@ -151,7 +151,7 @@ export function applyType(deps, doc, name) {
     if (doc.sections.some((/** @type {any} */ x) => x.name === s.name))
       continue;
     const at = doc.sections.findIndex((/** @type {any} */ x) =>
-      ["Decisions", "Sessions", "Log"].includes(x.name),
+      ["Decisions", "Log"].includes(x.name),
     );
     doc.sections.splice(at === -1 ? doc.sections.length : at, 0, {
       name: s.name,
@@ -396,16 +396,12 @@ async function appendEntry(deps, docs, job, section, entry, limits) {
   if (moved.length > 0) {
     const historyPath = path.join(job.dir, "history.md");
     const history = await docs.read(historyPath);
-    const next = historyWithEntries(
-      history?.text ?? null,
-      job.id,
-      section,
-      moved,
-      ko,
+    await docs.write(
+      historyPath,
+      historyWithEntries(history?.text ?? null, job.id, section, moved, ko),
+      HISTORY_KIND,
+      { kindOptions: ko },
     );
-    if (next !== null) {
-      await docs.write(historyPath, next, HISTORY_KIND, { kindOptions: ko });
-    }
   }
   return docs.setSection(job.file, CARD_KIND, section, kept.join("\n"), {
     kindOptions: ko,
@@ -698,13 +694,9 @@ function jobSetCharter(deps) {
       },
       async documents(docs, c) {
         const { file } = c.plan;
-        // Read again: a queued render may just have changed Sessions.
         const current = await docs.read(file);
         const old = current ? parseDocument(current.text, CHARTER_KIND) : null;
         const given = parseDocument(args.text, "Note");
-        // Sessions is generated: the current body stays.
-        const sessions =
-          old?.sections.find((s) => s.name === "Sessions")?.body ?? "";
         const res = await docs.write(
           file,
           {
@@ -713,10 +705,7 @@ function jobSetCharter(deps) {
               ext: {},
             },
             preamble: given.preamble,
-            sections: [
-              ...given.sections.filter((s) => s.name !== "Sessions"),
-              { name: "Sessions", body: sessions },
-            ],
+            sections: given.sections,
           },
           CHARTER_KIND,
         );

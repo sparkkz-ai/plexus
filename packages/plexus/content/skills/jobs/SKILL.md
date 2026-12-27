@@ -33,7 +33,7 @@ A job is one piece of work with a card, `jobs/<id>/job.md`. The card is server-o
 - Status and Next are the one current-state record; the board tile and `board.show` show them. After every log line that changes state, update Status and Next in the same turn. The rest of the Summary stays.
 - Update Where I am and Next steps whenever they stop being true, not at the end of the session. A new session must be able to continue from the card alone.
 - Job type sections appear after Next steps; `jobType.list` gives their mode (replace or append).
-- Sessions and Log are rendered by the server.
+- The server writes the Log. `job.show` lists the job's sessions.
 - Write sections in the profile's writing style: conclusion first, plain, short.
 
 ## Move

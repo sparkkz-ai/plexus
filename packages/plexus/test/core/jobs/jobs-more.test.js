@@ -151,9 +151,9 @@ test("behaviour:JOB-09", OPTS, async (t) => {
   ).run(ULID(2), "b".repeat(64), now, now);
   db.prepare(
     `INSERT INTO actions (id, job, integration, action, target, content, summary, state,
-     policy, awaiting, content_sha256, drafted_by, created_at, updated_at, submitted_at, snapshot_path)
+     policy, awaiting, content_sha256, drafted_by, created_at, updated_at, submitted_at)
      VALUES (?, 'submitted', 'github', 'pr.create', '{}', '{}', 'Open', 'submitted',
-     'ask', 'user', ?, 'user', ?, ?, ?, 'actions/2027-03/x.md')`,
+     'ask', 'user', ?, 'user', ?, ?, ?)`,
   ).run(ULID(3), "0".repeat(64), now, now, now);
   db.prepare(
     `INSERT INTO proposals (id, job, name, path, session, reason, tier, files, state, created_at)
@@ -358,7 +358,7 @@ test("behaviour:JOB-15", OPTS, async (t) => {
   const h = await openJobsHarness(t);
   const before = await h.w.read("jobs/node22/job.md");
   const rev = h.rev();
-  for (const section of ["Log", "Sessions", "Decisions", "No such section"]) {
+  for (const section of ["Log", "Decisions", "No such section"]) {
     refused(
       await h.call("job.setSection", { id: "node22", section, text: "x" }),
       "invalid",
@@ -993,7 +993,6 @@ test("plan:RG-5b-7 jobType.list lists the job types", OPTS, async (t) => {
           "Where I am",
           "Next steps",
           "Decisions",
-          "Sessions",
           "Log",
         ],
       },
@@ -1022,7 +1021,6 @@ test("plan:RG-5b-7 jobType.list lists the job types", OPTS, async (t) => {
       "Next steps",
       "Repro",
       "Decisions",
-      "Sessions",
       "Log",
     ],
   });

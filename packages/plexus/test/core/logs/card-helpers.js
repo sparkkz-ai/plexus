@@ -1,11 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { appendEvent } from "../../../src/core/events/index.js";
-import {
-  createCoreRenderers,
-  createRenderRunner,
-} from "../../../src/core/render/index.js";
+import { appendEvent, eventsAfter } from "../../../src/core/events/index.js";
+import { createLogs } from "../../../src/core/logs/index.js";
 import { createDocumentStore } from "../../../src/core/store/documents/index.js";
 import { openStateDb } from "../../../src/core/store/state/index.js";
 import {
@@ -25,8 +22,8 @@ export const WORKER_SESSION = "01JQ9C4RXT2M8B5K7Q2N4H6CDE";
  * @typedef {object} CardHarness
  * @property {import("../../../src/core/store/state/index.js").StateDb} state
  * @property {ReturnType<typeof createDocumentStore>} store
- * @property {ReturnType<typeof createRenderRunner>} runner
- * @property {ReturnType<typeof createCoreRenderers>} renderers
+ * @property {() => Promise<void>} writeLogs Writes the log lines of the events appended since the last call.
+ * @property {string[]} logged The server log.
  * @property {ReturnType<typeof createClock>} clock
  * @property {{ dataDir: string, configDir: string, rootDir: string }} folders
  * @property {(rel: string) => string} abs Path below the data folder, `/`-separated.
@@ -34,12 +31,10 @@ export const WORKER_SESSION = "01JQ9C4RXT2M8B5K7Q2N4H6CDE";
  * @property {(rel: string, text: string) => Promise<void>} put
  * @property {(ev: Record<string, unknown>) => Promise<import("../../../src/core/events/index.js").EventRecord>} event
  * @property {(sql: string, ...args: any[]) => Promise<void>} exec
- * @property {() => Promise<void>} reopen
  */
 
 /**
- * State database, document store and a render runner with every core
- * renderer, in temporary folders.
+ * State database, document store and the log writer, in temporary folders.
  * @param {import("node:test").TestContext} t
  * @param {{ timezone?: string, start?: string }} [options]
  * @returns {Promise<CardHarness>}
@@ -55,25 +50,26 @@ export async function openCardHarness(t, options = {}) {
   const h = /** @type {any} */ ({ clock, folders });
   h.abs = (rel) => path.join(folders.dataDir, ...rel.split("/"));
 
-  const open = () => {
-    h.state = openStateDb({ dbPath, clock, idGenerator });
-    h.store = createDocumentStore({
-      dataDir: folders.dataDir,
-      configDir: folders.configDir,
-      clock,
-    });
-    h.renderers = createCoreRenderers({
-      state: h.state,
-      store: h.store,
-      dataDir: folders.dataDir,
-      timezone,
-    });
-    h.runner = createRenderRunner({
-      state: h.state,
-      renderers: h.renderers.list,
-    });
+  h.logged = [];
+  h.state = openStateDb({ dbPath, clock, idGenerator });
+  h.store = createDocumentStore({
+    dataDir: folders.dataDir,
+    configDir: folders.configDir,
+    clock,
+  });
+  let last = h.state.storeRev();
+  const logs = createLogs({
+    state: h.state,
+    store: h.store,
+    dataDir: folders.dataDir,
+    timezone,
+    log: (message) => h.logged.push(message),
+  });
+  h.writeLogs = async () => {
+    const events = eventsAfter(h.state.db, last);
+    last = h.state.storeRev();
+    await logs.append(events);
   };
-  open();
 
   h.read = async (rel) => {
     try {
@@ -95,10 +91,6 @@ export async function openCardHarness(t, options = {}) {
     await h.state.writeTransaction((tx) => {
       tx.db.prepare(sql).run(...args);
     });
-  };
-  h.reopen = async () => {
-    await h.state.close();
-    open();
   };
   let closed = false;
   t.after(async () => {

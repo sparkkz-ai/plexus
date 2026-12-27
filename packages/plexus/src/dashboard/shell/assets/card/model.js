@@ -120,21 +120,28 @@ export function matchRenderer(cardKind, kinds) {
 }
 
 /**
- * The popup's sections in the card's order (section 3.2). Empty sections
- * are left out, except Where I am and Next steps.
- * @param {{ sections?: Record<string, string> }} job
+ * The popup's sections in the card's order (section 3.2), with the job's
+ * sessions, when it has any, before the Log. Empty sections are left out,
+ * except Where I am and Next steps.
+ * @param {{ sections?: Record<string, string>, sessions?: unknown[] }} job
  * @returns {PopupSection[]}
  */
 export function popupSections(job) {
   const sections = job.sections ?? {};
   const names = Object.keys(sections);
   for (const name of ALWAYS) if (!names.includes(name)) names.push(name);
+  const listed = (job.sessions ?? []).length > 0;
+  if (listed && !names.includes("Sessions")) {
+    const log = names.indexOf("Log");
+    names.splice(log === -1 ? names.length : log, 0, "Sessions");
+  }
   /** @type {PopupSection[]} */
   const out = [];
   for (const name of names) {
     if (name === "Files") continue;
     let text = String(sections[name] ?? "").trim();
-    if (!text && !ALWAYS.includes(name)) continue;
+    const shown = ALWAYS.includes(name) || (name === "Sessions" && listed);
+    if (!text && !shown) continue;
     if (name === "Log") {
       text = text
         .split("\n")
@@ -277,7 +284,7 @@ export function partKey(name, type = "") {
  * Plan for a project, Summary, the card's other sections in its order, then
  * Links, Outbox, Runs, Notes, Reminders, Files and Charter. A project shows
  * no Where I am, Next steps or Sessions.
- * @param {{ type?: string, sections?: Record<string, string> }} job
+ * @param {{ type?: string, sections?: Record<string, string>, sessions?: unknown[] }} job
  * @returns {string[]}
  */
 export function partOrder(job) {

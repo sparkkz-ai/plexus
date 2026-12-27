@@ -95,7 +95,6 @@ const SERVER_OWNED = Object.freeze([
   ".gitignore",
   ".plexus/**",
   "STATE.md",
-  "actions/**",
   "journal/**",
   ...["jobs/*", "archive/*/*"].flatMap((j) => [
     `${j}/job.md`,

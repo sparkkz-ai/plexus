@@ -131,7 +131,7 @@ export function chatApprovalOf(row, caller, at, words) {
 
 /**
  * The approval record of a user decision. Keys with no value are
- * left out, as the snapshot schema requires; the API view adds them as null.
+ * left out; the API view adds them as null.
  * @param {ActionRow} row
  * @param {Caller & { browser?: string }} caller
  * @param {number} at

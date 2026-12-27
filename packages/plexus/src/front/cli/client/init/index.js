@@ -146,10 +146,9 @@ function hasDesktop(platform, env) {
  * Commits the files a step wrote, as the server does.
  * @param {"data" | "config"} repo
  * @param {{ data: string, config: string }} folders
- * @param {string[]} paths
  * @param {{ nowMs(): number }} clock
  */
-async function commit(repo, folders, paths, clock) {
+async function commit(repo, folders, clock) {
   const layer = createGitLayer({
     dataDir: folders.data,
     configDir: folders.config,
@@ -157,7 +156,7 @@ async function commit(repo, folders, paths, clock) {
     log: () => {},
   });
   /** @type {import("../../../../core/git/index.js").CommitResult} */
-  const r = await layer.commit(repo, { paths, command: "init", actor: "user" });
+  const r = await layer.commit(repo, "plexus: init");
   if (!r.ok) throw new StepError(`git commit failed: ${r.error}`);
 }
 
@@ -305,12 +304,7 @@ export async function runInit(input, d) {
       await atomicWrite(yamlPath, String(doc));
       const settings = path.join(config, "config", "settings.yaml");
       if (!(await exists(settings))) await atomicWrite(settings, "");
-      await commit(
-        "config",
-        folders,
-        [path.join(config, ".gitignore"), settings, yamlPath],
-        clock,
-      );
+      await commit("config", folders, clock);
       await log(
         2,
         `config folder ${config} created with host ${host} and runtime ${runtime}`,
@@ -333,7 +327,7 @@ export async function runInit(input, d) {
         const sep = old && !old.endsWith("\n") ? "\n" : "";
         await atomicWrite(gitignore, `${old}${sep}${missing.join("\n")}\n`);
       }
-      await commit("data", folders, [gitignore], clock);
+      await commit("data", folders, clock);
       await log(3, `data folder ${data} created`);
     }
     const location = path.join(config, "location.json");

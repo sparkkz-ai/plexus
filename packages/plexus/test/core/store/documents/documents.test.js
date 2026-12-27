@@ -57,10 +57,7 @@ for (const [rel, kind] of CONFORMING_EXAMPLES) {
 
 // SCR-006: these two examples do not follow the documents.md 1.2 serialiser
 // rules. Move them into CONFORMING_EXAMPLES once SCR-006 merges.
-const SCR_006_EXAMPLES = [
-  ["jobs/node22/runs/3/report.md", "Report"],
-  ["actions/2027-03/01JQ9C4RXT5N7Q2M8W0B3D6F9H.md", "Action snapshot"],
-];
+const SCR_006_EXAMPLES = [["jobs/node22/runs/3/report.md", "Report"]];
 
 for (const [rel, kind] of SCR_006_EXAMPLES) {
   test(`data:roundtrip-pending-SCR-006 ${rel}`, async () => {
@@ -314,14 +311,8 @@ test("data:set-section-rewrites-only-that-section", async () => {
 
 test("data:set-section-last-and-empty", async () => {
   const text = await readExample("jobs/node22/charter.md");
-  const out = setSection(text, "Charter", "Sessions", "");
-  assert.ok(
-    out.endsWith(
-      "## Current state\n\nWaiting for the CI runner image. Nothing running.\n\n## Sessions\n",
-    ),
-  );
-  const back = setSection(out, "Charter", "Current state", "");
-  assert.ok(back.endsWith("## Current state\n\n## Sessions\n"));
+  const out = setSection(text, "Charter", "Current state", "");
+  assert.ok(out.endsWith("\n\n## Current state\n"));
 });
 
 test("data:set-section-inserts-at-canonical-position", () => {
@@ -360,10 +351,10 @@ test("data:set-section-after-last-section", () => {
   const out = setSection(
     `${fm}## Instructions\n\nI\n`,
     "Charter",
-    "Sessions",
-    "- s",
+    "Current state",
+    "s",
   );
-  assert.equal(out, `${fm}## Instructions\n\nI\n\n## Sessions\n\n- s\n`);
+  assert.equal(out, `${fm}## Instructions\n\nI\n\n## Current state\n\ns\n`);
 });
 
 test("data:unknown-sections-kept-in-place", async () => {

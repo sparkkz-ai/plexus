@@ -12,7 +12,6 @@ function refused(res, code) {
   assert.equal(res.error.code, code, JSON.stringify(res));
 }
 
-const snapshot = (/** @type {string} */ id) => `actions/2027-03/${id}.md`;
 const STALE = "0".repeat(64);
 
 /** @param {import("./harness.js").OutboxHarness} h */
@@ -47,10 +46,6 @@ test("api:O2", OPTS, async (t) => {
   assert.equal(a.approval.content_sha256, s.content_sha256);
   assert.equal(h.plugins.count("actions.send"), 1);
   await h.w.fire();
-  const text = await h.w.read(snapshot(s.id));
-  assert.ok(text);
-  assert.match(text, /state: sent/);
-  assert.match(text, /via: tray/);
   assert.equal(await h.w.status(), "");
 
   const s2 = await submitted(h, { content: "Second." });
@@ -141,7 +136,7 @@ test("api:O7", OPTS, async (t) => {
   assert.equal(created[0].data.mailbox, `session:${h.agentSession}`);
   assert.equal(created[0].data.kind, "notice");
   await h.w.fire();
-  assert.match(String(await h.w.read(snapshot(s.id))), /state: rejected/);
+  assert.equal(row(h, s.id).state, "rejected");
   assert.equal(await h.w.status(), "");
 });
 
@@ -177,10 +172,8 @@ test("behaviour:AC-03", OPTS, async (t) => {
   assert.equal(a.state, "sent");
   assert.equal(a.result.url, "https://example.invalid/1");
   assert.equal(h.plugins.count("actions.send"), 1);
-  await h.w.fire();
-  const text = String(await h.w.read(snapshot(s.id)));
-  assert.match(text, /state: sent/);
-  assert.match(text, /by: user/);
+  assert.equal(row(h, s.id).state, "sent");
+  assert.equal(JSON.parse(row(h, s.id).approval).by, "user");
 });
 
 test("behaviour:AC-09", OPTS, async (t) => {
@@ -249,9 +242,7 @@ test("behaviour:AC-25", OPTS, async (t) => {
   assert.equal(data.approval.content_sha256, s.content_sha256);
   assert.equal(data.approval.by, "user");
   await h.w.fire();
-  const text = String(await h.w.read(snapshot(s.id)));
-  assert.match(text, new RegExp(`content_sha256: ${s.content_sha256}`));
-  assert.match(text, /approval:\n {2}by: user/);
+  assert.equal(row(h, s.id).content_sha256, s.content_sha256);
   assert.equal(await h.w.status(), "");
 });
 

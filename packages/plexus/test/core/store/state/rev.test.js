@@ -180,7 +180,7 @@ test("data:DS-4-rev-07 storeRev is 0 when events is empty, then MAX(events.seq)"
   assert.equal(storeRev(state.db), 0);
   const seen = await state.writeTransaction((/** @type {any} */ tx) => {
     const ins = tx.db.prepare(
-      "INSERT INTO events (id, ts, type, actor, data, rendered) VALUES (?, ?, ?, ?, ?, 1)",
+      "INSERT INTO events (id, ts, type, actor, data) VALUES (?, ?, ?, ?, ?)",
     );
     ins.run(
       tx.nextId(),

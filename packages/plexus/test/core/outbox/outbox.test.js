@@ -15,7 +15,6 @@ function actionRows(h) {
 }
 
 /** The snapshot path of an action created on the harness clock's day. */
-const snapshot = (/** @type {string} */ id) => `actions/2027-03/${id}.md`;
 
 const VECTOR_JCS =
   '{"action":"comment","content":"Rebased on main; CI is green.","integration":"github","target":{"number":412,"repo":"example-org/app"}}';
@@ -226,9 +225,9 @@ test("api:V9", OPTS, async (t) => {
   h.w.state.db
     .prepare(
       `INSERT INTO actions (id, job, integration, action, target, content, summary, state,
-         content_sha256, drafted_by, created_at, updated_at, snapshot_path)
+         content_sha256, drafted_by, created_at, updated_at)
        SELECT ?, job, integration, action, target, content, summary, state,
-         content_sha256, drafted_by, created_at, updated_at, snapshot_path
+         content_sha256, drafted_by, created_at, updated_at
        FROM actions WHERE id = ?`,
     )
     .run(twin, a.id);
@@ -438,34 +437,6 @@ test(
     const j = await tryDraft({ job: "node22" });
     assert.equal(j.ok, true, JSON.stringify(j));
     assert.equal(j.result.job, "node22");
-  },
-);
-
-test(
-  "plan:OB-1-3 drafting and submitting write the snapshot",
-  OPTS,
-  async (t) => {
-    const h = await openOutboxHarness(t);
-    const a = await h.draft({ job: "node22" });
-    await h.w.fire();
-    const text = await h.w.read(snapshot(a.id));
-    assert.ok(text, "snapshot written");
-    assert.match(text, /^state: draft$/m);
-    assert.doesNotMatch(text, /^policy:/m);
-    assert.match(
-      text,
-      new RegExp(`^content_sha256: ${a.content_sha256}$`, "m"),
-    );
-    assert.match(text, /\nRebased on main; CI is green\.\n?$/);
-    assert.equal(await h.w.status(), "");
-
-    await h.ok("outbox.submit", { id: a.id });
-    await h.w.fire();
-    const after = /** @type {string} */ (await h.w.read(snapshot(a.id)));
-    assert.match(after, /^state: submitted$/m);
-    assert.match(after, /^policy: ask$/m);
-    assert.match(after, /^awaiting: user$/m);
-    assert.equal(await h.w.status(), "");
   },
 );
 
