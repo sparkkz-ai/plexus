@@ -46,7 +46,6 @@ const ROLES = Object.freeze([
   "job_orchestrator",
   "worker",
   "poll",
-  "reviewer",
 ]);
 const TIERS = Object.freeze(["cheap", "default", "deep"]);
 
@@ -786,7 +785,7 @@ async function runtimeTests(ctx, proc, call) {
           `${role}: unmapped ${short(u.rule)} is not a rule of the policy`,
         );
     }
-    if (role === "poll" || role === "reviewer") {
+    if (role === "poll") {
       const text = JSON.stringify({
         launch: result.launch,
         folder: result.folder,

@@ -16,13 +16,7 @@ const registry = JSON.parse(
     "utf8",
   ),
 );
-const ROLES = [
-  "orchestrator",
-  "job_orchestrator",
-  "worker",
-  "reviewer",
-  "poll",
-];
+const ROLES = ["orchestrator", "job_orchestrator", "worker", "poll"];
 const BUDGET = 12000;
 const ROLE_BUDGET = 2000;
 const errors = [];

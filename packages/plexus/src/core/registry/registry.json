@@ -5,15 +5,10 @@
  "effects": {
   "read": [
    "agent",
-   "reviewer",
    "user"
   ],
   "local": [
    "agent",
-   "user"
-  ],
-  "review": [
-   "reviewer",
    "user"
   ],
   "user": [
@@ -172,8 +167,7 @@
     "orchestrator",
     "job_orchestrator",
     "worker",
-    "poll",
-    "reviewer"
+    "poll"
    ]
   },
   "Tier": {
@@ -186,7 +180,6 @@
   "Mode": {
    "enum": [
     "ask",
-    "review",
     "auto"
    ]
   },
@@ -224,7 +217,6 @@
     "credential": {
      "enum": [
       "agent",
-      "reviewer",
       "user",
       "server"
      ]
@@ -1034,17 +1026,6 @@
     "keep_open": {
      "type": "boolean"
     },
-    "action": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/Ulid",
-       "description": "For a reviewer session, the action it reviews."
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "lease": {
      "anyOf": [
       {
@@ -1082,7 +1063,6 @@
     "ended",
     "runtime",
     "keep_open",
-    "action",
     "lease",
     "unacked",
     "delivery_overdue"
@@ -1213,17 +1193,6 @@
     "keep_open": {
      "type": "boolean"
     },
-    "action": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/Ulid",
-       "description": "For a reviewer session, the action it reviews."
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "lease": {
      "anyOf": [
       {
@@ -1265,7 +1234,6 @@
     "ended",
     "runtime",
     "keep_open",
-    "action",
     "lease",
     "unacked",
     "delivery_overdue"
@@ -1599,19 +1567,7 @@
     "by": {
      "enum": [
       "user",
-      "reviewer",
       "policy"
-     ]
-    },
-    "reviewer": {
-     "anyOf": [
-      {
-       "type": "string",
-       "description": "Reviewer name, when by is reviewer."
-      },
-      {
-       "type": "null"
-      }
      ]
     },
     "via": {
@@ -1619,10 +1575,9 @@
       "dashboard",
       "tray",
       "chat",
-      "review",
       "auto"
      ],
-     "description": "From the transport: browser cookie dashboard, user bearer token tray; chat for outbox.approveFromChat; review for a reviewer; auto for the auto mode."
+     "description": "From the transport: browser cookie dashboard, user bearer token tray; chat for outbox.approveFromChat; auto for the auto mode."
     },
     "at": {
      "$ref": "#/$defs/Timestamp"
@@ -1634,7 +1589,7 @@
      "anyOf": [
       {
        "$ref": "#/$defs/Ulid",
-       "description": "The relaying session (chat) or the reviewer session (review)."
+       "description": "The relaying session (chat)."
       },
       {
        "type": "null"
@@ -1675,7 +1630,6 @@
    },
    "required": [
     "by",
-    "reviewer",
     "via",
     "at",
     "content_sha256",
@@ -1825,16 +1779,6 @@
     "drafted_by": {
      "$ref": "#/$defs/Actor"
     },
-    "review_session": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/Ulid"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "created": {
      "$ref": "#/$defs/Timestamp"
     },
@@ -1848,10 +1792,9 @@
      "anyOf": [
       {
        "enum": [
-        "user",
-        "reviewer"
+        "user"
        ],
-       "description": "Who a submitted action waits for. user when the mode is ask, or when the reviewer could not start or did not decide in time."
+       "description": "Who a submitted action waits for."
       },
       {
        "type": "null"
@@ -1907,7 +1850,6 @@
     "result",
     "error",
     "drafted_by",
-    "review_session",
     "created",
     "updated",
     "rev"
@@ -2168,16 +2110,6 @@
       "$ref": "#/$defs/Mode"
      }
     },
-    "reviewer": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "chat_approval": {
      "type": "boolean"
     },
@@ -2192,7 +2124,6 @@
     "outlet",
     "mode",
     "actions",
-    "reviewer",
     "chat_approval",
     "auto_when"
    ]
@@ -2248,22 +2179,6 @@
    "required": [
     "name",
     "action"
-   ]
-  },
-  "Reviewer": {
-   "type": "object",
-   "additionalProperties": false,
-   "properties": {
-    "skill": {
-     "type": "string"
-    },
-    "tier": {
-     "$ref": "#/$defs/Tier"
-    }
-   },
-   "required": [
-    "skill",
-    "tier"
    ]
   },
   "Plugin": {
@@ -2808,7 +2723,7 @@
    "group": "jobs",
    "cli": "board",
    "positional": [],
-   "summary": "The board and what needs the user: columns and rows (sections of the board settings) with card models in order, needs-you items, backup and storage status, and dashboard contributions. Agent and reviewer credentials get no done cards and no rows unless include_done is true.",
+   "summary": "The board and what needs the user: columns and rows (sections of the board settings) with card models in order, needs-you items, backup and storage status, and dashboard contributions. The agent credential gets no done cards and no rows unless include_done is true.",
    "effect": "read",
    "transport": [
     "cli",
@@ -2835,7 +2750,7 @@
      },
      "include_done": {
       "type": "boolean",
-      "description": "Agent and reviewer credentials only: include done cards in the done column. Default false; the user credential always gets them."
+      "description": "Agent credential only: include done cards in the done column. Default false; the user credential always gets them."
      }
     },
     "required": []
@@ -3084,7 +2999,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "Status columns are todo, active, waiting, parked, done, in that order. Work columns come from config and list cards whose fields match their rules. Cards in a column are in rank order. Archived jobs are not shown. Needs-you items are derived from state on each call: approval (submitted actions with awaiting user), question (messages in the user box after its acknowledged position), failed_delivery, failed_send (failed actions), backup (no backup, or older than backup.warn_after_days), storage (above storage.warn_size_gb), plugin (failed or disabled after crashes), schedule (a scheduler entry whose last 3 runs failed or timed out), proposal (config proposals in state proposed). An item clears when the state that produced it changes. The filter args apply to columns only. For the agent and reviewer credentials the done column lists no cards and `rows` is omitted, unless `include_done` is true (then the done column lists its cards; `rows` is still omitted); `done_count` always gives the number of done jobs. The user credential (dashboard, tray, CLI as the user) always gets done cards and `rows`. The board has no inbox or reminder column: the dashboard builds those cards from inbox.list and reminder.list. Accepting an inbox item into a status other than todo is inbox.accept followed by job.move.",
+   "notes": "Status columns are todo, active, waiting, parked, done, in that order. Work columns come from config and list cards whose fields match their rules. Cards in a column are in rank order. Archived jobs are not shown. Needs-you items are derived from state on each call: approval (submitted actions with awaiting user), question (messages in the user box after its acknowledged position), failed_delivery, failed_send (failed actions), backup (no backup, or older than backup.warn_after_days), storage (above storage.warn_size_gb), plugin (failed or disabled after crashes), schedule (a scheduler entry whose last 3 runs failed or timed out), proposal (config proposals in state proposed). An item clears when the state that produced it changes. The filter args apply to columns only. For the agent credential the done column lists no cards and `rows` is omitted, unless `include_done` is true (then the done column lists its cards; `rows` is still omitted); `done_count` always gives the number of done jobs. The user credential (dashboard, tray, CLI as the user) always gets done cards and `rows`. The board has no inbox or reminder column: the dashboard builds those cards from inbox.list and reminder.list. Accepting an inbox item into a status other than todo is inbox.accept followed by job.move.",
    "example": {
     "input": {
      "label": "project:build"
@@ -3142,7 +3057,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -3257,7 +3171,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -3345,7 +3258,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ],
    "notes": "For a job of type project, `in_flight` holds its open jobs, the watched tickets of its last refresh and the text of its In flight section (behaviour `jobs.md`, In flight)."
@@ -4352,7 +4264,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -4545,7 +4456,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -4685,7 +4595,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -4822,7 +4731,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -5219,7 +5127,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -5275,7 +5182,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ],
    "notes": "Sessions write work/ and attachments/ directly with file tools; the server lists what is there."
@@ -5616,7 +5522,6 @@
       "ended": null,
       "runtime": "runtime-claude-code",
       "keep_open": false,
-      "action": null,
       "lease": null,
       "unacked": 0,
       "delivery_overdue": false
@@ -5756,7 +5661,6 @@
       "ended": null,
       "runtime": "runtime-claude-code",
       "keep_open": true,
-      "action": null,
       "lease": "orchestrator",
       "unacked": 0,
       "delivery_overdue": false
@@ -5938,10 +5842,6 @@
     {
      "code": "not_found",
      "when": "The job, run or claimed session does not exist"
-    },
-    {
-     "code": "usage",
-     "when": "role is reviewer and no session is adopted (only the server starts reviewers)"
     },
     {
      "code": "usage",
@@ -6299,7 +6199,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -6481,7 +6380,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -6784,7 +6682,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -7084,7 +6981,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -7134,7 +7030,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -7653,7 +7548,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -7837,7 +7731,7 @@
     "agent",
     "user"
    ],
-   "notes": "Allowed in draft, submitted and rejected. Every edit returns the action to draft, clears approval, awaiting and the reviewer session (revoking its token), and recomputes content_sha256. A failed action is retried or discarded, never edited."
+   "notes": "Allowed in draft, submitted and rejected. Every edit returns the action to draft, clears approval and awaiting, and recomputes content_sha256. A failed action is retried or discarded, never edited."
   },
   {
    "name": "outbox.submit",
@@ -7846,7 +7740,7 @@
    "positional": [
     "id"
    ],
-   "summary": "Submit a draft. The send policy then decides: ask notifies the user and waits, review starts the reviewer, auto sends.",
+   "summary": "Submit a draft. The send policy then decides: ask notifies the user and waits, auto sends.",
    "effect": "local",
    "transport": [
     "cli",
@@ -7897,7 +7791,7 @@
    "idempotent": "no",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "The mode is fixed on the action at submit. Under ask the action has awaiting user, and the tray and dashboard show it. Under review, if the reviewer session cannot start, or does not decide within review.decision_timeout_minutes, awaiting becomes user. Under auto the server records the approval {by: policy, via: auto, content_sha256} and sends; the result is sent or failed.",
+   "notes": "The mode is fixed on the action at submit. Under ask the action has awaiting user, and the tray and dashboard show it. Under auto the server records the approval {by: policy, via: auto, content_sha256} and sends; the result is sent or failed.",
    "example": {
     "input": {
      "id": "3W1Z6Y0D"
@@ -7969,8 +7863,7 @@
    "callers": [
     "agent",
     "user"
-   ],
-   "notes": "Discarding a submitted action under review ends the reviewer session."
+   ]
   },
   {
    "name": "outbox.list",
@@ -8054,7 +7947,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -8096,7 +7988,6 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "For agents and reviewers the CLI and MCP text output wraps content in <external source=\"action\" id=\"…\">…</external>.",
    "example": {
     "input": {
      "id": "3W1Z6Y0D"
@@ -8105,7 +7996,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -8117,7 +8007,7 @@
     "id"
    ],
    "summary": "Approve a submitted action with the hash of the content shown; the server sends at once.",
-   "effect": "review",
+   "effect": "user",
    "transport": [
     "cli",
     "mcp",
@@ -8153,10 +8043,6 @@
      "when": "The action does not exist"
     },
     {
-     "code": "forbidden",
-     "when": "Reviewer credential: the effective mode is not review, or the caller is not the action's review_session, or the caller's session drafted it"
-    },
-    {
      "code": "conflict",
      "when": "The action is not submitted (failed actions need outbox.retry)"
     },
@@ -8168,7 +8054,7 @@
    "idempotent": "no",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "Approval and send are one server step. Returns after the send with state sent or failed (plugin timeout applies). The effective mode is the stricter of the mode fixed at submit and the current mode (ask, then review, then auto). The user credential may approve in any mode; the reviewer credential only when the effective mode is review. The approval records by user with via from the transport, or by reviewer with the reviewer's name and via review.",
+   "notes": "Approval and send are one server step. Returns after the send with state sent or failed (plugin timeout applies). The approval records by user with via from the transport.",
    "example": {
     "input": {
      "id": "3W1Z6Y0D",
@@ -8177,7 +8063,6 @@
     "output": "(Action, state sent, result.url set)"
    },
    "callers": [
-    "reviewer",
     "user"
    ]
   },
@@ -8189,7 +8074,7 @@
     "id"
    ],
    "summary": "Reject a submitted action with a note that goes back to the drafting session.",
-   "effect": "review",
+   "effect": "user",
    "transport": [
     "cli",
     "mcp",
@@ -8222,10 +8107,6 @@
      "when": "The action does not exist"
     },
     {
-     "code": "forbidden",
-     "when": "Reviewer credential: the effective mode is not review, or the caller is not the action's review_session, or the caller's session drafted it"
-    },
-    {
      "code": "conflict",
      "when": "The action is not submitted"
     }
@@ -8241,10 +8122,9 @@
     "output": "(Action, state rejected)"
    },
    "callers": [
-    "reviewer",
     "user"
    ],
-   "notes": "The note goes to the drafting session's box as a notice with action set (to the job's role box if that session has ended). The action may then be edited or discarded. The same effective-mode rule as outbox.approve applies to the reviewer credential."
+   "notes": "The note goes to the drafting session's box as a notice with action set (to the job's role box if that session has ended). The action may then be edited or discarded."
   },
   {
    "name": "outbox.approveFromChat",
@@ -8399,7 +8279,7 @@
    "group": "policy",
    "cli": "policy show",
    "positional": [],
-   "summary": "Send policy for every installed integration, and the reviewers.",
+   "summary": "Send policy for every installed integration.",
    "effect": "read",
    "transport": [
     "cli",
@@ -8425,17 +8305,10 @@
       "items": {
        "$ref": "#/$defs/OutletPolicy"
       }
-     },
-     "reviewers": {
-      "type": "object",
-      "additionalProperties": {
-       "$ref": "#/$defs/Reviewer"
-      }
      }
     },
     "required": [
-     "outlets",
-     "reviewers"
+     "outlets"
     ]
    },
    "errors": [
@@ -8458,10 +8331,9 @@
        "outlet": "github",
        "mode": "ask",
        "actions": {
-        "push": "review",
+        "push": "ask",
         "comment": "auto"
        },
-       "reviewer": "code-reviewer",
        "chat_approval": false,
        "auto_when": [
         {
@@ -8478,18 +8350,11 @@
         }
        ]
       }
-     ],
-     "reviewers": {
-      "code-reviewer": {
-       "skill": "review-outward",
-       "tier": "deep"
-      }
-     }
+     ]
     }
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -8500,7 +8365,7 @@
    "positional": [
     "outlet"
    ],
-   "summary": "Change an outlet's mode, per-action overrides, reviewer, chat opt-in or auto_when rules, and the named reviewers.",
+   "summary": "Change an outlet's mode, per-action overrides, chat opt-in or auto_when rules.",
    "effect": "user",
    "transport": [
     "cli",
@@ -8531,16 +8396,6 @@
       },
       "description": "Merged by action name; null removes an override."
      },
-     "reviewer": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
      "chat_approval": {
       "type": "boolean"
      },
@@ -8550,23 +8405,11 @@
        "$ref": "#/$defs/AutoRule"
       },
       "description": "Replaces the outlet's rules; an empty list removes them."
-     },
-     "reviewers": {
-      "type": "object",
-      "additionalProperties": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/Reviewer"
-        },
-        {
-         "type": "null"
-        }
-       ]
-      },
-      "description": "Merged by name; null removes a reviewer."
      }
     },
-    "required": []
+    "required": [
+     "outlet"
+    ]
    },
    "result": {
     "type": "object",
@@ -8577,24 +8420,13 @@
       "items": {
        "$ref": "#/$defs/OutletPolicy"
       }
-     },
-     "reviewers": {
-      "type": "object",
-      "additionalProperties": {
-       "$ref": "#/$defs/Reviewer"
-      }
      }
     },
     "required": [
-     "outlets",
-     "reviewers"
+     "outlets"
     ]
    },
    "errors": [
-    {
-     "code": "usage",
-     "when": "Neither outlet nor reviewers is given, or an outlet arg is given without outlet"
-    },
     {
      "code": "not_found",
      "when": "The outlet (no installed integration with that id) does not exist"
@@ -8606,38 +8438,20 @@
     {
      "code": "invalid",
      "when": "Two auto_when rules have the same name"
-    },
-    {
-     "code": "invalid",
-     "when": "The resulting policy uses review anywhere and reviewer is null or not in reviewers"
-    },
-    {
-     "code": "invalid",
-     "when": "A reviewer's skill is not found by the layer resolver"
-    },
-    {
-     "code": "conflict",
-     "when": "A removed reviewer is named by an outlet; details.outlets lists them"
     }
    ],
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "Writes send_policy and reviewers in plexus.yaml in the config folder and commits the config repository. An outlet name is the integration plugin id without its integration- prefix. A change applies to actions submitted afterwards, and to submitted actions through the effective-mode rule (outbox.approve): a submitted action whose effective mode becomes ask gets awaiting user.",
+   "notes": "Writes send_policy in plexus.yaml in the config folder and commits the config repository. An outlet name is the integration plugin id without its integration- prefix. A change applies to actions submitted afterwards, and to submitted actions through the stricter of the mode fixed at submit and the current mode.",
    "example": {
     "input": {
      "outlet": "github",
      "actions": {
       "comment": "auto"
-     },
-     "reviewers": {
-      "code-reviewer": {
-       "skill": "review-outward",
-       "tier": "deep"
-      }
      }
     },
-    "output": "(outlets and reviewers, as policy.show)"
+    "output": "(outlets, as policy.show)"
    },
    "callers": [
     "user"
@@ -8720,7 +8534,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -8791,7 +8604,7 @@
     },
     {
      "code": "invalid",
-     "when": "The key is reserved: send_policy, reviewers, plugins (the enabled list; plugins.<id>.<key> settings can be set), packages, host, runtime, format_version, migrations (each has its own command), or any other plexus.yaml key except proposals.custom and retention.*"
+     "when": "The key is reserved: send_policy, plugins (the enabled list; plugins.<id>.<key> settings can be set), packages, host, runtime, format_version, migrations (each has its own command), or any other plexus.yaml key except proposals.custom and retention.*"
     },
     {
      "code": "invalid",
@@ -8902,7 +8715,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -9156,7 +8968,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -9354,7 +9165,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ],
    "notes": "Paths of the user layer are relative to the config folder. base_current is false when the target changed since the overlay's base; missing_headings lists overlay headings the target no longer has. A user-layer overlay's base.sha256 is the sha256 of its target here."
@@ -9660,7 +9470,6 @@
    "effect": "read",
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ],
    "transport": [
@@ -9787,7 +9596,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -10278,7 +10086,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -10653,7 +10460,6 @@
    "notes": "No token value is returned.",
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -10844,7 +10650,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -11185,7 +10990,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -11361,7 +11165,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -11390,7 +11193,6 @@
      "credential": {
       "enum": [
        "agent",
-       "reviewer",
        "user"
       ]
      },
@@ -11428,7 +11230,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -11698,7 +11499,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },
@@ -11766,7 +11566,6 @@
    },
    "callers": [
     "agent",
-    "reviewer",
     "user"
    ]
   },

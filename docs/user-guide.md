@@ -47,7 +47,7 @@ Header controls: **Refresh** (reloads the board and also runs every enabled inte
 
 ### The board
 
-The first row, **For your attention**, is always there. Its **Outbox** section has a tile for each action waiting for your approval and each failed send; under it, a footer counts the actions a reviewer is reading and those being sent, and links to the Outbox history. Its **Needs you** section has a tile for each permission prompt, question, config proposal, overdue mailbox, failed plugin, and backup or storage warning. Reply, Dismiss… and Deny… are on the tile; a question or permission also opens a popup with the full text. While anything waits, the whole bar is highlighted (red when something failed), also when you have collapsed the row, so you see it at a glance. It opens by itself when a new item arrives and collapses when the last one is gone. The `⚑` flag in the header and the `n` key jump to it.
+The first row, **For your attention**, is always there. Its **Outbox** section has a tile for each action waiting for your approval and each failed send; under it, a footer counts the actions being sent, and links to the Outbox history. Its **Needs you** section has a tile for each permission prompt, question, config proposal, overdue mailbox, failed plugin, and backup or storage warning. Reply, Dismiss… and Deny… are on the tile; a question or permission also opens a popup with the full text. While anything waits, the whole bar is highlighted (red when something failed), also when you have collapsed the row, so you see it at a glance. It opens by itself when a new item arrives and collapses when the last one is gone. The `⚑` flag in the header and the `n` key jump to it.
 
 The board is drawn as **rows**, and each row holds **sections**:
 
@@ -170,7 +170,7 @@ From the board, open a job's `⋯` menu and choose Start interactive run… (a b
 
 ### MCP servers for agents
 
-Workers and reviewers can use no MCP server except Plexus's own, and the orchestrators are asked before each call. To let a role use a server without a prompt, add it under `agent_mcp` in `plexus.yaml`, by hand or by approving an agent's config proposal:
+Workers can use no MCP server except Plexus's own, and the orchestrators are asked before each call. To let a role use a server without a prompt, add it under `agent_mcp` in `plexus.yaml`, by hand or by approving an agent's config proposal:
 
 ```yaml
 agent_mcp:
@@ -181,7 +181,7 @@ agent_mcp:
     stash: {access: write}
 ```
 
-Name each server as Claude Code lists it (`claude mcp list`). `access: read` allows the server except its write tools, which the integration packages list (`integration-github`, `-jira`, `-slack`) and your `deny` adds to. A server no package covers needs a `deny` list of its write tools or an `allow` list of its read tools; otherwise it stays denied and `plexus doctor` says so. `access: write` allows every tool, so the agent can change that system without an outbox approval. `ask: [<tool>]` makes a tool prompt, for the orchestrators only. Reviewers take `access: read` only, and poll runs use their schedule's own list. An applied proposal takes effect at once; a hand edit at the next `plexus restart`.
+Name each server as Claude Code lists it (`claude mcp list`). `access: read` allows the server except its write tools, which the integration packages list (`integration-github`, `-jira`, `-slack`) and your `deny` adds to. A server no package covers needs a `deny` list of its write tools or an `allow` list of its read tools; otherwise it stays denied and `plexus doctor` says so. `access: write` allows every tool, so the agent can change that system without an outbox approval. `ask: [<tool>]` makes a tool prompt, for the orchestrators only. Poll runs use their schedule's own list. An applied proposal takes effect at once; a hand edit at the next `plexus restart`.
 
 ### Mail
 
@@ -213,7 +213,7 @@ plexus outbox list
 plexus outbox show <id>
 ```
 
-The dashboard shows the exact content. Approving it sends it; rejecting it discards it. The send policy for each outlet (`ask`, `review` or `auto`) is shown by `plexus policy show` and changed in the dashboard.
+The dashboard shows the exact content. Approving it sends it; rejecting it discards it. The send policy for each outlet (`ask` or `auto`) is shown by `plexus policy show` and changed in the dashboard.
 
 An outlet can also send some actions without asking, by rule. Each rule in `send_policy.<outlet>.auto_when` in `plexus.yaml` names an action and, optionally, target globs, job globs and an `until` time; an action that matches one is sent at submit and shown as "Sent without approval (auto: <rule>)". For example, to push without asking to `iter/` branches of your own repositories:
 

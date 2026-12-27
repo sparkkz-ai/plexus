@@ -416,7 +416,7 @@ test("plan:RG-6-6", OPTS, async (t) => {
   await h.ok("run.create", { job: "node22", brief: BRIEF });
   await h.ok("run.abandon", { job: "node22", run: "1", reason: "x" });
 
-  const all = await h.ok("run.list", {}, "reviewer");
+  const all = await h.ok("run.list", {}, "agent");
   assert.deepEqual(
     all.items.map((/** @type {any} */ r) => `${r.job}/${r.run}`),
     ["node22/2", "other/1", "node22/1"],
@@ -449,7 +449,7 @@ test("plan:RG-6-7", OPTS, async (t) => {
   const h = await openJobsHarness(t);
   refused(await h.call("run.show", { job: "node22", run: "1" }), "not_found");
   await h.ok("run.create", { job: "node22", brief: BRIEF });
-  let run = await h.ok("run.show", { job: "node22", run: "1" }, "reviewer");
+  let run = await h.ok("run.show", { job: "node22", run: "1" }, "agent");
   assert.equal(run.brief, BRIEF);
   assert.equal(run.report, null);
   assert.deepEqual(run.work, []);

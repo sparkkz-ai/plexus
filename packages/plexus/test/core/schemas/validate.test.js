@@ -777,3 +777,16 @@ test("schema:DS-2-10 RFC 6901 JSON Pointer escaping in validation errors", () =>
   assert.strictEqual(errEmptyKey.path, "/");
   assert.strictEqual(errEmptyKey.keyword, "additionalProperties");
 });
+
+test("plan:NO-REVIEWER-7 an older fragment or package that lists the removed role reviewer still validates", () => {
+  const roles = ["worker", "reviewer"];
+  assert.equal(validate("fragment", { roles }).ok, true);
+  const manifest = {
+    id: "team-pack",
+    version: "1.0.0",
+    requires: { plexus: "*" },
+    fragments: [{ file: "fragments/a.md", roles }],
+    agent_policy: [{ action: { shell: ["gh"] }, effect: "deny", roles }],
+  };
+  assert.deepEqual(validate("extension-manifest", manifest).errors ?? [], []);
+});

@@ -18,7 +18,6 @@ export const OPTS = { timeout: 60000 };
 export const TOKENS = Object.freeze({
   user: "tok-user",
   agent: "tok-agent",
-  reviewer: "tok-reviewer",
 });
 
 /** The `plexus_session` cookie of the dashboard caller (`who` "dashboard"). */
@@ -124,8 +123,6 @@ export function fakePlugins() {
  * @property {ReturnType<typeof fakePlugins>} plugins
  * @property {Record<string, any>} plexus The plexus.yaml config the outbox reads.
  * @property {string} agentSession
- * @property {string} reviewerSession
- * @property {string[]} skills Reviewer skills the layer resolver finds.
  * @property {(id: string, state?: string) => void} addSession Adds a
  *   `sessions` row for a session id, so its box is a drafter box.
  * @property {(name: string, input: unknown, who?: Who) => Promise<any>} call
@@ -154,32 +151,22 @@ export async function openOutboxHarness(t) {
   const settings = structuredClone(SETTINGS_DEFAULTS);
   settings.timezone = "UTC";
   /** @type {Record<string, any>} */
-  const plexus = { send_policy: {}, reviewers: {} };
+  const plexus = { send_policy: {} };
   const idGen = createIdGenerator({ clock: w.clock, seed: 7000000 });
   const agentSession = idGen.next();
-  const reviewerSession = idGen.next();
   const tokens = new Map([
     [TOKENS.user, { credential: "user" }],
     [
       TOKENS.agent,
       { credential: "agent", session: agentSession, role: "worker" },
     ],
-    [
-      TOKENS.reviewer,
-      { credential: "reviewer", session: reviewerSession, role: "reviewer" },
-    ],
   ]);
-  const sessions = new Map([
-    [agentSession, { state: "live" }],
-    [reviewerSession, { state: "live" }],
-  ]);
+  const sessions = new Map([[agentSession, { state: "live" }]]);
   const credentials = createTestCredentialSource({
     tokens: /** @type {Map<string, any>} */ (tokens),
     cookies: new Map([[COOKIE, { credential: "user", browser: "b1" }]]),
     sessions,
   });
-  /** @type {string[]} */
-  const skills = ["review-outward"];
   const plugins = fakePlugins();
   /** @type {{ message: string, error: unknown }[]} */
   const logged = [];
@@ -204,7 +191,6 @@ export async function openOutboxHarness(t) {
         for (const key of Object.keys(plexus)) delete plexus[key];
         Object.assign(plexus, next);
       },
-      skillExists: (name) => skills.includes(name),
     },
     jobs: {
       store: w.store,
@@ -230,8 +216,6 @@ export async function openOutboxHarness(t) {
     plugins,
     plexus,
     agentSession,
-    reviewerSession,
-    skills,
     logged,
     tokens,
     sessions,

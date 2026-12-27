@@ -883,7 +883,7 @@ test(
 );
 
 test(
-  "plan:SE-1a-5 session.register refusals: a session token, role reviewer, and a caller the host does not know",
+  "plan:SE-1a-5 session.register refusals: a session token, an unknown role, and a caller the host does not know",
   OPTS,
   async (t) => {
     const h = await openSessionsHarness(t);

@@ -31,7 +31,6 @@ const FIVE_MB = 5000000;
 
 const USER = "pxu_user";
 const AGENT = "pxa_agent";
-const REVIEWER = "pxr_reviewer";
 const COOKIE = "cookie-user";
 
 const HEALTH_INFO = Object.freeze({
@@ -85,14 +84,6 @@ async function open(t, options = {}) {
     tokens: new Map([
       [USER, { credential: "user" }],
       [AGENT, { credential: "agent" }],
-      [
-        REVIEWER,
-        {
-          credential: "reviewer",
-          session: "01JQ9D00000000000000000001",
-          role: "reviewer",
-        },
-      ],
     ]),
     cookies: new Map([[COOKIE, { credential: "user" }]]),
     sessions: new Map([
@@ -501,9 +492,9 @@ describe("HTTP front end", { timeout: 120000 }, () => {
     assert.equal(badCred.status, 401);
     const notAllowed = await h.request({
       method: "POST",
-      path: "/api/cmd/job.log",
-      headers: { ...bearer(REVIEWER), ...JSON_TYPE },
-      body: JSON.stringify({ id: "a1", text: "x" }),
+      path: "/api/cmd/outbox.approve",
+      headers: { ...bearer(AGENT), ...JSON_TYPE },
+      body: JSON.stringify({ id: "a1", content_sha256: "0".repeat(64) }),
     });
     assert.equal(notAllowed.status, 403);
     assert.equal(notAllowed.json.error.code, "forbidden");

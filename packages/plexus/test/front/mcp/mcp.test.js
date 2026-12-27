@@ -21,7 +21,6 @@ const LOADED = loadRegistry();
 const VERSION = "1.0.0";
 const AGENT = "pxa_agentfiletoken";
 const ENV_AGENT = "pxa_envtoken";
-const REVIEWER = "pxr_reviewertoken";
 const USER = "pxu_usertoken";
 const NOT_RUNNING = "Plexus server is not running. Start it with: plexus start";
 
@@ -208,17 +207,11 @@ describe("MCP tools by credential", () => {
     for (const n of [
       "plexus_policy_set",
       "plexus_outbox_approve",
+      "plexus_outbox_reject",
       "plexus_config_applyProposal",
     ]) {
       assert.ok(!names.includes(n), n);
     }
-  });
-
-  test("api:X10 a reviewer token lists reviewer tools only", async (t) => {
-    const mcp = await startMcp(t, { env: { PLEXUS_TOKEN: REVIEWER } });
-    const names = await toolNames(mcp);
-    assert.ok(names.includes("plexus_outbox_approve"));
-    assert.ok(!names.includes("plexus_outbox_draft"));
   });
 
   test("api:X10 a user token exits 6", async (t) => {
@@ -230,25 +223,20 @@ describe("MCP tools by credential", () => {
     );
   });
 
-  for (const [kind, token] of [
-    ["agent", ENV_AGENT],
-    ["reviewer", REVIEWER],
-  ]) {
-    test(`plan:RG-3-1 tools/list for ${kind} equals registry.list`, async (t) => {
-      const mcp = await startMcp(t, { env: { PLEXUS_TOKEN: token } });
-      const names = await toolNames(mcp);
-      const listed = /** @type {any} */ (
-        registryList(LOADED, VERSION)(
-          {},
-          /** @type {any} */ ({ caller: { credential: kind } }),
-        )
-      );
-      assert.deepEqual(
-        [...names].sort(),
-        listed.commands.map((/** @type {any} */ c) => toolName(c.name)).sort(),
-      );
-    });
-  }
+  test("plan:RG-3-1 tools/list for agent equals registry.list", async (t) => {
+    const mcp = await startMcp(t, { env: { PLEXUS_TOKEN: ENV_AGENT } });
+    const names = await toolNames(mcp);
+    const listed = /** @type {any} */ (
+      registryList(LOADED, VERSION)(
+        {},
+        /** @type {any} */ ({ caller: { credential: "agent" } }),
+      )
+    );
+    assert.deepEqual(
+      [...names].sort(),
+      listed.commands.map((/** @type {any} */ c) => toolName(c.name)).sort(),
+    );
+  });
 });
 
 describe("MCP tools by session role", () => {
@@ -355,7 +343,7 @@ describe("MCP tools by session role", () => {
 
   test("behaviour:MCP-role-07 a listed tool is never refused by role at call time", () => {
     for (const role of ["worker", "job_orchestrator", "orchestrator", "poll"]) {
-      for (const tool of buildTools(LOADED.registry, "agent", role)) {
+      for (const tool of buildTools(LOADED.registry, role)) {
         const entry = LOADED.registry.commands.find(
           (c) => toolName(c.name) === tool.name,
         );
@@ -428,7 +416,7 @@ describe("MCP protocol", () => {
         openWorldHint: false,
       },
     });
-    for (const tool of [...tools, ...buildTools(LOADED.registry, "reviewer")]) {
+    for (const tool of tools) {
       assert.match(tool.name, /^[a-zA-Z0-9_]+$/);
       assert.ok(tool.name.length < 64, tool.name);
       assert.ok(

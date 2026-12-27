@@ -1,6 +1,6 @@
 // Settings > Send policy (ux/settings.md section 1.1): each outlet's mode,
-// action overrides, reviewer and chat approval, and the named reviewers.
-// Loosening a mode asks for a confirm that quotes what it trusts.
+// action overrides, chat approval and auto-send rules. Loosening a mode asks
+// for a confirm that quotes what it trusts.
 
 import { ApiError } from "./api.js";
 import { openDialog } from "./dialog.js";
@@ -10,7 +10,6 @@ import {
   confirmLines,
   loosening,
   MODES,
-  needsReviewer,
   parseRule,
   policyArgs,
   ruleConfirmLine,
@@ -25,10 +24,8 @@ import { showToast } from "./toasts.js";
  * @typedef {import("./settings-data.js").OutletPolicy} OutletPolicy
  * @typedef {import("./settings-data.js").Mode} Mode
  * @typedef {import("./views.js").ViewContext} ViewContext
- * @typedef {{ skill: string, tier: string }} Reviewer
  */
 
-const TIERS = ["cheap", "default", "deep"];
 const CHAT_WARNING = "⚠ an agent's report of your words approves sends";
 
 /**
@@ -301,11 +298,10 @@ function rulesSection(outlet, actions, ctx, refetch) {
  * One outlet's section, with its own Save.
  * @param {OutletPolicy} shown The saved policy.
  * @param {string[]} catalog The outlet's action names.
- * @param {string[]} reviewers Reviewer names.
  * @param {ViewContext} ctx
  * @param {() => void} refetch Reloads the page after a rule change.
  */
-function outletSection(shown, catalog, reviewers, ctx, refetch) {
+function outletSection(shown, catalog, ctx, refetch) {
   let before = structuredClone(shown);
   /** @type {OutletPolicy} */
   let draft = structuredClone(shown);
@@ -319,22 +315,12 @@ function outletSection(shown, catalog, reviewers, ctx, refetch) {
   const mode = select("Mode", modeOptions, draft.mode, update);
   const modeTrust = h("p", { class: "px-trust" });
   const rulesBox = rulesSection(shown, actionNames, ctx, refetch);
-  const reviewer = select(
-    "Reviewer",
-    [
-      ["", "none"],
-      ...reviewers.map((r) => /** @type {[string, string]} */ ([r, r])),
-    ],
-    draft.reviewer ?? "",
-    update,
-  );
   const chat = h("input", {
     type: "checkbox",
     checked: draft.chat_approval,
     onchange: update,
   });
   const chatWarn = h("span", { class: "px-warn-text" });
-  const hint = h("div");
   const save = h(
     "button",
     { type: "button", "data-px-write": true, onclick: () => void submit() },
@@ -369,7 +355,6 @@ function outletSection(shown, catalog, reviewers, ctx, refetch) {
       outlet: before.outlet,
       mode: /** @type {Mode} */ (/** @type {HTMLSelectElement} */ (mode).value),
       actions,
-      reviewer: /** @type {HTMLSelectElement} */ (reviewer).value || null,
       chat_approval: /** @type {HTMLInputElement} */ (chat).checked,
     };
   }
@@ -378,7 +363,6 @@ function outletSection(shown, catalog, reviewers, ctx, refetch) {
     const args = policyArgs(before, draft);
     return (
       draft.mode !== before.mode ||
-      draft.reviewer !== before.reviewer ||
       draft.chat_approval !== before.chat_approval ||
       Object.keys(args.actions).length > 0
     );
@@ -393,12 +377,8 @@ function outletSection(shown, catalog, reviewers, ctx, refetch) {
       const own = draft.actions[row.name];
       row.trust.textContent = own ? TRUST[own] : "";
     }
-    const missing = needsReviewer(draft);
-    hint.replaceChildren(
-      missing ? h("p", { class: "px-warn-text" }, "Choose a reviewer") : "",
-    );
     const dirty = changed();
-    /** @type {HTMLButtonElement} */ (save).disabled = missing || !dirty;
+    /** @type {HTMLButtonElement} */ (save).disabled = !dirty;
     section.toggleAttribute("data-dirty", dirty);
   }
 
@@ -414,7 +394,7 @@ function outletSection(shown, catalog, reviewers, ctx, refetch) {
   }
 
   function submit() {
-    if (needsReviewer(draft) || !changed()) return;
+    if (!changed()) return;
     const changes = loosening(before, draft, actionNames);
     if (changes.length === 0) {
       void send();
@@ -431,7 +411,6 @@ function outletSection(shown, catalog, reviewers, ctx, refetch) {
       "div",
       { class: "px-outlet-row" },
       h("label", {}, "Mode ", mode),
-      h("label", {}, "Reviewer ", reviewer),
       h("label", {}, chat, " Chat approval"),
       chatWarn,
     ),
@@ -466,170 +445,11 @@ function outletSection(shown, catalog, reviewers, ctx, refetch) {
           ),
         )
       : null,
-    hint,
     save,
     rulesBox,
   );
   update();
   return section;
-}
-
-/**
- * The Add or Edit reviewer form.
- * @param {ViewContext} ctx
- * @param {{ name: string, reviewer: Reviewer } | null} editing
- * @param {() => void} saved
- */
-async function reviewerForm(ctx, editing, saved) {
-  /** @type {string[]} */
-  let skills = [];
-  try {
-    const reply = await ctx.api.read("custom.list");
-    skills = reply.result.resources
-      .filter((/** @type {any} */ r) => r.kind === "skill")
-      .map((/** @type {any} */ r) => r.name);
-  } catch {}
-  const name = /** @type {HTMLInputElement} */ (
-    h("input", { value: editing?.name ?? "", disabled: editing !== null })
-  );
-  const skill = /** @type {HTMLInputElement} */ (
-    h("input", { value: editing?.reviewer.skill ?? "", list: "px-skill-list" })
-  );
-  const tier = select(
-    "Tier",
-    TIERS.map((t) => /** @type {[string, string]} */ ([t, t])),
-    editing?.reviewer.tier ?? "default",
-    () => {},
-  );
-  const dialog = openDialog({
-    title: editing ? `Edit reviewer ${editing.name}` : "Add reviewer",
-    content: [
-      h("label", {}, "Name ", name),
-      h("label", {}, "Skill ", skill),
-      h(
-        "datalist",
-        { id: "px-skill-list" },
-        skills.map((s) => h("option", { value: s })),
-      ),
-      h("label", {}, "Tier ", tier),
-      h(
-        "div",
-        { class: "px-dialog-actions" },
-        h(
-          "button",
-          {
-            type: "button",
-            "data-px-write": true,
-            onclick: async () => {
-              const n = name.value.trim();
-              if (!n || !skill.value.trim()) return;
-              try {
-                await ctx.api.write("policy.set", {
-                  reviewers: {
-                    [n]: {
-                      skill: skill.value.trim(),
-                      tier: /** @type {HTMLSelectElement} */ (tier).value,
-                    },
-                  },
-                });
-                dialog.close();
-                saved();
-              } catch (err) {
-                toastError(err);
-              }
-            },
-          },
-          "Save",
-        ),
-        h(
-          "button",
-          { type: "button", onclick: () => dialog.close() },
-          "Cancel",
-        ),
-      ),
-    ],
-  });
-}
-
-/**
- * @param {Record<string, Reviewer>} reviewers
- * @param {ViewContext} ctx
- * @param {() => void} refetch
- */
-function reviewersSection(reviewers, ctx, refetch) {
-  /** @param {string} name */
-  async function remove(name) {
-    try {
-      await ctx.api.write("policy.set", { reviewers: { [name]: null } });
-      refetch();
-    } catch (err) {
-      const outlets =
-        err instanceof ApiError && err.code === "conflict"
-          ? err.details.outlets
-          : null;
-      if (Array.isArray(outlets)) {
-        showToast(
-          `Reviewer ${name} is used by ${outlets.join(", ")}. Choose another reviewer there first.`,
-          { error: true },
-        );
-      } else toastError(err);
-    }
-  }
-  return h(
-    "section",
-    { class: "px-reviewers", "aria-label": "Reviewers" },
-    h("h2", {}, "Reviewers"),
-    h(
-      "table",
-      {},
-      h(
-        "tbody",
-        {},
-        Object.entries(reviewers).map(([name, r]) =>
-          h(
-            "tr",
-            {},
-            h("td", {}, name),
-            h("td", {}, `skill ${r.skill}`),
-            h("td", {}, `tier ${r.tier}`),
-            h(
-              "td",
-              {},
-              h(
-                "button",
-                {
-                  type: "button",
-                  "aria-label": `Edit ${name}`,
-                  onclick: () =>
-                    void reviewerForm(ctx, { name, reviewer: r }, refetch),
-                },
-                "Edit",
-              ),
-              " ",
-              h(
-                "button",
-                {
-                  type: "button",
-                  "data-px-write": true,
-                  "aria-label": `Delete ${name}`,
-                  onclick: () => void remove(name),
-                },
-                "Delete",
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-    h(
-      "button",
-      {
-        type: "button",
-        onclick: () => void reviewerForm(ctx, null, refetch),
-      },
-      "+ Add reviewer",
-    ),
-  );
 }
 
 /** @type {import("./settings.js").SettingsTab} */
@@ -662,7 +482,6 @@ export const policyTab = {
         return { rev: reply.rev, result: { ...reply.result, catalogs } };
       },
       render: (data) => {
-        const names = Object.keys(data.reviewers);
         const autoOutlets = data.outlets
           .filter((/** @type {OutletPolicy} */ o) => o.mode === "auto")
           .map((/** @type {OutletPolicy} */ o) => o.outlet);
@@ -683,12 +502,10 @@ export const policyTab = {
                   outletSection(
                     o,
                     data.catalogs[i],
-                    names,
                     ctx,
                     () => void screen.refetch(),
                   ),
               )),
-          reviewersSection(data.reviewers, ctx, () => void screen.refetch()),
         ];
       },
     });

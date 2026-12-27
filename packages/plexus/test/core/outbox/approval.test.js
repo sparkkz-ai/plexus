@@ -319,66 +319,6 @@ test("plan:OB-2a-3 needs-you approval item", OPTS, async (t) => {
   assert.deepEqual(approvals(await h.ok("board.show", {})), []);
 });
 
-test("plan:OB-2a-4 reviewer credential rules", OPTS, async (t) => {
-  const h = await openOutboxHarness(t);
-  h.plexus.reviewers.code = { skill: "review-outward", tier: "deep" };
-  h.plexus.send_policy.github = { mode: "ask" };
-  const s = await submitted(h);
-  // Effective mode ask: the reviewer may not decide.
-  refused(
-    await h.call(
-      "outbox.approve",
-      { id: s.id, content_sha256: s.content_sha256 },
-      "reviewer",
-    ),
-    "forbidden",
-  );
-  refused(
-    await h.call("outbox.reject", { id: s.id, note: "no" }, "reviewer"),
-    "forbidden",
-  );
-  // Effective mode review, but not the action's review session.
-  h.force(s.id, {
-    policy: "review",
-    reviewer: "code",
-    awaiting: "reviewer",
-    review_session: h.agentSession,
-  });
-  h.plexus.send_policy.github = { mode: "review", reviewer: "code" };
-  refused(
-    await h.call(
-      "outbox.approve",
-      { id: s.id, content_sha256: s.content_sha256 },
-      "reviewer",
-    ),
-    "forbidden",
-  );
-  // The action's review session, but the outlet tightened to ask.
-  h.force(s.id, { review_session: h.reviewerSession });
-  h.plexus.send_policy.github = { mode: "ask" };
-  refused(
-    await h.call(
-      "outbox.approve",
-      { id: s.id, content_sha256: s.content_sha256 },
-      "reviewer",
-    ),
-    "forbidden",
-  );
-  // Effective mode review and the right session: the reviewer decides.
-  h.plexus.send_policy.github = { mode: "review", reviewer: "code" };
-  const a = await h.ok(
-    "outbox.approve",
-    { id: s.id, content_sha256: s.content_sha256 },
-    "reviewer",
-  );
-  assert.equal(a.approval.by, "reviewer");
-  assert.equal(a.approval.via, "review");
-  assert.equal(a.approval.reviewer, "code");
-  assert.equal(a.approval.session, h.reviewerSession);
-  assert.equal(a.state, "sent");
-  assert.equal(h.plugins.count("actions.send"), 1);
-});
-
 test(
   "plan:OB-2a-5 approve and reject need a submitted action",
   OPTS,
@@ -427,32 +367,31 @@ test(
   OPTS,
   async (t) => {
     const h = await openOutboxHarness(t);
-    h.plexus.reviewers.code = { skill: "review-outward", tier: "deep" };
+    // Submitted under ask, outlet loosened to auto: the user still decides.
     h.plexus.send_policy.github = { mode: "ask" };
     const s = await submitted(h);
-    h.force(s.id, {
-      policy: "auto",
-      review_session: h.reviewerSession,
+    h.plexus.send_policy.github = { mode: "auto", chat_approval: true };
+    refused(
+      await h.call(
+        "outbox.approve",
+        { id: s.id, content_sha256: s.content_sha256 },
+        "agent",
+      ),
+      "forbidden",
+    );
+    const a = await h.ok("outbox.approve", {
+      id: s.id,
+      content_sha256: s.content_sha256,
     });
-    // Submitted under auto (forced), outlet now review: review applies.
-    h.plexus.send_policy.github = { mode: "review", reviewer: "code" };
-    h.force(s.id, { reviewer: "code" });
-    const a = await h.ok(
-      "outbox.approve",
-      { id: s.id, content_sha256: s.content_sha256 },
-      "reviewer",
-    );
-    assert.equal(a.approval.by, "reviewer");
-    // Submitted under review, outlet loosened to auto: still review.
+    assert.equal(a.approval.by, "user");
+    // Submitted under auto (forced), outlet now ask: ask applies.
+    h.plexus.send_policy.github = { mode: "ask" };
     const s2 = await submitted(h, { content: "Second." });
-    assert.equal(s2.policy, "review");
-    h.force(s2.id, { review_session: h.reviewerSession });
-    h.plexus.send_policy.github = { mode: "auto" };
-    const a2 = await h.ok(
-      "outbox.approve",
-      { id: s2.id, content_sha256: s2.content_sha256 },
-      "reviewer",
-    );
-    assert.equal(a2.approval.by, "reviewer");
+    h.force(s2.id, { policy: "auto" });
+    const a2 = await h.ok("outbox.approve", {
+      id: s2.id,
+      content_sha256: s2.content_sha256,
+    });
+    assert.equal(a2.approval.by, "user");
   },
 );

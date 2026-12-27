@@ -5,6 +5,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { validate } from "../schemas/index.js";
+import { withoutReviewer } from "./reviewer-mode.ts";
 
 /**
  * @typedef {Record<string, string | undefined>} Env
@@ -46,7 +47,6 @@ export class ConfigError extends Error {
 export const PLEXUS_YAML_DEFAULTS = deepFreeze({
   packages: [],
   send_policy: {},
-  reviewers: {},
   proposals: { custom: "ask" },
   agent_mcp: {},
   git_commits: true,
@@ -68,8 +68,6 @@ export const SEND_POLICY_DEFAULT = deepFreeze({
   chat_approval: false,
 });
 
-export const REVIEWER_TIER_DEFAULT = "default";
-
 /** Core settings defaults (config.md, section 3). */
 export const SETTINGS_DEFAULTS = deepFreeze({
   timezone: "system",
@@ -79,7 +77,6 @@ export const SETTINGS_DEFAULTS = deepFreeze({
   board: { columns: [] },
   backup: { warn_after_days: 7, keep: 2 },
   storage: { warn_size_gb: 2 },
-  review: { decision_timeout_minutes: 30 },
   outbox: { draft_ttl_hours: 24 },
   sessions: { start_timeout: "10m", lost_after: "24h" },
   delivery: { overdue_after: "15m", renotice_after: "15m", renotice_max: 8 },
@@ -267,26 +264,20 @@ function isMapping(v) {
 }
 
 /**
- * Applies the plexus.yaml defaults (config.md, section 2) to a validated file.
+ * Applies the plexus.yaml defaults to a parsed file, without the leftover
+ * keys of reviewer mode.
  *
  * @param {Record<string, any>} raw
  * @returns {Record<string, any>}
  */
 export function applyPlexusDefaults(raw) {
-  const out = structuredClone(raw);
+  const out = withoutReviewer(raw);
   out.packages ??= [];
   out.send_policy ??= {};
   for (const outlet of Object.keys(out.send_policy)) {
     out.send_policy[outlet] = {
       ...structuredClone(SEND_POLICY_DEFAULT),
       ...out.send_policy[outlet],
-    };
-  }
-  out.reviewers ??= {};
-  for (const name of Object.keys(out.reviewers)) {
-    out.reviewers[name] = {
-      tier: REVIEWER_TIER_DEFAULT,
-      ...out.reviewers[name],
     };
   }
   out.proposals = { ...PLEXUS_YAML_DEFAULTS.proposals, ...out.proposals };
@@ -315,12 +306,6 @@ export function agentMcpProblems(agentMcp) {
         out.push({
           key: `${at}.ask`,
           message: `needs a person; ${role} runs unattended`,
-        });
-      }
-      if (role === "reviewer" && grant.access === "write") {
-        out.push({
-          key: `${at}.access`,
-          message: "must be read; reviewers only read",
         });
       }
       if (grant.allow !== undefined && grant.access !== "read") {
@@ -359,21 +344,6 @@ function checkPlexusRules(plexus, file) {
   }
   if (!plexus.plugins.includes(`runtime-${plexus.runtime}`)) {
     fail("runtime", `needs plugin runtime-${plexus.runtime} in plugins`);
-  }
-  for (const [outlet, policy] of Object.entries(plexus.send_policy)) {
-    const key = `send_policy.${outlet}.reviewer`;
-    const usesReview =
-      policy.mode === "review" ||
-      Object.values(policy.actions).includes("review");
-    if (usesReview && policy.reviewer === undefined) {
-      fail(key, "is required when mode or an action is review");
-    }
-    if (
-      policy.reviewer !== undefined &&
-      !Object.hasOwn(plexus.reviewers, policy.reviewer)
-    ) {
-      fail(key, `names unknown reviewer ${policy.reviewer}`);
-    }
   }
   const [mcp] = agentMcpProblems(plexus.agent_mcp);
   if (mcp) fail(mcp.key, mcp.message);
@@ -422,7 +392,7 @@ export async function loadPlexusYaml(configDir) {
     });
   }
   const raw = parseYaml(text, LAYER_PLEXUS, file) ?? {};
-  validateOrThrow("plexus-yaml", raw, LAYER_PLEXUS, file);
+  validateOrThrow("plexus-yaml", withoutReviewer(raw), LAYER_PLEXUS, file);
   const plexus = applyPlexusDefaults(/** @type {Record<string, any>} */ (raw));
   checkPlexusRules(plexus, file);
   return plexus;
@@ -433,7 +403,7 @@ export async function loadPlexusYaml(configDir) {
  *
  * @param {Record<string, any>} plexus
  * @param {string} outlet
- * @returns {{ mode: string, actions: Record<string, string>, chat_approval: boolean, reviewer?: string, auto_when?: Record<string, any>[] }}
+ * @returns {{ mode: string, actions: Record<string, string>, chat_approval: boolean, auto_when?: Record<string, any>[] }}
  */
 export function sendPolicyFor(plexus, outlet) {
   const entry = plexus.send_policy?.[outlet];
@@ -579,9 +549,13 @@ function mergeLayer(target, higher, layer, sources, prefix = "") {
 async function readSettingsFile(file, layer) {
   const text = await readOptional(file);
   if (text === undefined) return {};
-  const value = parseYaml(text, layer, file) ?? {};
+  const value = /** @type {Record<string, any>} */ (
+    parseYaml(text, layer, file) ?? {}
+  );
+  // Reviewer mode was removed; `doctor` warns about its leftover setting.
+  delete value.review;
   validateOrThrow("settings", value, layer, file);
-  return /** @type {Record<string, any>} */ (value);
+  return value;
 }
 
 /**

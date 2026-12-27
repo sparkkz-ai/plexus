@@ -977,3 +977,23 @@ test(
     assert.equal(ok.result.tier, "protected");
   },
 );
+
+test(
+  "plan:NO-REVIEWER-6 a proposed plexus.yaml that uses reviewer mode is invalid and says it was removed",
+  OPTS,
+  async (t) => {
+    const h = await openProposalsHarness(t);
+    const s = worker(h);
+    await s.put(
+      "rev",
+      "plexus.yaml",
+      `${PLEXUS_YAML}send_policy:\n  github: {mode: review}\n`,
+    );
+    const res = await propose(h, s, "rev");
+    refused(res, "invalid");
+    assert.equal(
+      res.error.details.errors[0].message,
+      "send_policy.github.mode: reviewer mode was removed; the value review now means ask",
+    );
+  },
+);

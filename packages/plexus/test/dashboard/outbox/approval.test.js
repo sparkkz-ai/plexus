@@ -106,19 +106,14 @@ test("plan:DB-5-5 exact text keeps a string and shows JSON indented with sorted 
 
 test("plan:DB-5-6 modes: the stricter mode, the mode text and the outlet's current mode", () => {
   assert.equal(stricter("auto", "ask"), "ask");
-  assert.equal(stricter("review", "auto"), "review");
-  assert.equal(stricter("review", "ask"), "ask");
+  assert.equal(stricter("ask", "auto"), "ask");
+  assert.equal(stricter("auto", "auto"), "auto");
   assert.equal(modeText("ask"), "you approve");
-  assert.equal(
-    modeText("review", "code-reviewer"),
-    "the reviewer code-reviewer approves; you may decide first",
-  );
   assert.equal(modeText("auto"), "sent without approval");
   const outlet = {
     outlet: "github",
     mode: "ask",
     actions: { comment: "auto" },
-    reviewer: null,
     chat_approval: false,
   };
   assert.equal(currentMode(outlet, "comment"), "auto");

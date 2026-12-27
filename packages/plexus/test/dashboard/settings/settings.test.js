@@ -11,7 +11,6 @@ import {
   linkArgs,
   linkRefusal,
   loosening,
-  needsReviewer,
   parseRule,
   policyArgs,
   ruleConfirmLine,
@@ -30,17 +29,12 @@ const outlet = (fields = {}) => ({
   outlet: "github",
   mode: "ask",
   actions: {},
-  reviewer: null,
   chat_approval: false,
   ...fields,
 });
 
 test("plan:DB-7a-1 each mode's trust text is the design's security table", () => {
   assert.equal(TRUST.ask, "Only the user credential, which no agent holds");
-  assert.equal(
-    TRUST.review,
-    "That agent's judgement. It reads the action's content, so content written to mislead it can get an action approved",
-  );
   assert.equal(
     TRUST.auto,
     "The drafting agent, within the integration's target schema",
@@ -59,11 +53,11 @@ test("plan:DB-7a-2 loosening lists moves away from ask and chat approval turned 
   assert.deepEqual(
     loosening(
       outlet(),
-      outlet({ actions: { comment: "review" }, chat_approval: true }),
+      outlet({ actions: { comment: "auto" }, chat_approval: true }),
       actions,
     ),
     [
-      { outlet: "github", action: "comment", to: "review" },
+      { outlet: "github", action: "comment", to: "auto" },
       { outlet: "github", action: null, to: "chat" },
     ],
   );
@@ -74,7 +68,7 @@ test("plan:DB-7a-2 loosening lists moves away from ask and chat approval turned 
   );
   assert.deepEqual(
     loosening(
-      outlet({ mode: "auto", actions: { comment: "review" } }),
+      outlet({ mode: "auto", actions: {} }),
       outlet({ mode: "auto", actions: { comment: "auto" } }),
       actions,
     ),
@@ -102,38 +96,26 @@ test("plan:DB-7a-2 loosening lists moves away from ask and chat approval turned 
 test("plan:DB-7a-3 the confirm quotes the trust text and names the outlet and action", () => {
   const lines = confirmLines([
     { outlet: "github", action: null, to: "auto" },
-    { outlet: "github", action: "push", to: "review" },
+    { outlet: "github", action: "push", to: "auto" },
     { outlet: "slack", action: null, to: "chat" },
   ]);
   assert.deepEqual(lines, [
     `Outlet github: ask to auto. It trusts: ${TRUST.auto}.`,
-    `Outlet github, action push: ask to review. It trusts: ${TRUST.review}.`,
+    `Outlet github, action push: ask to auto. It trusts: ${TRUST.auto}.`,
     `Outlet slack: chat approval on. It trusts: ${TRUST.chat}.`,
   ]);
 });
 
-test("plan:DB-7a-4 review needs a reviewer on the outlet or on any action", () => {
-  assert.equal(needsReviewer(outlet({ mode: "review" })), true);
-  assert.equal(needsReviewer(outlet({ actions: { push: "review" } })), true);
-  assert.equal(
-    needsReviewer(outlet({ mode: "review", reviewer: "code-reviewer" })),
-    false,
-  );
-  assert.equal(needsReviewer(outlet({ mode: "auto" })), false);
-});
-
 test("plan:DB-7a-5 policy.set sends the outlet's fields and only the changed action overrides, null for inherit", () => {
-  const before = outlet({ actions: { comment: "auto", push: "review" } });
+  const before = outlet({ actions: { comment: "auto", push: "auto" } });
   const draft = outlet({
-    mode: "review",
-    reviewer: "code-reviewer",
+    mode: "auto",
     actions: { comment: "auto", "pr.create": "ask" },
   });
   assert.deepEqual(policyArgs(before, draft), {
     outlet: "github",
-    mode: "review",
+    mode: "auto",
     actions: { push: null, "pr.create": "ask" },
-    reviewer: "code-reviewer",
     chat_approval: false,
   });
 });
@@ -259,6 +241,13 @@ test("plan:DB-7a-8 a link for a command whose effect is not user is refused; a m
     linkRefusal({ ...SECRET_SET, effect: "read" }),
     "This command does not need a link.",
   );
+  for (const name of ["outbox.approve", "outbox.reject"]) {
+    assert.match(
+      String(linkRefusal({ ...SECRET_SET, name })),
+      /Open the action/,
+      "an action is decided on its own screen, with its content",
+    );
+  }
   assert.equal(linkRefusal(undefined), "Not found");
 });
 

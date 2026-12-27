@@ -203,28 +203,6 @@ test("data:config-send_policy.actions", async (t) => {
   assert.equal(sendModeFor(q, "github", "comment"), "auto");
 });
 
-test("data:config-send_policy.reviewer", async (t) => {
-  const p = await plexusWith(t, "send_policy:\n  github: {mode: auto}\n");
-  assert.equal(p.send_policy.github.reviewer, undefined);
-  const { configDir } = await configFolder(t, {
-    "plexus.yaml": `${MINIMAL_PLEXUS}send_policy:\n  github: {actions: {push: review}}\n`,
-  });
-  await rejectsConfig(() => loadPlexusYaml(configDir), {
-    key: "send_policy.github.reviewer",
-  });
-  const other = await configFolder(t, {
-    "plexus.yaml": `${MINIMAL_PLEXUS}send_policy:\n  github: {mode: review, reviewer: nobody}\n`,
-  });
-  await rejectsConfig(() => loadPlexusYaml(other.configDir), {
-    key: "send_policy.github.reviewer",
-  });
-  const ok = await plexusWith(
-    t,
-    "send_policy:\n  github: {mode: review, reviewer: rev}\nreviewers:\n  rev: {skill: review-outward}\n",
-  );
-  assert.equal(ok.send_policy.github.reviewer, "rev");
-});
-
 test("data:config-send_policy.chat_approval", async (t) => {
   const p = await plexusWith(t, "send_policy:\n  github: {mode: auto}\n");
   assert.equal(p.send_policy.github.chat_approval, false);
@@ -307,17 +285,6 @@ test("data:config-send_policy.auto_when", async (t) => {
   });
 });
 
-test("data:config-reviewers", async (t) => {
-  assert.deepEqual(PLEXUS_YAML_DEFAULTS.reviewers, {});
-  assert.deepEqual((await plexusWith(t, "")).reviewers, {});
-  const p = await plexusWith(
-    t,
-    "reviewers:\n  a: {skill: review-outward}\n  b: {skill: review-outward, tier: deep}\n",
-  );
-  assert.deepEqual(p.reviewers.a, { skill: "review-outward", tier: "default" });
-  assert.deepEqual(p.reviewers.b, { skill: "review-outward", tier: "deep" });
-});
-
 test("data:config-proposals.custom", async (t) => {
   assert.equal((await plexusWith(t, "")).proposals.custom, "ask");
   assert.equal(
@@ -397,12 +364,6 @@ const SETTINGS_CASES = [
   ],
   ["backup.warn_after_days", 7, "backup: {warn_after_days: 3}\n", 3],
   ["storage.warn_size_gb", 2, "storage: {warn_size_gb: 0.5}\n", 0.5],
-  [
-    "review.decision_timeout_minutes",
-    30,
-    "review: {decision_timeout_minutes: 5}\n",
-    5,
-  ],
   ["sessions.start_timeout", "10m", "sessions: {start_timeout: 5m}\n", "5m"],
   ["sessions.lost_after", "24h", "sessions: {lost_after: 2h}\n", "2h"],
   ["delivery.overdue_after", "15m", "delivery: {overdue_after: 30m}\n", "30m"],
@@ -823,10 +784,9 @@ test("data:config-example-folder", async () => {
   assert.equal(r.plexus.host, "orca");
   assert.equal(r.plexus.retention.cache_days, 30);
   assert.equal(r.plexus.retention.attachments_days, 90);
-  assert.equal(sendModeFor(r.plexus, "github", "push"), "review");
+  assert.equal(sendModeFor(r.plexus, "github", "push"), "ask");
   assert.equal(sendModeFor(r.plexus, "github", "comment"), "auto");
   assert.equal(sendModeFor(r.plexus, "github", "merge"), "ask");
-  assert.equal(r.plexus.reviewers["code-reviewer"].tier, "deep");
   assert.equal(r.settings.server.port, 7421);
   assert.equal(r.sources["server.port"], "config/local.yaml");
   assert.equal(r.settings.timezone, "Europe/London");
@@ -857,4 +817,28 @@ test("plan:FU-6-2 PLEXUS_CONFIG__PLUGINS and PLEXUS_CONFIG__SCHEDULES cannot ove
       name,
     );
   }
+});
+
+test("plan:NO-REVIEWER-1 a plexus.yaml with reviewer mode still loads: review means ask, never auto, and the other keys are ignored", async (t) => {
+  const p = await plexusWith(
+    t,
+    "send_policy:\n  github: {mode: review, reviewer: code}\n  slack: {mode: auto, actions: {post: review, react: auto}}\nreviewers:\n  code: {skill: review-outward, tier: deep}\nagent_mcp:\n  reviewer:\n    stash: {access: write}\n",
+  );
+  assert.equal(sendModeFor(p, "github", "push"), "ask");
+  assert.equal(sendModeFor(p, "slack", "post"), "ask");
+  assert.equal(sendModeFor(p, "slack", "react"), "auto");
+  assert.equal(sendModeFor(p, "slack", "other"), "auto");
+  assert.equal("reviewer" in p.send_policy.github, false);
+  assert.equal("reviewers" in p, false);
+  assert.deepEqual(p.agent_mcp, {});
+});
+
+test("plan:NO-REVIEWER-2 a settings file with the removed review block still loads", async (t) => {
+  const { configDir } = await configFolder(t, {
+    "config/settings.yaml":
+      "timezone: UTC\nreview: {decision_timeout_minutes: 5}\n",
+  });
+  const r = await loadSettings({ configDir, env: {} });
+  assert.equal(r.settings.timezone, "UTC");
+  assert.equal("review" in r.settings, false);
 });

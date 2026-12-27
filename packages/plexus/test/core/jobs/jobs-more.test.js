@@ -530,7 +530,7 @@ test("api:R5", OPTS, async (t) => {
     ["reminder.list", {}],
     ["jobType.list", {}],
   ])) {
-    const res = await h.call(name, input, "reviewer");
+    const res = await h.call(name, input, "agent");
     assert.equal(res.ok, true, `${name}: ${JSON.stringify(res)}`);
     assert.equal(res.rev, rev);
   }

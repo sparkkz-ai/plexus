@@ -65,7 +65,6 @@ function makeAction(actionId, now, raw = {}) {
     result: null,
     error: null,
     drafted_by: { credential: "agent", session: "01JQ8M00000000000000000S01" },
-    review_session: null,
     created: at,
     updated: at,
     rev: "3",
@@ -153,11 +152,9 @@ async function openTray(t) {
           outlet: "github",
           mode: "ask",
           actions: {},
-          reviewer: null,
           chat_approval: false,
         },
       ],
-      reviewers: {},
     }),
     "outbox.catalog": async () => ({
       actions: [
@@ -409,7 +406,6 @@ test(
         via: "dashboard",
         at: new Date(o.now).toISOString(),
         content_sha256: a.content_sha256,
-        reviewer: null,
         note: null,
       },
       rev: "4",

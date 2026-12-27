@@ -21,7 +21,6 @@ export const OPTS = { timeout: TEST_TIMEOUT_MS };
 export const TOKENS = Object.freeze({
   user: "tok-user",
   agent: "tok-agent",
-  reviewer: "tok-reviewer",
 });
 
 /**
@@ -56,7 +55,6 @@ export async function openJobsHarness(t, extra = {}) {
   settings.timezone = "UTC";
   const idGen = createIdGenerator({ clock: w.clock, seed: 5000000 });
   const agentSession = idGen.next();
-  const reviewerSession = idGen.next();
   const credentials = createTestCredentialSource({
     tokens: new Map([
       [TOKENS.user, { credential: "user" }],
@@ -64,15 +62,8 @@ export async function openJobsHarness(t, extra = {}) {
         TOKENS.agent,
         { credential: "agent", session: agentSession, role: "orchestrator" },
       ],
-      [
-        TOKENS.reviewer,
-        { credential: "reviewer", session: reviewerSession, role: "reviewer" },
-      ],
     ]),
-    sessions: new Map([
-      [agentSession, { state: "live" }],
-      [reviewerSession, { state: "live" }],
-    ]),
+    sessions: new Map([[agentSession, { state: "live" }]]),
   });
   /** @type {{ message: string, error: unknown }[]} */
   const logged = [];

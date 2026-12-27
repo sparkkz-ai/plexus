@@ -783,7 +783,7 @@ export function jobPopup(el, slug, ctx, failed) {
   /** @param {any[]} outbox @param {any[]} pending */
   function flags(outbox, pending) {
     const approve = outbox
-      .filter((a) => a.state === "submitted" && a.awaiting === "user")
+      .filter((a) => a.state === "submitted")
       .sort((a, b) => String(a.created).localeCompare(String(b.created)))[0];
     const now = new Date();
     return [

@@ -101,7 +101,7 @@ function toMessage(db, row, o) {
 }
 
 /**
- * The box a read or ack names, after the box rule: an agent or reviewer may
+ * The box a read or ack names, after the box rule: an agent may
  * use its own session box or a role box whose lease it holds; the user any.
  * @param {Db} db
  * @param {Caller} caller

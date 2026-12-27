@@ -35,7 +35,7 @@ test("plan:DB-6a-1 Release is offered for live or lost workers and polls only", 
   assert.equal(canRelease(s({ role: "poll", state: "lost" })), true);
   assert.equal(canRelease(s({ role: "worker", state: "ended" })), false);
   assert.equal(canRelease(s({ role: "worker", state: "starting" })), false);
-  for (const role of ["orchestrator", "job_orchestrator", "reviewer"]) {
+  for (const role of ["orchestrator", "job_orchestrator"]) {
     assert.equal(canRelease(s({ role, state: "live" })), false, role);
   }
 });

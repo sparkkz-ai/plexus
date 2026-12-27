@@ -63,7 +63,6 @@ const FOOTER_LABELS = new Map([
       "Mode",
     ],
   ],
-  ["reviewer", ["Session", "Action", "Skill"]],
   ["poll", ["Session", "Source", "Cursor"]],
 ]);
 

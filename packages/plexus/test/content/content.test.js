@@ -54,11 +54,6 @@ const FOOTER_VALUES = {
     Report: "jobs/node22/runs/3/report.md",
     Work: "jobs/node22/runs/3/work/",
   },
-  reviewer: {
-    Session: "01JQ8M2Z7V5N7Q2M8W0B3D6F9H",
-    Action: "01JQ8M2Z7V5N7Q2M8W0B3D6F9J",
-    Skill: "review-outward",
-  },
   poll: {
     Session: "01JQ8M2Z7V5N7Q2M8W0B3D6F9H",
     Source: "pack/feed",
@@ -66,13 +61,7 @@ const FOOTER_VALUES = {
   },
 };
 
-const ROLES = [
-  "orchestrator",
-  "job_orchestrator",
-  "worker",
-  "reviewer",
-  "poll",
-];
+const ROLES = ["orchestrator", "job_orchestrator", "worker", "poll"];
 const FIRST_PARTY = ["host-orca", "host-claude-code", "runtime-claude-code"];
 
 /**
@@ -187,7 +176,6 @@ test("plan:CT-1-manifest the core manifest is the one instructions README 2.3 an
     "skills/inbox",
     "skills/propose",
     "skills/extend",
-    "skills/review-outward",
     "skills/takeover",
     "skills/status",
   ]);
@@ -239,7 +227,7 @@ test("plan:CT-1-role-budget check-instructions.mjs fails when one role's start t
       path.join(unit, "plugins", id, "fragments"),
     );
   }
-  const role = path.join(unit, "core", "roles", "reviewer.md");
+  const role = path.join(unit, "core", "roles", "poll.md");
   await fs.appendFile(role, `\n${"word ".repeat(2000)}\n`);
   const failed = await run(process.execPath, [CHECK, unit]).then(
     () => null,
@@ -249,7 +237,7 @@ test("plan:CT-1-role-budget check-instructions.mjs fails when one role's start t
   assert.equal(failed.code, 1);
   assert.match(
     failed.stdout,
-    /start text of reviewer on orca is \d+ words; budget 2000/,
+    /start text of poll on orca is \d+ words; budget 2000/,
   );
 });
 
@@ -368,7 +356,7 @@ test("plan:CT-1-templates every template validates as its document kind", async 
     const doc = parseDocument(text, "Work file");
     assert.deepEqual(
       doc.sections.map((s) => s.name),
-      ["worker", "worker_yolo", "job_orchestrator", "reviewer", "poll"],
+      ["worker", "worker_yolo", "job_orchestrator", "poll"],
     );
     const filled = fillServer(text, {
       brief_path: "jobs/node22/runs/3/brief.md",
@@ -504,7 +492,7 @@ test("plan:CT-1-assemble the assembler builds every role's text from content/ on
   }
 });
 
-test("plan:CT-1-eval the evaluation set holds the twenty scenarios of evaluation.md", async () => {
+test("plan:CT-1-eval the evaluation set holds the eighteen scenarios of evaluation.md", async () => {
   const text = await fs.readFile(
     path.join(CONTENT, "eval", "evaluation.md"),
     "utf8",
@@ -512,7 +500,7 @@ test("plan:CT-1-eval the evaluation set holds the twenty scenarios of evaluation
   const ids = [...text.matchAll(/^### (E\d\d) /gm)].map((m) => m[1]);
   assert.deepEqual(
     ids,
-    Array.from({ length: 20 }, (_, i) => `E${String(i + 1).padStart(2, "0")}`),
+    Array.from({ length: 18 }, (_, i) => `E${String(i + 1).padStart(2, "0")}`),
   );
   for (const block of text.split(/^### /m).slice(1)) {
     const id = block.slice(0, 3);

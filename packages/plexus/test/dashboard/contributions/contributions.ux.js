@@ -355,7 +355,6 @@ test("ux:UX-contributions-04 a renderer for action:github replaces the tile only
         result: null,
         error: null,
         drafted_by: { credential: "agent", session: null },
-        review_session: null,
         created: UPDATED,
         updated: UPDATED,
         rev: "1",
@@ -431,11 +430,11 @@ test("ux:UX-contributions-05 an action whose $from pointer resolves to nothing i
   assert.ok(labels.indexOf("Summarise") > labels.indexOf("Done"));
 });
 
-test("ux:UX-contributions-06 package.add installs a package whose action binds a user, review, outward or client command, with that action disabled, and the page does not offer it", {
+test("ux:UX-contributions-06 package.add installs a package whose action binds a user, outward or client command, with that action disabled, and the page does not offer it", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const s = await setup(t);
-  for (const effect of ["user", "review", "outward", "client"]) {
+  for (const effect of ["user", "outward", "client"]) {
     const command =
       REGISTRY.commands.find((c) => c.effect === effect)?.name ??
       "outward.example";

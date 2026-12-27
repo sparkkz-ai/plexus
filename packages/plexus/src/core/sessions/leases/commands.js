@@ -368,15 +368,6 @@ async function footer(deps, role, row, job, runArg) {
           : {}),
       };
     }
-    case "reviewer":
-      return {
-        Session: session,
-        Action: row?.action_id ?? none,
-        Skill:
-          (row?.reviewer &&
-            deps.settings?.().reviewers?.[row.reviewer]?.skill) ||
-          none,
-      };
     default:
       return { Session: session, Source: none, Cursor: none };
   }

@@ -94,7 +94,6 @@ function action(id, state, updated, over = {}) {
     result: null,
     error: null,
     drafted_by: { credential: "agent" },
-    review_session: null,
     created: at,
     updated: at,
     rev: 1,
@@ -326,10 +325,7 @@ test("ux:UX-inbox-outbox-05 Open, Sent and Closed hold the states of section 2, 
   actions = [
     action(id("0A"), "draft", now - 1 * MIN),
     action(id("0B"), "submitted", now - 30 * MIN, { awaiting: "user" }),
-    action(id("0C"), "submitted", now - 2 * MIN, {
-      awaiting: "reviewer",
-      policy: "review",
-    }),
+    action(id("0C"), "sending", now - 2 * MIN),
     action(id("0D"), "sending", now - 3 * MIN),
     action(id("0E"), "failed", now - 4 * MIN, {
       error: { code: "rate_limited", reason: "Slow down" },
@@ -341,7 +337,6 @@ test("ux:UX-inbox-outbox-05 Open, Sent and Closed hold the states of section 2, 
     action(id("0H"), "discarded", now - 7 * MIN),
     action(id("0J"), "submitted", now - 60 * MIN, {
       awaiting: "user",
-      policy: "review",
     }),
   ];
   const { page, baseUrl } = ux;

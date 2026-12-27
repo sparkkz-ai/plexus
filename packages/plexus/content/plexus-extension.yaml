@@ -10,7 +10,6 @@ skills:
   - skills/inbox
   - skills/propose
   - skills/extend
-  - skills/review-outward
   - skills/takeover
   - skills/status
 job_types:
@@ -21,9 +20,9 @@ job_types:
   - job-types/project.yaml
 fragments:
   - file: fragments/rules.md
-    roles: [orchestrator, job_orchestrator, worker, reviewer, poll]
+    roles: [orchestrator, job_orchestrator, worker, poll]
   - file: fragments/commands.md
-    roles: [orchestrator, job_orchestrator, worker, reviewer, poll]
+    roles: [orchestrator, job_orchestrator, worker, poll]
 protected:
   - { kind: fragment, name: core/rules, heading: Rules }
   - { kind: skill, name: send, heading: Approval }

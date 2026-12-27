@@ -12,10 +12,12 @@ import YAML from "yaml";
 import { pluginSettings } from "../assembler/plugin-config.js";
 import {
   ConfigError,
+  LAYER_LOCAL,
   LAYER_PLEXUS,
   LAYER_SETTINGS,
   loadPlexusYaml,
 } from "../config/index.js";
+import { reviewerLeftovers } from "../config/reviewer-mode.ts";
 import { isValidJobId } from "../ids/index.js";
 import { loadSteps } from "../migrations/index.js";
 import { secretName } from "../packages/validate.js";
@@ -546,6 +548,44 @@ function keyOf(message, layer) {
 }
 
 /**
+ * The keys of the removed reviewer mode that the config files still hold.
+ * @param {CheckContext} c
+ * @returns {Promise<Finding[]>}
+ */
+async function leftoverFindings(c) {
+  const plexusFile = path.join(c.configDir, "plexus.yaml");
+  const out = reviewerLeftovers(c.plexus).map((l) =>
+    finding(
+      "config",
+      "warn",
+      l.message,
+      `Edit ${plexusFile}: ${l.path.join(".")}`,
+    ),
+  );
+  for (const layer of [LAYER_SETTINGS, LAYER_LOCAL]) {
+    let value;
+    try {
+      value = YAML.parse(
+        await fs.readFile(path.join(c.configDir, layer), "utf8"),
+        { version: "1.2" },
+      );
+    } catch {
+      continue; // Missing, or reported as the settings error.
+    }
+    if (value?.review === undefined) continue;
+    out.push(
+      finding(
+        "config",
+        "warn",
+        "review: reviewer mode was removed; this key is ignored",
+        `Edit ${layer}: review`,
+      ),
+    );
+  }
+  return out;
+}
+
+/**
  * `config`: plexus.yaml, the effective settings and plugin settings.
  * @param {CheckContext} c
  * @param {unknown} settingsError Why the settings did not load, if they did not.
@@ -560,8 +600,6 @@ export async function checkConfig(c, settingsError) {
     if (!(err instanceof ConfigError)) throw err;
     const file = path.join(c.configDir, "plexus.yaml");
     const key = err.key ?? keyOf(err.message, LAYER_PLEXUS);
-    // `review_config` reports the reviewer rule.
-    if (key && /^send_policy\.[^.]+\.reviewer$/.test(key)) return out;
     out.push(
       finding(
         "config",
@@ -571,6 +609,7 @@ export async function checkConfig(c, settingsError) {
       ),
     );
   }
+  out.push(...(await leftoverFindings(c)));
   if (settingsError) {
     const e = /** @type {ConfigError} */ (settingsError);
     const layer = e.layer ?? LAYER_SETTINGS;

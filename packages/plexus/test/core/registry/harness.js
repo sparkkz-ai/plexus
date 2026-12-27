@@ -44,7 +44,6 @@ export const TOKENS = Object.freeze({
   orch: "tok-orch",
   worker: "tok-worker",
   poll: "tok-poll",
-  reviewer: "tok-reviewer",
   lost: "tok-lost",
   starting: "tok-starting",
   unknown: "tok-unknown-session",
@@ -158,15 +157,7 @@ export async function openInvokeHarness(t, options = {}) {
 
   /** @type {Record<string, string>} */
   const sessions = {};
-  for (const key of [
-    "orch",
-    "worker",
-    "poll",
-    "reviewer",
-    "lost",
-    "starting",
-    "unknown",
-  ]) {
+  for (const key of ["orch", "worker", "poll", "lost", "starting", "unknown"]) {
     sessions[key] = idGen.next();
   }
   /** @type {Map<string, any>} */
@@ -186,10 +177,6 @@ export async function openInvokeHarness(t, options = {}) {
       { credential: "agent", session: sessions.poll, role: "poll" },
     ],
     [
-      TOKENS.reviewer,
-      { credential: "reviewer", session: sessions.reviewer, role: "reviewer" },
-    ],
-    [
       TOKENS.lost,
       { credential: "agent", session: sessions.lost, role: "worker" },
     ],
@@ -207,7 +194,6 @@ export async function openInvokeHarness(t, options = {}) {
     [sessions.orch, { state: "live" }],
     [sessions.worker, { state: "live" }],
     [sessions.poll, { state: "live", source: POLL_SOURCE }],
-    [sessions.reviewer, { state: "live" }],
     [sessions.lost, { state: "lost" }],
     [sessions.starting, { state: "starting" }],
   ]);

@@ -325,7 +325,7 @@ test("ui:layoutColumns tags each section with its row, puts the For your attenti
     result,
     [card("raw")],
     { outbox: [card("act")], needs: [] },
-    { review: 1, sending: 2 },
+    { sending: 2 },
   );
   assert.deepEqual(
     cols.map((c) => [c.row, c.id, c.kind]),
@@ -339,7 +339,7 @@ test("ui:layoutColumns tags each section with its row, puts the For your attenti
       ["done", "done", "section"],
     ],
   );
-  assert.deepEqual(cols[0].footer, { review: 1, sending: 2 });
+  assert.deepEqual(cols[0].footer, { sending: 2 });
   assert.deepEqual(
     cols.filter((c) => c.newJob).map((c) => c.id),
     ["todo"],
@@ -438,7 +438,7 @@ test("ui:attentionCards puts approvals and failed sends in Outbox and the other 
     action: "push",
     target: { repo: "example-org/app" },
     job: "plexus-dev",
-    policy: "review",
+    policy: "ask",
     summary: "Push iter/x",
     state: "submitted",
     awaiting: "user",
@@ -490,7 +490,7 @@ test("ui:attentionCards puts approvals and failed sends in Outbox and the other 
   assert.deepEqual(
     cards.outbox.map((c) => [c.id, c.attention, c.title]),
     [
-      ["action:A1", "The reviewer did not decide", "Push iter/x"],
+      ["action:A1", "Approve", "Push iter/x"],
       ["action:F1", "Failed: http_error", "Push iter/x"],
       ["action:A2", "Approve", "approval item"],
     ],
@@ -498,7 +498,7 @@ test("ui:attentionCards puts approvals and failed sends in Outbox and the other 
   );
   assert.equal(
     cards.outbox[0].tile,
-    "github push · example-org/app · plexus-dev · policy review",
+    "github push · example-org/app · plexus-dev · policy ask",
   );
   assert.deepEqual(
     cards.needs.map((c) => [c.id, c.attention]),
@@ -540,7 +540,7 @@ test("ui:attentionCards draws tiles without outbox.list rows", () => {
   );
 });
 
-test("ui:outboxFooter counts the actions in review and sending, not those waiting for the user", () => {
+test("ui:outboxFooter counts the actions being sent, not those waiting for the user", () => {
   const a = (
     /** @type {string} */ state,
     /** @type {string | null} */ awaiting,
@@ -548,12 +548,10 @@ test("ui:outboxFooter counts the actions in review and sending, not those waitin
   assert.deepEqual(
     outboxFooter([
       a("submitted", "user"),
-      a("submitted", "reviewer"),
-      a("submitted", "reviewer"),
       a("sending", null),
       a("failed", null),
     ]),
-    { review: 2, sending: 1 },
+    { sending: 1 },
   );
 });
 

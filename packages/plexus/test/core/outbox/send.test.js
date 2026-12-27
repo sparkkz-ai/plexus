@@ -302,16 +302,14 @@ test("plan:OB-2b-4 retry refusals change nothing", OPTS, async (t) => {
   const res = await h.call("outbox.retry", { id: s.id, content_sha256: STALE });
   refused(res, "conflict");
   assert.equal(res.error.details.current, s.content_sha256);
-  for (const who of /** @type {const} */ (["agent", "reviewer"])) {
-    refused(
-      await h.call(
-        "outbox.retry",
-        { id: s.id, content_sha256: s.content_sha256 },
-        who,
-      ),
-      "forbidden",
-    );
-  }
+  refused(
+    await h.call(
+      "outbox.retry",
+      { id: s.id, content_sha256: s.content_sha256 },
+      "agent",
+    ),
+    "forbidden",
+  );
   assert.equal(h.rev(), before);
   assert.equal(h.lastSeq(), seq);
   assert.equal(row(h, s.id).state, "failed");

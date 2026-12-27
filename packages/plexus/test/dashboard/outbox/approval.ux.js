@@ -15,7 +15,6 @@ import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 
 const MIN = 60 * 1000;
 const SESSION = "01JQ8M00000000000000000S01";
-const REVIEW_SESSION = "01JQ8M00000000000000000R01";
 const VERIFY_FAILED = "✕ Content could not be verified. Reload.";
 
 /** @param {string} c Two characters. */
@@ -59,7 +58,6 @@ function makeAction(actionId, now, over = {}, raw = {}) {
     result: null,
     error: null,
     drafted_by: { credential: "agent", session: SESSION },
-    review_session: null,
     created: at,
     updated: at,
     rev: "3",
@@ -105,7 +103,6 @@ function outlet(over = {}) {
     outlet: "github",
     mode: "ask",
     actions: {},
-    reviewer: "code-reviewer",
     chat_approval: false,
     ...over,
   };
@@ -151,9 +148,6 @@ async function openApproval(t, options = {}) {
         }),
         "policy.show": async () => ({
           outlets: [outlet(options.outlet)],
-          reviewers: {
-            "code-reviewer": { skill: "code-review", tier: "deep" },
-          },
         }),
         "outbox.catalog": async () => ({
           actions: [
@@ -566,7 +560,6 @@ test("ux:UX-inbox-outbox-13 chat approval on is shown in the policy part, and ch
   });
   sent.approval = {
     by: "user",
-    reviewer: null,
     via: "chat",
     at: sent.updated,
     content_sha256: sent.content_sha256,
@@ -610,12 +603,6 @@ test("ux:UX-inbox-outbox-14 each mode indicator of section 3.4 shows in the row 
   const o = await openApproval(t);
   if (!o) return;
   const now = o.now;
-  const inReview = makeAction(id("4B"), now, {
-    awaiting: "reviewer",
-    policy: "review",
-    review_session: REVIEW_SESSION,
-  });
-  const since = inReview.updated.slice(11, 16);
   const sentAuto = makeAction(id("4G"), now, {
     state: "sent",
     awaiting: null,
@@ -623,7 +610,6 @@ test("ux:UX-inbox-outbox-14 each mode indicator of section 3.4 shows in the row 
   });
   sentAuto.approval = {
     by: "policy",
-    reviewer: null,
     via: "auto",
     at: sentAuto.updated,
     content_sha256: sentAuto.content_sha256,
@@ -634,30 +620,11 @@ test("ux:UX-inbox-outbox-14 each mode indicator of section 3.4 shows in the row 
   /** @type {[any, string, string][]} action, text, tab */
   const cases = [
     [makeAction(id("4A"), now), "⚑ Needs you", "Open"],
-    [inReview, `◔ In review by code-reviewer since ${since}`, "Open"],
-    [
-      makeAction(id("4C"), now, { policy: "review" }),
-      "⚑ The reviewer did not decide: you decide",
-      "Open",
-    ],
-    [
-      makeAction(id("4D"), now, {
-        state: "rejected",
-        awaiting: null,
-        rejection: {
-          by: "code-reviewer",
-          at: inReview.updated,
-          note: "Too long",
-        },
-      }),
-      "✕ Rejected by code-reviewer: Too long",
-      "Open",
-    ],
     [
       makeAction(id("4E"), now, {
         state: "rejected",
         awaiting: null,
-        rejection: { by: "user", at: inReview.updated, note: "No" },
+        rejection: { by: "user", at: new Date(now).toISOString(), note: "No" },
       }),
       "✕ Rejected by you: No",
       "Open",
@@ -709,13 +676,6 @@ test("ux:UX-inbox-outbox-14 each mode indicator of section 3.4 shows in the row 
       );
     }
   }
-
-  await openView(o.ux, inReview.id);
-  const link = page
-    .locator("[data-indicator]")
-    .getByRole("link", { name: REVIEW_SESSION.slice(-8) });
-  await link.waitFor({ timeout: 10000 });
-  assert.match(String(await link.getAttribute("href")), /^#\/sessions/);
 
   await openView(o.ux, id("4H"));
   await page

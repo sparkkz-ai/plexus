@@ -55,7 +55,7 @@ export function translate(p) {
     }
     out[rule.effect].push(text);
   }
-  if (p.role === "poll" || p.role === "reviewer") out.allow = ["Read(*)"];
+  if (p.role === "poll") out.allow = ["Read(*)"];
   const deniedWrites = new Set(out.deny.map((s) => s.replace(/^Write\(/, "")));
   out.allow = out.allow.filter(
     (s) => !deniedWrites.has(s.replace(/^Write\(/, "")),
@@ -126,7 +126,7 @@ export function runRuntime(broken) {
         calls++;
         rules.ask.push(`Note(call ${calls})`);
       }
-      if (broken === "r5" && p.role === "reviewer") {
+      if (broken === "r5" && p.role === "poll") {
         rules.allow.push(`Write(${p.data_dir}/jobs/*/notes/**)`);
       }
       const content = `${JSON.stringify(rules, null, 2)}\n`;

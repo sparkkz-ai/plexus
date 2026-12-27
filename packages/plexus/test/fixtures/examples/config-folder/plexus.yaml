@@ -8,11 +8,8 @@ packages:
   - {id: example-team-pack, source: "example-team-pack@1.2.0", version: 1.2.0}
 send_policy:                    # outlet key = integration name
   github:
-    mode: ask                   # ask (default) | review | auto
-    actions: {push: review, comment: auto}
-    reviewer: code-reviewer     # required because an action uses review
-reviewers:
-  code-reviewer: {skill: review-outward, tier: deep}
+    mode: ask                   # ask (default) | auto
+    actions: {push: ask, comment: auto}
 proposals:
   custom: ask                   # ask (default) | auto; protected-tier proposals always ask
 git_commits: true

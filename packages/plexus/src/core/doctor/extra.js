@@ -1,5 +1,5 @@
 // The doctor checks of OP-3b (behaviour `doctor.md`, data `operations.md`
-// section 4): lock, port, version_mismatch, review_config, permissions,
+// section 4): lock, port, version_mismatch, permissions,
 // agent_mcp, overlays, delivery, schedules, backup, and proposals under `schema`. Each
 // reads only; the live ones read the running server's database.
 
@@ -180,54 +180,6 @@ export function checkAgentCommand(env, platform) {
       "Install the plexus command globally, then run plexus restart",
     ),
   ];
-}
-
-/**
- * The `send_policy` keys that break the review rule: a `review` mode or
- * action without a reviewer, or a reviewer that is not a key of
- * `reviewers`.
- * @param {Record<string, any>} plexus plexus.yaml as parsed.
- * @returns {{ key: string, message: string }[]}
- */
-export function reviewProblems(plexus) {
-  const reviewers = plexus.reviewers ?? {};
-  /** @type {{ key: string, message: string }[]} */
-  const out = [];
-  for (const [outlet, policy] of Object.entries(plexus.send_policy ?? {})) {
-    if (!policy || typeof policy !== "object") continue;
-    const key = `send_policy.${outlet}.reviewer`;
-    const usesReview =
-      policy.mode === "review" ||
-      Object.values(policy.actions ?? {}).includes("review");
-    if (usesReview && policy.reviewer === undefined) {
-      out.push({
-        key,
-        message: `${key} is required when mode or an action is review`,
-      });
-    } else if (
-      policy.reviewer !== undefined &&
-      !Object.hasOwn(reviewers, policy.reviewer)
-    ) {
-      out.push({
-        key,
-        message: `${key} names unknown reviewer ${policy.reviewer}`,
-      });
-    }
-  }
-  return out;
-}
-
-/**
- * `review_config`: every `review` mode has a reviewer, and every named
- * reviewer is a key of `reviewers`.
- * @param {CheckContext} c
- * @returns {Finding[]}
- */
-export function checkReviewConfig(c) {
-  const file = path.join(c.configDir, "plexus.yaml");
-  return reviewProblems(c.plexus).map((p) =>
-    finding("review_config", "error", p.message, `Edit ${file}: ${p.key}`),
-  );
 }
 
 /**

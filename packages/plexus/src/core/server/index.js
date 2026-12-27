@@ -21,7 +21,6 @@ import { createDelivery } from "../mail/delivery.js";
 import { migrate as runMigrations } from "../migrations/index.js";
 import { createOAuth } from "../oauth/index.js";
 import { interruptedSends } from "../outbox/index.js";
-import { createReview } from "../outbox/review/index.js";
 import {
   createPackageCommands,
   listContributions,
@@ -504,8 +503,6 @@ export async function startServer(options) {
     const reconciler = createSessionReconciler(sessionDeps);
     const worktreeSweep = createWorktreeSweep(sessionDeps);
     recovery.reconcile ??= reconciler.hook;
-    /** @type {ReturnType<typeof createReview> | null} */
-    let review = null;
     // History compaction (OP-1b): maintenance refuses writes and pauses the
     // scheduler.
     const maintenance = createMaintenance();
@@ -574,7 +571,6 @@ export async function startServer(options) {
         "core:sessions-reconcile": reconciler.job,
         "core:worktree-sweep": worktreeSweep.job,
         ...storageJobs(jobsDeps),
-        "core:timers": (run) => review?.job(run),
         // Read at run time: `jobsDeps.plugins` is the supervisor by then.
         "core:delivery": (run) =>
           createDelivery(/** @type {any} */ (jobsDeps)).job(run),
@@ -803,20 +799,6 @@ export async function startServer(options) {
       `host-${plexus.host}`,
       `runtime-${plexus.runtime}`,
     ]);
-    // Review mode (OB-3): reviewer sessions and the decision timeout.
-    review = createReview({
-      state,
-      plugins,
-      plexus: () => plexus,
-      settings: () => settings,
-      clock,
-      ids: nextId,
-      randomBytes: options.randomBytes ?? nodeRandomBytes,
-      permissionsFor,
-      cacheDir: path.join(cacheDir, "plexus"),
-      plexusVersion: version,
-      log,
-    });
     const table = createHandlers({
       storage: {
         ...jobsDeps,
@@ -829,7 +811,6 @@ export async function startServer(options) {
         execGit: options.execGit,
         platform,
       },
-      review,
       registry,
       supervisor,
       relay,
@@ -891,7 +872,6 @@ export async function startServer(options) {
         setPlexus: (next) => {
           plexus = next;
         },
-        skillExists: layers.skillExists,
       },
       sessions: {
         ...jobsDeps,

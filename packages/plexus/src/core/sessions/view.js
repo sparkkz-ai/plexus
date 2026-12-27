@@ -100,7 +100,6 @@ export function toSession(db, row, options = {}) {
     ended: stamp(row.ended_at, timezone),
     runtime: row.runtime ?? null,
     keep_open: row.keep_open === 1,
-    action: row.action_id ?? null,
     lease,
     unacked,
     delivery_overdue: overdue,

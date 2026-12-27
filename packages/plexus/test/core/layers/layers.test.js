@@ -20,13 +20,7 @@ import { createTempFolders } from "../../helpers/index.js";
 /** @param {string} text */
 const sha = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 
-const ALL_ROLES = [
-  "orchestrator",
-  "job_orchestrator",
-  "worker",
-  "reviewer",
-  "poll",
-];
+const ALL_ROLES = ["orchestrator", "job_orchestrator", "worker", "poll"];
 
 const PROTECTED = [
   { kind: "fragment", name: "core/rules", heading: "Rules" },
@@ -590,7 +584,7 @@ test("plan:LY-1-2 resolution order across core, package and user layers (layers.
         },
         {
           stem: "one",
-          roles: ["reviewer"],
+          roles: ["poll"],
           text: frag("a1"),
           path: "fragments/one.md",
         },
@@ -909,7 +903,7 @@ test("plan:LY-1-4 loads core, package and user layers from folders", async (t) =
       "requires: {plexus: '*'}",
       "skills: [skills/send]",
       "fragments:",
-      "  - {file: fragments/rules.md, roles: [orchestrator, job_orchestrator, worker, reviewer, poll]}",
+      "  - {file: fragments/rules.md, roles: [orchestrator, job_orchestrator, worker, poll]}",
       "protected:",
       "  - {kind: fragment, name: core/rules, heading: Rules}",
       "  - {kind: skill, name: send, heading: Approval}",
@@ -928,7 +922,7 @@ test("plan:LY-1-4 loads core, package and user layers from folders", async (t) =
       "version: 2.0.0",
       "requires: {plexus: '*'}",
       "fragments:",
-      "  - {file: fragments/review-rules.md, roles: [reviewer]}",
+      "  - {file: fragments/review-rules.md, roles: [poll]}",
       "job_types: [job-types/bugfix.yaml]",
       "",
     ].join("\n"),

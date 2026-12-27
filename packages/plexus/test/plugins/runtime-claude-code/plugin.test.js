@@ -15,13 +15,7 @@ import { createTempFolders } from "../../helpers/folders.js";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HOME = path.join(HERE, "home");
 const NO_HOME = path.join(HERE, "no-such-home");
-const ROLES = [
-  "orchestrator",
-  "job_orchestrator",
-  "worker",
-  "poll",
-  "reviewer",
-];
+const ROLES = ["orchestrator", "job_orchestrator", "worker", "poll"];
 const POSIX = {
   data_dir: "/Users/alice/plexus-data",
   config_dir: "/Users/alice/.config/plexus",
@@ -436,9 +430,9 @@ describe("runtime-claude-code permissions", () => {
     assert.deepEqual(s.ask, ["Bash(gh pr merge:*)"]);
   });
 
-  test("plan:RC-1-6 only allows for one MCP server or tool reach roles poll or reviewer", async () => {
+  test("plan:RC-1-6 only allows for one MCP server or tool reach role poll", async () => {
     const p = await plugin({ home: HOME });
-    for (const role of ["poll", "reviewer"]) {
+    for (const role of ["poll"]) {
       const leaky = [
         ...v1Policy(role),
         { action: { mcp: "linear", tool: "get_issue" }, effect: "allow" },
@@ -711,22 +705,6 @@ describe("runtime-claude-code permissions, MCP sources and drift", () => {
       ),
       JSON.stringify(r.unmapped),
     );
-  });
-
-  test("plan:RC-2-12 reviewer: the MCP deny is listed as asked, not denied", async () => {
-    const p = await plugin();
-    for (const role of ROLES) {
-      const policy = v1Policy(role);
-      const r = await p.permissions(params(role, { policy }));
-      const deny = policy.find((/** @type {any} */ x) => x.action.mcp === "*");
-      const notes = r.unmapped
-        .filter(
-          (/** @type {any} */ u) =>
-            JSON.stringify(u.rule) === JSON.stringify(deny),
-        )
-        .map((/** @type {any} */ u) => u.note);
-      assert.equal(notes.includes("asked, not denied"), role === "reviewer");
-    }
   });
 
   test("plan:RC-2-13 drift: the result changes only when its inputs or ~/.claude.json change", async (t) => {

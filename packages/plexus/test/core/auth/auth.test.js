@@ -59,10 +59,7 @@ function leaksNone(h, secrets, extra = []) {
 }
 
 test("plan:SV-2-1 tokens have the spec's prefixes and 43 base64url characters; hashes compare in constant time", () => {
-  assert.deepEqual(
-    { ...PREFIX },
-    { agent: "pxa_", user: "pxu_", reviewer: "pxr_" },
-  );
+  assert.deepEqual({ ...PREFIX }, { agent: "pxa_", user: "pxu_" });
   const bytes = countingBytes();
   for (const prefix of Object.values(PREFIX)) {
     const token = mintToken(prefix, bytes);
@@ -139,7 +136,7 @@ test(
 );
 
 test(
-  "api:C1 agent and session S call each user and review command: forbidden, no state change",
+  "api:C1 agent and session S call each user command: forbidden, no state change",
   OPTS,
   async (t) => {
     const h = await openAuthHarness(t);
@@ -147,37 +144,17 @@ test(
     const session = mintToken(PREFIX.agent, fixedBytes(102));
     h.addSession({ token: session, role: "orchestrator" });
     const before = h.events().length;
-    const names = COMMANDS.filter(
-      (c) => c.effect === "user" || c.effect === "review",
-    ).map((c) => c.name);
-    assert.ok(
-      names.includes("auth.rotate") && names.includes("outbox.approve"),
+    const names = COMMANDS.filter((c) => c.effect === "user").map(
+      (c) => c.name,
     );
+    for (const name of ["auth.rotate", "outbox.approve", "outbox.reject"]) {
+      assert.ok(names.includes(name), name);
+    }
     for (const token of [file, session]) {
       for (const name of names) refused(await h.call(name, {}, { token }), 403);
     }
     assert.equal(h.events().length, before);
     assert.equal(await fileToken(h.w.dataDir), file);
-  },
-);
-
-test(
-  "api:C2 a reviewer calls each local command and policy.set: forbidden",
-  OPTS,
-  async (t) => {
-    const h = await openAuthHarness(t);
-    const token = mintToken(PREFIX.reviewer, fixedBytes(103));
-    h.addSession({ token, role: "reviewer" });
-    const who = await h.call("auth.whoami", {}, { token });
-    assert.equal(who.ok, true, JSON.stringify(who));
-    assert.equal(who.result.credential, "reviewer");
-    const names = COMMANDS.filter((c) => c.effect === "local").map(
-      (c) => c.name,
-    );
-    assert.ok(names.length > 0);
-    for (const name of [...names, "policy.set"]) {
-      refused(await h.call(name, {}, { token }), 403);
-    }
   },
 );
 
@@ -254,22 +231,6 @@ test(
     );
     h.setState(id, "ended");
     refused(await h.call("auth.whoami", {}, { token }), 401);
-  },
-);
-
-test(
-  "plan:SV-2-6 SCR-050: a reviewer token whose session is not starting or live is refused",
-  OPTS,
-  async (t) => {
-    const h = await openAuthHarness(t);
-    const token = mintToken(PREFIX.reviewer, fixedBytes(107));
-    const id = h.addSession({ token, role: "reviewer", state: "starting" });
-    assert.equal((await h.call("auth.whoami", {}, { token })).ok, true);
-    h.setState(id, "lost");
-    refused(await h.call("auth.whoami", {}, { token }), 403);
-    // A reviewer token is not an agent token, nor the reverse.
-    const agent = `pxa_${token.slice(4)}`;
-    refused(await h.call("auth.whoami", {}, { token: agent }), 401);
   },
 );
 

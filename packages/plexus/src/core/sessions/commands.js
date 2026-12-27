@@ -1097,12 +1097,6 @@ function sessionConfirm(deps) {
  * @param {Record<string, any>} args
  */
 function registerUsage(args) {
-  if (args.role === "reviewer") {
-    throw new CommandError(
-      "usage",
-      "Only the server starts reviewer sessions.",
-    );
-  }
   if (
     (args.role === "worker" || args.role === "job_orchestrator") &&
     !args.job
@@ -1116,8 +1110,7 @@ function registerUsage(args) {
 
 /**
  * Adopts a non-ended session whose recorded host ref matches the caller's:
- * stores the hash of a new token of the session's credential kind, which
- * revokes the old one, and keeps its
+ * stores the hash of a new token, which revokes the old one, and keeps its
  * host ref, role and lease (behaviour `runs-sessions.md` session.register
  * step 2).
  * @param {SessionsDeps} deps
@@ -1127,10 +1120,7 @@ function registerUsage(args) {
  */
 async function adopt(deps, ctx, row, pid) {
   const d = db(deps);
-  const token = mintToken(
-    row.credential === "reviewer" ? PREFIX.reviewer : PREFIX.agent,
-    deps.randomBytes,
-  );
+  const token = mintToken(PREFIX.agent, deps.randomBytes);
   await ctx.write({
     actor: /** @type {string} */ (ctx.actor),
     job: row.job ?? undefined,

@@ -17,6 +17,7 @@ import {
   autoWhenProblems,
   loadSettings,
 } from "../config/index.js";
+import { reviewerLeftovers } from "../config/reviewer-mode.ts";
 import { jcsSha256, sha256Hex } from "../jcs/index.js";
 import { resolveLayers } from "../layers/index.js";
 import { frontMatterYaml } from "../layers/overlay.js";
@@ -566,6 +567,12 @@ export function createProposalCommands(deps) {
           fail(`schema ${kind}`, parseError(e));
           continue;
         }
+        const [leftover] =
+          kind === "plexus-yaml" ? reviewerLeftovers(value) : [];
+        if (leftover) {
+          fail(`schema ${kind}`, leftover.message);
+          continue;
+        }
         const result = validate(kind, value);
         if (!result.ok) {
           const e = result.errors[0];
@@ -922,7 +929,6 @@ export function createProposalCommands(deps) {
         deps.setPlexus({
           ...deps.plexus(),
           send_policy: p.send_policy,
-          reviewers: p.reviewers,
           proposals: p.proposals,
           retention: p.retention,
           agent_mcp: p.agent_mcp,
