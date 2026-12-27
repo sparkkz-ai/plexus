@@ -79,6 +79,7 @@
         "interface": {"enum": ["host", "runtime", "integration"]},
         "protocol": {"type": "integer"},
         "version": {"type": "string"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 40, "description": "The name users know the product by, e.g. Orca"},
         "capabilities": {"type": "object"},
         "timeouts": {
           "type": "object",

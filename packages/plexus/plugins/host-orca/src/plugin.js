@@ -32,6 +32,8 @@ const SETTLED = Object.freeze(["succeeded", "failed", "stopped"]);
 const MAX_HAND_ONS = 10;
 // Orca's prefix on the incarnation of a worker that runs as a chat.
 const CHAT_INCARNATION = "structured:";
+// The handle of a session in a terminal; a chat's is `structworker_`.
+const TERMINAL_HANDLE = "term_";
 // `agent send` refuses a worker that runs as a terminal (host.md 6).
 const TERMINAL_AGENT = "agent_terminal_unsupported";
 
@@ -810,6 +812,7 @@ export function createPlugin({ env, platform }) {
   return {
     describe: {
       id: "host-orca",
+      name: "Orca",
       interface: "host",
       protocol: 1,
       version: "0.1.0",
@@ -817,7 +820,7 @@ export function createPlugin({ env, platform }) {
         spawn: "cli",
         wake: "live",
         completion_push: true,
-        focus: true,
+        focus: "workspace",
         runtime_launch: "agent",
         runtimes: [...RUNTIMES],
       },
@@ -1071,10 +1074,11 @@ export function createPlugin({ env, platform }) {
     },
 
     /**
-     * Brings the session's workspace forward (host.md 2.6, 6): opens its
-     * worktree or folder in Orca, then focuses the main window. Orca has no
-     * command that selects one chat's tab, so the answer is always
-     * `workspace`.
+     * Opens the session in Orca, as near as Orca lets a command get: a
+     * terminal's own tab; else the worktree; else Orca's window. Orca has no
+     * command that selects a chat's tab, nor one that opens a folder
+     * workspace, so those come with a hint. Each step that fails gives way
+     * to the next; it fails only when Orca shows nothing at all.
      * @param {any} params @param {Ctx} ctx
      * @returns {Promise<any>}
      */
@@ -1082,23 +1086,46 @@ export function createPlugin({ env, platform }) {
       if (!isObject(params)) return invalid("params must be an object");
       if (!isRef(params.ref))
         return invalid("ref must be a session ref", "/ref");
-      const where = params.ref.worktree;
-      if (!isText(where))
-        return failure("not_found", "the session has no worktree or folder");
-      const opened = await orca(ctx, [
-        "worktree",
-        "activate",
-        "--worktree",
-        `path:${where}`,
-        "--json",
-      ]);
-      if (!("result" in opened))
-        return opened.orca === "selector_not_found"
-          ? failure("not_found", opened.reason)
-          : failure("unavailable", opened.reason);
-      const shown = await orca(ctx, ["window", "focus", "main", "--json"]);
-      if (!("result" in shown)) return failure("unavailable", shown.reason);
-      return { ok: true, focused: "workspace" };
+      /** @type {SessionRef} */
+      const ref = params.ref;
+      const window = () => orca(ctx, ["window", "focus", "main", "--json"]);
+      const handle = ref.data?.handle;
+      if (isText(handle) && handle.startsWith(TERMINAL_HANDLE)) {
+        const shown = await orca(ctx, [
+          "terminal",
+          "switch",
+          "--terminal",
+          handle,
+          "--json",
+        ]);
+        // `navigated: false`: no Orca window confirmed the switch.
+        if ("result" in shown && shown.result?.focus?.navigated !== false) {
+          await window();
+          return { ok: true, focused: "session" };
+        }
+      }
+      const where = ref.worktree;
+      const opened = isText(where)
+        ? await orca(ctx, [
+            "worktree",
+            "activate",
+            "--worktree",
+            `path:${where}`,
+            "--json",
+          ])
+        : null;
+      const front = await window();
+      if (!("result" in front)) return failure("unavailable", front.reason);
+      const tab = `the tab "${ref.name}"`.slice(0, 160);
+      if (opened && "result" in opened)
+        return { ok: true, focused: "workspace", hint: `Open ${tab}.` };
+      return {
+        ok: true,
+        focused: "host",
+        hint: isText(where)
+          ? `Open the workspace ${paths.basename(where)}, then ${tab}.`
+          : `Open ${tab}.`,
+      };
     },
 
     /**

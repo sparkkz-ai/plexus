@@ -2,6 +2,7 @@
 // leases, agent sessions with unread and overdue mail, and runs. Filters
 // `?state=live` (the default) and `?job=<id>` are read from the route.
 
+import { openButton } from "./board/focus.js";
 import { createStartOrchestrator } from "./chat/start-orchestrator.js";
 import { openDialog } from "./dialog.js";
 import { h, shortId } from "./dom.js";
@@ -297,6 +298,15 @@ export const sessionsView = {
                   h(
                     "td",
                     {},
+                    s.state === "live"
+                      ? openButton(
+                          ctx,
+                          s.id,
+                          `Session ${shortId(s.id)}`,
+                          "Open",
+                        )
+                      : null,
+                    " ",
                     canRelease(s)
                       ? h(
                           "button",

@@ -1,10 +1,11 @@
-// Go to session (ux/board.md 1.4.3): which sessions a job offers, when the
-// control is absent, and the calls the entries make.
+// Opening a job's sessions in the host: which sessions a job offers, what
+// the entries are called, and the calls they make.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   focusMenuItems,
   loadFocusTargets,
+  openLabel,
 } from "../../../src/dashboard/shell/assets/board/focus.js";
 import { focusTargets } from "../../../src/dashboard/shell/assets/board/model.js";
 
@@ -17,7 +18,7 @@ const SESSIONS = [
   { id: "orch", role: "orchestrator", state: "live", job: null },
 ];
 
-/** @param {boolean | undefined} focus @param {any[]} items */
+/** @param {string} focus @param {any[]} items */
 const fakeApi = (focus, items = SESSIONS) => {
   /** @type {string[]} */
   const calls = [];
@@ -27,7 +28,7 @@ const fakeApi = (focus, items = SESSIONS) => {
     async read(name, args) {
       calls.push(name);
       if (name === "host.status") {
-        return { result: { capabilities: { focus } } };
+        return { result: { name: "Orca", capabilities: { focus } } };
       }
       return {
         result: { items: items.filter((s) => s.job === args.job) },
@@ -44,42 +45,47 @@ test("ui:go to session: a job offers each live worker by run, then its job orche
   ]);
 });
 
-test("ux:UX-board-menu-11 no live session of the job, or a host that cannot focus, offers nothing", async () => {
+const ORCA = { name: "Orca", focus: "workspace" };
+
+test("ux:UX-board-menu-11 a job without a live session offers nothing; a live session is offered whatever the host can do", async () => {
   assert.deepEqual(focusTargets(SESSIONS, "none"), []);
-  assert.deepEqual(focusMenuItems({ run: async () => {} }, [], "a"), []);
-  const no = fakeApi(false);
-  assert.deepEqual(await loadFocusTargets(no, "a"), []);
-  assert.deepEqual(no.calls, ["host.status"]);
-  assert.deepEqual(await loadFocusTargets(fakeApi(undefined), "a"), []);
-  assert.equal((await loadFocusTargets(fakeApi(true), "a")).length, 3);
+  assert.deepEqual(focusMenuItems({ run: async () => {} }, ORCA, [], "a"), []);
+  const { host, targets } = await loadFocusTargets(fakeApi("none"), "a");
+  assert.deepEqual(host, { name: "Orca", focus: "none" });
+  assert.equal(targets.length, 3);
 });
 
-test("ux:UX-board-menu-09 one session is a single Go to session entry that calls session.focus", async () => {
+test("iter:HOST-OPEN-4 the label says where the link leads", () => {
+  assert.equal(openLabel(ORCA), "Open in Orca");
+  assert.equal(openLabel({ name: "Orca", focus: "session" }), "Open session");
+});
+
+test("ux:UX-board-menu-09 one session is a single entry that calls session.focus", async () => {
   /** @type {any[]} */
   const runs = [];
   const ctx = {
     run: async (/** @type {any[]} */ ...args) => void runs.push(args),
   };
   const items = /** @type {any[]} */ (
-    focusMenuItems(ctx, [{ id: "w1", label: "Worker of run 1" }], "a")
+    focusMenuItems(ctx, ORCA, [{ id: "w1", label: "Worker of run 1" }], "a")
   );
   assert.equal(items.length, 1);
-  assert.equal(items[0].label, "Go to session");
+  assert.equal(items[0].label, "Open in Orca");
   items[0].run();
   assert.equal(runs[0][0], "session.focus");
   assert.deepEqual(runs[0][1], { session: "w1" });
 });
 
-test("ux:UX-board-menu-10 several sessions are a Go to session… submenu, one entry each", () => {
+test("ux:UX-board-menu-10 several sessions are a submenu, one entry each", () => {
   /** @type {any[]} */
   const runs = [];
   const ctx = {
     run: async (/** @type {any[]} */ ...args) => void runs.push(args),
   };
   const [menu] = /** @type {any[]} */ (
-    focusMenuItems(ctx, focusTargets(SESSIONS, "a"), "a")
+    focusMenuItems(ctx, ORCA, focusTargets(SESSIONS, "a"), "a")
   );
-  assert.equal(menu.label, "Go to session…");
+  assert.equal(menu.label, "Open in Orca…");
   assert.deepEqual(
     menu.submenu.map((/** @type {any} */ i) => i.label),
     ["Worker of run 1", "Worker of run 2", "Job orchestrator"],

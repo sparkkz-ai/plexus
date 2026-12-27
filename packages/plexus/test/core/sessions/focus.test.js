@@ -41,10 +41,16 @@ test(
   "behaviour:RS-35 the user focuses a session: the host gets its ref, with the session's folder as worktree when the ref has none",
   OPTS,
   async (t) => {
-    const h = await openSessionsHarness(t, { host: { focus: true } });
+    const h = await openSessionsHarness(t, { host: { focus: "workspace" } });
     const { session } = await worker(h);
     const out = await h.ok("session.focus", { session: session.id });
-    assert.deepEqual(out, { session: session.id, focused: "workspace" });
+    assert.deepEqual(out, {
+      session: session.id,
+      host: "Fake",
+      focused: "workspace",
+      hint: null,
+      command: null,
+    });
     const [call] = h.plugins.params("focus");
     assert.equal(call.ref.id, `h-${session.id}`);
     assert.equal(call.ref.worktree, session.cwd);
@@ -55,7 +61,7 @@ test(
   "behaviour:RS-36 the orchestrator may focus a session; a worker may not",
   OPTS,
   async (t) => {
-    const h = await openSessionsHarness(t, { host: { focus: true } });
+    const h = await openSessionsHarness(t, { host: { focus: "workspace" } });
     const { orch, session, token } = await worker(h);
     const out = await h.ok(
       "session.focus",
@@ -72,45 +78,48 @@ test(
 );
 
 test(
-  "behaviour:RS-37 a host without the focus capability makes session.focus unsupported and focus is not called",
+  "behaviour:RS-37 a host that cannot focus, or fails to, answers none and says where the session is",
   OPTS,
   async (t) => {
     const h = await openSessionsHarness(t);
     const { session } = await worker(h);
-    refused(
-      await h.call("session.focus", { session: session.id }),
-      "unsupported",
-    );
-    assert.equal(h.plugins.params("focus").length, 0);
+    const host = /** @type {any} */ (h.host);
+    host.focusFails = { ok: false, code: "unsupported", reason: "no focus" };
+    const where = `Open ${session.name} in Fake, in ${session.cwd}.`;
+    assert.deepEqual(await h.ok("session.focus", { session: session.id }), {
+      session: session.id,
+      host: "Fake",
+      focused: "none",
+      hint: where,
+      command: null,
+    });
+    host.focusFails = { ok: false, code: "unavailable", reason: "it is down" };
+    const out = await h.ok("session.focus", { session: session.id });
+    assert.equal(out.focused, "none");
+    assert.equal(out.hint, `${where} (it is down)`);
   },
 );
 
+test("behaviour:RS-38 an ended session is not_found", OPTS, async (t) => {
+  const h = await openSessionsHarness(t, { host: { focus: "workspace" } });
+  const { session } = await worker(h);
+  await h.ok("session.release", { session: session.id });
+  refused(await h.call("session.focus", { session: session.id }), "not_found");
+});
+
 test(
-  "behaviour:RS-38 an ended session is not_found; a host answer not_found stays not_found; other failures are unavailable",
+  "iter:HOST-OPEN-3 releasing a session of a host that cannot close sessions ends it in Plexus",
   OPTS,
   async (t) => {
-    const h = await openSessionsHarness(t, { host: { focus: true } });
+    const h = await openSessionsHarness(t);
     const { session } = await worker(h);
-    const host = /** @type {any} */ (h.host);
-    host.focusFails = { ok: false, code: "not_found", reason: "no workspace" };
-    refused(
-      await h.call("session.focus", { session: session.id }),
-      "not_found",
-    );
-    host.focusFails = {
+    h.host.releaseFails = {
       ok: false,
-      code: "unavailable",
-      reason: "Orca is down",
+      code: "unsupported",
+      reason: "no release",
     };
-    refused(
-      await h.call("session.focus", { session: session.id }),
-      "unavailable",
-    );
-    host.focusFails = null;
     await h.ok("session.release", { session: session.id });
-    refused(
-      await h.call("session.focus", { session: session.id }),
-      "not_found",
-    );
+    const { items } = await h.ok("session.list", { id: [session.id] });
+    assert.equal(items[0].state, "ended");
   },
 );

@@ -35,6 +35,7 @@ import {
   view,
   worktreePath,
 } from "./commands.js";
+import { hostName } from "./host-name.ts";
 import { holderOf } from "./leases/leases.js";
 import { leaseOf, toSession, viewState } from "./view.js";
 
@@ -477,8 +478,13 @@ function sessionRelease(deps) {
           `${row.host} release failed: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
-      // An unknown session is already gone from the host.
-      if (res?.ok !== true && res?.code !== "not_found") {
+      // Already gone from the host, or a host that cannot close sessions:
+      // the user closes it there.
+      if (
+        res?.ok !== true &&
+        res?.code !== "not_found" &&
+        res?.code !== "unsupported"
+      ) {
         throw pluginError(row.host, "release", res ?? {});
       }
       if (res?.ok === true) removed = choice.path;
@@ -498,8 +504,10 @@ function sessionRelease(deps) {
 }
 
 /**
- * `session.focus`: brings the session's view forward in its host (plugin
- * `host.md` 2.6). The user, or the orchestrator, may call it.
+ * `session.focus`: opens the session in its host, as near as the host can
+ * get. A host that cannot, or fails, still gives the user something to do:
+ * `focused` is `none` and `hint` says where the session is. The user, or the
+ * orchestrator, may call it.
  * @param {Deps} deps
  * @returns {Handler}
  */
@@ -516,48 +524,56 @@ function sessionFocus(deps) {
         );
       }
     }
+    if (row.state === "ended") {
+      throw new CommandError("not_found", `Session ${id} has ended.`);
+    }
     const stored = refOf(row);
     // A session placed in a folder has no worktree in its ref; its cwd is the folder.
     const ref =
       stored && !stored.worktree && row.cwd
         ? { ...stored, worktree: row.cwd }
         : stored;
-    if (row.state === "ended" || ref?.id === undefined) {
-      throw new CommandError(
-        "not_found",
-        `Session ${id} has no live view in ${row.host}.`,
-      );
-    }
-    const caps = await deps.plugins.call(row.host, "describe", {
+    /** @param {string} method @param {Record<string, unknown>} params */
+    const ask = async (method, params) => {
+      try {
+        return await deps.plugins.call(row.host, method, params);
+      } catch (err) {
+        return {
+          ok: false,
+          code: "unavailable",
+          reason: err instanceof Error ? err.message : String(err),
+        };
+      }
+    };
+    const described = await ask("describe", {
       protocol: 1,
       plexus_version: deps.plexusVersion ?? "0.0.0",
     });
-    if (caps?.ok !== true || caps.capabilities?.focus !== true) {
-      throw new CommandError(
-        "unsupported",
-        `${row.host} cannot focus sessions.`,
-      );
+    const host = hostName(row.host, described);
+    const res =
+      ref?.id === undefined
+        ? { ok: false, code: "not_found" }
+        : await ask("focus", { ref });
+    if (res.ok === true) {
+      return {
+        session: id,
+        host,
+        focused: res.focused,
+        hint: res.hint ?? null,
+        command: res.command ?? null,
+      };
     }
-    /** @type {Record<string, any>} */
-    let res;
-    try {
-      res = await deps.plugins.call(row.host, "focus", { ref });
-    } catch (err) {
-      throw new CommandError(
-        "unavailable",
-        `${row.host} focus failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
-    if (res?.ok !== true) {
-      if (res?.code === "not_found") {
-        throw new CommandError(
-          "not_found",
-          `${row.host} focus failed: ${res.reason ?? res.code}`,
-        );
-      }
-      throw pluginError(row.host, "focus", res ?? {});
-    }
-    return { session: id, focused: res.focused };
+    // No reason for a host that simply has no such operation.
+    const why =
+      res.reason && res.code !== "unsupported" ? ` (${res.reason})` : "";
+    const where = ref?.worktree ? `, in ${ref.worktree}` : "";
+    return {
+      session: id,
+      host,
+      focused: "none",
+      hint: `Open ${row.name} in ${host}${where}.${why}`,
+      command: null,
+    };
   };
 }
 

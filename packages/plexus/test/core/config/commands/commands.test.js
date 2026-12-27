@@ -156,7 +156,7 @@ async function open(t) {
         spawn: "cli",
         wake: "live",
         completion_push: true,
-        focus: true,
+        focus: "workspace",
         runtime_launch: "agent",
         runtimes: ["claude-code"],
       },
@@ -610,12 +610,13 @@ test(
     for (const who of /** @type {const} */ (["agent", "user"])) {
       assert.deepEqual(await h.ok("host.status", {}, who), {
         host: "host-orca",
+        name: "Orca",
         runtime: "runtime-claude-code",
         capabilities: {
           spawn: "cli",
           wake: "live",
           completion_push: true,
-          focus: true,
+          focus: "workspace",
           whoami_env: ["ORCA_AGENT_SESSION_ID", "ORCA_TERMINAL_HANDLE"],
         },
         state: "ready",

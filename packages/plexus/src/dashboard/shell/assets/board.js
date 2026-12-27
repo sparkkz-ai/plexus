@@ -8,7 +8,7 @@ import { announce } from "./announce.js";
 import { attentionControls, readQuestions } from "./attention.js";
 import { askOutcome, askWaiting } from "./board/ask.js";
 import { boardMenu, dropHint, dropReason, planDrop } from "./board/drops.js";
-import { focusButtons, focusMenuItems, hostCanFocus } from "./board/focus.js";
+import { focusButtons, focusMenuItems, readHost } from "./board/focus.js";
 import { labelEditor } from "./board/labels.js";
 import { closeMenu, showMenu } from "./board/menu.js";
 import {
@@ -140,13 +140,13 @@ export const boardView = {
     /** Live sessions, for Go to session. */
     /** @type {any[]} */
     let liveSessions = [];
-    /** Whether the selected host can focus a session. */
-    let canFocus = false;
+    /** The host that opens sessions. */
+    let host = { name: "the agent host", focus: "none" };
     /**
-     * The sessions of a job that Go to session can reach.
+     * The sessions of a job the user can open.
      * @param {string} job
      */
-    const focusFor = (job) => (canFocus ? focusTargets(liveSessions, job) : []);
+    const focusFor = (job) => focusTargets(liveSessions, job);
     /** The For your attention row: open, and the item keys of the last draw. */
     let attention = {
       open: false,
@@ -291,10 +291,10 @@ export const boardView = {
           .read("run.list", { status: ["running"], limit: 200 })
           .then((r) => r.result.items)
           .catch(() => []),
-        hostCanFocus(ctx.api),
+        readHost(ctx.api),
       ]);
       liveSessions = sessions;
-      canFocus = focus;
+      host = focus;
       health = integrationHealth(plugins, schedules);
       orchestrated = orchestratedJobs(sessions);
       modeByJob = liveModes(sessions, runModes(runs));
@@ -648,7 +648,7 @@ export const boardView = {
             run: () => chatAboutCard(cardId, model?.title),
           },
         ],
-        focusMenuItems(ctx, focusFor(slug(cardId)), slug(cardId)),
+        focusMenuItems(ctx, host, focusFor(slug(cardId)), slug(cardId)),
         extra.map((node) => ({ node })),
       ];
       showMenu({
@@ -1130,7 +1130,7 @@ export const boardView = {
             { class: "px-group-count" },
             `${g.cards} ${g.cards === 1 ? "card" : "cards"}`,
           ),
-          ...focusButtons(ctx, focusFor(id), id),
+          ...focusButtons(ctx, host, focusFor(id), id),
           needsYou
             ? h(
                 "span",

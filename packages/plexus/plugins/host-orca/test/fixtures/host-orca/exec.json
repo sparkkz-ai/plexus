@@ -296,6 +296,12 @@
       "exit": 0,
       "stderr": "",
       "stdout": "{\n  \"id\": \"5f0c2e61-0d1b-4a8e-9b4f-1c2d3e4f5a6b\",\n  \"ok\": true,\n  \"result\": {\n    \"workers\": [],\n    \"page\": {\n      \"nextCursor\": null\n    }\n  }\n}\n"
+    },
+    {
+      "argv": ["orca", "window", "focus", "main", "--json"],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\"id\": \"w1\", \"ok\": true, \"result\": {\"focused\": true}}"
     }
   ]
 }

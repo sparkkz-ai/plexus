@@ -5,6 +5,7 @@
 
 import { ApiError } from "./api.js";
 import { openBackup } from "./backup.js";
+import { openButton } from "./board/focus.js";
 import { openDismiss } from "./dismiss.js";
 import { h } from "./dom.js";
 import { mailboxControls } from "./mailbox.js";
@@ -309,7 +310,7 @@ export const attentionView = {
                   ? h(
                       "p",
                       { class: "px-muted" },
-                      "Allow is only possible in Orca. Deny can be sent from here.",
+                      "Allow it in the session itself. Deny can be sent from here.",
                     )
                   : null,
                 h(
@@ -327,6 +328,9 @@ export const attentionView = {
                     },
                     "Reply",
                   ),
+                  about
+                    ? openButton(ctx, about.session, worker, "Open session")
+                    : null,
                   about
                     ? h(
                         "button",

@@ -34,7 +34,7 @@ export const BRIEF = "# Brief\n\n## Goal\n\nUpdate the lockfile.\n";
  * @property {boolean} completion_push
  * @property {{ ok: false, code: string, reason: string } | null} releaseFails
  *   The answer to every `release`, when set.
- * @property {boolean} [focus] The fake host has the `focus` capability.
+ * @property {string} [focus] The fake host's `focus` capability.
  * @property {{ ok: false, code: string, reason: string } | null} [focusFails]
  *   The answer to every `focus`, when set.
  * @property {{ id: string, liveness: string }[] | null} listed What `list`

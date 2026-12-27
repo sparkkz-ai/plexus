@@ -1,7 +1,8 @@
 // A host plugin built with plexus-plugin-sdk for the H tests. Every host
 // command goes through ctx.exec, so in replay mode it comes from exec.json.
 // `broken` names the one H test the plugin should fail; "late" fails none and
-// runs one more command after the launch.
+// runs one more command after the launch; "minimal" has only the two
+// operations a host must have, spawn and list.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -30,14 +31,15 @@ function json(text) {
 
 /** @param {string} [broken] */
 export function runHost(broken) {
-  serve({
+  /** @type {any} */
+  const impl = {
     describe: {
       id: "host-kit",
       interface: "host",
       version: "0.1.0",
       capabilities: {
         spawn: "cli",
-        wake: "live",
+        wake: broken === "minimal" ? "none" : "live",
         completion_push: false,
         runtime_launch: "agent",
         runtimes: ["kit"],
@@ -169,6 +171,16 @@ export function runHost(broken) {
       }
       return { ok: true };
     },
+    /** @param {any} p */
+    async focus(p) {
+      return (
+        check("focusParams", p) ?? {
+          ok: true,
+          focused: broken === "h12" ? "session" : "none",
+          hint: "Open it from the kit host's list.",
+        }
+      );
+    },
     /** @param {any} _p @param {any} ctx */
     async list(_p, ctx) {
       const res = await ctx.exec(["kithost", "list"]);
@@ -197,5 +209,9 @@ export function runHost(broken) {
       const s = json(res.stdout);
       return { ref: { host: "kit", id: s.id, name: s.name } };
     },
-  });
+  };
+  if (broken === "minimal") {
+    for (const m of ["send", "release", "focus", "whoami"]) delete impl[m];
+  }
+  serve(impl);
 }

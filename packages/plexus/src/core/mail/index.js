@@ -393,7 +393,7 @@ function openQuestion(db, input) {
 
 /** The deny body (mailbox.md "Questions to the user"). */
 const DENIED =
-  "The user denied the permission prompt. Relay it with orca orchestration deny.";
+  "The user denied the permission prompt. Relay it to the worker through the host.";
 
 /**
  * @param {MailDeps} deps

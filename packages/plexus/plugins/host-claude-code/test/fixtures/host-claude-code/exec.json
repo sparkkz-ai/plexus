@@ -113,6 +113,12 @@
       "exit": 0,
       "stdout": "",
       "stderr": ""
+    },
+    {
+      "argv": ["claude", "agents", "--all", "--json"],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
     }
   ]
 }

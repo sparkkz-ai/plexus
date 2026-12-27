@@ -190,7 +190,7 @@ test(
     });
     assert.equal(
       answer.body,
-      "The user denied the permission prompt. Relay it with orca orchestration deny. Note: Not that one.",
+      "The user denied the permission prompt. Relay it to the worker through the host. Note: Not that one.",
     );
     assert.deepEqual(await h.needs("permission"), []);
   },

@@ -603,6 +603,7 @@ export function createPlugin({
   return {
     describe: {
       id: "host-claude-code",
+      name: "Claude Code",
       interface: "host",
       protocol: 1,
       version: "0.1.0",
@@ -765,6 +766,35 @@ export function createPlugin({
         );
       }
       return { ok: true };
+    },
+
+    /**
+     * Claude Code has no window of its own to bring forward, so the answer
+     * is the command that opens the session in a terminal. A session the
+     * user opened is already in one.
+     * @param {any} params @param {Ctx} ctx
+     */
+    async focus(params, ctx) {
+      if (!isObject(params) || !isObject(params.ref) || !isText(params.ref.id))
+        return invalid("ref must be a session ref", "/ref");
+      const { ref } = params;
+      const seen = await survey(ctx);
+      if (!("sessions" in seen)) return seen;
+      const session = seen.sessions.find((s) => s.ids.has(ref.id));
+      if (!session || session.liveness === "exited")
+        return failure("not_found", `no live Claude Code session ${ref.id}`);
+      if (!session.jobId)
+        return {
+          ok: true,
+          focused: "none",
+          hint: "It is in the terminal you opened it in.",
+        };
+      return {
+        ok: true,
+        focused: "none",
+        hint: "Run this in a terminal to open the session.",
+        command: `${bin} attach ${session.jobId}`,
+      };
     },
 
     /**

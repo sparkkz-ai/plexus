@@ -6065,7 +6065,7 @@
    "positional": [
     "session"
    ],
-   "summary": "Bring a session's chat or workspace forward in the host.",
+   "summary": "Open a session in its host, as near to it as the host can get.",
    "effect": "local",
    "transport": [
     "cli",
@@ -6094,44 +6094,70 @@
      "focused": {
       "enum": [
        "session",
-       "workspace"
+       "workspace",
+       "host",
+       "none"
       ]
+     },
+     "host": {
+      "type": "string",
+      "description": "The host's name, e.g. Orca."
+     },
+     "hint": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the user does to get the rest of the way."
+     },
+     "command": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A command that opens the session, to copy."
      }
     },
     "required": [
      "session",
-     "focused"
+     "focused",
+     "host",
+     "hint",
+     "command"
     ]
    },
    "errors": [
     {
      "code": "not_found",
-     "when": "The session does not exist, has ended, or the host has no such session or workspace"
+     "when": "The session does not exist or has ended"
     },
     {
      "code": "forbidden",
      "when": "The caller is an agent that does not hold the orchestrator lease"
-    },
-    {
-     "code": "unsupported",
-     "when": "The host plugin has no focus operation or its focus capability is not true"
-    },
-    {
-     "code": "unavailable",
-     "when": "The host plugin is not enabled, not running or failed"
     }
    ],
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "Calls the host plugin's focus (plugin host.md 2.6) for the session's host_ref. focused is session when the host selected the session's own chat or terminal, workspace when it could only bring forward the folder or worktree the session runs in (host-orca always returns workspace). Changes nothing in Plexus and writes no event.",
+   "notes": "Calls the host plugin's focus for the session's host_ref. focused says what came forward: the session's own chat or terminal, the folder or worktree it runs in, the host's window, or none. A host that cannot do it, is not running or fails gives none, with a hint and, where the host has one, a command. Changes nothing in Plexus and writes no event.",
    "example": {
     "input": {
      "session": "6W4Y1A9C"
     },
     "output": {
      "session": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C",
-     "focused": "workspace"
+     "focused": "workspace",
+     "host": "Orca",
+     "hint": "Open the chat tab \"node22-1\".",
+     "command": null
     }
    },
    "callers": [
@@ -8991,8 +9017,13 @@
         "type": "boolean"
        },
        "focus": {
-        "type": "boolean",
-        "description": "The host plugin can bring a session's view forward (session.focus)."
+        "enum": [
+         "session",
+         "workspace",
+         "host",
+         "none"
+        ],
+        "description": "The nearest session.focus can usually get to a session."
        },
        "whoami_env": {
         "type": "array",
@@ -9006,18 +9037,31 @@
        "spawn",
        "wake",
        "completion_push",
-       "whoami_env"
+       "whoami_env",
+       "focus"
       ]
      },
      "state": {
       "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The host's name, e.g. Orca."
      }
     },
     "required": [
      "host",
      "runtime",
      "capabilities",
-     "state"
+     "state",
+     "name"
     ]
    },
    "errors": [],
@@ -9033,12 +9077,13 @@
       "spawn": "cli",
       "wake": "live",
       "completion_push": true,
-      "focus": true,
+      "focus": "workspace",
       "whoami_env": [
        "ORCA_TERMINAL"
       ]
      },
-     "state": "ready"
+     "state": "ready",
+     "name": "Orca"
     }
    },
    "callers": [
