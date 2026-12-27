@@ -1,6 +1,6 @@
 // The `Session` view of a `sessions` row (registry `$defs/Session`).
 
-import { isoWithOffset } from "../render/time.js";
+import { isoWithOffset } from "../time/index.js";
 
 /** `delivery.overdue_after` default (data config.md section 3). */
 export const OVERDUE_AFTER_MS = 15 * 60 * 1000;

@@ -1,12 +1,12 @@
 // `ref.parse` and `ref.get`: refs through the integration plugins and the
 // `ref_cache` table (api `commands/jobs.md`, plugin `integration.md`).
 
-import { isoWithOffset } from "../render/time.js";
-import { logOf, refKey, timezoneOf } from "./read.js";
+import { logOf, refKey, timezoneOf } from "../records/jobs.js";
+import { isoWithOffset } from "../time/index.js";
 
 /**
- * @typedef {import("./read.js").JobsDeps} JobsDeps
- * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
+ * @typedef {import("../server/handlers.js").Handler} Handler
  * @typedef {{ system: string, kind: string, id: string, role: string }} Ref
  */
 

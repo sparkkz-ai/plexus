@@ -3,13 +3,15 @@ import test from "node:test";
 import { isValidUlid } from "../../../src/core/ids/index.js";
 import {
   CommandError,
-  createHandlers,
   exitCode,
-  IMPLEMENTED,
   INTERNAL_MESSAGE,
   NOT_IMPLEMENTED,
-  NOT_IMPLEMENTED_CODE,
 } from "../../../src/core/registry/index.js";
+import {
+  createHandlers,
+  IMPLEMENTED,
+  NOT_IMPLEMENTED_CODE,
+} from "../../../src/core/server/handlers.js";
 import { PluginCommandError } from "../../../src/core/supervisor/commands.js";
 import { setup as setupPackages } from "../packages/helpers.js";
 import {

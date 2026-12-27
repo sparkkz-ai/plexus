@@ -2,6 +2,7 @@ import { createCardRenderer, createSessionsRenderer } from "./cards.js";
 import { createJournalRenderer } from "./journal.js";
 import { createSnapshotRenderer } from "./snapshot.js";
 
+export { isoWithOffset } from "../time/index.js";
 export {
   createCardRenderer,
   createSessionsRenderer,
@@ -22,7 +23,6 @@ export {
   createJournalRenderer,
   JOURNAL_DEDUP_WINDOW,
   journalEntry,
-  localDayTime,
 } from "./journal.js";
 export { createRenderRunner } from "./runner.js";
 export {
@@ -31,7 +31,6 @@ export {
   snapshotPath,
   snapshotText,
 } from "./snapshot.js";
-export { isoWithOffset } from "./time.js";
 
 /**
  * @typedef {object} CoreRendererOptions

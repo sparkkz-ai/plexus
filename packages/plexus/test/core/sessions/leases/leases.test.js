@@ -13,8 +13,8 @@ import {
   sha256Hex,
 } from "../../../../src/core/auth/tokens.js";
 import { loadLayer, resolveLayers } from "../../../../src/core/layers/index.js";
+import { canReadBox } from "../../../../src/core/records/leases.js";
 import { NOT_IMPLEMENTED } from "../../../../src/core/registry/stubs.js";
-import { canReadBox } from "../../../../src/core/sessions/leases/index.js";
 import { OPTS, openSessionsHarness } from "../harness.js";
 
 const CORE = fileURLToPath(new URL("../../../../content/", import.meta.url));

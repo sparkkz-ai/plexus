@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  createHandlers,
-  NOT_IMPLEMENTED,
-} from "../../../../src/core/registry/index.js";
+import { NOT_IMPLEMENTED } from "../../../../src/core/registry/index.js";
+import { createHandlers } from "../../../../src/core/server/handlers.js";
 import {
   fakePackages,
   fakeSupervisor,

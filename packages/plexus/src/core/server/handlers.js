@@ -23,16 +23,14 @@ import {
   createProposalCommands,
   PROPOSAL_COMMANDS,
 } from "../proposals/index.js";
+import { CommandError } from "../registry/errors.js";
+import { NOT_IMPLEMENTED } from "../registry/stubs.js";
 import { createRunHandlers, RUN_COMMANDS } from "../runs/index.js";
 import {
   createScheduleCommands,
   SCHEDULE_COMMANDS,
 } from "../scheduler/runner.js";
 import { createSecretCommands, SECRET_COMMANDS } from "../secrets/index.js";
-import {
-  createServerCommands,
-  SERVER_COMMANDS,
-} from "../server/commands/index.js";
 import { createSessionCommands, SESSION_COMMANDS } from "../sessions/index.js";
 import {
   createLeaseCommands,
@@ -46,15 +44,14 @@ import {
 } from "../storage/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { createSchemaReader } from "../supervisor/config-schema.js";
-import { CommandError } from "./errors.js";
-import { NOT_IMPLEMENTED } from "./stubs.js";
+import { createServerCommands, SERVER_COMMANDS } from "./commands/index.js";
 
 /**
- * @typedef {import("./load.js").CommandEntry} CommandEntry
- * @typedef {import("./load.js").LoadedRegistry} LoadedRegistry
- * @typedef {import("./credentials.js").Caller} Caller
- * @typedef {import("../store/write.js").WriteCommand} WriteCommand
- * @typedef {import("../store/write.js").WriteReply} WriteReply
+ * @typedef {import("../registry/load.js").CommandEntry} CommandEntry
+ * @typedef {import("../registry/load.js").LoadedRegistry} LoadedRegistry
+ * @typedef {import("../registry/credentials.js").Caller} Caller
+ * @typedef {import("../write/index.js").WriteCommand} WriteCommand
+ * @typedef {import("../write/index.js").WriteReply} WriteReply
  *
  * @typedef {Omit<WriteCommand, "command" | "actor"> & { actor?: string }} WriteSpec
  *   A write command without the parts `invoke` fills in: `command` is the
@@ -67,7 +64,7 @@ import { NOT_IMPLEMENTED } from "./stubs.js";
  *   credential names none (the agent file token).
  * @property {(spec: WriteSpec) => Promise<unknown>} write Runs steps 6 and 7
  *   through the write path and resolves with the command's `result`.
- * @property {import("./paging.js").Page | null} page The page asked for, for
+ * @property {import("../registry/paging.js").Page | null} page The page asked for, for
  *   a paginated command; null otherwise.
  *
  * @typedef {(args: any, ctx: HandlerContext) => unknown | Promise<unknown>} Handler
@@ -115,7 +112,7 @@ export const IMPLEMENTED = Object.freeze([
  * The code a stub answers with. API README 1.3 has no code for a command that
  * is not built yet; the coordinator chose `internal` (every stub is gone by
  * v1). The caller gets the generic message; the name goes to the log.
- * @type {import("./errors.js").ErrorCode}
+ * @type {import("../registry/errors.js").ErrorCode}
  */
 export const NOT_IMPLEMENTED_CODE = "internal";
 
@@ -161,7 +158,7 @@ export function registryList(loaded, version) {
  * @param {Record<string, (args: any) => unknown>} options.packages The
  *   `package.*` table `createPackageCommands` returns; the caller builds it
  *   with the server's folders and hooks.
- * @param {import("./relay.js").EventRelay} [options.relay] The relay the
+ * @param {import("../registry/relay.js").EventRelay} [options.relay] The relay the
  *   supervisor and package commands emit through. With it, the events a
  *   `plugin.*` or `package.*` write command emits are appended in the
  *   command's transaction.
@@ -194,7 +191,7 @@ export function registryList(loaded, version) {
  *   it they answer like stubs.
  * @param {import("../sessions/commands.js").SessionsDeps} [options.sessions]
  *   What the session commands use. Without it they answer like stubs.
- * @param {import("../server/commands/index.js").ServerCommandsDeps} [options.server]
+ * @param {import("./commands/index.js").ServerCommandsDeps} [options.server]
  *   The shutdown, state and folders the server commands use. Without it
  *   they answer like stubs.
  * @param {import("../config/commands/index.js").ConfigCommandsDeps} [options.config]

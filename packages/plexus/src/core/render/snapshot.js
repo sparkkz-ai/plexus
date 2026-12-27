@@ -3,7 +3,7 @@ import {
   prepareDocument,
   serialiseFrontMatter,
 } from "../store/documents/index.js";
-import { isoWithOffset, zoneGetter } from "./time.js";
+import { isoWithOffset, zoneGetter } from "../time/index.js";
 
 const KIND = "Action snapshot";
 

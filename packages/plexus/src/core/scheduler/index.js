@@ -5,6 +5,7 @@
  * which entries are due and which firings are skipped outside working hours.
  */
 
+import { parseDuration } from "../time/index.js";
 import { nextCronMatch, parseCron } from "./cron.js";
 import { isInWorkingHours, nextPeriodStart, resolveTimeZone } from "./zone.js";
 
@@ -26,7 +27,6 @@ export const MIN_INTERVAL = "1m";
 export const DEFAULT_TIMEOUT = "10m";
 export const DEFAULT_POLL_INTERVAL = "15m";
 
-const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 const MIN_INTERVAL_MS = 60_000;
 const SLUG = "[a-z0-9][a-z0-9-]*";
 const ENTRY_ID = new RegExp(
@@ -58,18 +58,6 @@ const ENTRY_ID = new RegExp(
  *
  * @typedef {{ key: string, message: string }} Problem
  */
-
-/**
- * Parses a duration (`<n>s`, `<n>m`, `<n>h`, `<n>d`) to milliseconds.
- *
- * @param {string} text
- * @returns {number}
- */
-export function parseDuration(text) {
-  const m = /^([1-9][0-9]*)(s|m|h|d)$/.exec(String(text));
-  if (!m) throw new RangeError(`not a duration: ${JSON.stringify(text)}`);
-  return Number(m[1]) * UNIT_MS[/** @type {keyof UNIT_MS} */ (m[2])];
-}
 
 /** Core entries and their default timing (config.md section 4). */
 export const CORE_ENTRIES = Object.freeze(

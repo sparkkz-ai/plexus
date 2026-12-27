@@ -8,11 +8,9 @@ import http from "node:http";
 import { test } from "node:test";
 import { createAuth, readAgentToken } from "../../../src/core/auth/index.js";
 import { sha256Hex } from "../../../src/core/auth/tokens.js";
-import {
-  createHandlers,
-  createInvoke,
-} from "../../../src/core/registry/index.js";
+import { createInvoke } from "../../../src/core/registry/index.js";
 import { USER_TOKEN } from "../../../src/core/secrets/index.js";
+import { createHandlers } from "../../../src/core/server/handlers.js";
 import { createHttpHandler } from "../../../src/front/http/index.js";
 import { createIdGenerator, startTestServer } from "../../helpers/index.js";
 import { fakePackages, fakeSupervisor, LOADED } from "../registry/harness.js";

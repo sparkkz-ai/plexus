@@ -27,7 +27,7 @@ import {
   USER_TOKEN,
 } from "../../../../core/secrets/index.js";
 import { atomicWrite } from "../../../../core/store/documents/index.js";
-import { GITIGNORE_LINES } from "../../../../core/store/write.js";
+import { GITIGNORE_LINES } from "../../../../core/write/index.js";
 import { configDir, dataDir } from "../../folders.js";
 import { findServer } from "../../server.js";
 

@@ -8,14 +8,14 @@ import { createRefCommands } from "./refs.js";
 import { createReminderCommands } from "./reminders.js";
 import { createTypeCommands } from "./types.js";
 
+export { coreJobTypes, findJob, loadJob, loadJobs } from "../records/jobs.js";
 export { runArchive } from "./archive.js";
 export { createProjectCommands } from "./project.js";
 export { byRank, placeAt } from "./rank.js";
-export { coreJobTypes, findJob, loadJob, loadJobs } from "./read.js";
 
 /**
- * @typedef {import("./read.js").JobsDeps} JobsDeps
- * @typedef {import("./read.js").JobType} JobType
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
+ * @typedef {import("../records/jobs.js").JobType} JobType
  */
 
 /** The commands `createJobHandlers` answers. */
@@ -46,7 +46,7 @@ export const PROJECT_COMMANDS = Object.freeze(["project.refresh"]);
 /**
  * Handlers for the board, job, ref, reminder and job type commands.
  * @param {JobsDeps} deps
- * @returns {Record<string, import("../registry/handlers.js").Handler>}
+ * @returns {Record<string, import("../server/handlers.js").Handler>}
  */
 export function createJobHandlers(deps) {
   return {

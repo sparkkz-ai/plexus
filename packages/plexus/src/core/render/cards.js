@@ -6,6 +6,7 @@ import {
   prepareDocument,
   setSection,
 } from "../store/documents/index.js";
+import { dayTime, localDayTime, zoneGetter } from "../time/index.js";
 import {
   compactEntries,
   historyWithEntries,
@@ -13,8 +14,6 @@ import {
   newEntries,
   sectionEntries,
 } from "./compaction.js";
-import { localDayTime } from "./journal.js";
-import { dayTime, zoneGetter } from "./time.js";
 
 const CARD_KIND = "Job card";
 const CHARTER_KIND = "Charter";

@@ -3,11 +3,11 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { settingsOf, timezoneOf } from "../jobs/read.js";
-import { isoWithOffset } from "../render/time.js";
+import { settingsOf, timezoneOf } from "../records/jobs.js";
+import { isoWithOffset } from "../time/index.js";
 
 /**
- * @typedef {import("../jobs/read.js").JobsDeps} JobsDeps
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
  * @typedef {{ git: number, attachments: number, database: number, logs: number, other: number }} Areas
  * @typedef {{ at: string, bytes: Areas, total: number }} SizeReport
  */

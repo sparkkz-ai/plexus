@@ -7,8 +7,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { worktreePath } from "../../../src/core/hosts/worktree-path.js";
 import { autoRuleFor, globMatch } from "../../../src/core/outbox/auto-when.js";
-import { worktreePath } from "../../../src/core/sessions/commands.js";
 import { createTempFolders } from "../../helpers/index.js";
 import { OPTS, openOutboxHarness } from "./harness.js";
 

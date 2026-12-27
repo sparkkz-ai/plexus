@@ -2,9 +2,9 @@
 // effective mode, who may decide, the approval record, and the notice to
 // the drafter box.
 
-import { senderBox } from "../mail/questions.js";
+import { holderOf } from "../records/leases.js";
+import { senderBox } from "../records/questions.js";
 import { CommandError } from "../registry/errors.js";
-import { holderOf } from "../sessions/leases/index.js";
 
 /**
  * @typedef {import("./view.js").ActionRow} ActionRow

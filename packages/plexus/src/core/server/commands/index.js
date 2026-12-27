@@ -66,7 +66,7 @@ function eventView(row) {
 
 /**
  * @param {ServerCommandsDeps} deps
- * @returns {Record<string, import("../../registry/handlers.js").Handler>}
+ * @returns {Record<string, import("../handlers.js").Handler>}
  */
 export function createServerCommands(deps) {
   const platform = deps.platform ?? process.platform;
@@ -102,7 +102,7 @@ export function createServerCommands(deps) {
 
     /**
      * @param {{ after_rev?: number, job?: string, run?: string, session?: string, type?: string }} args
-     * @param {import("../../registry/handlers.js").HandlerContext} ctx
+     * @param {import("../handlers.js").HandlerContext} ctx
      */
     "event.list"(args, ctx) {
       const limit = ctx.page?.limit ?? DEFAULT_LIMIT;

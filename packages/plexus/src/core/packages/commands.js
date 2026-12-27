@@ -8,9 +8,9 @@ import path from "node:path";
 import YAML from "yaml";
 import { jcsSha256 } from "../jcs/index.js";
 import { readDecl } from "../oauth/index.js";
-import { isoWithOffset } from "../render/time.js";
 import { atomicWrite } from "../store/documents/store.js";
 import { PluginCommandError } from "../supervisor/commands.js";
+import { isoWithOffset } from "../time/index.js";
 import {
   runProcess as defaultRunProcess,
   fetchPackage,

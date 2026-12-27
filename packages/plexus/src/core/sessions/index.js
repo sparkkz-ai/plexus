@@ -8,9 +8,14 @@ import {
 } from "./commands.js";
 import { createLifecycleCommands, LIFECYCLE_COMMANDS } from "./lifecycle.js";
 
+export {
+  leaseOf,
+  OVERDUE_AFTER_MS,
+  sessionView,
+  toSession,
+} from "../records/sessions.js";
 export { expireStarting } from "./commands.js";
 export { createSessionReconciler, createWorktreeSweep } from "./lifecycle.js";
-export { leaseOf, OVERDUE_AFTER_MS, sessionView, toSession } from "./view.js";
 
 /** The commands `createSessionCommands` answers. */
 export const SESSION_COMMANDS = Object.freeze([
@@ -20,7 +25,7 @@ export const SESSION_COMMANDS = Object.freeze([
 
 /**
  * @param {import("./commands.js").SessionsDeps} deps
- * @returns {Record<string, import("../registry/handlers.js").Handler>}
+ * @returns {Record<string, import("../server/handlers.js").Handler>}
  */
 export function createSessionCommands(deps) {
   return { ...createStartCommands(deps), ...createLifecycleCommands(deps) };

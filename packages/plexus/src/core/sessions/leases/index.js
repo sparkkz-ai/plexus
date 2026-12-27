@@ -1,6 +1,5 @@
 // Role leases and takeover (SE-2): the lease rows and the lease commands.
 
-export { createLeaseCommands, LEASE_COMMANDS } from "./commands.js";
 export {
   canReadBox,
   holderOf,
@@ -8,4 +7,5 @@ export {
   leaseRow,
   liveHolder,
   takeLease,
-} from "./leases.js";
+} from "../../records/leases.js";
+export { createLeaseCommands, LEASE_COMMANDS } from "./commands.js";

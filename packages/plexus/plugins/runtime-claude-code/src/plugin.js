@@ -797,22 +797,21 @@ export function createPlugin(deps = {}) {
       // The fixture placeholder {plugin_dir} is the native folder, so the
       // marketplace path joins it with "/", which Claude Code accepts on
       // every platform.
-      if (fresh) {
-        const failed =
-          (await claude(
-            ["marketplace", "add", `${pluginDir}/marketplace`],
-            /already/i,
-          )) ?? (await claude(["install", PLUGIN_REF]));
-        if (failed) {
-          // Without the folder the next call takes the first-call path again.
-          removeDir(market);
-          return failed;
-        }
-      } else {
-        const failed =
-          (await claude(["marketplace", "update", MARKETPLACE])) ??
-          (await claude(["update", PLUGIN_REF]));
-        if (failed) return failed;
+      // Added every time: another install may have pointed the name elsewhere,
+      // and Claude Code would then keep updating from there.
+      const failed =
+        (await claude(
+          ["marketplace", "add", `${pluginDir}/marketplace`],
+          /already/i,
+        )) ??
+        (fresh
+          ? await claude(["install", PLUGIN_REF])
+          : ((await claude(["marketplace", "update", MARKETPLACE])) ??
+            (await claude(["update", PLUGIN_REF]))));
+      if (failed) {
+        // Without the folder the next call takes the first-call path again.
+        if (fresh) removeDir(market);
+        return failed;
       }
       return {
         ok: true,

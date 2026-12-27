@@ -2,14 +2,14 @@
 // `commands/jobs.md`; data `state.md`, table `reminders`).
 
 import { resolveShortId } from "../ids/index.js";
+import { findJob, timezoneOf } from "../records/jobs.js";
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
-import { isoWithOffset } from "../render/time.js";
-import { findJob, timezoneOf } from "./read.js";
+import { isoWithOffset } from "../time/index.js";
 
 /**
- * @typedef {import("./read.js").JobsDeps} JobsDeps
- * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
+ * @typedef {import("../server/handlers.js").Handler} Handler
  *
  * @typedef {object} ReminderRow
  * @property {string} id

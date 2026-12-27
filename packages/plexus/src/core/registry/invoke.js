@@ -12,8 +12,8 @@ import { checkRestrictions } from "./restrictions.js";
  * @typedef {import("./credentials.js").Caller} Caller
  * @typedef {import("./credentials.js").Client} Client
  * @typedef {import("./credentials.js").CredentialSource} CredentialSource
- * @typedef {import("./handlers.js").Handler} Handler
- * @typedef {import("./handlers.js").HandlerContext} HandlerContext
+ * @typedef {import("../server/handlers.js").Handler} Handler
+ * @typedef {import("../server/handlers.js").HandlerContext} HandlerContext
  * @typedef {import("./errors.js").ErrorCode} ErrorCode
  * @typedef {import("./errors.js").Failure} Failure
  *
@@ -68,7 +68,7 @@ function errorText(err) {
  * @param {CredentialSource} options.credentials
  * @param {Record<string, Handler>} options.handlers
  * @param {{ storeRev: () => number }} options.state
- * @param {{ run: (cmd: import("../store/write.js").WriteCommand) => Promise<import("../store/write.js").WriteReply> }} [options.writePath]
+ * @param {{ run: (cmd: import("../write/index.js").WriteCommand) => Promise<import("../write/index.js").WriteReply> }} [options.writePath]
  *   Needed by handlers that write.
  * @param {() => string} options.ids ULID generator for request ids.
  * @param {(message: string, error: unknown) => void} [options.log]

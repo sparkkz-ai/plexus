@@ -11,13 +11,6 @@ export {
   INTERNAL_MESSAGE,
   isErrorCode,
 } from "./errors.js";
-export {
-  createHandlers,
-  IMPLEMENTED,
-  NOT_IMPLEMENTED_CODE,
-  notImplemented,
-  registryList,
-} from "./handlers.js";
 export { mayRetry } from "./idempotency.js";
 export { actorOf, createInvoke } from "./invoke.js";
 export { callersOf, loadRegistry, REGISTRY } from "./load.js";

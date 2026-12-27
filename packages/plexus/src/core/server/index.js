@@ -10,6 +10,17 @@ import os from "node:os";
 import path from "node:path";
 import { createHttpHandler } from "../../front/http/index.js";
 import { createEventStream, trackCommits } from "../../front/http/sse/index.js";
+import {
+  activePackages,
+  firstPartyPackages,
+  inboxJobs,
+  installedPackages,
+  loadLayers,
+  loadResolver,
+  persistPluginState,
+  readPlexus,
+  sourceIds,
+} from "../assembler/assembly.js";
 import { createAuth } from "../auth/index.js";
 import { directActions, loadSettings } from "../config/index.js";
 import { appendEvents } from "../events/index.js";
@@ -17,8 +28,16 @@ import { createGitLayer } from "../git/index.js";
 import { createUlidGenerator } from "../ids/index.js";
 import { createIntake, openJobs, scheduleOf } from "../intake/index.js";
 import { createJobHandlers } from "../jobs/index.js";
-import { policyProjectOf } from "../jobs/read.js";
 import { recordOverrides } from "../layers/index.js";
+import {
+  acquireLock,
+  isAlive as defaultIsAlive,
+  probeHealth as defaultProbeHealth,
+  lockPath,
+  removeFile,
+  serverJsonPath,
+  writeServerJson,
+} from "../lock/index.js";
 import { createDelivery } from "../mail/delivery.js";
 import { migrate as runMigrations } from "../migrations/index.js";
 import { createOAuth } from "../oauth/index.js";
@@ -29,9 +48,9 @@ import {
   readExtFile,
 } from "../packages/index.js";
 import { createPermissions, directable } from "../permissions/index.js";
+import { policyProjectOf } from "../records/jobs.js";
 import {
   createEventRelay,
-  createHandlers,
   createInvoke,
   loadRegistry,
 } from "../registry/index.js";
@@ -60,28 +79,9 @@ import {
   openStateDb,
   stateDbPath,
 } from "../store/state/index.js";
-import { createWritePath } from "../store/write.js";
 import { createSupervisor, osCacheDir } from "../supervisor/index.js";
-import {
-  activePackages,
-  firstPartyPackages,
-  inboxJobs,
-  installedPackages,
-  loadLayers,
-  loadResolver,
-  persistPluginState,
-  readPlexus,
-  sourceIds,
-} from "./assembly.js";
-import {
-  acquireLock,
-  isAlive as defaultIsAlive,
-  probeHealth as defaultProbeHealth,
-  lockPath,
-  removeFile,
-  serverJsonPath,
-  writeServerJson,
-} from "./lock.js";
+import { createWritePath } from "../write/index.js";
+import { createHandlers } from "./handlers.js";
 import {
   enabledRule,
   pluginDefs,
@@ -94,7 +94,7 @@ export {
   HEALTH_TIMEOUT_MS,
   lockPath,
   serverJsonPath,
-} from "./lock.js";
+} from "../lock/index.js";
 
 /** The `plugin_state` key holding a plugin's sign-in details. */
 const OAUTH_KEY = "core.oauth";
@@ -189,7 +189,7 @@ export const SHUTDOWN_LIMITS = Object.freeze({
  *   Replaces the real credential source (tests).
  * @property {import("../secrets/store.js").SecretStore} [secrets] The secret
  *   store holding the user token; the OS store of the platform by default.
- * @property {Record<string, import("../registry/handlers.js").Handler>} [handlers]
+ * @property {Record<string, import("./handlers.js").Handler>} [handlers]
  *   Handlers that replace the registry's.
  * @property {Record<string, string>} [gitEnv] Added to git's environment.
  * @property {import("../git/index.js").ExecGit} [execGit]

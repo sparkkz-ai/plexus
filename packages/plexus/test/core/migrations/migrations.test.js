@@ -18,7 +18,7 @@ import {
   openStateDb,
   STATE_TABLES,
 } from "../../../src/core/store/state/index.js";
-import { GITIGNORE_LINES } from "../../../src/core/store/write.js";
+import { GITIGNORE_LINES } from "../../../src/core/write/index.js";
 import {
   commitFile,
   createClock,

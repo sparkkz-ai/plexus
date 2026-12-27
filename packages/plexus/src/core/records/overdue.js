@@ -2,7 +2,7 @@
 // in a session or role box older than `delivery.overdue_after`, except in the
 // box of an ended session. Computed on read, never stored.
 
-import { parseDuration } from "../scheduler/index.js";
+import { parseDuration } from "../time/index.js";
 
 /** @typedef {import("node:sqlite").DatabaseSync} Db */
 

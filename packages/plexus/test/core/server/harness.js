@@ -113,6 +113,14 @@ export async function openServerHarness(t) {
     if (!/^GIT_|^PLEXUS_/i.test(key)) readEnv[key] = value;
   }
   Object.assign(readEnv, gitEnv, { GIT_TERMINAL_PROMPT: "0" });
+  // A plugin that runs a real agent CLI must not reach the user's own
+  // settings. CLAUDE_CONFIG_DIR would not do: plugins never receive it.
+  const home = path.join(rootDir, "home");
+  await fs.mkdir(home, { recursive: true });
+  for (const key of Object.keys(readEnv)) {
+    if (/^(HOME|USERPROFILE)$/i.test(key)) delete readEnv[key];
+  }
+  Object.assign(readEnv, { HOME: home, USERPROFILE: home });
 
   let bytes = 0;
   h.options = (extra = {}) => ({

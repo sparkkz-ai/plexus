@@ -7,7 +7,7 @@ import {
   type JobsDeps,
   openProjectOf,
   projectTasksOf,
-} from "../jobs/read.js";
+} from "../records/jobs.js";
 import { parseDocument } from "../store/documents/index.js";
 
 /** A folder that is a git working copy or a repository. */

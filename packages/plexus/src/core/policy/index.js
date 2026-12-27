@@ -15,7 +15,7 @@ import { actionDefs, integrationIds } from "../outbox/plugins.js";
 import { CommandError } from "../registry/errors.js";
 
 /**
- * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../server/handlers.js").Handler} Handler
  *
  * @typedef {object} PolicyDeps
  * @property {string} configDir Holds plexus.yaml.

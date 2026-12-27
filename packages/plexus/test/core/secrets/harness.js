@@ -3,10 +3,10 @@
 // `secret-tool`, over an in-memory item map, recording every call.
 
 import {
-  createHandlers,
   createInvoke,
   createTestCredentialSource,
 } from "../../../src/core/registry/index.js";
+import { createHandlers } from "../../../src/core/server/handlers.js";
 import { createIdGenerator } from "../../helpers/index.js";
 import { fakePackages, fakeSupervisor, LOADED } from "../registry/harness.js";
 import { openWriteHarness } from "../store/write/harness.js";

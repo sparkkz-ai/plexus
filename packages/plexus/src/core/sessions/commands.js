@@ -11,38 +11,39 @@ import fs from "node:fs";
 import path from "node:path";
 import { mintToken, PREFIX, sha256Hex } from "../auth/tokens.js";
 import { appendEvents } from "../events/index.js";
+import {
+  checkStartOptions,
+  resolveStartOptions,
+  startValues,
+} from "../hosts/start-options.ts";
+import { worktreePath } from "../hosts/worktree-path.js";
 import { resolveShortId } from "../ids/index.js";
+import { YOLO_PROFILE } from "../permissions/index.js";
 import {
   findJob,
   loadJob,
   openProjectOf,
   orchestratorJobOf,
   policyProjectOf,
-} from "../jobs/read.js";
-import { YOLO_PROFILE } from "../permissions/index.js";
-import { CommandError } from "../registry/errors.js";
+} from "../records/jobs.js";
+import { leaseKey, liveHolder, takeLease } from "../records/leases.js";
 import {
   now,
   RUN_RECORD_KIND,
   readRecord,
   recordText,
   runPlace,
-} from "../runs/records.js";
-import { parseDuration } from "../scheduler/index.js";
+} from "../records/runs.js";
+import { leaseOf, sessionView } from "../records/sessions.js";
+import { CommandError } from "../registry/errors.js";
+import { parseDuration } from "../time/index.js";
 import { moveLease } from "./leases/commands.js";
-import { leaseKey, liveHolder, takeLease } from "./leases/leases.js";
 import { repoFolders } from "./repo-folders.ts";
-import {
-  checkStartOptions,
-  resolveStartOptions,
-  startValues,
-} from "./start-options.ts";
-import { leaseOf, sessionView } from "./view.js";
 
 /**
- * @typedef {import("../registry/handlers.js").Handler} Handler
- * @typedef {import("../registry/handlers.js").HandlerContext} HandlerContext
- * @typedef {import("../runs/records.js").RunRecord} RunRecord
+ * @typedef {import("../server/handlers.js").Handler} Handler
+ * @typedef {import("../server/handlers.js").HandlerContext} HandlerContext
+ * @typedef {import("../records/runs.js").RunRecord} RunRecord
  * @typedef {import("node:sqlite").DatabaseSync} Db
  *
  * @typedef {object} Permissions What `permissionsFor` returns (plugin
@@ -50,11 +51,11 @@ import { leaseOf, sessionView } from "./view.js";
  * @property {string[]} permission_argv
  * @property {{ path: string, content: string, replace_if?: string[] }[]} folder_files
  *
- * @typedef {Omit<import("../jobs/read.js").JobsDeps, "plugins"> & {
+ * @typedef {Omit<import("../records/jobs.js").JobsDeps, "plugins"> & {
  *   ids: () => string,
  *   randomBytes: (size: number) => Buffer,
  *   plugins: { call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>> },
- *   plexus: () => { host: string, runtime: string, start_options?: import("./start-options.ts").SavedOptions },
+ *   plexus: () => { host: string, runtime: string, start_options?: import("../hosts/start-options.ts").SavedOptions },
  *   permissionsFor?: (a: { runtime: string, role: string, profile?: string, project?: string }) => Permissions | Promise<Permissions>,
  *   directWork?: (project?: string) => Promise<{ outlet: string, name: string, commands: string[] }[]>,
  *   prompts?: string,
@@ -391,19 +392,6 @@ function resolvePlacement(p, name) {
   if (!p.path) throw bad("path is missing");
   if (!path.isAbsolute(p.path)) throw bad("path is not absolute");
   return { host: { ...p }, cwd: path.resolve(p.path), root: null };
-}
-
-/**
- * The real path of a worktree folder, the `worktrees` row key; the resolved
- * path when the folder does not exist.
- * @param {string} p
- */
-export function worktreePath(p) {
-  try {
-    return fs.realpathSync.native(p);
-  } catch {
-    return path.resolve(p);
-  }
 }
 
 /**

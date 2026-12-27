@@ -2,8 +2,8 @@
 // `commands/jobs.md`; data `job-type.schema.json`).
 
 /**
- * @typedef {import("./read.js").JobsDeps} JobsDeps
- * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
+ * @typedef {import("../server/handlers.js").Handler} Handler
  */
 
 const HEAD = ["Card", "Summary", "Where I am", "Next steps"];
