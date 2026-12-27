@@ -416,12 +416,21 @@ function dialogFor(platform, start) {
     ];
   }
   if (platform === "win32") {
+    // Windows opens a background program's window behind the one in use. A
+    // dialog stays above its owner, so it gets an unseen one kept on top.
     const script = [
       "Add-Type -AssemblyName System.Windows.Forms",
+      "$o = New-Object System.Windows.Forms.Form",
+      "$o.TopMost = $true",
+      "$o.ShowInTaskbar = $false",
+      "$o.FormBorderStyle = 'None'",
+      "$o.Opacity = 0",
+      "$o.StartPosition = 'CenterScreen'",
+      "$o.Show()",
       "$d = New-Object System.Windows.Forms.FolderBrowserDialog",
       `$d.Description = ${psQuote(DIALOG_TITLE)}`,
       ...(start === undefined ? [] : [`$d.SelectedPath = ${psQuote(start)}`]),
-      "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.SelectedPath) }",
+      "if ($d.ShowDialog($o) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.SelectedPath) }",
     ].join("; ");
     return ["powershell.exe", ["-NoProfile", "-STA", "-Command", script]];
   }

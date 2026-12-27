@@ -76,7 +76,7 @@ Done when: a worker goes from commit to a green pull request with no approval, a
 
 ## Phase 3: Agent hosts and quick sessions
 
-**Built, 27 December 2026.** Still to see: a chat opened from the dashboard on a real Orca. Its command line cannot yet select or close one chat among several, so opening one goes to its workspace, and the user closes its tab.
+**Built, 27 December 2026.** A question asked from the dashboard opens in Orca, in front. Orca's command line cannot yet select or close one chat among several, so opening one goes to its workspace, and the user closes its tab.
 
 Hosts change quickly and this is where most change requests come from, so the design aims for cheap additions.
 
@@ -129,7 +129,6 @@ Done when: agents stop asking you to edit config by hand, and a routine approval
 
 ## Phase 5: Simpler storage and core
 
-- **Known bug:** on Windows, **Choose** in the Back up now dialog does nothing. The likely cause is that the folder dialog is opened with its window hidden (`windowsHide` in `core/storage/backup.js`).
 
 - **Files** hold jobs, runs and config. **SQLite** holds sessions, messages, inbox, outbox and events. Nothing is kept in both.
 - Log entries are written at once, not rendered from events later. Git commits happen in batches, every few minutes and at shutdown.
