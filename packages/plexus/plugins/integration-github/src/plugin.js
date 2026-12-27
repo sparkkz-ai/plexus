@@ -72,7 +72,7 @@ const DECISIVE_REVIEWS = Object.freeze([
  * @typedef {{system: string, kind: string, id: string, role?: string}} Ref
  * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
  * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string}>, log?: {warn?: (msg: string, fields?: any) => void}}} Ctx
- * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}, detail?: {checks: string, head_sha: string, mergeable: string}}} Found
+ * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}, detail?: {branch: string, merged?: true, checks?: string, head_sha?: string, mergeable?: string}}} Found
  * @typedef {{found: Found} | {code: string, detail?: string} | {retryAfter: number}} Outcome
  * @typedef {{at: number, outcome: Promise<Outcome>}} CacheEntry
  * @typedef {{type: string, text: string, by?: string}} PollEvent
@@ -519,8 +519,17 @@ export function createPlugin({ now }) {
     const pr = r.body;
     const isMe = isLogin(accountFor(repo.split("/")[0]).me);
     const base = common(pr, `https://github.com/${repo}/pull/${n}`);
+    // The branch ties the pull request to a job's worktree, also once merged.
+    const branch = String(pr?.head?.ref ?? "");
     if (pr?.merged === true || pr?.merged_at) {
-      return { found: { ...base, state: "closed", state_label: "merged" } };
+      return {
+        found: {
+          ...base,
+          state: "closed",
+          state_label: "merged",
+          detail: { branch, merged: true },
+        },
+      };
     }
     if (pr?.state === "closed") {
       return { found: { ...base, state: "closed", state_label: "closed" } };
@@ -555,6 +564,7 @@ export function createPlugin({ now }) {
       state_label: draft ? "draft" : "open",
       detail: {
         checks: checksOf(runs),
+        branch,
         head_sha: String(pr?.head?.sha ?? ""),
         mergeable: mergeableOf(pr),
       },

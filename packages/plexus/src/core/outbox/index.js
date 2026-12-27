@@ -27,6 +27,7 @@ import {
 } from "./approval.js";
 import {
   autoRuleFor,
+  isJobBranch,
   ownershipConditions,
   ownershipReasons,
 } from "./auto-when.js";
@@ -514,7 +515,9 @@ export function createOutboxHandlers(deps) {
           return row;
         },
         async plugins(/** @type {ActionRow} */ row) {
-          await recheckDraft(deps.plugins, row.integration, draftOf(row));
+          const draft = draftOf(row);
+          await recheckDraft(deps.plugins, row.integration, draft);
+          return { jobBranch: await isJobBranch(deps.state.db, draft) };
         },
         rows(tx, c) {
           /** @type {ActionRow} */
@@ -535,7 +538,12 @@ export function createOutboxHandlers(deps) {
                   outlet,
                   draft,
                   tx.nowMs,
-                  ownershipConditions(tx.db, row.integration, draft),
+                  ownershipConditions(
+                    tx.db,
+                    row.integration,
+                    draft,
+                    c.plugins.jobBranch,
+                  ),
                   { skipped, why: ownershipReasons(draft) },
                 );
           if (rule) policy = "auto";

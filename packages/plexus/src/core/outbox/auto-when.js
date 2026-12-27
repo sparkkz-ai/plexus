@@ -2,6 +2,7 @@
 // that sends an action as auto at submit, the glob matcher it uses and the
 // `require` ownership conditions.
 
+import { execFile } from "node:child_process";
 import { worktreePath } from "../sessions/commands.js";
 
 /** @type {Map<string, RegExp>} */
@@ -103,6 +104,50 @@ export function autoRuleFor(
 /** @param {unknown} v */
 const text = (v) => (typeof v === "string" && v !== "" ? v : null);
 
+/** @param {string} repo A folder. @returns {Promise<string>} */
+const originOf = (repo) =>
+  new Promise((resolve) => {
+    execFile(
+      "git",
+      ["remote", "get-url", "origin"],
+      { cwd: repo, windowsHide: true },
+      (err, stdout) => resolve(err ? "" : String(stdout).trim()),
+    );
+  });
+
+/** @param {Record<string, any>} t @param {string} action */
+const branchOf = (t, action) =>
+  action === "push" ? text(t.branch) : text(t.head ?? t.branch);
+
+/**
+ * Whether the action's branch is one Plexus made a worktree for, for the
+ * action's job, in a clone of the action's repository. An agent that pushes
+ * with git leaves no outbox record; this row it cannot forge.
+ *
+ * @param {import("node:sqlite").DatabaseSync} db
+ * @param {{ action: string, target: Record<string, any>, job?: string | null }} action
+ * @returns {Promise<boolean>}
+ */
+export async function isJobBranch(db, action) {
+  const job = text(action.job);
+  const repo = text(action.target?.repo)?.toLowerCase();
+  const branch = branchOf(action.target ?? {}, action.action);
+  if (job === null || !repo || branch === null) return false;
+  const rows = /** @type {{ repo: string }[]} */ (
+    db
+      .prepare(
+        "SELECT DISTINCT repo FROM worktrees WHERE created_by_job = ? AND branch = ?",
+      )
+      .all(job, branch)
+  );
+  for (const row of rows) {
+    const url = (await originOf(row.repo)).toLowerCase();
+    const name = url.replace(/\/+$/, "").replace(/\.git$/, "");
+    if (name.endsWith(`/${repo}`) || name.endsWith(`:${repo}`)) return true;
+  }
+  return false;
+}
+
 /**
  * The `require` conditions for one action of outlet `integration`, read from
  * `db`. A condition the action lacks the fields or the job for fails, and so
@@ -111,9 +156,15 @@ const text = (v) => (typeof v === "string" && v !== "" ? v : null);
  * @param {import("node:sqlite").DatabaseSync} db
  * @param {string} integration
  * @param {{ id?: string, action: string, target: Record<string, any>, job?: string | null }} action
+ * @param {boolean} [jobBranch] What `isJobBranch` gave for the action.
  * @returns {(name: string) => boolean}
  */
-export function ownershipConditions(db, integration, action) {
+export function ownershipConditions(
+  db,
+  integration,
+  action,
+  jobBranch = false,
+) {
   const job = text(action.job);
   const t = action.target ?? {};
   return (name) => {
@@ -133,9 +184,11 @@ export function ownershipConditions(db, integration, action) {
     }
     if (name === "pushed_by_job") {
       const repo = text(t.repo);
-      const branch =
-        action.action === "push" ? text(t.branch) : text(t.head ?? t.branch);
+      const branch = branchOf(t, action.action);
       if (repo === null || branch === null) return false;
+      // A pushed branch is what the other actions work on; a push itself
+      // still needs an earlier one, or `plexus_worktree`.
+      if (jobBranch && action.action !== "push") return true;
       return (
         db
           .prepare(
@@ -171,12 +224,11 @@ export function ownershipReasons(action) {
       return `no worktree row for branch ${branch} and job ${job}`;
     }
     if (name === "pushed_by_job") {
-      const branch =
-        action.action === "push" ? text(t.branch) : text(t.head ?? t.branch);
+      const branch = branchOf(t, action.action);
       if (text(t.repo) === null || branch === null) {
         return "the target has no repo or branch";
       }
-      return `no sent push of branch ${branch} by job ${job}`;
+      return `no sent push of branch ${branch} by job ${job}, and no worktree for it`;
     }
     return "unknown condition";
   };

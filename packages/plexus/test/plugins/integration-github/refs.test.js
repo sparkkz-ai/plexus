@@ -91,7 +91,7 @@ const pull = (over = {}) => ({
   html_url: "https://github.com/example-org/app/pull/412",
   user: { login: "someone" },
   requested_reviewers: [],
-  head: { sha: "3f9c2a1e" },
+  head: { sha: "3f9c2a1e", ref: "iter/node22" },
   ...over,
 });
 
@@ -273,6 +273,7 @@ describe("IG-1a refs.get", () => {
           attention: { reason: "review requested" },
           detail: {
             checks: "passing",
+            branch: "iter/node22",
             head_sha: "3f9c2a1e",
             mergeable: "unknown",
           },
@@ -346,7 +347,12 @@ describe("IG-1a refs.get", () => {
       );
       assert.deepEqual(
         r.items[0].detail,
-        { checks: want, head_sha: "3f9c2a1e", mergeable: "unknown" },
+        {
+          checks: want,
+          branch: "iter/node22",
+          head_sha: "3f9c2a1e",
+          mergeable: "unknown",
+        },
         JSON.stringify(runs),
       );
     }
@@ -383,7 +389,7 @@ describe("IG-1a refs.get", () => {
     }
   });
 
-  test("iter:ref-pr-checks-3 refs.get gives merged, closed and issue refs no detail", async () => {
+  test("iter:ref-pr-checks-3 refs.get gives a merged PR its branch, and a closed one no detail", async () => {
     const { plugin, ctx } = await started({
       [pullsUrl("example-org/app", 5)]: {
         status: 200,
@@ -398,7 +404,11 @@ describe("IG-1a refs.get", () => {
       { refs: [ref("example-org/app#5"), ref("example-org/app#6")] },
       ctx,
     );
-    for (const item of r.items) assert.equal(item.detail, undefined);
+    assert.deepEqual(r.items[0].detail, {
+      branch: "iter/node22",
+      merged: true,
+    });
+    assert.equal(r.items[1].detail, undefined);
   });
 
   test("IG-1a refs.get maps draft and unreviewed PRs to open", async () => {
@@ -456,6 +466,10 @@ describe("IG-1a refs.get", () => {
         ["closed", "closed"],
       ],
     );
+    assert.deepEqual(r.items[0].detail, {
+      branch: "iter/node22",
+      merged: true,
+    });
     assert.equal(requests.length, 2, "no review or check calls when closed");
   });
 
