@@ -302,6 +302,18 @@
       "exit": 0,
       "stderr": "",
       "stdout": "{\"id\": \"w1\", \"ok\": true, \"result\": {\"focused\": true}}"
+    },
+    {
+      "argv": ["orca", "agent", "list", "--json"],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\"id\": \"l1\", \"ok\": true, \"result\": {\"agents\": []}}"
+    },
+    {
+      "argv": ["orca", "terminal", "list", "--json"],
+      "exit": 0,
+      "stderr": "",
+      "stdout": "{\"id\": \"l1\", \"ok\": true, \"result\": {\"terminals\": []}}"
     }
   ]
 }

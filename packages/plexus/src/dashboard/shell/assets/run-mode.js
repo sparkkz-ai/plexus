@@ -145,7 +145,8 @@ function failureText(err, api) {
  * @param {string} job
  * @param {"interactive" | "yolo"} mode
  * @param {string} brief
- * @param {{ placement?: Record<string, string>, run?: string }} [options]
+ * @param {{ placement?: Record<string, string>, run?: string, host?: Record<string, string> }} [options]
+ *   `host`: values for the host's own start options.
  * @returns {Promise<{ run: string, session: any, error?: string } | null>} Null when `run.create` failed (its toast is shown).
  */
 export async function startModeRun(ctx, job, mode, brief, options = {}) {
@@ -167,6 +168,7 @@ export async function startModeRun(ctx, job, mode, brief, options = {}) {
       job,
       run,
       ...(options.placement ? { placement: options.placement } : {}),
+      ...(options.host ? { options: options.host } : {}),
     });
     return { run, session: started.result.session };
   } catch (err) {

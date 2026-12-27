@@ -5,6 +5,7 @@
 
 import { openDialog } from "../dialog.js";
 import { h } from "../dom.js";
+import { optionFields } from "../host-options.js";
 import {
   jobWorktrees,
   placementOf,
@@ -166,6 +167,24 @@ export function openStartRun(ctx, job, mode) {
   }
   sync();
 
+  // The host's own choices, as they stand for this job; none until they load,
+  // and then a start uses the saved ones.
+  const hostBox = h("details", { class: "px-start-host", hidden: true });
+  /** @type {ReturnType<typeof optionFields> | null} */
+  let hostFields = null;
+  ctx.api
+    .read("host.status", { job })
+    .then(({ result }) => {
+      if (!result.start_options?.length) return;
+      hostFields = optionFields(result.start_options);
+      hostBox.replaceChildren(
+        h("summary", {}, `In ${result.name}`),
+        hostFields.el,
+      );
+      hostBox.hidden = false;
+    })
+    .catch(() => {});
+
   /** The run a failed `session.start` left planned; a retry reuses it. */
   let created = "";
   start.addEventListener("click", async () => {
@@ -175,6 +194,7 @@ export function openStartRun(ctx, job, mode) {
     const started = await startModeRun(ctx, job, mode, brief.value, {
       placement: placement() ?? undefined,
       run: created || undefined,
+      host: hostFields?.values(),
     });
     if (started?.session) {
       showToast(`${text.done}: ${job} run ${started.run}`);
@@ -202,6 +222,7 @@ export function openStartRun(ctx, job, mode) {
       worktreeBox,
       folderBox,
       newBox,
+      hostBox,
       mode === "yolo"
         ? h("p", { class: "px-start-warn", role: "note" }, YOLO_WARNING)
         : null,

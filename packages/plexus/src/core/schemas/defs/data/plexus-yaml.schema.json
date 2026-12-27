@@ -109,6 +109,24 @@
         "custom": { "enum": ["ask", "auto"] }
       }
     },
+    "start_options": {
+      "description": "The user's values for a host's own start options, by host name.",
+      "type": "object",
+      "propertyNames": { "$ref": "common.schema.json#/$defs/slug" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "defaults": { "$ref": "#/$defs/startOptionValues" },
+          "projects": {
+            "description": "Values that differ for the jobs of one project, by project job id.",
+            "type": "object",
+            "propertyNames": { "$ref": "common.schema.json#/$defs/jobId" },
+            "additionalProperties": { "$ref": "#/$defs/startOptionValues" }
+          }
+        }
+      }
+    },
     "agent_mcp": {
       "description": "MCP servers each agent role may use beyond Plexus (config.md, section 2). Roles: worker, orchestrator, job_orchestrator; poll takes its schedule mcp_read instead.",
       "type": "object",
@@ -148,6 +166,11 @@
     }
   },
   "$defs": {
+    "startOptionValues": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,39}$" },
+      "additionalProperties": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,39}$" }
+    },
     "actionMode": {
       "description": "direct: agents take the action themselves with the commands the integration names. deny: refused.",
       "enum": ["ask", "auto", "direct", "deny"]

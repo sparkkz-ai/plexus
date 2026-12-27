@@ -30,6 +30,7 @@ const COMMANDS = [
   "config.set",
   "host.status",
   "host.use",
+  "host.setOptions",
   "custom.list",
 ];
 
@@ -619,12 +620,52 @@ test(
           focus: "workspace",
           whoami_env: ["ORCA_AGENT_SESSION_ID", "ORCA_TERMINAL_HANDLE"],
         },
+        start_options: [],
         state: "ready",
       });
     }
     h.plugins["host-orca"].state = "failed";
     const res = await h.ok("host.status", {});
     assert.equal(res.state, "failed");
+  },
+);
+
+test(
+  "iter:HOST-OPTIONS-7 host.setOptions saves values in plexus.yaml for every project or one; null takes one back",
+  OPTS,
+  async (t) => {
+    const h = await open(t);
+    h.plugins["host-orca"].capabilities.start_options = [
+      {
+        id: "surface",
+        label: "Open as",
+        choices: [
+          { id: "chat", label: "Chat" },
+          { id: "terminal", label: "Terminal" },
+        ],
+        default: "chat",
+      },
+    ];
+    const set = (/** @type {any} */ args) => h.call("host.setOptions", args);
+    refused(await set({ options: { surface: "x" } }), "invalid");
+    refused(await set({ options: { colour: "red" } }), "invalid");
+    refused(
+      await set({ options: { surface: "chat" }, project: "nope" }),
+      "not_found",
+    );
+    let res = await h.ok("host.setOptions", {
+      options: { surface: "terminal" },
+    });
+    assert.equal(res.start_options[0].value, "terminal");
+    assert.equal(res.start_options[0].from, "user");
+    assert.match(
+      await h.w.read("plexus.yaml", h.w.configDir),
+      /start_options:\n {2}orca:\n {4}defaults:\n {6}surface: terminal/,
+    );
+    const status = await h.ok("host.status", {});
+    assert.equal(status.start_options[0].value, "terminal");
+    res = await h.ok("host.setOptions", { options: { surface: null } });
+    assert.equal(res.start_options[0].from, "host");
   },
 );
 

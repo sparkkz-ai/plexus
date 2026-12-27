@@ -9,6 +9,7 @@ import { loadErrorList } from "./contributions.js";
 import { credentialsTab } from "./credentials.js";
 import { doctorTab } from "./doctor.js";
 import { h } from "./dom.js";
+import { hostTab } from "./host-settings.js";
 import { pluginsTab } from "./plugins.js";
 import { policyTab } from "./policy.js";
 import { proposalsTab } from "./proposals.js";
@@ -23,6 +24,7 @@ import { storageTab } from "./storage.js";
 
 const TITLES = /** @type {Record<string, string>} */ ({
   policy: "Send policy",
+  host: "Agent host",
   plugins: "Plugins and packages",
   credentials: "Credentials",
   storage: "Storage",
@@ -36,6 +38,7 @@ const TITLES = /** @type {Record<string, string>} */ ({
 /** @type {Map<string, SettingsTab>} */
 const tabs = new Map([
   ["policy", policyTab],
+  ["host", hostTab],
   ["credentials", credentialsTab],
   ["plugins", pluginsTab],
   ["board", boardSettingsTab],

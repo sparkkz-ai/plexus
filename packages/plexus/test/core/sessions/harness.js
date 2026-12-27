@@ -34,6 +34,7 @@ export const BRIEF = "# Brief\n\n## Goal\n\nUpdate the lockfile.\n";
  * @property {boolean} completion_push
  * @property {{ ok: false, code: string, reason: string } | null} releaseFails
  *   The answer to every `release`, when set.
+ * @property {any[]} [start_options]
  * @property {string} [focus] The fake host's `focus` capability.
  * @property {{ ok: false, code: string, reason: string } | null} [focusFails]
  *   The answer to every `focus`, when set.
@@ -77,6 +78,9 @@ export function fakePlugins(host) {
               wake: "live",
               completion_push: host.completion_push,
               ...(host.focus === undefined ? {} : { focus: host.focus }),
+              ...(host.start_options
+                ? { start_options: host.start_options }
+                : {}),
               runtime_launch: host.runtime_launch,
               runtimes: ["fake"],
             },

@@ -12,6 +12,10 @@ import { resolveLayers } from "../../layers/index.js";
 import { CommandError } from "../../registry/errors.js";
 import { compileCustomSchema, validate } from "../../schemas/index.js";
 import { hostName } from "../../sessions/host-name.ts";
+import {
+  checkStartOptions,
+  resolveStartOptions,
+} from "../../sessions/start-options.ts";
 import { PROTOCOL } from "../../supervisor/index.js";
 import {
   applyPlexusDefaults,
@@ -52,6 +56,8 @@ import { withoutReviewer } from "../reviewer-mode.ts";
  *   A plugin's config schema; `config.set` refuses a `plugins.<id>.*` value
  *   that fails it.
  * @property {string} [plexusVersion]
+ * @property {(job: string) => Promise<string | null>} [projectOf]
+ *   The project whose settings a job has: itself, its open project, or null.
  */
 
 /** The commands `createConfigCommands` answers. */
@@ -60,6 +66,7 @@ export const CONFIG_COMMANDS = Object.freeze([
   "config.set",
   "host.status",
   "host.use",
+  "host.setOptions",
   "custom.list",
 ]);
 
@@ -474,7 +481,7 @@ export function createConfigCommands(deps) {
       return result;
     },
 
-    async "host.status"() {
+    async "host.status"(args) {
       const p = deps.plexus();
       const host = p.host ? `host-${p.host}` : null;
       const runtime = p.runtime ? `runtime-${p.runtime}` : null;
@@ -497,6 +504,7 @@ export function createConfigCommands(deps) {
           // A host that cannot describe itself reports no capabilities.
         }
       }
+      const project = args.job ? await deps.projectOf?.(args.job) : null;
       return {
         host,
         name,
@@ -509,6 +517,12 @@ export function createConfigCommands(deps) {
           focus: caps.focus ?? NO_CAPABILITIES.focus,
           whoami_env: host === null ? [] : (deps.whoamiEnv?.(host) ?? []),
         },
+        start_options: resolveStartOptions(
+          caps.start_options,
+          p.start_options,
+          p.host,
+          project,
+        ),
         state,
       };
     },
@@ -561,6 +575,65 @@ export function createConfigCommands(deps) {
       });
       await deps.hostChanged?.(id);
       return { host: id };
+    },
+
+    async "host.setOptions"(args, ctx) {
+      const { host } = deps.plexus();
+      const res = await deps.plugins?.call(`host-${host}`, "describe", {
+        protocol: PROTOCOL,
+        plexus_version: deps.plexusVersion ?? "0.0.0",
+      });
+      const offered =
+        res?.ok === true ? res.capabilities?.start_options : undefined;
+      // Taking a value back is always allowed: the host may have dropped it.
+      checkStartOptions(
+        offered,
+        Object.fromEntries(
+          Object.entries(args.options).filter(([, v]) => v !== null),
+        ),
+      );
+      const { project } = args;
+      const removes = Object.values(args.options).every((v) => v === null);
+      if (
+        project &&
+        !removes &&
+        (await deps.projectOf?.(project)) !== project
+      ) {
+        throw new CommandError(
+          "not_found",
+          `Project ${project} does not exist.`,
+        );
+      }
+      const at = [
+        "start_options",
+        host,
+        ...(project ? ["projects", project] : ["defaults"]),
+      ];
+      const { next } = await writeFile(ctx, {
+        rel: PLEXUS_FILE,
+        kind: "plexus-yaml",
+        detail: host,
+        edit(doc) {
+          for (const [id, value] of Object.entries(args.options)) {
+            if (value === null) doc.deleteIn([...at, id]);
+            else doc.setIn([...at, id], value);
+          }
+          return ["start_options"];
+        },
+        result: { start_options: [] },
+      });
+      deps.setPlexus?.({
+        ...deps.plexus(),
+        start_options: next.start_options,
+      });
+      return {
+        start_options: resolveStartOptions(
+          offered,
+          next.start_options,
+          host,
+          project,
+        ),
+      };
     },
 
     async "custom.list"() {
