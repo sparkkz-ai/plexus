@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   ConfigError,
+  directActions,
   loadConfig,
   loadPlexusYaml,
   loadSettings,
@@ -187,9 +188,9 @@ test("data:config-send_policy.mode", async (t) => {
     "send_policy:\n  github: {chat_approval: true}\n",
   );
   assert.equal(p.send_policy.github.mode, "ask");
-  assert.equal(sendModeFor(p, "github", "push"), "ask");
+  assert.equal(sendModeFor(p, "github", "comment"), "ask");
   const q = await plexusWith(t, "send_policy:\n  github: {mode: auto}\n");
-  assert.equal(sendModeFor(q, "github", "push"), "auto");
+  assert.equal(sendModeFor(q, "github", "comment"), "auto");
 });
 
 test("data:config-send_policy.actions", async (t) => {
@@ -824,7 +825,7 @@ test("plan:NO-REVIEWER-1 a plexus.yaml with reviewer mode still loads: review me
     t,
     "send_policy:\n  github: {mode: review, reviewer: code}\n  slack: {mode: auto, actions: {post: review, react: auto}}\nreviewers:\n  code: {skill: review-outward, tier: deep}\nagent_mcp:\n  reviewer:\n    stash: {access: write}\n",
   );
-  assert.equal(sendModeFor(p, "github", "push"), "ask");
+  assert.equal(sendModeFor(p, "github", "comment"), "ask");
   assert.equal(sendModeFor(p, "slack", "post"), "ask");
   assert.equal(sendModeFor(p, "slack", "react"), "auto");
   assert.equal(sendModeFor(p, "slack", "other"), "auto");
@@ -841,4 +842,47 @@ test("plan:NO-REVIEWER-2 a settings file with the removed review block still loa
   const r = await loadSettings({ configDir, env: {} });
   assert.equal(r.settings.timezone, "UTC");
   assert.equal("review" in r.settings, false);
+});
+
+test("iter:DIRECT-WORK-5 the mode of an action: project, outlet, direct default, outlet mode", async (t) => {
+  const none = await plexusWith(t, "");
+  assert.deepEqual([...directActions(none)].sort(), [
+    "github/ci.rerun",
+    "github/pr.create",
+    "github/push",
+  ]);
+  assert.equal(sendModeFor(none, "github", "pr.merge"), "ask");
+  assert.equal(sendModeFor(none, "slack", "push"), "ask");
+
+  const p = await plexusWith(
+    t,
+    [
+      "send_policy:",
+      "  github:",
+      "    actions: {push: ask, comment: direct}",
+      "    projects:",
+      "      apollo: {actions: {push: direct, pr.create: deny}}",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(sendModeFor(p, "github", "push"), "ask");
+  assert.equal(sendModeFor(p, "github", "push", "apollo"), "direct");
+  assert.equal(sendModeFor(p, "github", "push", "other"), "ask");
+  assert.deepEqual([...directActions(p)].sort(), [
+    "github/ci.rerun",
+    "github/comment",
+    "github/pr.create",
+  ]);
+  assert.deepEqual([...directActions(p, "apollo")].sort(), [
+    "github/ci.rerun",
+    "github/comment",
+    "github/push",
+  ]);
+
+  const denied = await plexusWith(t, "send_policy:\n  github: {mode: deny}\n");
+  assert.equal(sendModeFor(denied, "github", "push"), "deny");
+  assert.equal(directActions(denied).size, 0);
+  await assert.rejects(
+    plexusWith(t, "send_policy:\n  github: {mode: direct}\n"),
+  );
 });

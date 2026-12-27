@@ -39,6 +39,7 @@ A command writes its documents, then commits SQLite rows and events in one trans
 2. Agents and the user hold different credentials. An agent can never use a command reserved for the user, such as approving an action or changing a safety setting.
 3. Text from outside (issues, pull requests, messages) is untrusted. Agents may be misled by it, so what an agent may do is enforced by the server and by the permission files Plexus writes, not by instructions alone.
 4. What the user approves is what is sent: an approval names the hash of the exact content.
-5. Secret values never appear in logs, events, errors or results. A plugin receives only the secrets its manifest declares.
+5. Each outward action has a mode, for all projects or one (`send_policy` in `plexus.yaml`, read through `sendModeFor` in `core/config`). `direct` actions are done by the agent with `git` and `gh`; the permission files and the "Direct work" section of the instructions both come from that setting (`core/permissions/policy.js`). `ask` and `auto` go through the outbox, `deny` is refused.
+6. Secret values never appear in logs, events, errors or results. A plugin receives only the secrets its manifest declares.
 
-[The roadmap](roadmap.md) changes some of this, for example which outward work agents may do directly.
+[The roadmap](roadmap.md) changes some of this.

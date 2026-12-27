@@ -721,7 +721,9 @@ function sessionStart(deps) {
         "No permission files for the runtime.",
       );
     }
-    const project = args.job ? await policyProjectOf(deps, args.job) : null;
+    const project = args.job
+      ? await policyProjectOf(/** @type {any} */ (deps), args.job)
+      : null;
     /** @type {Permissions} */
     let perms;
     try {

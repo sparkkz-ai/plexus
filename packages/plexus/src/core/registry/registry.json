@@ -2142,7 +2142,7 @@
      "items": {
       "type": "string"
      },
-     "description": "Actions that are direct when nothing sets them, unless the outlet mode is deny."
+     "description": "Actions that are direct when nothing sets them, unless the outlet mode is deny. An action an auto_when rule names is not one."
     },
     "chat_approval": {
      "type": "boolean"
@@ -9819,6 +9819,10 @@
          "items": {
           "$ref": "#/$defs/Role"
          }
+        },
+        "unless_direct": {
+         "type": "string",
+         "description": "The rule becomes an allow when the user sets this action of the package's integration to direct."
         }
        },
        "required": [

@@ -11,10 +11,19 @@ function refused(res, code) {
   assert.equal(res.error.code, code, JSON.stringify(res));
 }
 
+const GITHUB_DIRECT = {
+  projects: {},
+  directable: ["label"],
+  direct_default: ["push", "pr.create", "ci.rerun"],
+};
+
 const DEFAULT_SLACK = {
   outlet: "slack",
   mode: "ask",
   actions: {},
+  projects: {},
+  directable: [],
+  direct_default: [],
   chat_approval: false,
   auto_when: [],
 };
@@ -30,6 +39,7 @@ test("plan:OB-2a-7 policy.show", OPTS, async (t) => {
     outlet: "github",
     mode: "ask",
     actions: { comment: "auto" },
+    ...GITHUB_DIRECT,
     chat_approval: true,
     auto_when: [],
   };
@@ -57,6 +67,7 @@ test("plan:OB-2a-8 policy.set writes plexus.yaml", OPTS, async (t) => {
     outlet: "github",
     mode: "ask",
     actions: { label: "auto" },
+    ...GITHUB_DIRECT,
     chat_approval: false,
     auto_when: [],
   };
@@ -73,7 +84,7 @@ test("plan:OB-2a-8 policy.set writes plexus.yaml", OPTS, async (t) => {
   assert.equal(ev[0].actor, "user");
   assert.deepEqual(ev[0].data, {
     outlet: "github",
-    before: { ...DEFAULT_SLACK, outlet: "github" },
+    before: { ...DEFAULT_SLACK, ...GITHUB_DIRECT, outlet: "github" },
     after: github,
   });
   await h.w.fire();
@@ -159,6 +170,7 @@ test(
       mode: "auto",
       // Set to ask, not removed: removed it would inherit auto.
       actions: { comment: "ask", label: "auto" },
+      ...GITHUB_DIRECT,
       chat_approval: true,
       auto_when: [],
     });
@@ -177,5 +189,99 @@ test(
     assert.equal(slack.outlets[1].mode, "auto");
     const after = String(await h.w.read("plexus.yaml", h.w.configDir));
     assert.doesNotMatch(after, /reviewer: code/);
+  },
+);
+
+/** @param {any} h @param {string} [job] */
+async function submitLabel(h, job) {
+  const a = await h.draft({
+    action: "label",
+    content: { labels: ["bug"] },
+    ...(job ? { job } : {}),
+  });
+  return h.ok("outbox.submit", { id: a.id });
+}
+
+test(
+  "iter:DIRECT-WORK-7 a project's modes apply to its own jobs, and direct sends a submitted action",
+  OPTS,
+  async (t) => {
+    const h = await openOutboxHarness(t);
+    await h.ok("job.create", {
+      id: "apollo",
+      title: "Apollo",
+      type: "project",
+    });
+    await h.ok("job.create", { id: "task", title: "Task", project: "apollo" });
+    await h.ok("job.create", { id: "other", title: "Other" });
+    const res = await h.ok("policy.set", {
+      outlet: "github",
+      project: "apollo",
+      actions: { label: "direct" },
+    });
+    assert.deepEqual(res.outlets[0].projects, { apollo: { label: "direct" } });
+    assert.equal((await submitLabel(h, "other")).state, "submitted");
+    assert.equal((await submitLabel(h)).state, "submitted");
+    for (const job of ["task", "apollo"]) {
+      const s = await submitLabel(h, job);
+      assert.equal(s.state, "sent");
+      assert.equal(s.policy, "auto");
+    }
+    // Removing the last override removes the project's entry.
+    const gone = await h.ok("policy.set", {
+      outlet: "github",
+      project: "apollo",
+      actions: { label: null },
+    });
+    assert.deepEqual(gone.outlets[0].projects, {});
+    const text = String(await h.w.read("plexus.yaml", h.w.configDir));
+    assert.doesNotMatch(text, /projects/);
+  },
+);
+
+test(
+  "iter:DIRECT-WORK-8 deny refuses a draft and the submit of an earlier one",
+  OPTS,
+  async (t) => {
+    const h = await openOutboxHarness(t);
+    const a = await h.draft();
+    await h.ok("policy.set", {
+      outlet: "github",
+      actions: { comment: "deny" },
+    });
+    refused(await h.call("outbox.submit", { id: a.id }), "forbidden");
+    refused(
+      await h.call("outbox.draft", {
+        integration: "github",
+        action: "comment",
+        target: { repo: "example-org/app", number: 412 },
+        content: "x",
+        summary: "x",
+      }),
+      "forbidden",
+    );
+    assert.equal(h.plugins.count("actions.send"), 0);
+  },
+);
+
+test(
+  "iter:DIRECT-WORK-9 policy.set refuses direct for other actions and outlets, and a project that is none",
+  OPTS,
+  async (t) => {
+    const h = await openOutboxHarness(t);
+    await h.ok("job.create", { id: "plain", title: "Plain" });
+    const set = (/** @type {any} */ args) =>
+      h.call("policy.set", { outlet: "github", ...args });
+    refused(await set({ actions: { comment: "direct" } }), "invalid");
+    refused(await set({ mode: "direct" }), "usage");
+    refused(
+      await set({ project: "plain", actions: { label: "auto" } }),
+      "not_found",
+    );
+    refused(
+      await set({ project: "none", actions: { label: "auto" } }),
+      "not_found",
+    );
+    refused(await set({ project: "plain", mode: "auto" }), "usage");
   },
 );

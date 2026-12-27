@@ -423,7 +423,7 @@ export function sendPolicyFor(plexus, outlet) {
 /**
  * Mode for one action (`ask`, `auto`, `direct` or `deny`): the project's
  * `actions[name]`, else the outlet's, else `direct` for a default direct
- * action (unless the outlet is `deny`), else the outlet's mode.
+ * action (`directDefaults`, unless the outlet is `deny`), else the outlet's mode.
  *
  * @param {Record<string, any>} plexus
  * @param {string} outlet
@@ -437,9 +437,24 @@ export function sendModeFor(plexus, outlet, action, project) {
   for (const actions of [own ?? {}, policy.actions]) {
     if (Object.hasOwn(actions, action)) return actions[action];
   }
-  return policy.mode !== "deny" && DIRECT_DEFAULTS[outlet]?.includes(action)
+  return policy.mode !== "deny" &&
+    directDefaults(plexus, outlet).includes(action)
     ? "direct"
     : policy.mode;
+}
+
+/**
+ * The default direct actions of an outlet. One that an `auto_when` rule
+ * names is left out: the user has said when it may go without asking.
+ * @param {Record<string, any>} plexus
+ * @param {string} outlet
+ * @returns {string[]}
+ */
+export function directDefaults(plexus, outlet) {
+  const ruled = new Set(
+    (sendPolicyFor(plexus, outlet).auto_when ?? []).map((r) => r.action),
+  );
+  return (DIRECT_DEFAULTS[outlet] ?? []).filter((a) => !ruled.has(a));
 }
 
 /**

@@ -506,6 +506,32 @@ test("plan:LY-2-1 assembly order of instructions README 2.2 for each role", () =
     "Session",
   ]);
 
+  // iter:DIRECT-WORK-10: Direct work follows the Rules, from the send policy;
+  // poll sessions have none.
+  const direct = [{ outlet: "github", name: "push", commands: ["git push"] }];
+  const text = (/** @type {any} */ more) =>
+    assembleRole({
+      resolution,
+      core,
+      role: "worker",
+      footer: FOOTER.worker,
+      ...more,
+    }).text;
+  assert.deepEqual(headings(text({ direct })).slice(0, 3), [
+    "Rules",
+    "Direct work",
+    "Start",
+  ]);
+  assert.match(text({ direct }), /- github push: `git push`\n/);
+  assert.match(
+    text({ direct: [] }),
+    /## Direct work\n\nNone: every outward action goes through the outbox\./,
+  );
+  assert.doesNotMatch(
+    text({ direct, role: "poll", footer: FOOTER.poll }),
+    /## Direct work/,
+  );
+
   // Host and runtime fragments of a package that is not selected are not used.
   const other = selectLayers({
     core,

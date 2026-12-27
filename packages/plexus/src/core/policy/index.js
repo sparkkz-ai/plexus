@@ -7,7 +7,7 @@ import YAML from "yaml";
 import {
   applyPlexusDefaults,
   autoWhenProblems,
-  DIRECT_DEFAULTS,
+  directDefaults,
   sendPolicyFor,
 } from "../config/index.js";
 import { reviewerLeftovers } from "../config/reviewer-mode.ts";
@@ -56,7 +56,7 @@ export function outletView(plexus, outlet, directable = []) {
       ]),
     ),
     directable,
-    direct_default: [...(DIRECT_DEFAULTS[outlet] ?? [])],
+    direct_default: directDefaults(plexus, outlet),
     chat_approval: p.chat_approval === true,
     auto_when: structuredClone(p.auto_when ?? []),
   };
@@ -213,8 +213,8 @@ export function createPolicyHandlers(deps) {
               actor,
               data: {
                 outlet,
-                before: outletView(before, outlet),
-                after: outletView(next, outlet),
+                before: outletView(before, outlet, able[outlet]),
+                after: outletView(next, outlet, able[outlet]),
               },
             },
           ],

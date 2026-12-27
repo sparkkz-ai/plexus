@@ -39,12 +39,21 @@ function policyServer(fields = {}) {
         if (key in args) o[key] = args[key];
       }
       if ("auto_when" in args) o.auto_when = args.auto_when;
+      if (args.project) {
+        o.projects ??= {};
+        o.projects[args.project] ??= {};
+      }
+      const actions = args.project ? o.projects[args.project] : o.actions;
       for (const [name, mode] of Object.entries(args.actions ?? {})) {
-        if (mode === null) delete o.actions[name];
-        else o.actions[name] = mode;
+        if (mode === null) delete actions[name];
+        else actions[name] = mode;
       }
       return structuredClone(state);
     },
+    "job.list": async () => ({
+      items: [{ id: "apollo", title: "Apollo" }],
+      next_cursor: null,
+    }),
     "outbox.catalog": async () => ({
       actions: [
         {
@@ -387,4 +396,39 @@ test("ux:UX-settings-auto-when-02 a warning shows while an outlet's mode is auto
     await ux2.page.getByText("are sent without approval").count(),
     0,
   );
+});
+
+test("ux:UX-settings-direct-01 an action can be direct, and a project can differ", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = policyServer({
+    directable: ["comment"],
+    direct_default: ["comment"],
+  });
+  const ux = await openPairedPage(t, { server: { handlers: fake.handlers } });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/policy`);
+  const mode = page.getByLabel("Mode for comment");
+  await mode.waitFor();
+  assert.match(String(await mode.textContent()), /inherit \(direct\)/);
+
+  // Asking for one project tightens it: no confirm.
+  const box = page.getByRole("group", { name: `Projects ${OUTLET}` });
+  await box.getByLabel(`Project mode for ${OUTLET}`).selectOption("ask");
+  await box.getByRole("button", { name: "+ Add for project" }).click();
+  await waitFor(() => fake.calls.length === 1, "policy.set for the project");
+  assert.deepEqual(fake.calls[0], {
+    outlet: OUTLET,
+    project: "apollo",
+    actions: { comment: "ask" },
+  });
+  // Removing it returns to direct, so it confirms.
+  await box.getByRole("button", { name: "Remove comment for Apollo" }).click();
+  const confirm = page.getByRole("dialog", { name: "Loosen send policy?" });
+  await confirm.getByText(/Project apollo: .*ask to direct/).waitFor();
+  assert.equal(fake.calls.length, 1);
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await waitFor(() => fake.calls.length === 2, "policy.set for remove");
+  assert.deepEqual(fake.calls[1].actions, { comment: null });
 });

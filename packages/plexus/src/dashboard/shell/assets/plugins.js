@@ -84,7 +84,7 @@ export function planView(plan) {
       "Agent rules",
       plan.agent_policy.map(
         (/** @type {any} */ r) =>
-          `${r.effect} ${JSON.stringify(r.action)} for ${r.roles.join(", ")}`,
+          `${r.effect} ${JSON.stringify(r.action)} for ${r.roles.join(", ")}${r.unless_direct ? `; allowed when you set ${r.unless_direct} to direct` : ""}`,
       ),
     ),
     part(

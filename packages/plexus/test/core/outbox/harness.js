@@ -3,6 +3,8 @@
 // table with the outbox commands wired to the state database.
 
 import { SETTINGS_DEFAULTS } from "../../../src/core/config/index.js";
+import { coreJobTypes } from "../../../src/core/jobs/index.js";
+import { policyProjectOf } from "../../../src/core/jobs/read.js";
 import {
   createHandlers,
   createInvoke,
@@ -172,6 +174,15 @@ export async function openOutboxHarness(t) {
   const logged = [];
   const log = (/** @type {string} */ message, /** @type {unknown} */ error) =>
     logged.push({ message, error });
+  const jobs = {
+    store: w.store,
+    state: w.state,
+    dataDir: w.dataDir,
+    clock: w.clock,
+    settings: () => settings,
+    jobTypes: (/** @type {string} */ n) =>
+      /** @type {any} */ (n === "project" ? { name: n } : coreJobTypes(n)),
+  };
   const handlers = createHandlers({
     registry: LOADED,
     supervisor: fakeSupervisor({}),
@@ -182,6 +193,7 @@ export async function openOutboxHarness(t) {
       plugins,
       settings: () => settings,
       plexus: () => plexus,
+      projectOf: (job) => policyProjectOf(jobs, job),
     },
     policy: {
       configDir: w.configDir,
@@ -191,14 +203,10 @@ export async function openOutboxHarness(t) {
         for (const key of Object.keys(plexus)) delete plexus[key];
         Object.assign(plexus, next);
       },
+      directable: async () => ({ github: ["label"] }),
+      isProject: async (id) => (await policyProjectOf(jobs, id)) === id,
     },
-    jobs: {
-      store: w.store,
-      state: w.state,
-      dataDir: w.dataDir,
-      clock: w.clock,
-      settings: () => settings,
-    },
+    jobs,
   });
   const invoke = createInvoke({
     registry: LOADED,
