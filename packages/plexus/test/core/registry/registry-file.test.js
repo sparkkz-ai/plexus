@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { compileCustomSchema } from "../../../src/core/schemas/index.js";
+import { AGENT_ONLY } from "./harness.js";
 
 /** @param {string} name */
 const read = (name) =>
@@ -63,8 +64,8 @@ test("api:R1 every entry refers only to things that exist", () => {
     ) {
       problems.push(`${c.name}: paginated shape`);
     }
-    // These two are open to more callers than their effect gives.
-    const exception = ["outbox.approveFromChat", "config.propose"];
+    // Their callers differ from what their effect gives.
+    const exception = AGENT_ONLY;
     if (
       !exception.includes(c.name) &&
       JSON.stringify(c.callers) !== JSON.stringify(registry.effects[c.effect])

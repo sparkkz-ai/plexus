@@ -664,6 +664,22 @@ export function createDocumentStore(options) {
       setSection: (filePath, kind, name, body, opts) =>
         writeSection(filePath, kind, name, body, opts, remember),
       /**
+       * Deletes a file. `restore` puts it back.
+       * @param {string} filePath
+       * @returns {Promise<{ path: string, rev: null }>}
+       */
+      async remove(filePath) {
+        const abs = await guard(filePath);
+        const current = await readEntry(abs);
+        if (!current) {
+          throw new StoreError("not_found", `${display(abs)} does not exist.`);
+        }
+        remember(abs, current);
+        await withRetry(() => fsx.unlink(abs), options.sleep ?? nodeSleep);
+        cache.delete(abs);
+        return { path: abs, rev: null };
+      },
+      /**
        * Moves a job folder (archive and restore). Every file at both ends
        * joins `paths`, so the commit holds the whole move.
        * @param {string} fromDir

@@ -13,6 +13,7 @@ import {
 import { PluginCommandError } from "../../../src/core/supervisor/commands.js";
 import { setup as setupPackages } from "../packages/helpers.js";
 import {
+  AGENT_ONLY,
   allowedCaller,
   CLIENT_COMMANDS,
   COOKIE,
@@ -141,12 +142,7 @@ test("api:R6", OPTS, async (t) => {
   );
   assert.deepEqual(
     seen.user,
-    names(
-      (c) =>
-        c.effect !== "client" &&
-        c.name !== "outbox.approveFromChat" &&
-        c.name !== "config.propose",
-    ),
+    names((c) => c.effect !== "client" && !AGENT_ONLY.includes(c.name)),
   );
 
   const mail = await h.call("registry.list", { group: "mail" }, "agent");
@@ -265,10 +261,7 @@ test("plan:RG-1a-6 effect classes decide who may call", OPTS, async (t) => {
   for (const entry of SERVER_COMMANDS) {
     const derived =
       EFFECT_CALLERS[/** @type {keyof typeof EFFECT_CALLERS} */ (entry.effect)];
-    const expected =
-      entry.name === "outbox.approveFromChat" || entry.name === "config.propose"
-        ? ["agent"]
-        : derived;
+    const expected = AGENT_ONLY.includes(entry.name) ? ["agent"] : derived;
     assert.ok(expected, `${entry.name} has a known effect`);
     assert.deepEqual([...LOADED.callers(entry)].sort(), [...expected].sort());
   }

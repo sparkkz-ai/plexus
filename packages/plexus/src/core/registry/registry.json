@@ -2629,12 +2629,20 @@
        "change": {
         "enum": [
          "add",
-         "modify"
+         "modify",
+         "delete"
         ]
        },
        "sha256": {
-        "$ref": "#/$defs/Sha256",
-        "description": "Hash of the proposed content."
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Sha256"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Hash of the proposed content; null for a deleted file."
        },
        "base_sha256": {
         "anyOf": [
@@ -2729,6 +2737,13 @@
     },
     "updated": {
      "$ref": "#/$defs/Timestamp"
+    },
+    "restart": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "On the reply of config.applyProposal only. What changed that the server takes in only at a restart, in plain words; empty when all of it is in effect."
     }
    },
    "required": [
@@ -9695,13 +9710,298 @@
    ]
   },
   {
+   "name": "config.edit",
+   "group": "config",
+   "cli": "config edit",
+   "positional": [
+    "name"
+   ],
+   "summary": "Copy the config folder into a proposal folder the caller can edit, then propose with config.propose.",
+   "effect": "local",
+   "callers": [
+    "agent"
+   ],
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "$ref": "#/$defs/ProposalName"
+     },
+     "job": {
+      "$ref": "#/$defs/JobId"
+     },
+     "run": {
+      "$ref": "#/$defs/RunId"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "folder": {
+      "type": "string",
+      "description": "Absolute path of the copy."
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Paths copied, as in the config folder."
+     }
+    },
+    "required": [
+     "folder",
+     "files"
+    ]
+   },
+   "errors": [
+    {
+     "code": "usage",
+     "when": "job is missing and the caller's session has no job"
+    },
+    {
+     "code": "not_found",
+     "when": "The job does not exist"
+    },
+    {
+     "code": "conflict",
+     "when": "A proposal with this name exists, or its folder already has files"
+    },
+    {
+     "code": "invalid",
+     "when": "The folder is reached through a symbolic link"
+    }
+   ],
+   "idempotent": "no",
+   "paginated": false,
+   "since": "1.0.0",
+   "notes": "The folder is the one config.propose reads: jobs/<job>/runs/<run>/work/proposals/<name>/ with a run, else jobs/<job>/notes/proposals/<name>/. The copy holds plexus.yaml, config/settings.yaml, config/profile.md and the files under custom/ that a proposal may change. config/local.yaml, location.json and secrets are never copied.",
+   "example": {
+    "input": {
+     "name": "release-notes-skill"
+    },
+    "output": {
+     "folder": "/home/sam/plexus-data/jobs/node22/runs/3/work/proposals/release-notes-skill",
+     "files": [
+      "config/settings.yaml",
+      "plexus.yaml"
+     ]
+    }
+   }
+  },
+  {
+   "name": "config.files",
+   "group": "config",
+   "cli": "config files",
+   "positional": [
+    "path"
+   ],
+   "summary": "The config files that can be changed, or one of them with its text.",
+   "effect": "read",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Path in the config folder; default all, without text."
+     }
+    },
+    "required": []
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "path": {
+         "type": "string"
+        },
+        "sha256": {
+         "$ref": "#/$defs/Sha256"
+        },
+        "text": {
+         "type": "string",
+         "description": "Only when path is given."
+        }
+       },
+       "required": [
+        "path",
+        "sha256"
+       ]
+      }
+     }
+    },
+    "required": [
+     "files"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The file does not exist or is not one a proposal may change"
+    }
+   ],
+   "idempotent": "yes",
+   "paginated": false,
+   "since": "1.0.0",
+   "notes": "config/local.yaml, location.json and secrets are never listed.",
+   "example": {
+    "input": {},
+    "output": {
+     "files": [
+      {
+       "path": "plexus.yaml",
+       "sha256": "(64 hex)"
+      }
+     ]
+    }
+   },
+   "callers": [
+    "agent",
+    "user"
+   ]
+  },
+  {
+   "name": "config.saveFile",
+   "group": "config",
+   "cli": "config save-file",
+   "positional": [
+    "path"
+   ],
+   "summary": "Save or delete one config file, with the same checks as a proposal.",
+   "effect": "user",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The whole new file; null deletes it."
+     },
+     "base_sha256": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Sha256"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Hash of the file as it was read; null or absent for a new file."
+     }
+    },
+    "required": [
+     "path",
+     "text"
+    ]
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "sha256": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Sha256"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null when the file was deleted."
+     },
+     "restart": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "What changed that the server takes in only at a restart, in plain words; empty when all of it is in effect."
+     }
+    },
+    "required": [
+     "path",
+     "sha256",
+     "restart"
+    ]
+   },
+   "errors": [
+    {
+     "code": "conflict",
+     "when": "The file changed since it was read (details.paths)"
+    },
+    {
+     "code": "invalid",
+     "when": "The path is not one a proposal may change, or the text fails its schema or the layer rules; details.errors lists them"
+    }
+   ],
+   "idempotent": "no",
+   "paginated": false,
+   "since": "1.0.0",
+   "notes": "Writes and commits the config repository. plexus.yaml cannot be deleted, and its format_version and migrations are Plexus's own.",
+   "example": {
+    "input": {
+     "path": "config/profile.md",
+     "text": "# Profile\n",
+     "base_sha256": null
+    },
+    "output": {
+     "path": "config/profile.md",
+     "sha256": "(64 hex)",
+     "restart": []
+    }
+   },
+   "callers": [
+    "user"
+   ]
+  },
+  {
    "name": "config.propose",
    "group": "config",
    "cli": "config propose",
    "positional": [
     "name"
    ],
-   "summary": "Propose config folder changes that the caller wrote in its workspace under work/proposals/<name>/.",
+   "summary": "Propose the config folder changes the caller made in its proposal folder.",
    "effect": "local",
    "callers": [
     "agent"
@@ -9749,7 +10049,7 @@
     },
     {
      "code": "invalid",
-     "when": "A path is not allowed (only plexus.yaml, config/settings.yaml, config/profile.md and files under custom/skills/, custom/fragments/, custom/overlays/, custom/job-types/, and custom/ui/tokens.css), a file is a symbolic link, larger than 256 KiB or identical to the config file, a file fails its schema or the layer rules, a protected section would change, or the folder is empty; details.errors lists them"
+     "when": "A path is not allowed (only plexus.yaml, config/settings.yaml, config/profile.md and files under custom/skills/, custom/fragments/, custom/overlays/, custom/job-types/, and custom/ui/tokens.css), a file is a symbolic link, larger than 256 KiB or identical to the config file, a file fails its schema or the layer rules, a protected section would change, or nothing would change; details.errors lists them"
     },
     {
      "code": "conflict",
@@ -9759,7 +10059,7 @@
    "idempotent": "keyed",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "A session with a run writes the proposal into jobs/<job>/runs/<run>/work/proposals/<name>/; a coordinator without a run (the job orchestrator) writes it into jobs/<job>/notes/proposals/<name>/ and run is null. The orchestrator, which has no job, proposes through a job: it names job and uses that job's notes/proposals/ folder. Inside, each file sits at the path it would have in the config folder, for example custom/skills/<skill>/SKILL.md. A file adds a config file or replaces it whole; a proposal cannot delete a file. job and run default to the caller session's. The server validates the files, records each file's hash and the hash of the config file it replaces, and sets the tier: protected when a file is plexus.yaml or custom/ui/tokens.css (always approved by the user; no setting changes this), else custom. With tier custom and proposals.custom set to auto in plexus.yaml, the server applies the proposal and commits at once (decision by policy, via auto) and the user reviews the commit afterwards. Otherwise the proposal waits in state proposed for config.applyProposal or config.rejectProposal and appears in needs-you. The folder stays after the decision as the record.",
+   "notes": "A session with a run writes the proposal into jobs/<job>/runs/<run>/work/proposals/<name>/; a coordinator without a run (the job orchestrator) writes it into jobs/<job>/notes/proposals/<name>/ and run is null. The orchestrator, which has no job, proposes through a job: it names job and uses that job's notes/proposals/ folder. Inside, each file sits at the path it would have in the config folder, for example custom/skills/<skill>/SKILL.md. A file adds a config file or replaces it whole. In a folder made by config.edit, only the files the agent changed count, a file it removed is deleted from the config folder, and a file whose config version changed since the copy is refused. job and run default to the caller session's. The server validates the files, records each file's hash and the hash of the config file it replaces, and sets the tier: protected when a file is plexus.yaml or custom/ui/tokens.css (always approved by the user; no setting changes this), else custom. With tier custom and proposals.custom set to auto in plexus.yaml, the server applies the proposal and commits at once (decision by policy, via auto) and the user reviews the commit afterwards. Otherwise the proposal waits in state proposed for config.applyProposal or config.rejectProposal and appears in needs-you. The folder stays after the decision as the record.",
    "example": {
     "input": {
      "name": "release-notes-skill",

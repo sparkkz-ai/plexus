@@ -1,7 +1,8 @@
 // Config proposals (behaviour `proposals.md`; data `documents.md` section
-// 13; api `commands/config.md`): `config.propose`, `config.listProposals`,
-// `config.applyProposal`, `config.rejectProposal` and `custom.propose`. A
-// session writes the proposed files into its workspace; the server checks
+// 13; api `commands/config.md`): `config.edit`, `config.propose`,
+// `config.listProposals`, `config.applyProposal`, `config.rejectProposal` and
+// `custom.propose`; and the user's own edits, `config.files` and
+// `config.saveFile`. A session edits a copy in its workspace; the server checks
 // them against the allowed paths, their schemas and the layer rules, and
 // records their hashes. Applying, by the user or by the `auto` policy,
 // rechecks every hash and copies exactly the bytes it checked.
@@ -27,6 +28,13 @@ import { paginate } from "../registry/paging.js";
 import { isoWithOffset } from "../render/time.js";
 import { validate } from "../schemas/index.js";
 import { unifiedDiff } from "./diff.js";
+import {
+  dropManifest,
+  makeFolder,
+  readManifest,
+  restartReasons,
+  saveManifest,
+} from "./edit-copy.ts";
 
 /**
  * @typedef {import("../registry/handlers.js").Handler} Handler
@@ -59,12 +67,18 @@ import { unifiedDiff } from "./diff.js";
  * @typedef {{ path: string, rule: string, message: string }} ProposalError
  * @typedef {{ path: string, bytes: Buffer | null, large: boolean }} FoundFile
  *   `bytes` is null for anything but a regular file at most MAX_FILE_BYTES.
- * @typedef {{ path: string, sha256: string, base_sha256: string | null }} StoredFile
+ * @typedef {{ path: string, sha256: string | null, base_sha256: string | null }} StoredFile
+ *   `sha256` is null for a file the proposal deletes.
+ * @typedef {{ path: string, bytes: Buffer | null, base: Buffer | null }} Change
+ *   One file to write; `bytes` is null to delete it.
  */
 
 /** The commands `createProposalCommands` answers. */
 export const PROPOSAL_COMMANDS = Object.freeze([
   "custom.propose",
+  "config.edit",
+  "config.files",
+  "config.saveFile",
   "config.propose",
   "config.applyProposal",
   "config.rejectProposal",
@@ -118,13 +132,8 @@ function settingAt(value, keys) {
  * @param {string | null} baseText the current file, or null
  */
 function enablesProtectedSetting(proposed, baseText) {
-  let base = {};
-  try {
-    base =
-      (baseText === null ? {} : YAML.parse(baseText, { version: "1.2" })) ?? {};
-  } catch {
-    // An unreadable current file counts as having nothing on.
-  }
+  // An unreadable current file counts as having nothing on.
+  const base = (baseText === null ? null : parsed(baseText)) ?? {};
   return PROTECTED_SETTINGS.some(
     (keys) =>
       settingAt(proposed, keys) === true && settingAt(base, keys) !== true,
@@ -230,6 +239,20 @@ async function walk(dir, prefix = "") {
 }
 
 /**
+ * A config file's value; null when it does not parse, so that a broken file
+ * can still be replaced.
+ * @param {string} text
+ * @returns {any}
+ */
+function parsed(text) {
+  try {
+    return YAML.parse(text, { version: "1.2" });
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A YAML parse error by position only: the message of a `yaml` error quotes
  * the source lines, which must not reach a caller.
  * @param {unknown} e
@@ -263,18 +286,22 @@ function asText(bytes) {
  * @param {Layer | undefined} base
  * @param {{ path: string, text: string }[]} files
  * @param {ProposalError[]} errors Receives fragment front matter errors.
+ * @param {Set<string>} [removed] Paths deleted.
  * @returns {Layer}
  */
-function proposedUserLayer(base, files, errors) {
+function proposedUserLayer(base, files, errors, removed = new Set()) {
+  /** @template {{ path?: string }} T @param {T[] | undefined} list */
+  const kept = (list) =>
+    (list ?? []).filter((x) => !removed.has(String(x.path)));
   const layer = {
     id: "user",
     type: /** @type {const} */ ("user"),
     version: null,
-    skills: [...(base?.skills ?? [])],
-    fragments: [...(base?.fragments ?? [])],
-    overlays: [...(base?.overlays ?? [])],
-    jobTypes: [...(base?.jobTypes ?? [])],
-    problems: [...(base?.problems ?? [])],
+    skills: kept(base?.skills),
+    fragments: kept(base?.fragments),
+    overlays: kept(base?.overlays),
+    jobTypes: kept(base?.jobTypes),
+    problems: kept(base?.problems),
   };
   /**
    * @template {{ path: string }} T
@@ -360,6 +387,8 @@ const findingKey = (f) => `${f.path}\0${f.rule}\0${f.message}`;
 // (as `config.set` does).
 const RAW_KIND = "Run record";
 const CHANGES_FILE = "custom/CHANGES.md";
+const MOVED_ON =
+  "the config file changed since you copied it; copy again with config.edit under a new name and redo the change";
 
 /**
  * The `<kind>:<name>` of a Change entry (documents.md 1.4) for a file under
@@ -518,9 +547,12 @@ export function createProposalCommands(deps) {
   /**
    * Rules 1 to 4 of documents.md 13 over the proposed files.
    * @param {FoundFile[]} found
+   * @param {import("./edit-copy.ts").Manifest | null} [manifest] The hashes
+   *   the copy started from: a file left as it was is no change, one missing
+   *   is deleted, and one whose config file moved on is refused.
    * @returns {Promise<{ errors: ProposalError[], stored: StoredFile[], protectedSetting: boolean }>}
    */
-  async function check(found) {
+  async function check(found, manifest = null) {
     /** @type {ProposalError[]} */
     const errors = [];
     /** @type {StoredFile[]} */
@@ -554,6 +586,14 @@ export function createProposalCommands(deps) {
         continue;
       }
       const base = await readOrNull(configFile(f.path));
+      if (manifest) {
+        const start = manifest[f.path] ?? null;
+        if (sha256Hex(f.bytes) === start || base?.equals(f.bytes)) continue;
+        if ((base === null ? null : sha256Hex(base)) !== start) {
+          fail("changed since", MOVED_ON);
+          continue;
+        }
+      }
       if (base?.equals(f.bytes)) {
         fail("identical", "identical to the config file");
         continue;
@@ -592,6 +632,18 @@ export function createProposalCommands(deps) {
           fail(`schema ${kind}`, `${mcp.key} ${mcp.message}`);
           continue;
         }
+        // Plexus's own record, once it is there.
+        const before =
+          kind === "plexus-yaml" && base !== null ? parsed(asText(base)) : null;
+        const own = ["format_version", "migrations"].find(
+          (k) =>
+            before?.[k] !== undefined &&
+            JSON.stringify(before[k]) !== JSON.stringify(value?.[k]),
+        );
+        if (own) {
+          fail(`schema ${kind}`, `${own} is Plexus's own record; leave it`);
+          continue;
+        }
         if (
           kind === "settings" &&
           enablesProtectedSetting(value, base === null ? null : asText(base))
@@ -606,8 +658,29 @@ export function createProposalCommands(deps) {
         base_sha256: base === null ? null : sha256Hex(base),
       });
     }
+    /** @type {Set<string>} */
+    const removed = new Set();
+    const present = new Set(found.map((f) => f.path));
+    for (const [rel, start] of Object.entries(manifest ?? {})) {
+      if (present.has(rel) || !allowed(rel)) continue;
+      const base = await readOrNull(configFile(rel));
+      if (base === null) continue;
+      const fail = (
+        /** @type {string} */ rule,
+        /** @type {string} */ message,
+      ) => errors.push({ path: rel, rule, message });
+      if (rel === "plexus.yaml") {
+        fail("allowed paths", "plexus.yaml cannot be deleted");
+      } else if (sha256Hex(base) !== start) {
+        fail("changed since", MOVED_ON);
+      } else {
+        removed.add(rel);
+        stored.push({ path: rel, sha256: null, base_sha256: start });
+      }
+    }
+    stored.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     // Rule 3: the layer rules over the user layer as it would be after.
-    if (texts.some((f) => f.path.startsWith("custom/"))) {
+    if (stored.some((f) => f.path.startsWith("custom/"))) {
       const layers = (await deps.layers?.()) ?? [];
       const others = layers.filter((l) => l.type !== "user");
       const user = layers.find((l) => l.type === "user");
@@ -616,10 +689,10 @@ export function createProposalCommands(deps) {
           .findings.filter((f) => f.severity === "error")
           .map(findingKey),
       );
-      const paths = new Set(texts.map((f) => f.path));
+      const paths = new Set(stored.map((f) => f.path));
       const after = resolveLayers([
         ...others,
-        proposedUserLayer(user, texts, errors),
+        proposedUserLayer(user, texts, errors, removed),
       ]);
       for (const f of after.findings) {
         if (f.severity !== "error") continue;
@@ -670,6 +743,16 @@ export function createProposalCommands(deps) {
     for (const f of stored) {
       const current = await readOrNull(configFile(f.path));
       const currentText = current === null ? null : current.toString("utf8");
+      if (f.sha256 === null) {
+        files.push({
+          path: f.path,
+          change: "delete",
+          sha256: null,
+          base_sha256: f.base_sha256,
+          diff: unifiedDiff(f.path, currentText, null),
+        });
+        continue;
+      }
       // The proposed side is shown only while the file is the one proposed,
       // reached with no symbolic link below the data folder; otherwise the
       // diff is just its headers, as the proposal can no longer be applied.
@@ -754,7 +837,7 @@ export function createProposalCommands(deps) {
    * recorded base hash. Returns the bytes checked, so exactly those are
    * written.
    * @param {Record<string, any>} row
-   * @returns {Promise<{ path: string, bytes: Buffer, base: Buffer | null }[]>}
+   * @returns {Promise<Change[]>}
    */
   async function verify(row) {
     /** @type {StoredFile[]} */
@@ -764,10 +847,12 @@ export function createProposalCommands(deps) {
     /** @type {string[]} */
     const stale = [];
     for (const f of stored) {
-      const bytes = await proposedBytes(dataDir, row.path, f);
+      const bytes =
+        f.sha256 === null ? null : await proposedBytes(dataDir, row.path, f);
       const base = await readOrNull(configFile(f.path));
       const baseHash = base === null ? null : sha256Hex(base);
-      if (bytes === null || baseHash !== f.base_sha256) stale.push(f.path);
+      if ((bytes === null && f.sha256 !== null) || baseHash !== f.base_sha256)
+        stale.push(f.path);
       else out.push({ path: f.path, bytes, base });
     }
     if (stale.length > 0) {
@@ -778,6 +863,133 @@ export function createProposalCommands(deps) {
       );
     }
     return out;
+  }
+
+  /**
+   * Writes the changed files and an entry for each file under `custom/` in
+   * CHANGES.md. Returns the keys that differ in the YAML files.
+   * @param {import("../store/write.js").DocumentWriter} docs
+   * @param {Change[]} files
+   * @param {string} reason
+   */
+  async function writeChanges(docs, files, reason) {
+    /** @type {{ file: string, keys: string[] }[]} */
+    const changed = [];
+    /** @type {string[]} */
+    const entries = [];
+    const date = isoWithOffset(
+      deps.clock?.nowMs() ?? Date.now(),
+      timezone(),
+    ).slice(0, 10);
+    for (const f of files) {
+      const text = f.bytes === null ? null : f.bytes.toString("utf8");
+      if (text === null) await docs.remove(configFile(f.path));
+      else await docs.write(configFile(f.path), text, RAW_KIND);
+      if (f.path in YAML_SCHEMAS) {
+        changed.push({
+          file: f.path,
+          keys: changedKeys(f.base?.toString("utf8") ?? null, text ?? ""),
+        });
+      }
+      const name = changeName(f.path);
+      if (name !== null) {
+        entries.push(
+          `- ${date} ${name}${text === null ? " (deleted)" : ""} — ${reason}`,
+        );
+      }
+    }
+    if (entries.length > 0) {
+      const current =
+        (await readOrNull(configFile(CHANGES_FILE)))?.toString("utf8") ??
+        "# Changes\n";
+      const head = current.replace(/\n*$/, "\n");
+      const sep = /^- /m.test(head) ? "" : "\n";
+      await docs.write(
+        configFile(CHANGES_FILE),
+        `${head}${sep}${entries.join("\n")}\n`,
+        RAW_KIND,
+      );
+    }
+    return changed;
+  }
+
+  /**
+   * Takes written files into the running server. Returns what still needs a
+   * restart.
+   * @param {Change[]} files
+   * @param {{ file: string, keys: string[] }[]} changed
+   */
+  async function afterWrite(files, changed) {
+    // A skill's folder goes with its last file.
+    for (const f of files) {
+      const m = /^custom\/skills\/[^/]+/.exec(f.path);
+      if (f.bytes === null && m) {
+        await fs.rmdir(path.dirname(configFile(f.path))).catch(() => {});
+        await fs.rmdir(configFile(m[0])).catch(() => {});
+      }
+    }
+    await reload(files.map((f) => f.path));
+    return restartReasons(
+      files.map((f) => ({
+        path: f.path,
+        keys: changed.find((c) => c.file === f.path)?.keys ?? [],
+      })),
+    );
+  }
+
+  /**
+   * The caller's session and the folder of its proposal `name`.
+   * @param {Record<string, any>} args
+   * @param {HandlerContext} ctx
+   * @param {string} command
+   */
+  function placeOf(args, ctx, command) {
+    // A user has no session to record and edits config files directly
+    // (coordinator ruling, SCR-092). The registry lists `usage`, not
+    // `forbidden`, for these commands, and step 4 must let every listed
+    // caller through (api R2).
+    if (ctx.caller.credential !== "agent" || !ctx.caller.session) {
+      throw new CommandError(
+        "usage",
+        `${command} needs the token of an agent session.`,
+      );
+    }
+    const session = ctx.caller.session;
+    const own =
+      /** @type {{ job: string | null, run: string | null } | undefined} */ (
+        db().prepare("SELECT job, run FROM sessions WHERE id = ?").get(session)
+      );
+    const job = args.job ?? own?.job ?? null;
+    if (job === null) {
+      throw new CommandError("usage", "Name the job with job.");
+    }
+    const run = args.run ?? (job === own?.job ? (own?.run ?? null) : null);
+    const rel =
+      run === null
+        ? `jobs/${job}/notes/proposals/${args.name}`
+        : `jobs/${job}/runs/${run}/work/proposals/${args.name}`;
+    taken(db(), rel);
+    return { session, own, job, run, rel };
+  }
+
+  /** Every config file a proposal may change, with its bytes. */
+  async function configFiles() {
+    /** @type {{ path: string, bytes: Buffer }[]} */
+    const out = [];
+    for (const top of [...EXACT_PATHS, "custom"]) {
+      const stat = await fs.lstat(configFile(top)).catch(() => null);
+      if (stat?.isFile()) {
+        const bytes = await readRegular(configFile(top));
+        if (Buffer.isBuffer(bytes)) out.push({ path: top, bytes });
+      } else if (stat?.isDirectory()) {
+        for (const f of await walk(configFile(top), top)) {
+          if (f.bytes !== null && allowed(f.path) && !EXACT_PATHS.has(f.path)) {
+            out.push({ path: f.path, bytes: f.bytes });
+          }
+        }
+      }
+    }
+    return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
 
   /**
@@ -792,10 +1004,10 @@ export function createProposalCommands(deps) {
    */
   async function applyProposal(ctx, id, how) {
     let row = load(id);
-    /** @type {{ path: string, bytes: Buffer, base: Buffer | null }[]} */
+    /** @type {Change[]} */
     let files = [];
     /** @type {{ file: string, keys: string[] }[]} */
-    const changed = [];
+    let changed = [];
     await ctx.write({
       job: row.job,
       detail: row.name,
@@ -819,36 +1031,7 @@ export function createProposalCommands(deps) {
         files = await verify(row);
       },
       async documents(docs) {
-        /** @type {string[]} */
-        const entries = [];
-        const date = isoWithOffset(
-          deps.clock?.nowMs() ?? Date.now(),
-          timezone(),
-        ).slice(0, 10);
-        for (const f of files) {
-          const text = f.bytes.toString("utf8");
-          await docs.write(configFile(f.path), text, RAW_KIND);
-          if (f.path in YAML_SCHEMAS) {
-            changed.push({
-              file: f.path,
-              keys: changedKeys(f.base?.toString("utf8") ?? null, text),
-            });
-          }
-          const name = changeName(f.path);
-          if (name !== null) entries.push(`- ${date} ${name} — ${row.reason}`);
-        }
-        if (entries.length > 0) {
-          const current =
-            (await readOrNull(configFile(CHANGES_FILE)))?.toString("utf8") ??
-            "# Changes\n";
-          const head = current.replace(/\n*$/, "\n");
-          const sep = /^- /m.test(head) ? "" : "\n";
-          await docs.write(
-            configFile(CHANGES_FILE),
-            `${head}${sep}${entries.join("\n")}\n`,
-            RAW_KIND,
-          );
-        }
+        changed = await writeChanges(docs, files, row.reason);
       },
       rows(tx) {
         const now = /** @type {Record<string, any>} */ (
@@ -861,6 +1044,7 @@ export function createProposalCommands(deps) {
              WHERE id = ?`,
           )
           .run(tx.nowMs, JSON.stringify({ by: how.by, via: how.via }), id);
+        dropManifest(tx.db, row.path);
         return {
           events: [
             {
@@ -893,10 +1077,11 @@ export function createProposalCommands(deps) {
         };
       },
     });
-    await reload(files.map((f) => f.path));
+    const restart = await afterWrite(files, changed);
     if (deps.commits?.enabled()) {
       await deps.commits.flush();
-      const commit = await lastCommit(deps.configDir, files[0].path);
+      const written = files.find((f) => f.bytes !== null) ?? files[0];
+      const commit = await lastCommit(deps.configDir, written.path);
       if (commit !== null) {
         await ctx.write({
           job: row.job,
@@ -912,7 +1097,7 @@ export function createProposalCommands(deps) {
         });
       }
     }
-    return view(load(id));
+    return { ...(await view(load(id))), restart };
   }
 
   /**
@@ -954,34 +1139,122 @@ export function createProposalCommands(deps) {
   }
 
   return {
-    async "config.propose"(args, ctx) {
-      // A user has no session to record and edits config files directly
-      // (coordinator ruling, SCR-092). The registry lists `usage`, not
-      // `forbidden`, for this command, and step 4 must let every listed
-      // caller through (api R2).
-      if (ctx.caller.credential !== "agent" || !ctx.caller.session) {
+    async "config.edit"(args, ctx) {
+      const { job, rel } = placeOf(args, ctx, "config.edit");
+      const dataDir = await fs.realpath(deps.dataDir);
+      if (!(await fs.stat(path.join(dataDir, "jobs", job)).catch(() => null))) {
+        throw new CommandError("not_found", `Job ${job} does not exist.`);
+      }
+      const folder = await makeFolder(dataDir, rel);
+      if (folder === null) {
         throw new CommandError(
-          "usage",
-          "config.propose needs the token of an agent session.",
+          "invalid",
+          `The folder ${rel} is reached through a symbolic link.`,
         );
       }
-      const session = ctx.caller.session;
-      const own =
-        /** @type {{ job: string | null, run: string | null } | undefined} */ (
-          db()
-            .prepare("SELECT job, run FROM sessions WHERE id = ?")
-            .get(session)
+      if ((await fs.readdir(folder)).length > 0) {
+        throw new CommandError(
+          "conflict",
+          `The folder ${rel} already has files. Edit those, or pick another name.`,
         );
-      const job = args.job ?? own?.job ?? null;
-      if (job === null) {
-        throw new CommandError("usage", "Name the job with job.");
       }
-      const run = args.run ?? (job === own?.job ? (own?.run ?? null) : null);
-      const rel =
-        run === null
-          ? `jobs/${job}/notes/proposals/${args.name}`
-          : `jobs/${job}/runs/${run}/work/proposals/${args.name}`;
-      taken(db(), rel);
+      const files = await configFiles();
+      for (const f of files) {
+        const file = path.join(folder, ...f.path.split("/"));
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, f.bytes, { flag: "wx" });
+      }
+      await ctx.write({
+        job,
+        detail: args.name,
+        rows(tx) {
+          saveManifest(
+            tx.db,
+            rel,
+            Object.fromEntries(files.map((f) => [f.path, sha256Hex(f.bytes)])),
+          );
+        },
+      });
+      return { folder, files: files.map((f) => f.path) };
+    },
+
+    async "config.files"(args) {
+      const all = await configFiles();
+      const files = all.filter((f) => !args.path || f.path === args.path);
+      if (args.path && files.length === 0) {
+        throw new CommandError("not_found", `${args.path} does not exist.`);
+      }
+      return {
+        files: files.map((f) => ({
+          path: f.path,
+          sha256: sha256Hex(f.bytes),
+          ...(args.path ? { text: f.bytes.toString("utf8") } : {}),
+        })),
+      };
+    },
+
+    async "config.saveFile"(args, ctx) {
+      const bytes = args.text === null ? null : Buffer.from(args.text, "utf8");
+      const base = args.base_sha256 ?? null;
+      const { errors } = await check(
+        bytes === null
+          ? []
+          : [{ path: args.path, bytes, large: bytes.length > MAX_FILE_BYTES }],
+        base === null ? {} : { [args.path]: base },
+      );
+      if (errors.some((e) => e.rule === "changed since")) {
+        throw new CommandError(
+          "conflict",
+          `${args.path} changed since you opened it. Open it again.`,
+          { paths: [args.path] },
+        );
+      }
+      if (errors.length > 0) {
+        throw new CommandError("invalid", errors[0].message, { errors });
+      }
+      /** @type {Change[]} */
+      let files = [];
+      /** @type {{ file: string, keys: string[] }[]} */
+      let changed = [];
+      const actor = /** @type {string} */ (ctx.actor);
+      await ctx.write({
+        detail: args.path,
+        async check() {
+          const now = await readOrNull(configFile(args.path));
+          if ((now === null ? null : sha256Hex(now)) !== base) {
+            throw new CommandError(
+              "conflict",
+              `${args.path} changed since you opened it. Open it again.`,
+              { paths: [args.path] },
+            );
+          }
+          const same = bytes === null ? now === null : now?.equals(bytes);
+          files = same ? [] : [{ path: args.path, bytes, base: now }];
+        },
+        async documents(docs) {
+          changed = await writeChanges(docs, files, "Edited in Settings");
+        },
+        rows: () => ({
+          events: changed.map((c) => ({
+            type: "config.changed",
+            actor,
+            data: c,
+          })),
+        }),
+      });
+      return {
+        path: args.path,
+        sha256: bytes === null ? null : sha256Hex(bytes),
+        restart: await afterWrite(files, changed),
+      };
+    },
+
+    async "config.propose"(args, ctx) {
+      const { session, own, job, run, rel } = placeOf(
+        args,
+        ctx,
+        "config.propose",
+      );
       const folder = path.join(
         await fs.realpath(deps.dataDir),
         ...rel.split("/"),
@@ -1022,7 +1295,17 @@ export function createProposalCommands(deps) {
           errors: [{ path: rel, rule: "empty", message: "no files" }],
         });
       }
-      const { errors, stored, protectedSetting } = await check(found);
+      const { errors, stored, protectedSetting } = await check(
+        found,
+        readManifest(db(), rel),
+      );
+      if (errors.length === 0 && stored.length === 0) {
+        errors.push({
+          path: rel,
+          rule: "empty",
+          message: "no file differs from the config folder",
+        });
+      }
       if (errors.length > 0) {
         throw new CommandError(
           "invalid",
@@ -1137,6 +1420,7 @@ export function createProposalCommands(deps) {
                WHERE id = ?`,
             )
             .run(tx.nowMs, JSON.stringify(decision), row.id);
+          dropManifest(tx.db, row.path);
           return {
             events: [
               {

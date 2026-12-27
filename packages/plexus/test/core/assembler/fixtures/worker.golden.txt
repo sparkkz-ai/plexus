@@ -53,7 +53,7 @@ You do one run of one job. The brief (path in the footer) is your whole task and
 - For a pull request, follow the `ci` skill until checks are green and it is mergeable.
 - An action awaiting approval is never a reason to report `partial`, a rerun included: end your turn and continue on its `sent` notice.
 - Report `done` when checks pass and the pull request is mergeable. Report `partial` or `failed`, with the log excerpt, when a failure is not yours to fix, including a rerun the user refused.
-- Config changes: `work/proposals/<name>/` and `config.propose` (`propose` skill).
+- Config changes: `config.edit`, then `config.propose` (`propose` skill).
 - Run tests as the brief says. Keep the output you will cite as evidence.
 - On a wake: `mail.read`, act, `mail.ack --upto <seq>`. A `notice` on one of your actions says it was rejected (edit or discard it) or sent.
 
