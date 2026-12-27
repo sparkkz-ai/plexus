@@ -430,6 +430,27 @@ describe("runtime-claude-code permissions", () => {
     assert.deepEqual(s.ask, ["Bash(gh pr merge:*)"]);
   });
 
+  test("iter:ASK-7 role quick reads and edits nothing; a git deny also covers `git -C <folder>`", async () => {
+    const p = await plugin({ home: HOME });
+    const policy = [
+      { action: { shell: ["git", "commit"] }, effect: "deny" },
+      { action: { shell: ["rm"] }, effect: "deny" },
+    ];
+    const quick = await p.permissions(params("quick", { policy }));
+    assert.equal(quick.ok, true, JSON.stringify(quick));
+    for (const s of [settings(quick), folderSettings(quick)]) {
+      assert.deepEqual(s.allow.slice(0, 3), ["Read", "Glob", "Grep"]);
+      assert.deepEqual(s.deny, [
+        "Bash(git commit:*)",
+        "Bash(git -C * commit*)",
+        "Bash(rm:*)",
+        "Edit(//**)",
+      ]);
+    }
+    const worker = await p.permissions(params("worker", { policy }));
+    assert.ok(!settings(worker).deny.includes("Edit(//**)"));
+  });
+
   test("plan:RC-1-6 only allows for one MCP server or tool reach role poll", async () => {
     const p = await plugin({ home: HOME });
     for (const role of ["poll"]) {

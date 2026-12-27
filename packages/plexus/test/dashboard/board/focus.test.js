@@ -45,6 +45,19 @@ test("ui:go to session: a job offers each live worker by run, then its job orche
   ]);
 });
 
+test("iter:ASK-5 an open question is offered after the job's workers, by its name", () => {
+  assert.deepEqual(
+    focusTargets(
+      [
+        { id: "q", role: "quick", state: "live", job: "a", name: "a-ask" },
+        ...SESSIONS,
+      ],
+      "a",
+    ).at(-1),
+    { id: "q", label: "Question a-ask", question: true },
+  );
+});
+
 const ORCA = { name: "Orca", focus: "workspace" };
 
 test("ux:UX-board-menu-11 a job without a live session offers nothing; a live session is offered whatever the host can do", async () => {

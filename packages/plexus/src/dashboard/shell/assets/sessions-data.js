@@ -22,7 +22,7 @@ import { shortId } from "./dom.js";
 export function canRelease(s) {
   return (
     (s.state === "live" || s.state === "lost") &&
-    (s.role === "worker" || s.role === "poll")
+    ["worker", "poll", "quick"].includes(s.role)
   );
 }
 

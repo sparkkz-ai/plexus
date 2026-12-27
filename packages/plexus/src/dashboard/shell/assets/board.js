@@ -32,6 +32,7 @@ import {
   shownColumns,
 } from "./board/model.js";
 import { openNewJob } from "./board/new-job.js";
+import { openQuestion } from "./board/question.js";
 import { openStartRun } from "./board/start-run.js";
 import { noteIncoming, triageRow } from "./board/triage.js";
 import { hydrateLinks } from "./card/links.js";
@@ -641,6 +642,10 @@ export const boardView = {
           },
         ],
         [
+          {
+            label: "Ask a question…",
+            run: () => openQuestion(ctx, slug(cardId), model?.title),
+          },
           { label: "Labels…", run: () => void openLabels(cardId) },
           {
             label: "Chat about this",
@@ -813,6 +818,20 @@ export const boardView = {
               modeTag(String(modeByJob.get(slug(String(c.id))))),
             )
           : null,
+        !job
+          ? null
+          : h(
+              "button",
+              {
+                type: "button",
+                class: "px-tile-ask",
+                "aria-label": `Ask about ${slug(c.id)}`,
+                title: "Ask a question about this",
+                "data-px-write": "",
+                onclick: () => openQuestion(ctx, slug(c.id), c.title),
+              },
+              "?",
+            ),
         !job
           ? null
           : h(
@@ -1130,7 +1149,13 @@ export const boardView = {
             { class: "px-group-count" },
             `${g.cards} ${g.cards === 1 ? "card" : "cards"}`,
           ),
-          ...focusButtons(ctx, host, focusFor(id), id),
+          // Open questions are in the project's popup, not on its bar.
+          ...focusButtons(
+            ctx,
+            host,
+            focusFor(id).filter((t) => !t.question),
+            id,
+          ),
           needsYou
             ? h(
                 "span",
@@ -1138,6 +1163,18 @@ export const boardView = {
                 "⚑ Needs you",
               )
             : null,
+          h(
+            "button",
+            {
+              type: "button",
+              class: "px-project-ask",
+              "aria-label": `Ask about ${g.title}`,
+              title: "Ask a question about this project",
+              "data-px-write": "",
+              onclick: () => openQuestion(ctx, id, g.title),
+            },
+            "Ask",
+          ),
           h(
             "button",
             {

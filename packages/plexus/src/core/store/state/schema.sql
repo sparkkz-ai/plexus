@@ -27,7 +27,7 @@ CREATE TABLE meta (
 
 CREATE TABLE sessions (
   id                    TEXT PRIMARY KEY CHECK (length(id) = 26),
-  role                  TEXT NOT NULL CHECK (role IN ('orchestrator','job_orchestrator','worker','poll','reviewer')),
+  role                  TEXT NOT NULL CHECK (role IN ('orchestrator','job_orchestrator','worker','poll','quick','reviewer')),
   job                   TEXT,
   run                   TEXT,
   name                  TEXT NOT NULL,
@@ -55,7 +55,7 @@ CREATE TABLE sessions (
   CHECK ((credential = 'reviewer') = (role = 'reviewer')),
   CHECK (role <> 'reviewer' OR (reviewer IS NOT NULL AND action_id IS NOT NULL)),
   CHECK (role <> 'worker' OR (job IS NOT NULL AND run IS NOT NULL)),
-  CHECK (role <> 'job_orchestrator' OR job IS NOT NULL),
+  CHECK (role NOT IN ('job_orchestrator','quick') OR job IS NOT NULL),
   CHECK ((state IN ('ended')) = (ended_at IS NOT NULL))
 ) STRICT;
 CREATE INDEX sessions_by_job   ON sessions (job, state);
@@ -331,4 +331,4 @@ CREATE TABLE watch_cache (
   PRIMARY KEY (project, ref)
 ) STRICT;
 
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;

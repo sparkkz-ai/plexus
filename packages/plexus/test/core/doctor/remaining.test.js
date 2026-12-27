@@ -38,8 +38,8 @@ const NOW = Date.parse("2027-03-10T09:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const JOB_ID = "node22";
 
-const PLEXUS_YAML = `format_version: 3
-migrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache]
+const PLEXUS_YAML = `format_version: 4
+migrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions]
 host: fake
 runtime: fake
 plugins: [host-fake, runtime-fake]
@@ -425,7 +425,13 @@ test("plan:OP-3b-5 permissions: a launch file missing or out of date; unmapped r
   };
   const dir = (/** @type {string} */ role) =>
     path.join(f.dataDir, ".plexus", "permissions", "runtime-fake", role);
-  for (const role of ["orchestrator", "job_orchestrator", "worker", "poll"]) {
+  for (const role of [
+    "orchestrator",
+    "job_orchestrator",
+    "worker",
+    "poll",
+    "quick",
+  ]) {
     await f.write(path.join(dir(role), "settings.json"), `{"role":"${role}"}`);
   }
   // The yolo worker's profile: role worker, its own folder.
@@ -440,8 +446,8 @@ test("plan:OP-3b-5 permissions: a launch file missing or out of date; unmapped r
     "only the unmapped rule",
   );
   assert.match(clean[0].message, /read_secret_store/);
-  assert.equal(calls.length, 5, "four roles and the profile worker-yolo");
-  assert.deepEqual(calls[4].policy, corePolicy("worker-yolo"));
+  assert.equal(calls.length, 6, "five roles and the profile worker-yolo");
+  assert.deepEqual(calls[5].policy, corePolicy("worker-yolo"));
 
   await f.write(path.join(dir("worker"), "settings.json"), "{}");
   await fs.rm(path.join(dir("poll"), "settings.json"));

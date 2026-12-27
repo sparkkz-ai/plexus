@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createUlidGenerator } from "../../ids/index.js";
 
 /** Format version of `state.db`; equals `PRAGMA user_version` set by `schema.sql`. */
-export const FORMAT_VERSION = 3;
+export const FORMAT_VERSION = 4;
 
 /** Absolute path of the bundled copy of `data/sql/schema.sql`. */
 export const SCHEMA_SQL_PATH = fileURLToPath(

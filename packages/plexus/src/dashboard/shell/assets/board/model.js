@@ -737,9 +737,9 @@ export function orchestratedJobs(sessions) {
  * The live sessions of a job the user can go to (ux/board.md 1.8): each
  * worker (labelled by its run) and the job orchestrator, workers first by
  * run number.
- * @param {{ id: string, role: string, state: string, job: string | null, run?: string | null }[]} sessions
+ * @param {{ id: string, role: string, state: string, job: string | null, run?: string | null, name?: string }[]} sessions
  * @param {string} job
- * @returns {{ id: string, label: string }[]}
+ * @returns {{ id: string, label: string, question?: true }[]}
  */
 export function focusTargets(sessions, job) {
   const mine = sessions.filter((s) => s.job === job && s.state === "live");
@@ -753,5 +753,12 @@ export function focusTargets(sessions, job) {
   const orchestrators = mine
     .filter((s) => s.role === "job_orchestrator")
     .map((s) => ({ id: s.id, label: "Job orchestrator" }));
-  return [...workers, ...orchestrators];
+  const questions = mine
+    .filter((s) => s.role === "quick")
+    .map((s) => ({
+      id: s.id,
+      label: `Question ${s.name ?? ""}`.trim(),
+      question: /** @type {const} */ (true),
+    }));
+  return [...workers, ...orchestrators, ...questions];
 }

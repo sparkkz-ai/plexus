@@ -780,6 +780,15 @@ export function createSessionReconciler(deps) {
     misses.set(row.id, n);
     if (n < 2) return;
     misses.delete(row.id);
+    if (row.role === "quick") {
+      // The user closed it: nothing waits on it, so nobody is told.
+      await writePath.run({
+        command: ENTRY,
+        schedule: ENTRY,
+        ...(await endSpec(deps, row, "exited", actor)),
+      });
+      return;
+    }
     await change(writePath, actor, row, (tx) => {
       tx.db
         .prepare(

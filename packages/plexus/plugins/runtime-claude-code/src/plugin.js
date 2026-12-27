@@ -16,6 +16,7 @@ const ROLES = Object.freeze([
   "job_orchestrator",
   "worker",
   "poll",
+  "quick",
 ]);
 const EFFECTS = Object.freeze(["deny", "ask", "allow"]);
 const FOLDERS = Object.freeze(["data", "config", "cache"]);
@@ -380,7 +381,7 @@ function serverDefinition(doc, name) {
  * @param {() => PluginServer[]} [plugins] enabled plugins' servers
  */
 function buildPermissions(p, claudeJson, plugins = () => []) {
-  const readOnly = p.role === "poll";
+  const readOnly = p.role === "poll" || p.role === "quick";
   /** @type {Record<string, string>} */
   const roots = {
     data: /** @type {string} */ (claudeRoot(p.data_dir)),
@@ -453,6 +454,10 @@ function buildPermissions(p, claudeJson, plugins = () => []) {
     }
     if (a.shell) {
       both(rule.effect, [`Bash(${a.shell.join(" ")}:*)`]);
+      // A quick session works in a folder of its own, so it names the
+      // repository: `git -C <folder> commit`.
+      if (p.role === "quick" && rule.effect === "deny" && a.shell[0] === "git")
+        both("deny", [`Bash(git -C * ${a.shell.slice(1).join(" ")}*)`]);
       unmapped.push({ rule, note: NOTE.prefix });
     } else if (a.read_secret_store) {
       both(rule.effect, [...SECRET_STORE]);

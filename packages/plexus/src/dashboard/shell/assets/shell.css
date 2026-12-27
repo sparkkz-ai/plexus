@@ -224,6 +224,7 @@ html[data-px-offline] .px-screen {
   border-left: 3px solid var(--px-accent);
 }
 .px-tile,
+.px-tile-ask,
 .px-tile-menu {
   font: inherit;
   color: var(--px-ink);
@@ -252,6 +253,7 @@ html[data-px-offline] .px-screen {
 .px-tile-attention {
   color: var(--px-warn);
 }
+.px-tile-ask,
 .px-tile-menu {
   min-width: 28px;
   padding: 6px 4px;
@@ -439,6 +441,7 @@ html[data-px-offline] .px-screen {
   .px-header a,
   .px-header button,
   .px-tile,
+  .px-tile-ask,
   .px-tile-menu,
   .px-switcher button,
   .px-dropdown [role="menuitem"],
@@ -634,4 +637,17 @@ html[data-px-offline] .px-screen {
   display: grid;
   gap: 0.25rem;
   max-width: 24rem;
+}
+
+.px-question {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.px-question textarea {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
 }
