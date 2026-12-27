@@ -112,7 +112,6 @@ function memoryCore(opts = {}) {
         path: `fragments/${f.stem}.md`,
       })),
     ],
-    overlays: [],
     jobTypes: [],
   };
 }
@@ -129,17 +128,16 @@ function memoryPackage(id, fragments) {
     version: "1.0.0",
     skills: [],
     fragments: fragments.map((f) => ({ ...f, path: `fragments/${f.stem}.md` })),
-    overlays: [],
     jobTypes: [],
   };
 }
 
 /**
  * @param {{ stem: string, roles: string[], text: string }[]} fragments
- * @param {{ path: string, text: string }[]} [overlays]
+ * @param {import("../../../src/core/layers/resolve.js").NamedSource[]} [roles]
  * @returns {Layer}
  */
-function memoryUser(fragments, overlays = []) {
+function memoryUser(fragments, roles = []) {
   return {
     id: "user",
     type: "user",
@@ -149,7 +147,7 @@ function memoryUser(fragments, overlays = []) {
       ...f,
       path: `custom/fragments/${f.stem}.md`,
     })),
-    overlays,
+    roles,
     jobTypes: [],
   };
 }
@@ -332,8 +330,9 @@ test("plan:LY-2-1 assembly order of instructions README 2.2 for each role", () =
     ],
     [
       {
-        path: "custom/overlays/roles/worker.md",
-        text: "---\ntarget: {kind: role, name: worker}\nmode: extend\nbase: {version: 1.0.0, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}\nreason: Add a step\n---\n## Start\n\nStart worker, overlaid.\n",
+        name: "worker",
+        path: "custom/roles/worker.md",
+        text: "# Role: worker\n\nRole text for worker.\n\n## Start\n\nStart worker, my version.\n",
       },
     ],
   );
@@ -466,7 +465,7 @@ test("plan:LY-2-1 assembly order of instructions README 2.2 for each role", () =
     );
     assert.equal(out.sha256, sha(out.text));
     if (role === "worker") {
-      assert.ok(out.text.includes("## Start\n\nStart worker, overlaid.\n"));
+      assert.ok(out.text.includes("## Start\n\nStart worker, my version.\n"));
       assert.ok(
         out.text.includes(
           "## Playbook: bugfix\n\nReproduce first.\n\n## Session",
@@ -566,21 +565,7 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
       return true;
     });
 
-  // The resolver marked core/rules as failing L5.
-  const failed = resolveLayers([core]);
-  const rules = failed.fragments.find((f) => f.name === "core/rules");
-  assert.ok(rules);
-  rules.error = new LayerError(
-    "protected section Rules of fragment:core/rules differs from the core",
-    "L5",
-  );
-  for (const role of ALL_ROLES) {
-    refusesL5(() =>
-      assembleRole({ resolution: failed, core, role, footer: WORKER_FOOTER }),
-    );
-  }
-
-  // The resolved Rules text differs from the core's although no error was set.
+  // The resolved Rules text differs from the core's.
   const tampered = resolveLayers([core]);
   const r2 = tampered.fragments.find((f) => f.name === "core/rules");
   assert.ok(r2);
@@ -614,34 +599,6 @@ test("plan:LY-2-2 the server refuses to assemble a role whose protected text dif
   refusesL5(() =>
     assembleRole({
       resolution: missing,
-      core,
-      role: "worker",
-      footer: WORKER_FOOTER,
-    }),
-  );
-
-  // A failing protected section in the send skill does not stop role text.
-  const skillFailed = resolveLayers([core]);
-  const send = skillFailed.skills.get("send");
-  assert.ok(send);
-  send.error = new LayerError("protected section Approval differs", "L5");
-  assert.doesNotThrow(() =>
-    assembleRole({
-      resolution: skillFailed,
-      core,
-      role: "worker",
-      footer: WORKER_FOOTER,
-    }),
-  );
-
-  // A role resource the resolver failed is refused.
-  const roleFailed = resolveLayers([core]);
-  const worker = roleFailed.roles.get("worker");
-  assert.ok(worker);
-  worker.error = new LayerError("worker failed", "L5");
-  refusesL5(() =>
-    assembleRole({
-      resolution: roleFailed,
       core,
       role: "worker",
       footer: WORKER_FOOTER,

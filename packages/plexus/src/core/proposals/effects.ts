@@ -242,8 +242,8 @@ function fileName(path: string): string {
     [/^custom\/skills\/([^/]+)\/(.+)$/, (m) => `${m[2]} of the skill ${m[1]}`],
     [/^custom\/fragments\/([^/]+)\.md$/, (m) => `the instructions ${m[1]}`],
     [
-      /^custom\/overlays\/([^/]+?)s\/([^/]+)\.md$/,
-      (m) => `your changes to the ${m[1]} ${m[2]}`,
+      /^custom\/roles\/([^/]+)\.md$/,
+      (m) => `your version of the ${m[1].replace("_", " ")} instructions`,
     ],
     [/^custom\/job-types\/([^/]+)\.yaml$/, (m) => `the job type ${m[1]}`],
   ];

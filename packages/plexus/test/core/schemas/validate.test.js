@@ -143,15 +143,6 @@ test("schema:DS-2-02 data folder examples validate through validate()", () => {
     true,
   );
 
-  // 11. overlay example
-  const [overlayFm] = parseFrontMatter(
-    fs.readFileSync(
-      path.join(configEx, "custom/overlays/skills/send.md"),
-      "utf8",
-    ),
-  );
-  assert.strictEqual(validate("overlay", overlayFm).ok, true);
-
   // 12. fragments
   const fragmentsDir = path.join(configEx, "custom/fragments");
   for (const f of fs.readdirSync(fragmentsDir)) {
@@ -247,19 +238,7 @@ test("schema:DS-2-config-01 config.schema.json compiles with compileCustomSchema
   }
 });
 
-test("schema:DS-2-overlay-01 overlay and job-type schemas validate", () => {
-  const overlaySample = {
-    target: { kind: "skill", name: "send" },
-    mode: "extend",
-    base: {
-      version: "1.0.3",
-      sha256: `4be0${"0".repeat(60)}`,
-    },
-    reason: "Add team headers to outgoing email",
-  };
-  const resOverlay = validate("overlay", overlaySample);
-  assert.strictEqual(resOverlay.ok, true, JSON.stringify(resOverlay.errors));
-
+test("schema:DS-2-job-type-01 the job-type schema validates", () => {
   const jobTypeSample = {
     name: "review",
     title: "Code Review",
@@ -462,20 +441,6 @@ test("schema:DS-2-05 check-plugin negative cases rejected with correct pointer",
     `Expected error at pointer "/fragments/0/roles/0", got: ${JSON.stringify(resFragRole.errors)}`,
   );
   assert.strictEqual(errFragRole.path, "/fragments/0/roles/0");
-
-  // 9. overlay without base -> rejected, pointer "/base"
-  const resOverlayBase = validate("overlay.schema.json", {
-    target: { kind: "skill", name: "send" },
-    mode: "extend",
-    reason: "x",
-  });
-  assert.strictEqual(resOverlayBase.ok, false);
-  const errOverlayBase = resOverlayBase.errors.find(
-    (e) => e.pointer === "/base",
-  );
-  assert.ok(errOverlayBase);
-  assert.strictEqual(errOverlayBase.path, "/base");
-  assert.strictEqual(errOverlayBase.keyword, "required");
 });
 
 test("schema:DS-2-06 check-data negative cases rejected with correct pointer", () => {
@@ -637,17 +602,14 @@ test("schema:DS-2-07 schema lookup by clean kind name, filename, and full uri wi
   );
   assert.strictEqual(resBadMailbox.ok, false);
 
-  // Plugin overlay by filename with path prefix
-  const resOverlayPath = validate("plugin/overlay.schema.json", {
-    target: { kind: "skill", name: "send" },
-    mode: "extend",
-    base: {
-      version: "1.0.3",
-      sha256: `4be0${"0".repeat(60)}`,
-    },
-    reason: "test overlay",
-  });
-  assert.strictEqual(resOverlayPath.ok, true);
+  // Plugin schema by filename with path prefix
+  const manifest = { id: "pack", version: "1.0.0", requires: { plexus: "*" } };
+  const res = validate("plugin/extension-manifest.schema.json", manifest);
+  assert.strictEqual(res.ok, true, JSON.stringify(res.errors));
+  assert.strictEqual(
+    validate("extension-manifest", { ...manifest, overlays: [] }).ok,
+    false,
+  );
 });
 
 test("schema:DS-2-08 unknown schema kind throws RangeError naming kind", () => {

@@ -327,6 +327,7 @@ export function createHandlers(options) {
       table,
       createConfigCommands({
         pluginSchema: schemas?.schema,
+        state: options.jobs?.state,
         ...options.config,
       }),
     );

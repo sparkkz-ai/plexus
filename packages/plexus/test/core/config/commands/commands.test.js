@@ -81,7 +81,6 @@ function layers() {
       roles: [{ name: "worker", text: "# Worker\n", path: "roles/worker.md" }],
       skills: [{ name: "send", text: SEND, path: "skills/send/SKILL.md" }],
       fragments: [],
-      overlays: [],
       jobTypes: [],
     },
     {
@@ -105,21 +104,6 @@ function layers() {
           name: "release-notes",
           text: "# Mine\n",
           path: "custom/skills/release-notes/SKILL.md",
-        },
-      ],
-      overlays: [
-        {
-          path: "custom/overlays/skills/send.md",
-          text: [
-            "---",
-            "target: {kind: skill, name: send}",
-            "mode: extend",
-            `base: {version: 1.0.3, sha256: ${sha(SEND)}}`,
-            "sections: {Notes: remove}",
-            "reason: Tidy",
-            "---",
-            "",
-          ].join("\n"),
         },
       ],
     },
@@ -708,7 +692,7 @@ test("plan:LY-4-9 host.use selects the host plugin", OPTS, async (t) => {
 });
 
 test(
-  "plan:LY-4-10 custom.list shows resources and overlays",
+  "plan:LY-4-10 custom.list shows resources, and by name the built-in text",
   OPTS,
   async (t) => {
     const h = await open(t);
@@ -735,14 +719,23 @@ test(
         ],
       );
       assert.equal(res.resources[1].sha256, sha(SEND));
-      assert.deepEqual(res.overlays, [
-        {
-          path: "custom/overlays/skills/send.md",
-          target: "skill:send",
-          base_current: true,
-          missing_headings: [],
-        },
-      ]);
+      assert.ok(
+        res.resources.every(
+          (/** @type {any} */ r) => !r.built_in_changed && !("text" in r),
+        ),
+      );
+      // The text the user's file replaces, not the user's own.
+      const [mine, ...more] = (
+        await h.ok("custom.list", { name: "release-notes" }, who)
+      ).resources;
+      assert.deepEqual(more, []);
+      assert.equal(mine.layer, "user");
+      assert.equal(mine.sha256, sha("# Mine\n"));
+      assert.equal(mine.text, "# Release notes\n");
+      const send = await h.ok("custom.list", { name: "send" }, who);
+      assert.equal(send.resources[0].text, SEND);
+      const none = await h.call("custom.list", { name: "nope" }, who);
+      assert.equal(none.error.code, "not_found");
     }
   },
 );

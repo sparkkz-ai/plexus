@@ -97,7 +97,6 @@ export function planView(plan) {
       }),
       PLAN_TEXT.schedules,
     ),
-    part("Overlays", plan.overlays, PLAN_TEXT.overlays),
   );
 }
 

@@ -64,7 +64,6 @@ const CLEAN_KIND_MAP = new Map([
     "extensionManifest",
     "https://plexus.dev/schemas/plugin/extension-manifest.schema.json",
   ],
-  ["overlay", "https://plexus.dev/schemas/plugin/overlay.schema.json"],
   ["protocol", "https://plexus.dev/schemas/plugin/protocol.schema.json"],
   ["host", "https://plexus.dev/schemas/plugin/host.schema.json"],
   ["runtime", "https://plexus.dev/schemas/plugin/runtime.schema.json"],
@@ -177,14 +176,6 @@ const FILENAME_MAP = new Map([
   [
     "plugin/integration.schema.json",
     "https://plexus.dev/schemas/plugin/integration.schema.json",
-  ],
-  [
-    "overlay.schema.json",
-    "https://plexus.dev/schemas/plugin/overlay.schema.json",
-  ],
-  [
-    "plugin/overlay.schema.json",
-    "https://plexus.dev/schemas/plugin/overlay.schema.json",
   ],
   [
     "protocol.schema.json",

@@ -82,7 +82,7 @@ export function restartReasons(
       const reason = at[file]?.[key];
       if (reason) out.add(reason);
     }
-    if (/^custom\/(fragments|overlays|job-types)\//.test(file)) {
+    if (/^custom\/(roles|fragments|job-types)\//.test(file)) {
       out.add("instructions and job types");
     }
   }

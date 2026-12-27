@@ -18,6 +18,7 @@ import { createUlidGenerator } from "../ids/index.js";
 import { createIntake, openJobs, scheduleOf } from "../intake/index.js";
 import { createJobHandlers } from "../jobs/index.js";
 import { policyProjectOf } from "../jobs/read.js";
+import { recordOverrides } from "../layers/index.js";
 import { createDelivery } from "../mail/delivery.js";
 import { migrate as runMigrations } from "../migrations/index.js";
 import { createOAuth } from "../oauth/index.js";
@@ -471,6 +472,7 @@ export async function startServer(options) {
     // Enabled first-party packages, for their `agent_policy` and `schedules`.
     let firstParty = await firstPartyPackages(plexus);
     const layers = await loadResolver({ configDir, packages, log, plexus });
+    await state.writeTransaction((tx) => recordOverrides(tx.db, layers.layers));
     phaseDone("opening_store");
     /** @type {import("../storage/retention.js").RetentionDeps} */
     const jobsDeps = {

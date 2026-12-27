@@ -33,7 +33,6 @@ const SCHEMA_FILES = {
   report: path.join(DEFS, "data", "report.schema.json"),
   "action-snapshot": path.join(DEFS, "data", "action-snapshot.schema.json"),
   fragment: path.join(DEFS, "data", "fragment.schema.json"),
-  overlay: path.join(DEFS, "plugin", "overlay.schema.json"),
 };
 
 /** @type {Map<string, SchemaNode>} */

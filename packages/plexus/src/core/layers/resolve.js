@@ -1,17 +1,15 @@
 import YAML from "yaml";
 import { validate } from "../schemas/index.js";
+import { protectedProblem } from "./protected.ts";
 import {
-  applyOverlay,
-  checkProtectedSections,
-  hasProtectedSection,
-  LayerError,
-  parseOverlay,
-} from "./overlay.js";
-import { normaliseHeading, parseResource, resourceSha256 } from "./sections.js";
+  normaliseHeading,
+  normaliseLineEndings,
+  parseResource,
+} from "./sections.js";
 
 /**
- * @typedef {import("./overlay.js").ProtectedEntry} ProtectedEntry
- * @typedef {import("./overlay.js").SkippedOperation} SkippedOperation
+ * @typedef {import("./protected.ts").ProtectedEntry} ProtectedEntry
+ * @typedef {import("./overrides.ts").Override} Override
  *
  * @typedef {object} NamedSource
  * @property {string} name
@@ -26,10 +24,6 @@ import { normaliseHeading, parseResource, resourceSha256 } from "./sections.js";
  * @property {string} text
  * @property {string} path
  *
- * @typedef {object} OverlaySource
- * @property {string} path
- * @property {string} text
- *
  * @typedef {object} LayerProblem
  * @property {string} path
  * @property {string} rule
@@ -40,10 +34,9 @@ import { normaliseHeading, parseResource, resourceSha256 } from "./sections.js";
  * @property {"core" | "package" | "user"} type
  * @property {string | null} version
  * @property {ProtectedEntry[]} [protected] Core only.
- * @property {NamedSource[]} [roles] Core only.
+ * @property {NamedSource[]} [roles] Core and user only.
  * @property {NamedSource[]} [skills]
  * @property {FragmentSource[]} [fragments] In manifest order, or file name order for the user layer.
- * @property {OverlaySource[]} [overlays]
  * @property {NamedSource[]} [jobTypes]
  * @property {LayerProblem[]} [problems] Files the loader could not read as resources.
  *
@@ -54,28 +47,13 @@ import { normaliseHeading, parseResource, resourceSha256 } from "./sections.js";
  * @property {string | null} version
  * @property {string} path
  * @property {string | null} overrides Id of the layer whose definition this one shadows.
- * @property {string} text After overlays.
- * @property {string} sha256 Hash of the input to the user layer's overlays.
- * @property {LayerError | null} error Set when rule L5 fails; the text must not be used.
+ * @property {string} text
  * @property {string[]} [roles] Fragments only.
  * @property {string[]} [job_types] Fragments only; absent means any job type.
  * @property {string[]} [modes] Fragments only; absent means any run mode.
  * @property {unknown} [value] Job types only: the parsed YAML.
  *
- * @typedef {object} OverlayStatus
- * @property {string} path
- * @property {string} layer
- * @property {string | null} target "<kind>:<name>"
- * @property {boolean} applied
- * @property {boolean} drifted
- * @property {boolean} base_current
- * @property {string[]} missing_headings
- * @property {SkippedOperation[]} skipped
- * @property {string | null} input_sha256
- * @property {{ rule: string, message: string } | null} error
- *
  * @typedef {object} Finding
- * @property {"overlays" | null} check Doctor check id, where the spec names one.
  * @property {"error" | "warn" | "info"} severity
  * @property {string | null} rule
  * @property {string} layer
@@ -86,52 +64,20 @@ import { normaliseHeading, parseResource, resourceSha256 } from "./sections.js";
  * @property {Map<string, Resource>} roles
  * @property {Map<string, Resource>} skills
  * @property {Map<string, Resource>} jobTypes
- * @property {Resource[]} fragments In resolver order (layers.md 1.1).
- * @property {OverlayStatus[]} overlays In the order applied.
+ * @property {Resource[]} fragments In resolver order.
+ * @property {Override[]} overrides The user's versions of lower resources, used or refused.
  * @property {Finding[]} findings
  */
 
 /**
- * Defence in depth for L4: the first protected heading that has more
- * sections in `after` than in `before`, or null. A non-core fragment has
- * none before (it is refused at load), so this is also the L4 fragment check.
- * @param {Set<string>} headings Normalised protected headings.
- * @param {string} before
- * @param {string} after
- * @returns {string | null}
- */
-function addedProtectedHeading(headings, before, after) {
-  /** @param {string} text */
-  const count = (text) => {
-    /** @type {Map<string, number>} */
-    const n = new Map();
-    for (const s of parseResource(text).sections) {
-      const h = normaliseHeading(s.heading);
-      if (headings.has(h)) n.set(h, (n.get(h) ?? 0) + 1);
-    }
-    return n;
-  };
-  const was = count(before);
-  for (const [heading, n] of count(after)) {
-    if (n > (was.get(heading) ?? 0)) {
-      const added = parseResource(after).sections.filter(
-        (s) => normaliseHeading(s.heading) === heading,
-      );
-      return added[added.length - 1].heading;
-    }
-  }
-  return null;
-}
-
-/**
- * Resolves resources across layers, lowest first: core, packages, user
- * (layers.md 1.1), applying overlays and protected-section rules (2, 3).
+ * Resolves resources across layers, lowest first: core, packages, user. A
+ * higher skill, role or job type replaces the whole lower one, as long as it
+ * keeps the protected sections.
  * @param {Layer[]} layers
  * @returns {Resolution}
  */
 export function resolveLayers(layers) {
   const entries = layers.find((l) => l.type === "core")?.protected ?? [];
-  // L4 compares normalised headings (layers.md 3).
   const allProtected = new Set(entries.map((e) => normaliseHeading(e.heading)));
   /** @type {Finding[]} */
   const findings = [];
@@ -141,10 +87,9 @@ export function resolveLayers(layers) {
    * @param {Finding["severity"]} severity
    * @param {string | null} rule
    * @param {string} message
-   * @param {Finding["check"]} [check]
    */
-  const report = (layer, path, severity, rule, message, check = null) =>
-    findings.push({ check, severity, rule, layer: layer.id, path, message });
+  const report = (layer, path, severity, rule, message) =>
+    findings.push({ severity, rule, layer: layer.id, path, message });
 
   /** @type {Map<string, Resource>} */
   const roles = new Map();
@@ -154,8 +99,8 @@ export function resolveLayers(layers) {
   const jobTypes = new Map();
   /** @type {Resource[]} */
   const fragments = [];
-  /** @type {Map<Resource, string>} */
-  const coreText = new Map();
+  /** @type {Override[]} */
+  const overrides = [];
 
   /**
    * @param {Layer} layer
@@ -163,39 +108,61 @@ export function resolveLayers(layers) {
    * @param {{ name: string, text: string, path: string }} source
    * @returns {Resource}
    */
-  const resource = (layer, kind, source) => {
-    const r = {
-      kind,
-      name: source.name,
-      layer: layer.id,
-      version: layer.version,
-      path: source.path,
-      overrides: null,
-      text: source.text.replace(/\r\n?/g, "\n"),
-      sha256: "",
-      error: null,
-    };
-    if (layer.type === "core") coreText.set(r, r.text);
-    return r;
-  };
+  const resource = (layer, kind, source) => ({
+    kind,
+    name: source.name,
+    layer: layer.id,
+    version: layer.version,
+    path: source.path,
+    overrides: null,
+    text: normaliseLineEndings(source.text),
+  });
 
   /**
-   * Highest layer wins, unless the lower one has a protected section (L3).
+   * Highest layer wins, unless it breaks a protected section of the lower one
+   * (L3, L4).
    * @param {Map<string, Resource>} map
    * @param {Layer} layer
    * @param {Resource} next
    */
   const shadow = (map, layer, next) => {
+    // Both would be installed as one folder where names ignore case.
+    const twin = [...map.keys()].find(
+      (n) => n !== next.name && n.toLowerCase() === next.name.toLowerCase(),
+    );
+    if (twin) {
+      report(
+        layer,
+        next.path,
+        "error",
+        "name",
+        `${next.name} differs from ${twin} only in upper and lower case`,
+      );
+      return;
+    }
     const lower = map.get(next.name);
     if (lower) {
-      const kind = lower.kind === "job_type" ? "job type" : lower.kind;
-      if (hasProtectedSection(entries, lower.kind, lower.name, lower.text)) {
+      const what = `${lower.kind.replace("_", " ")} ${next.name}`;
+      // A job type is YAML and has no sections.
+      const problem =
+        lower.kind === "job_type"
+          ? null
+          : protectedProblem(entries, lower, next.text);
+      if (layer.type === "user") {
+        overrides.push({
+          path: next.path,
+          text: next.text,
+          base: lower.text,
+          problem: problem?.message ?? null,
+        });
+      }
+      if (problem) {
         report(
           layer,
           next.path,
           "error",
-          "L3",
-          `${kind} ${next.name} would shadow a resource with a protected section; the ${lower.layer} one is used`,
+          problem.rule,
+          `this version of ${what} is not used, the ${lower.layer} one is: ${problem.message}`,
         );
         return;
       }
@@ -205,7 +172,7 @@ export function resolveLayers(layers) {
         next.path,
         "info",
         null,
-        `${kind} ${next.name} from ${layer.id} shadows ${lower.layer}`,
+        `${what} from ${layer.id} shadows ${lower.layer}`,
       );
     }
     map.set(next.name, next);
@@ -216,17 +183,14 @@ export function resolveLayers(layers) {
       report(layer, p.path, "error", p.rule, p.message);
     }
     for (const role of layer.roles ?? []) {
-      if (layer.type !== "core") {
-        report(
-          layer,
-          role.path,
-          "error",
-          "layers.md 1.1",
-          `role ${role.name} may change only by overlay`,
-        );
-        continue;
-      }
-      roles.set(role.name, resource(layer, "role", role));
+      const refusal =
+        layer.type === "package"
+          ? "a package may not replace a role"
+          : layer.type === "user" && !roles.has(role.name)
+            ? `there is no role ${role.name}; the roles are ${[...roles.keys()].join(", ")}`
+            : null;
+      if (refusal) report(layer, role.path, "error", "roles", refusal);
+      else shadow(roles, layer, resource(layer, "role", role));
     }
     for (const skill of layer.skills ?? []) {
       shadow(skills, layer, resource(layer, "skill", skill));
@@ -279,141 +243,11 @@ export function resolveLayers(layers) {
     }
   }
 
-  /**
-   * @param {string} kind
-   * @param {string} name
-   */
-  const findTarget = (kind, name) => {
-    if (kind === "role") return roles.get(name);
-    if (kind === "skill") return skills.get(name);
-    if (kind === "fragment") return fragments.find((f) => f.name === name);
-    return undefined;
-  };
-  const all = () => [
-    ...roles.values(),
-    ...skills.values(),
-    ...fragments,
-    ...jobTypes.values(),
-  ];
-
-  /** @type {OverlayStatus[]} */
-  const overlays = [];
-  let hashed = false;
-  for (const layer of layers) {
-    if (layer.type === "user" && !hashed) {
-      for (const r of all()) r.sha256 = resourceSha256(r.text);
-      hashed = true;
-    }
-    const list = [...(layer.overlays ?? [])];
-    if (layer.type === "user") {
-      list.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-    }
-    for (const source of list) {
-      /** @type {OverlayStatus} */
-      const status = {
-        path: source.path,
-        layer: layer.id,
-        target: null,
-        applied: false,
-        drifted: false,
-        base_current: true,
-        missing_headings: [],
-        skipped: [],
-        input_sha256: null,
-        error: null,
-      };
-      overlays.push(status);
-      try {
-        const parsed = parseOverlay(source.text);
-        const { kind, name } = parsed.frontMatter.target;
-        status.target = `${kind}:${name}`;
-        const target = findTarget(kind, name);
-        if (!target) {
-          throw new LayerError(
-            `target ${kind}:${name} not found`,
-            "layers.md 2",
-          );
-        }
-        const out = applyOverlay({ kind, name, text: target.text }, parsed, {
-          protected: entries,
-        });
-        const added = addedProtectedHeading(
-          allProtected,
-          target.text,
-          out.text,
-        );
-        if (added) {
-          throw new LayerError(
-            `add of a section under protected heading ${added}`,
-            "L4",
-          );
-        }
-        target.text = out.text;
-        Object.assign(status, {
-          applied: true,
-          drifted: out.drifted,
-          base_current: out.base_current,
-          missing_headings: out.missing_headings,
-          skipped: out.skipped,
-          input_sha256: out.input_sha256,
-        });
-        if (out.drifted) {
-          report(
-            layer,
-            source.path,
-            "warn",
-            null,
-            "target changed since overlay base",
-            "overlays",
-          );
-        }
-        for (const s of out.skipped) {
-          report(
-            layer,
-            source.path,
-            "warn",
-            null,
-            s.reason === "missing"
-              ? `heading no longer exists: ${s.heading}`
-              : s.reason === "exists"
-                ? `heading already exists, add skipped: ${s.heading}`
-                : `heading appears twice in the target, ${s.operation} skipped: ${s.heading}`,
-            "overlays",
-          );
-        }
-      } catch (e) {
-        if (!(e instanceof LayerError)) throw e;
-        status.error = { rule: e.rule, message: e.message };
-        report(layer, source.path, "error", e.rule, e.message, "overlays");
-      }
-    }
-  }
-  if (!hashed) for (const r of all()) r.sha256 = resourceSha256(r.text);
-
-  for (const [r, original] of coreText) {
-    if (r.kind === "job_type") continue;
-    try {
-      checkProtectedSections(entries, r.kind, r.name, original, r.text);
-    } catch (e) {
-      if (!(e instanceof LayerError)) throw e;
-      r.error = e;
-      findings.push({
-        check: null,
-        severity: "error",
-        rule: e.rule,
-        layer: r.layer,
-        path: r.path,
-        message: e.message,
-      });
-    }
-  }
-
   // A job type may come from any layer, so names are checked once all are in.
   for (const f of fragments) {
     for (const type of f.job_types ?? []) {
       if (type === "task" || jobTypes.has(type)) continue;
       findings.push({
-        check: null,
         severity: "warn",
         rule: "schema fragment",
         layer: f.layer,
@@ -423,5 +257,5 @@ export function resolveLayers(layers) {
     }
   }
 
-  return { roles, skills, jobTypes, fragments, overlays, findings };
+  return { roles, skills, jobTypes, fragments, overrides, findings };
 }

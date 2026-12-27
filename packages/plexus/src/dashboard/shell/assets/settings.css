@@ -366,3 +366,19 @@
   width: 100%;
   font-family: monospace;
 }
+.px-config-notice {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 3px solid currentColor;
+}
+.px-config-notice > p {
+  margin: 0 0 8px;
+}
+.px-config-notice > details {
+  margin-top: 8px;
+}
+.px-config-built-in {
+  max-height: 24em;
+  overflow: auto;
+  white-space: pre-wrap;
+}

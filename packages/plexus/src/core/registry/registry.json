@@ -9531,8 +9531,10 @@
    "name": "custom.list",
    "group": "config",
    "cli": "custom list",
-   "positional": [],
-   "summary": "Resources in each layer, which layer wins, and overlay status.",
+   "positional": [
+    "name"
+   ],
+   "summary": "Resources in each layer and which layer wins; with name, the built-in text a file in custom/ replaces.",
    "effect": "read",
    "transport": [
     "cli",
@@ -9542,7 +9544,12 @@
    "args": {
     "type": "object",
     "additionalProperties": false,
-    "properties": {},
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Only the resources with this name, with their text."
+     }
+    },
     "required": []
    },
    "result": {
@@ -9579,7 +9586,15 @@
         },
         "sha256": {
          "$ref": "#/$defs/Sha256",
-         "description": "SHA-256 of the resource as resolved below the user layer: the content a user-layer overlay applies to (plugin spec layers.md 2.3)."
+         "description": "SHA-256 of the text in effect."
+        },
+        "built_in_changed": {
+         "type": "boolean",
+         "description": "The user's file replaces a version that has changed since the file was last saved."
+        },
+        "text": {
+         "type": "string",
+         "description": "Only with name: the built-in or package text, also when the user's file replaces it."
         }
        },
        "required": [
@@ -9588,47 +9603,22 @@
         "layer",
         "path",
         "overrides",
-        "sha256"
-       ]
-      }
-     },
-     "overlays": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "additionalProperties": false,
-       "properties": {
-        "path": {
-         "type": "string"
-        },
-        "target": {
-         "type": "string"
-        },
-        "base_current": {
-         "type": "boolean"
-        },
-        "missing_headings": {
-         "type": "array",
-         "items": {
-          "type": "string"
-         }
-        }
-       },
-       "required": [
-        "path",
-        "target",
-        "base_current",
-        "missing_headings"
+        "sha256",
+        "built_in_changed"
        ]
       }
      }
     },
     "required": [
-     "resources",
-     "overlays"
+     "resources"
     ]
    },
-   "errors": [],
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "name is given and no resource has it"
+    }
+   ],
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
@@ -9642,15 +9632,8 @@
        "layer": "core",
        "path": "skills/send/SKILL.md",
        "overrides": null,
-       "sha256": "(64 hex)"
-      }
-     ],
-     "overlays": [
-      {
-       "path": "custom/overlays/skills/send.md",
-       "target": "skill:send",
-       "base_current": true,
-       "missing_headings": []
+       "sha256": "(64 hex)",
+       "built_in_changed": false
       }
      ]
     }
@@ -9659,7 +9642,7 @@
     "agent",
     "user"
    ],
-   "notes": "Paths of the user layer are relative to the config folder. base_current is false when the target changed since the overlay's base; missing_headings lists overlay headings the target no longer has. A user-layer overlay's base.sha256 is the sha256 of its target here."
+   "notes": "Paths of the user layer are relative to the config folder. A user's file replaces the whole built-in or package skill, role or job type of the same name."
   },
   {
    "name": "custom.propose",
@@ -9723,7 +9706,7 @@
    "example": {
     "input": {
      "paths": [
-      "custom/overlays/skills/send.md"
+      "custom/skills/send/SKILL.md"
      ],
      "package": "example-team-pack",
      "title": "Link the job card in PR descriptions"
@@ -9870,11 +9853,20 @@
         "text": {
          "type": "string",
          "description": "Only when path is given."
+        },
+        "built_in_changed": {
+         "type": "boolean",
+         "description": "The file replaces a built-in or package version that has changed since the file was last saved; config.saveFile with the same text keeps the file and clears this."
+        },
+        "built_in_text": {
+         "type": "string",
+         "description": "Only when path is given and the file replaces a built-in or package version: that version now."
         }
        },
        "required": [
         "path",
-        "sha256"
+        "sha256",
+        "built_in_changed"
        ]
       }
      }
@@ -9899,7 +9891,8 @@
      "files": [
       {
        "path": "plexus.yaml",
-       "sha256": "(64 hex)"
+       "sha256": "(64 hex)",
+       "built_in_changed": false
       }
      ]
     }
@@ -10105,7 +10098,7 @@
     },
     {
      "code": "invalid",
-     "when": "A path is not allowed (only plexus.yaml, config/settings.yaml, config/profile.md and files under custom/skills/, custom/fragments/, custom/overlays/, custom/job-types/, and custom/ui/tokens.css), a file is a symbolic link, larger than 256 KiB or identical to the config file, a file fails its schema or the layer rules, a protected section would change, or nothing would change; details.errors lists them"
+     "when": "A path is not allowed (only plexus.yaml, config/settings.yaml, config/profile.md and files under custom/roles/, custom/skills/, custom/fragments/, custom/job-types/, and custom/ui/tokens.css), a file is a symbolic link, larger than 256 KiB or identical to the config file, a file fails its schema or the layer rules, a protected section would change, or nothing would change; details.errors lists them"
     },
     {
      "code": "conflict",
@@ -10741,13 +10734,6 @@
         "mcp_read"
        ]
       }
-     },
-     "overlays": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      },
-      "description": "Overlay file paths in the package."
      }
     },
     "required": [
@@ -10762,8 +10748,7 @@
      "plan_sha256",
      "env_passthrough",
      "agent_policy",
-     "schedules",
-     "overlays"
+     "schedules"
     ]
    },
    "errors": [
@@ -10808,7 +10793,6 @@
      "env_passthrough": [],
      "agent_policy": [],
      "schedules": [],
-     "overlays": [],
      "plan_sha256": "(64 hex)"
     }
    },

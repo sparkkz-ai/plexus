@@ -8,7 +8,11 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { schemaDefaults } from "../../assembler/plugin-config.js";
-import { resolveLayers } from "../../layers/index.js";
+import {
+  changedOverrides,
+  resolveLayers,
+  resourceSha256,
+} from "../../layers/index.js";
 import { CommandError } from "../../registry/errors.js";
 import { compileCustomSchema, validate } from "../../schemas/index.js";
 import { hostName } from "../../sessions/host-name.ts";
@@ -41,9 +45,8 @@ import { withoutReviewer } from "../reviewer-mode.ts";
  *   plexus.yaml after a change.
  * @property {(settings: Record<string, any>) => void} [setSettings] Receives
  *   the effective settings after a change to a settings layer.
- * @property {{ db: import("node:sqlite").DatabaseSync }} [state] Unused by
- *   the commands themselves; `host.use` reads sessions through the write
- *   path's connection.
+ * @property {{ db: import("node:sqlite").DatabaseSync }} [state] What
+ *   `custom.list` needs to say which built-in versions changed.
  * @property {{ ids(): string[], info(id: string): { state: string }, call(id: string, method: string, params?: Record<string, unknown>): Promise<any> }} [plugins]
  *   The plugin supervisor.
  * @property {(pluginId: string) => string[]} [whoamiEnv] The manifest
@@ -636,27 +639,33 @@ export function createConfigCommands(deps) {
       };
     },
 
-    async "custom.list"() {
+    async "custom.list"(args) {
       const r = resolveLayers((await deps.layers?.()) ?? []);
+      const replaced = new Map(r.overrides.map((o) => [o.path, o.base]));
+      const changed = deps.state
+        ? changedOverrides(deps.state.db, r.overrides)
+        : new Set();
+      const resources = [
+        ...r.roles.values(),
+        ...r.skills.values(),
+        ...r.fragments,
+        ...r.jobTypes.values(),
+      ].filter((res) => args.name === undefined || res.name === args.name);
+      if (args.name !== undefined && resources.length === 0) {
+        throw new CommandError("not_found", `Nothing is named ${args.name}.`);
+      }
       return {
-        resources: [
-          ...r.roles.values(),
-          ...r.skills.values(),
-          ...r.fragments,
-          ...r.jobTypes.values(),
-        ].map((res) => ({
+        resources: resources.map((res) => ({
           kind: res.kind,
           name: res.name,
           layer: res.layer,
           path: res.path,
           overrides: res.overrides,
-          sha256: res.sha256,
-        })),
-        overlays: r.overlays.map((o) => ({
-          path: o.path,
-          target: o.target ?? "",
-          base_current: o.base_current,
-          missing_headings: [...o.missing_headings],
+          sha256: resourceSha256(res.text),
+          built_in_changed: changed.has(res.path),
+          ...(args.name === undefined
+            ? {}
+            : { text: replaced.get(res.path) ?? res.text }),
         })),
       };
     },

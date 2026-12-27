@@ -1,11 +1,11 @@
 import { sha256Hex } from "../jcs/index.js";
 
 /**
- * Section model of layers.md 2.1. It differs from the document grammar of
- * documents.md 1.3, so the store's scanner is not reused.
+ * The sections of an instruction file. The rules differ from those of the
+ * store's documents, so its scanner is not reused.
  *
  * @typedef {object} ResourceSection
- * @property {string} heading Text captured by `^## (.+?)\s*$` without a
+ * @property {string} heading Text of a `## ` heading line without a
  *   closing `#` sequence, or a setext heading's trimmed text.
  * @property {string} line The heading line as written, with its newline; for
  *   a setext heading, the text line and its underline.
@@ -17,7 +17,7 @@ import { sha256Hex } from "../jcs/index.js";
  * @property {ResourceSection[]} sections
  */
 
-const HEADING = /^## (.+?)\s*$/;
+const HEADING = /^ {0,3}##[ \t](.+?)\s*$/;
 const CLOSING = /[ \t]+#+$/;
 const SETEXT_2 = /^ {0,3}-+[ \t]*$/;
 // Lines that cannot be the text of a setext heading: blank, indented code,
@@ -26,16 +26,16 @@ const NOT_SETEXT_TEXT =
   /^(?:[ \t]*$| {4}|\t| {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+][ \t]|\d{1,9}[.)][ \t]|>|(?:[-*_][ \t]*){3,}$))/;
 
 /**
- * Case-folds a heading and collapses its white space, for the L4
- * comparison (layers.md 3).
+ * Case-folds a heading and collapses its white space, to compare it with a
+ * protected one.
  * @param {string} heading
  */
 export function normaliseHeading(heading) {
   return heading.trim().replace(/\s+/g, " ").toLowerCase();
 }
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
-const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-const BLANK = /^[ \t]*$/;
+// Backticks after a backtick fence make the line inline code, not a fence.
+export const FENCE_OPEN = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;
+export const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
 /**
  * Converts CRLF and CR line endings to LF.
@@ -46,8 +46,7 @@ export function normaliseLineEndings(text) {
 }
 
 /**
- * SHA-256 of a resource as UTF-8 with LF endings, front matter included
- * (layers.md 2.3).
+ * SHA-256 of a resource as UTF-8 with LF endings, front matter included.
  * @param {string} text
  */
 export function resourceSha256(text) {
@@ -73,6 +72,14 @@ export function splitFrontMatter(text) {
     pos = nl + 1;
   }
   return { frontMatter: "", rest: text };
+}
+
+/**
+ * The YAML between the `---` lines of a front matter block.
+ * @param {string} frontMatter
+ */
+export function frontMatterYaml(frontMatter) {
+  return frontMatter.slice(4).replace(/---\n?$/, "");
 }
 
 /**
@@ -134,50 +141,4 @@ export function parseResource(text) {
     pos = next;
   }
   return { frontMatter, preamble, sections };
-}
-
-/**
- * @param {ParsedResource} parsed
- * @returns {string}
- */
-export function renderResource(parsed) {
-  return (
-    parsed.frontMatter +
-    parsed.preamble +
-    parsed.sections.map((s) => s.line + s.content).join("")
-  );
-}
-
-/**
- * Adds a final newline to non-empty text that lacks one.
- * @param {string} text
- */
-export function withNewline(text) {
-  return text === "" || text.endsWith("\n") ? text : `${text}\n`;
-}
-
-/**
- * Splits section content into leading blank lines, the body, and trailing
- * blank lines.
- * @param {string} content
- * @returns {{ lead: string, body: string, trail: string }}
- */
-export function splitBlankLines(content) {
-  const lead = /^(?:[ \t]*\n)*/.exec(content)?.[0] ?? "";
-  const rest = content.slice(lead.length);
-  const lines = rest.split("\n");
-  let last = lines.length - 1;
-  while (last >= 0 && BLANK.test(lines[last])) last--;
-  if (last < 0) return { lead, body: "", trail: rest };
-  const body =
-    lines.slice(0, last + 1).join("\n") + (last < lines.length - 1 ? "\n" : "");
-  return { lead, body, trail: rest.slice(body.length) };
-}
-
-/**
- * True when text holds only blank lines.
- * @param {string} text
- */
-export function isBlank(text) {
-  return text.split("\n").every((l) => BLANK.test(l));
 }

@@ -36,7 +36,6 @@ export const KINDS = {
   "Journal day": { frontMatter: "none", schema: null, sections: false },
   Handover: { frontMatter: "none", schema: null, sections: true },
   Profile: { frontMatter: "none", schema: null, sections: true },
-  Overlay: { frontMatter: "required", schema: "overlay", sections: true },
   Fragment: { frontMatter: "required", schema: "fragment", sections: true },
   "Change list": { frontMatter: "none", schema: null, sections: false },
   // run.json: JSON text, checked against its schema by the runs module.

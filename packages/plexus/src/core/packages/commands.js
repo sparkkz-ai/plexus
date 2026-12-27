@@ -87,7 +87,6 @@ export function buildPlan(m) {
       cron: s.cron ?? null,
       mcp_read: s.mcp_read ?? [],
     })),
-    overlays: m.overlays ?? [],
   };
 }
 

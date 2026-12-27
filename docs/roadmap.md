@@ -123,7 +123,7 @@ Done when: opening a session works, at some level, on every host; a new host opt
 - The main button is clear and always visible. Hashes, policy text and history move under Details.
 - Approve, reject with a note, or edit without leaving the screen. The next item follows.
 
-Overlays that patch single sections of a built-in skill are replaced by whole-file overrides, with a notice when the built-in version changes.
+Your version of a built-in skill or role is a whole file in `custom/`, with a notice when the built-in version changes. It replaced overlays, which patched single sections. (Built.)
 
 Done when: agents stop asking you to edit config by hand, and a routine approval needs no scrolling.
 

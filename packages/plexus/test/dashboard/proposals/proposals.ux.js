@@ -12,7 +12,7 @@ import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 const SESSION = "01JQ8M0000000000000000000S";
 const COMMIT = "4f2a9c1e0b7d6a5c4f3e2d1c0b9a8f7e6d5c4b3a";
 const AUTO_TEXT =
-  "Agents will add or change skills, role fragments, overlays, job types and ordinary settings without asking you. Send policy, plugins, packages, retention and dashboard colours always need your approval. Each change is a commit in the config folder that you can review and revert.";
+  "Agents will add or change skills, role instructions, job types and ordinary settings without asking you. Send policy, plugins, packages, retention and dashboard colours always need your approval. Each change is a commit in the config folder that you can review and revert.";
 const EMPTY =
   "No config proposals waiting. Agents propose changes to your configuration here.";
 
