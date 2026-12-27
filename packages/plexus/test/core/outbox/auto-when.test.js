@@ -3,11 +3,13 @@
 // section 2).
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { autoRuleFor, globMatch } from "../../../src/core/outbox/auto-when.js";
 import { worktreePath } from "../../../src/core/sessions/commands.js";
+import { createTempFolders } from "../../helpers/index.js";
 import { OPTS, openOutboxHarness } from "./harness.js";
 
 /** @param {any} res @param {string} code */
@@ -490,6 +492,50 @@ test("behaviour:AC-36", OPTS, async (t) => {
     "submitted",
   );
 });
+
+test(
+  "iter:DIRECT-WORK-2 pushed_by_job holds for the branch of a job's own worktree, which the agent pushed with git",
+  OPTS,
+  async (t) => {
+    const h = await harness(t);
+    const { rootDir } = await createTempFolders(t);
+    const repo = path.join(rootDir, "app");
+    fs.mkdirSync(repo);
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    execFileSync(
+      "git",
+      ["remote", "add", "origin", "git@example.com:Example-Org/app.git"],
+      { cwd: repo },
+    );
+    addWorktree(h, {
+      path: path.join(repo, "wt"),
+      branch: "iter/x",
+      job: "plexus-dev",
+    });
+    const rule = {
+      name: "pr",
+      action: "pr.create",
+      require: ["pushed_by_job"],
+    };
+    h.plexus.send_policy.github = { mode: "ask", auto_when: [rule] };
+    assert.equal((await submitPr(h, {}, "plexus-dev")).state, "sent");
+    for (const [target, job] of /** @type {const} */ ([
+      [{}, "other"],
+      [{ head: "iter/y" }, "plexus-dev"],
+      [{ repo: "example-org/lib" }, "plexus-dev"],
+      [{ repo: "org/app" }, "plexus-dev"],
+    ])) {
+      const f = await submitPr(h, target, job);
+      assert.equal(f.state, "submitted", JSON.stringify(target));
+    }
+    // A push still needs an earlier push, or plexus_worktree.
+    h.plexus.send_policy.github = {
+      mode: "ask",
+      auto_when: [{ ...rule, action: "push" }],
+    };
+    assert.equal((await submitPush(h, {}, "plexus-dev")).state, "submitted");
+  },
+);
 
 test("behaviour:AC-37", OPTS, async (t) => {
   const h = await harness(t);

@@ -125,6 +125,8 @@ Done when: agents stop asking you to edit config by hand, and a routine approval
 
 ## Phase 5: Simpler storage and core
 
+- **Known bug:** on Windows, **Choose** in the Back up now dialog does nothing. The likely cause is that the folder dialog is opened with its window hidden (`windowsHide` in `core/storage/backup.js`).
+
 - **Files** hold jobs, runs and config. **SQLite** holds sessions, messages, inbox, outbox and events. Nothing is kept in both.
 - Log entries are written at once, not rendered from events later. Git commits happen in batches, every few minutes and at shutdown.
 - This removes most of the render queue, crash recovery and history compaction code, and the bugs that come from them.
