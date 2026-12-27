@@ -60,6 +60,8 @@ export { interruptedSends } from "./send/index.js";
  *   the time zone.
  * @property {() => Record<string, any>} [plexus] The current `plexus.yaml`,
  *   for `send_policy`.
+ * @property {(job: string) => Promise<string | null>} [projectOf] The project
+ *   whose send policy applies to a job.
  */
 
 /** The commands `createOutboxHandlers` answers. */
@@ -131,6 +133,17 @@ function draftOf(row) {
 export function createOutboxHandlers(deps) {
   const timezone = () => deps.settings?.().timezone ?? "system";
   const plexus = () => deps.plexus?.() ?? {};
+
+  /** @param {string | null | undefined} job */
+  const projectOf = async (job) =>
+    job ? ((await deps.projectOf?.(job)) ?? null) : null;
+
+  /** @param {string} integration @param {string} action */
+  const denied = (integration, action) =>
+    new CommandError(
+      "forbidden",
+      `The send policy denies ${integration} ${action}.`,
+    );
 
   /**
    * The mode of the run a worker caller's session works, read from `run.json`
@@ -325,7 +338,15 @@ export function createOutboxHandlers(deps) {
 
   /** @type {Record<string, Handler>} */
   return {
-    async "outbox.catalog"(args) {
+    async "outbox.catalog"(args, ctx) {
+      const session = ctx.caller.session
+        ? /** @type {any} */ (
+            deps.state.db
+              .prepare("SELECT job FROM sessions WHERE id = ?")
+              .get(ctx.caller.session)
+          )
+        : null;
+      const project = await projectOf(session?.job);
       const ids = integrationIds(deps.plugins);
       if (
         args.integration !== undefined &&
@@ -357,7 +378,7 @@ export function createOutboxHandlers(deps) {
             action: def.name,
             target_schema: def.target_schema,
             content_schema: def.content_schema ?? { ...DEFAULT_CONTENT_SCHEMA },
-            mode: sendModeFor(config, integration, def.name),
+            mode: sendModeFor(config, integration, def.name, project),
             chat_approval: policy.chat_approval === true,
           });
         }
@@ -381,6 +402,12 @@ export function createOutboxHandlers(deps) {
         args.integration,
         draft,
       );
+      const project = await projectOf(args.job);
+      if (
+        sendModeFor(plexus(), args.integration, args.action, project) === "deny"
+      ) {
+        throw denied(args.integration, args.action);
+      }
       const sha = contentSha256({
         integration: args.integration,
         action: args.action,
@@ -508,7 +535,10 @@ export function createOutboxHandlers(deps) {
         async plugins(/** @type {ActionRow} */ row) {
           const draft = draftOf(row);
           await recheckDraft(deps.plugins, row.integration, draft);
-          return { jobBranch: await isJobBranch(deps.state.db, draft) };
+          return {
+            jobBranch: await isJobBranch(deps.state.db, draft),
+            project: await projectOf(row.job),
+          };
         },
         rows(tx, c) {
           /** @type {ActionRow} */
@@ -517,7 +547,16 @@ export function createOutboxHandlers(deps) {
           unchanged(row, seen);
           const config = plexus();
           const outlet = sendPolicyFor(config, row.integration);
-          let policy = sendModeFor(config, row.integration, row.action);
+          const mode = sendModeFor(
+            config,
+            row.integration,
+            row.action,
+            c.plugins.project,
+          );
+          if (mode === "deny") throw denied(row.integration, row.action);
+          // An agent may take a direct action itself, so one it submits
+          // needs no approval either.
+          let policy = mode === "direct" ? "auto" : mode;
           // An auto_when rule only loosens, and only when the mode is not auto.
           const draft = draftOf(row);
           /** @type {{ rule: string | null, reason: string }[]} */
@@ -623,6 +662,7 @@ export function createOutboxHandlers(deps) {
 
     async "outbox.approveFromChat"(args, ctx) {
       const workerRunMode = await workerRunModeOf(args.id, ctx.caller);
+      const project = await projectOf(findAction(deps.state.db, args.id).job);
       const approver = (
         /** @type {import("node:sqlite").DatabaseSync} */ db,
         /** @type {ActionRow} */ row,
@@ -633,7 +673,7 @@ export function createOutboxHandlers(deps) {
             sendPolicyFor(config, row.integration).chat_approval === true,
           mode: effectiveMode(
             row.policy,
-            sendModeFor(config, row.integration, row.action),
+            sendModeFor(config, row.integration, row.action, project),
           ),
           words: args.words,
           workerRunMode,

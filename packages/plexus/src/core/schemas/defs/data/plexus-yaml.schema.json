@@ -48,11 +48,26 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "mode": { "enum": ["ask", "auto"] },
+          "mode": { "enum": ["ask", "auto", "deny"] },
           "actions": {
             "type": "object",
             "propertyNames": { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
-            "additionalProperties": { "enum": ["ask", "auto"] }
+            "additionalProperties": { "$ref": "#/$defs/actionMode" }
+          },
+          "projects": {
+            "description": "Modes that differ for the jobs of one project, by project job id.",
+            "type": "object",
+            "propertyNames": { "$ref": "common.schema.json#/$defs/jobId" },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "actions": {
+                  "type": "object",
+                  "additionalProperties": { "$ref": "#/$defs/actionMode" }
+                }
+              }
+            }
           },
           "chat_approval": { "type": "boolean" },
           "auto_when": {
@@ -133,6 +148,10 @@
     }
   },
   "$defs": {
+    "actionMode": {
+      "description": "direct: agents take the action themselves with the commands the integration names. deny: refused.",
+      "enum": ["ask", "auto", "direct", "deny"]
+    },
     "mcpTools": {
       "type": "array",
       "uniqueItems": true,

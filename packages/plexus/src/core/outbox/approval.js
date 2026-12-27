@@ -19,10 +19,13 @@ const NEVER_SUBMITTED = "Never submitted";
  * The stricter of the mode fixed at submit and the current mode.
  * @param {string | null} atSubmit
  * @param {string} now
- * @returns {"ask" | "auto"}
+ * @returns {"ask" | "auto" | "deny"}
  */
 export function effectiveMode(atSubmit, now) {
-  return atSubmit === "auto" && now === "auto" ? "auto" : "ask";
+  if (now === "deny") return "deny";
+  return atSubmit === "auto" && ["auto", "direct"].includes(now)
+    ? "auto"
+    : "ask";
 }
 
 /**

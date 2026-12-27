@@ -12,7 +12,12 @@ import path from "node:path";
 import { mintToken, PREFIX, sha256Hex } from "../auth/tokens.js";
 import { appendEvents } from "../events/index.js";
 import { resolveShortId } from "../ids/index.js";
-import { findJob, openProjectOf, orchestratorJobOf } from "../jobs/read.js";
+import {
+  findJob,
+  openProjectOf,
+  orchestratorJobOf,
+  policyProjectOf,
+} from "../jobs/read.js";
 import { YOLO_PROFILE } from "../permissions/index.js";
 import { CommandError } from "../registry/errors.js";
 import {
@@ -43,7 +48,8 @@ import { leaseOf, sessionView } from "./view.js";
  *   randomBytes: (size: number) => Buffer,
  *   plugins: { call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>> },
  *   plexus: () => { host: string, runtime: string },
- *   permissionsFor?: (a: { runtime: string, role: string, profile?: string }) => Permissions | Promise<Permissions>,
+ *   permissionsFor?: (a: { runtime: string, role: string, profile?: string, project?: string }) => Permissions | Promise<Permissions>,
+ *   directWork?: (project?: string) => Promise<{ outlet: string, name: string, commands: string[] }[]>,
  *   prompts?: string,
  *   plexusVersion?: string,
  *   instructions?: import("./leases/commands.js").Instructions,
@@ -53,6 +59,7 @@ import { leaseOf, sessionView } from "./view.js";
  *   `ids` mints session ids; `plexus` is the `host` and `runtime` of
  *   `plexus.yaml`; `permissionsFor` gives the permission files of a role,
  *   or of the profile `worker-yolo` (no session is spawned without them);
+ *   `directWork` gives what a role does itself, for its instructions;
  *   `prompts` overrides the text of the `prompts.md` template;
  *   `instructions` is what `role.show` assembles from, read at call time;
  *   `sendMail` is the server's `mail.send` (it wakes the recipient); `sleep` waits between polls (injected in tests).
@@ -714,13 +721,20 @@ function sessionStart(deps) {
         "No permission files for the runtime.",
       );
     }
+    const project = args.job
+      ? await policyProjectOf(/** @type {any} */ (deps), args.job)
+      : null;
     /** @type {Permissions} */
     let perms;
     try {
       perms = await deps.permissionsFor(
         yolo
           ? { runtime, role: args.role, profile }
-          : { runtime, role: args.role },
+          : {
+              runtime,
+              role: args.role,
+              ...(project ? { project } : {}),
+            },
       );
     } catch (err) {
       throw new CommandError(

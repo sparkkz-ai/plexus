@@ -43,6 +43,7 @@
         "properties": {
           "action": {"$ref": "runtime.schema.json#/$defs/action"},
           "effect": {"enum": ["deny", "ask"]},
+          "unless_direct": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$", "description": "Name of an action of the package's own integration; the rule becomes an allow for working roles when that action's send mode is direct"},
           "roles": {"type": "array", "uniqueItems": true, "items": {"description": "reviewer is a removed role; it is accepted so that older files load, and selects nothing.", "enum": ["orchestrator", "job_orchestrator", "worker", "poll", "reviewer"]}}
         }
       }

@@ -48,7 +48,7 @@ test("plan:DB-7a-1 each mode's trust text is the design's security table", () =>
 test("plan:DB-7a-2 loosening lists moves away from ask and chat approval turned on; moves towards ask list nothing", () => {
   const actions = ["pr.create", "comment"];
   assert.deepEqual(loosening(outlet(), outlet({ mode: "auto" }), actions), [
-    { outlet: "github", action: null, to: "auto" },
+    { outlet: "github", action: null, from: "ask", to: "auto" },
   ]);
   assert.deepEqual(
     loosening(
@@ -57,7 +57,7 @@ test("plan:DB-7a-2 loosening lists moves away from ask and chat approval turned 
       actions,
     ),
     [
-      { outlet: "github", action: "comment", to: "auto" },
+      { outlet: "github", action: "comment", from: "ask", to: "auto" },
       { outlet: "github", action: null, to: "chat" },
     ],
   );
@@ -89,14 +89,37 @@ test("plan:DB-7a-2 loosening lists moves away from ask and chat approval turned 
       outlet({ mode: "auto", actions: {} }),
       actions,
     ),
-    [{ outlet: "github", action: "comment", to: "auto" }],
+    [{ outlet: "github", action: "comment", from: "ask", to: "auto" }],
+  );
+});
+
+test("iter:DIRECT-WORK-6 loosening counts the direct default, direct and deny", () => {
+  const direct = { directable: ["push"], direct_default: ["push"] };
+  const actions = ["push", "comment"];
+  // Dropping an ask override returns push to its direct default.
+  assert.deepEqual(
+    loosening(
+      outlet({ ...direct, actions: { push: "ask" } }),
+      outlet(direct),
+      actions,
+    ),
+    [{ outlet: "github", action: "push", from: "ask", to: "direct" }],
+  );
+  // From deny to ask asks for nothing but what becomes direct by default.
+  assert.deepEqual(
+    loosening(outlet({ ...direct, mode: "deny" }), outlet(direct), actions),
+    [{ outlet: "github", action: "push", from: "deny", to: "direct" }],
+  );
+  assert.deepEqual(
+    loosening(outlet(direct), outlet({ ...direct, mode: "deny" }), actions),
+    [],
   );
 });
 
 test("plan:DB-7a-3 the confirm quotes the trust text and names the outlet and action", () => {
   const lines = confirmLines([
-    { outlet: "github", action: null, to: "auto" },
-    { outlet: "github", action: "push", to: "auto" },
+    { outlet: "github", action: null, from: "ask", to: "auto" },
+    { outlet: "github", action: "push", from: "ask", to: "auto" },
     { outlet: "slack", action: null, to: "chat" },
   ]);
   assert.deepEqual(lines, [

@@ -72,7 +72,7 @@ const RANK = { deny: 0, ask: 1, allow: 2 };
 /**
  * @typedef {"deny" | "ask" | "allow"} Effect
  * @typedef {{ action: Record<string, unknown>, effect: Effect }} PolicyRule
- * @typedef {{ action: Record<string, unknown>, effect: string, roles?: string[] }} PackageRule
+ * @typedef {{ action: Record<string, unknown>, effect: string, roles?: string[], unless_direct?: string }} PackageRule
  * @typedef {{ id?: string, agent_policy?: PackageRule[] }} PolicyPackage
  * @typedef {{ server: string, tools: string[] }} McpRead
  * @typedef {{ access: "read" | "write", allow?: string[], deny?: string[], ask?: string[] }} McpGrant
@@ -231,6 +231,57 @@ function tableRules(role, mcpRead, grants) {
   return rules;
 }
 
+/** The outlet an integration package sends for, or null. @param {PolicyPackage} pkg */
+const outletOf = (pkg) =>
+  pkg.id?.startsWith("integration-")
+    ? pkg.id.slice("integration-".length)
+    : null;
+
+/** @param {Record<string, unknown>} a @param {Record<string, unknown>} b */
+const sameAction = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The package rules that direct work turns from deny to allow: those naming
+ * in `unless_direct` an action of their own integration whose mode is
+ * `direct`. The permission files and the agents' instructions both come from
+ * this, so they cannot disagree.
+ * @param {PolicyPackage[]} packages the active packages
+ * @param {ReadonlySet<string>} direct `<outlet>/<action>` of each direct action
+ * @returns {{ outlet: string, name: string, action: Record<string, unknown> }[]}
+ */
+export function directRules(packages, direct) {
+  return packages.flatMap((pkg) => {
+    const outlet = outletOf(pkg);
+    return (pkg.agent_policy ?? []).flatMap((r) =>
+      outlet !== null &&
+      r.unless_direct !== undefined &&
+      direct.has(`${outlet}/${r.unless_direct}`)
+        ? [{ outlet, name: r.unless_direct, action: r.action }]
+        : [],
+    );
+  });
+}
+
+/**
+ * The actions each outlet's integration lets agents take themselves, by
+ * outlet: those its rules name in `unless_direct`.
+ * @param {{ id: string, manifest: { agent_policy?: PackageRule[] } }[]} packages
+ * @returns {Record<string, string[]>}
+ */
+export function directable(packages) {
+  /** @type {Record<string, string[]>} */
+  const out = {};
+  for (const { id, manifest } of packages) {
+    const outlet = outletOf({ id });
+    if (outlet === null) continue;
+    const names = (manifest.agent_policy ?? []).flatMap(
+      (r) => r.unless_direct ?? [],
+    );
+    out[outlet] = [...new Set(names)].sort();
+  }
+  return out;
+}
+
 /**
  * The policy for one role, or for the profile `worker-yolo`: the core rules, then each active package's
  * `agent_policy` rule that applies to the role (all roles when `roles` is
@@ -242,20 +293,49 @@ function tableRules(role, mcpRead, grants) {
  * @param {McpRead[]} [mcpRead] a poll run's schedule `mcp_read`; ignored for
  *   other roles
  * @param {AgentMcp} [agentMcp] plexus.yaml `agent_mcp`; ignored for `poll`
+ * @param {ReadonlySet<string>} [direct] `<outlet>/<action>` of each action
+ *   the roles that do work take themselves; ignored for the others
  * @returns {PolicyRule[]}
  */
-export function corePolicy(role, packages = [], mcpRead = [], agentMcp = {}) {
+export function corePolicy(
+  role,
+  packages = [],
+  mcpRead = [],
+  agentMcp = {},
+  direct = new Set(),
+) {
   // A yolo worker gets only the agent workspace allows: no Plexus deny or
   // ask, and no package rule.
   if (role === YOLO_PROFILE) {
     return AGENT_WORKSPACE_PATHS.map((p) => rule({ write: p }, "allow"));
   }
   if (!ROLES.includes(role)) throw new Error(`Unknown role ${role}.`);
-  const rules = tableRules(role, mcpRead, mcpGrants(role, agentMcp, packages));
+  const lifted = WRITERS.includes(role) ? directRules(packages, direct) : [];
+  // `git push` is denied by the table too, for a server with no integration.
+  const rules = tableRules(
+    role,
+    mcpRead,
+    mcpGrants(role, agentMcp, packages),
+  ).filter((r) => !lifted.some((l) => sameAction(l.action, r.action)));
+  rules.push(...lifted.map((l) => rule(l.action, "allow")));
   for (const pkg of packages) {
     for (const r of pkg.agent_policy ?? []) {
       if (r.effect !== "deny" && r.effect !== "ask") continue;
       if (r.roles && !r.roles.includes(role)) continue;
+      // Only the rule itself is lifted: another package's deny still holds.
+      if (
+        lifted.length > 0 &&
+        directRules([{ id: pkg.id, agent_policy: [r] }], direct).length > 0
+      ) {
+        continue;
+      }
+      if (
+        rules.some(
+          (x) => x.effect === r.effect && sameAction(x.action, r.action),
+        )
+      ) {
+        continue;
+      }
       rules.push(rule(r.action, r.effect));
     }
   }

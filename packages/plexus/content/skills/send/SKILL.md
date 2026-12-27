@@ -1,6 +1,6 @@
 ---
 name: send
-description: Draft and submit anything other people will see - pull requests, pushes, PR comments and reviews, issue comments and edits, chat messages, email - as a Plexus outbox action, and handle its approval, rejection or failure. Use for every outward action; nothing reaches another person any other way.
+description: Draft and submit anything other people will see - pull requests, pushes, PR comments and reviews, issue comments and edits, chat messages, email - as a Plexus outbox action, and handle its approval, rejection or failure. Use for every outward action that the Direct work section of your instructions does not list.
 ---
 An action is one outward operation: an integration, an action name, a target and the exact content. The server validates it, applies the outlet's send policy, and is the only sender.
 
@@ -9,7 +9,7 @@ An action is one outward operation: an integration, an action name, a target and
 1. `outbox.catalog [--integration <name>]` lists each integration's actions, their target and content schemas, and the policy mode that applies.
 2. `outbox.draft --job <job> --integration <name> --action <action> --target '<json>' --content <text or json> --summary "<one line>"`. Use `--content-file` for long text. The integration validates the draft and returns a preview. Fix any `invalid` error and draft again.
 3. Write the content as it should be read: final wording, no placeholders, no notes to yourself. The summary says what the action does, in words a person approving it can check against the content.
-4. Pushes and pull requests are actions too: `ci` skill.
+4. Pushes and pull requests: `ci` skill. Do not draft what Direct work lists, unless its command fails because `git` or `gh` is not signed in.
 
 ## Submit
 
@@ -19,6 +19,8 @@ An action is one outward operation: an integration, an action name, a target and
 |---|---|
 | `ask` | It waits for the user in the dashboard and tray. |
 | `auto` | The server sends it at once. |
+| `direct` | You do it yourself, without the outbox. If you submit it anyway, the server sends it at once. |
+| `deny` | It is refused. Tell your coordinator or the user; do not look for another way. |
 
 - Submit only what the brief, the charter or the user asked for. Otherwise leave it as a draft and name it under Proposed outward actions in your report or reply.
 - Run `policy.show` before the first submit. An `auto_when` rule that matches the action sends it at submit, with approval `{by: policy, via: auto, rule}`. Otherwise the outlet's mode applies. A rule never releases an action that is already `submitted`.

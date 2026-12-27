@@ -78,6 +78,7 @@ export function buildPlan(m) {
       action: r.action,
       effect: r.effect,
       roles: r.roles ?? ROLES,
+      ...(r.unless_direct ? { unless_direct: r.unless_direct } : {}),
     })),
     schedules: (m.schedules ?? []).map((/** @type {any} */ s) => ({
       id: `source:${m.id}/${s.id}`,

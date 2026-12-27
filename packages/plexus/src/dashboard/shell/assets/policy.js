@@ -7,8 +7,11 @@ import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { errorText } from "./errors.js";
 import {
+  actionModes,
   confirmLines,
+  inheritedMode,
   loosening,
+  loosens,
   MODES,
   parseRule,
   policyArgs,
@@ -295,13 +298,170 @@ function rulesSection(outlet, actions, ctx, refetch) {
 }
 
 /**
+ * An outlet's modes that differ for one project: a table with Add and Remove.
+ * Each change saves at once.
+ * @param {OutletPolicy} outlet
+ * @param {string[]} actions
+ * @param {{ id: string, title: string }[]} projects
+ * @param {ViewContext} ctx
+ * @param {() => void} refetch
+ */
+function projectsSection(outlet, actions, projects, ctx, refetch) {
+  /**
+   * @param {string} project
+   * @param {string} action
+   * @param {Mode | null} mode
+   */
+  async function set(project, action, mode) {
+    try {
+      await ctx.api.write("policy.set", {
+        outlet: outlet.outlet,
+        project,
+        actions: { [action]: mode },
+      });
+      refetch();
+    } catch (err) {
+      toastError(err);
+    }
+  }
+  /**
+   * Saves a change, after a confirm when it lets more go without approval.
+   * @param {string} project
+   * @param {string} action
+   * @param {Mode | null} mode Null removes the project's override.
+   */
+  function change(project, action, mode) {
+    const outletMode = outlet.actions[action] ?? inheritedMode(outlet, action);
+    const was = outlet.projects?.[project]?.[action] ?? outletMode;
+    const now = mode ?? outletMode;
+    if (!loosens(was, now)) {
+      void set(project, action, mode);
+      return;
+    }
+    confirmLoosening(
+      [
+        `Project ${project}: ${confirmLines([{ outlet: outlet.outlet, action, from: was, to: now }])[0]}`,
+      ],
+      () => void set(project, action, mode),
+    );
+  }
+  const rows = Object.entries(outlet.projects ?? {}).flatMap(([id, modes]) =>
+    Object.entries(modes).map(([action, mode]) => ({ id, action, mode })),
+  );
+  const title = (/** @type {string} */ id) =>
+    projects.find((p) => p.id === id)?.title ?? id;
+  const project = /** @type {HTMLSelectElement} */ (
+    select(
+      `Project for ${outlet.outlet}`,
+      projects.map((p) => [p.id, p.title]),
+      projects[0]?.id ?? "",
+      () => {},
+    )
+  );
+  const action = /** @type {HTMLSelectElement} */ (
+    select(
+      `Project action for ${outlet.outlet}`,
+      actions.map((a) => [a, a]),
+      actions[0] ?? "",
+      fillModes,
+    )
+  );
+  const mode = /** @type {HTMLSelectElement} */ (
+    select(`Project mode for ${outlet.outlet}`, [], "", () => {})
+  );
+  function fillModes() {
+    mode.replaceChildren(
+      ...actionModes(outlet, action.value).map((m) =>
+        h("option", { value: m }, m),
+      ),
+    );
+  }
+  fillModes();
+  return h(
+    "div",
+    {
+      class: "px-rules",
+      role: "group",
+      "aria-label": `Projects ${outlet.outlet}`,
+    },
+    h("h3", {}, "Different for a project"),
+    rows.length > 0
+      ? h(
+          "table",
+          {},
+          h(
+            "thead",
+            {},
+            h(
+              "tr",
+              {},
+              ["Project", "Action", "Mode", ""].map((t) => h("th", {}, t)),
+            ),
+          ),
+          h(
+            "tbody",
+            {},
+            rows.map((r) =>
+              h(
+                "tr",
+                {},
+                h("td", {}, title(r.id)),
+                h("td", {}, r.action),
+                h("td", {}, r.mode),
+                h(
+                  "td",
+                  {},
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      "data-px-write": true,
+                      "aria-label": `Remove ${r.action} for ${title(r.id)}`,
+                      onclick: () => change(r.id, r.action, null),
+                    },
+                    "Remove",
+                  ),
+                ),
+              ),
+            ),
+          ),
+        )
+      : h("p", { class: "px-muted" }, "Every project uses the modes above."),
+    projects.length > 0 && actions.length > 0
+      ? h(
+          "div",
+          { class: "px-outlet-row" },
+          project,
+          action,
+          mode,
+          h(
+            "button",
+            {
+              type: "button",
+              "data-px-write": true,
+              onclick: () =>
+                change(
+                  project.value,
+                  action.value,
+                  /** @type {Mode} */ (mode.value),
+                ),
+            },
+            "+ Add for project",
+          ),
+        )
+      : null,
+  );
+}
+
+/**
  * One outlet's section, with its own Save.
  * @param {OutletPolicy} shown The saved policy.
  * @param {string[]} catalog The outlet's action names.
+ * @param {{ id: string, title: string }[]} projects
  * @param {ViewContext} ctx
- * @param {() => void} refetch Reloads the page after a rule change.
+ * @param {() => void} refetch Reloads the page after a rule or project change.
  */
-function outletSection(shown, catalog, ctx, refetch) {
+function outletSection(shown, catalog, projects, ctx, refetch) {
   let before = structuredClone(shown);
   /** @type {OutletPolicy} */
   let draft = structuredClone(shown);
@@ -315,6 +475,13 @@ function outletSection(shown, catalog, ctx, refetch) {
   const mode = select("Mode", modeOptions, draft.mode, update);
   const modeTrust = h("p", { class: "px-trust" });
   const rulesBox = rulesSection(shown, actionNames, ctx, refetch);
+  const projectsBox = projectsSection(
+    shown,
+    actionNames,
+    projects,
+    ctx,
+    refetch,
+  );
   const chat = h("input", {
     type: "checkbox",
     checked: draft.chat_approval,
@@ -337,7 +504,7 @@ function outletSection(shown, catalog, ctx, refetch) {
         "select",
         { "aria-label": `Mode for ${name}`, onchange: update },
         inherit,
-        MODES.map((m) =>
+        actionModes(shown, name).map((m) =>
           h("option", { value: m, selected: draft.actions[name] === m }, m),
         ),
       )
@@ -352,7 +519,7 @@ function outletSection(shown, catalog, ctx, refetch) {
       if (row.el.value) actions[row.name] = /** @type {Mode} */ (row.el.value);
     }
     draft = {
-      outlet: before.outlet,
+      ...before,
       mode: /** @type {Mode} */ (/** @type {HTMLSelectElement} */ (mode).value),
       actions,
       chat_approval: /** @type {HTMLInputElement} */ (chat).checked,
@@ -373,9 +540,10 @@ function outletSection(shown, catalog, ctx, refetch) {
     modeTrust.textContent = TRUST[draft.mode];
     chatWarn.textContent = draft.chat_approval ? CHAT_WARNING : "";
     for (const row of rows) {
-      row.inherit.textContent = `inherit (${draft.mode})`;
+      row.inherit.textContent = `inherit (${inheritedMode(draft, row.name)})`;
       const own = draft.actions[row.name];
-      row.trust.textContent = own ? TRUST[own] : "";
+      const now = own ?? inheritedMode(draft, row.name);
+      row.trust.textContent = own || now !== draft.mode ? TRUST[now] : "";
     }
     const dirty = changed();
     /** @type {HTMLButtonElement} */ (save).disabled = !dirty;
@@ -446,6 +614,7 @@ function outletSection(shown, catalog, ctx, refetch) {
         )
       : null,
     save,
+    projectsBox,
     rulesBox,
   );
   update();
@@ -479,7 +648,14 @@ export const policyTab = {
               .catch(() => []),
           ),
         );
-        return { rev: reply.rev, result: { ...reply.result, catalogs } };
+        const projects = await ctx.api
+          .read("job.list", { type: "project", limit: 200 })
+          .then((r) => r.result.items)
+          .catch(() => []);
+        return {
+          rev: reply.rev,
+          result: { ...reply.result, catalogs, projects },
+        };
       },
       render: (data) => {
         const autoOutlets = data.outlets
@@ -502,6 +678,7 @@ export const policyTab = {
                   outletSection(
                     o,
                     data.catalogs[i],
+                    data.projects,
                     ctx,
                     () => void screen.refetch(),
                   ),

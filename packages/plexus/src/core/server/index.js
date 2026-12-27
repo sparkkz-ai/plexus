@@ -11,12 +11,13 @@ import path from "node:path";
 import { createHttpHandler } from "../../front/http/index.js";
 import { createEventStream, trackCommits } from "../../front/http/sse/index.js";
 import { createAuth } from "../auth/index.js";
-import { loadSettings } from "../config/index.js";
+import { directActions, loadSettings } from "../config/index.js";
 import { appendEvents } from "../events/index.js";
 import { createGitLayer } from "../git/index.js";
 import { createUlidGenerator } from "../ids/index.js";
 import { createIntake, openJobs, scheduleOf } from "../intake/index.js";
 import { createJobHandlers } from "../jobs/index.js";
+import { policyProjectOf } from "../jobs/read.js";
 import { createDelivery } from "../mail/delivery.js";
 import { migrate as runMigrations } from "../migrations/index.js";
 import { createOAuth } from "../oauth/index.js";
@@ -26,7 +27,7 @@ import {
   listContributions,
   readExtFile,
 } from "../packages/index.js";
-import { createPermissions } from "../permissions/index.js";
+import { createPermissions, directable } from "../permissions/index.js";
 import {
   createEventRelay,
   createHandlers,
@@ -747,7 +748,7 @@ export async function startServer(options) {
     }
     phaseDone("starting_plugins");
     const plugins = supervisor;
-    const { permissionsFor } = createPermissions({
+    const { permissionsFor, directWork } = createPermissions({
       dataDir,
       configDir,
       cacheDir: path.join(cacheDir, "plexus"),
@@ -762,6 +763,7 @@ export async function startServer(options) {
         }));
       },
       agentMcp: () => plexus.agent_mcp,
+      direct: (project) => directActions(plexus, project),
     });
     regenerateAgentFiles = async (reload = true) => {
       const runtime = `runtime-${plexus.runtime}`;
@@ -864,6 +866,7 @@ export async function startServer(options) {
         plugins,
         settings: () => settings,
         plexus: () => plexus,
+        projectOf: (job) => policyProjectOf(jobsDeps, job),
       },
       policy: {
         configDir,
@@ -872,6 +875,11 @@ export async function startServer(options) {
         setPlexus: (next) => {
           plexus = next;
         },
+        directable: async () =>
+          directable(
+            activePackages(await firstPartyPackages(plexus), packages),
+          ),
+        isProject: async (id) => (await policyProjectOf(jobsDeps, id)) === id,
       },
       sessions: {
         ...jobsDeps,
@@ -881,6 +889,7 @@ export async function startServer(options) {
         plexus: () => ({ host: plexus.host, runtime: plexus.runtime }),
         plexusVersion: version,
         permissionsFor,
+        directWork,
         instructions: layers.core
           ? { resolution: layers.resolution, core: layers.core, configDir }
           : undefined,
@@ -920,7 +929,7 @@ export async function startServer(options) {
     });
     runAfter(
       table,
-      ["package.add", "package.remove", "plugin.enable"],
+      ["package.add", "package.remove", "plugin.enable", "policy.set"],
       async (name) => {
         if (name.startsWith("package.")) {
           // The package commands write `packages:` and `plugins:` themselves.

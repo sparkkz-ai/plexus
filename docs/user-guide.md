@@ -196,7 +196,20 @@ plexus mail ack --box role:orchestrator --upto 12
 
 ## Approving outward actions
 
-An agent never posts to GitHub or elsewhere itself. It drafts an action in the outbox, and you approve it.
+Agents do routine work on their own branch themselves, with your `git` and `gh`: they push a feature branch, open and update its pull request, and rerun CI. Anything else that other people see, such as a merge, a comment or a Jira or Slack change, they draft in the outbox and you approve it.
+
+Each action of an outlet has a mode:
+
+| Mode | What happens | Default for |
+|---|---|---|
+| `direct` | The agent does it itself, without asking | GitHub `push`, `pr.create` (which covers editing the pull request) and `ci.rerun` |
+| `auto` | Plexus sends it without asking | nothing |
+| `ask` | It waits for you | everything else |
+| `deny` | It is refused | nothing |
+
+Change a mode in Settings > Send policy, for every project or for one under "Different for a project". A change reaches sessions started afterwards. To go back to approving every push, set `push` to `ask`. Only actions with a matching command line, such as GitHub's, can be `direct`.
+
+> **Warning:** with `push` direct, Plexus blocks the usual ways to force a push or delete a branch, but it cannot reliably tell your default branch from another. Turn on branch protection for the default branch of every repository your agents work in; `plexus doctor` warns about the ones without it.
 
 An agent drafts like this:
 
@@ -213,9 +226,9 @@ plexus outbox list
 plexus outbox show <id>
 ```
 
-The dashboard shows the exact content. Approving it sends it; rejecting it discards it. The send policy for each outlet (`ask` or `auto`) is shown by `plexus policy show` and changed in the dashboard.
+The dashboard shows the exact content. Approving it sends it; rejecting it discards it. The send policy for each outlet is shown by `plexus policy show` and changed in the dashboard.
 
-An outlet can also send some actions without asking, by rule. Each rule in `send_policy.<outlet>.auto_when` in `plexus.yaml` names an action and, optionally, target globs, job globs and an `until` time; an action that matches one is sent at submit and shown as "Sent without approval (auto: <rule>)". For example, to push without asking to `iter/` branches of your own repositories:
+An outlet can also send some actions without asking, by rule. An action that a rule names is no longer `direct` by default. Each rule in `send_policy.<outlet>.auto_when` in `plexus.yaml` names an action and, optionally, target globs, job globs and an `until` time; an action that matches one is sent at submit and shown as "Sent without approval (auto: <rule>)". For example, to push without asking to `iter/` branches of your own repositories:
 
 ```yaml
 send_policy:

@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWrite } from "../store/documents/store.js";
-import { corePolicy, PROFILES, profileRole } from "./policy.js";
+import { corePolicy, directRules, PROFILES, profileRole } from "./policy.js";
 
 /** argv prefix of the Plexus CLI, as agents type it. */
 export const PLEXUS_COMMAND = Object.freeze(["plexus"]);
@@ -35,12 +35,18 @@ const FILE_REF = /\{file:([^}]*)\}/g;
  *   the active packages, whose `agent_policy` rules join the core policy
  * @property {() => import("./policy.js").AgentMcp | undefined} [agentMcp]
  *   plexus.yaml `agent_mcp`, read at each call
+ * @property {(project?: string) => ReadonlySet<string>} [direct]
+ *   `<outlet>/<action>` of each action with mode `direct`, for a job of
+ *   `project` or for no project
  * @property {() => string} [randomHex] temporary file names for atomic writes
  */
 
 /** @param {string} text */
 const sha256 = (text) =>
   crypto.createHash("sha256").update(text, "utf8").digest("hex");
+
+/** @param {ReadonlySet<string>} a @param {ReadonlySet<string>} b */
+const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
 
 /**
  * The folder of one profile's launch files: a role, or `worker-yolo`.
@@ -151,18 +157,36 @@ export function createPermissions(deps) {
    * changed. A poll run's `mcp_read` (its schedule's) becomes MCP rules in
    * the policy for role `poll` only; its files then go in a subfolder named
    * by the hash of those rules, so schedules with different lists do not
-   * share a launch file.
-   * @param {{ runtime: string, role: string, profile?: string, mcp_read?: import("./policy.js").McpRead[] }} a
+   * share a launch file. A project whose direct actions differ from the
+   * default gets a subfolder in the same way.
+   * @param {{ runtime: string, role: string, profile?: string, project?: string, mcp_read?: import("./policy.js").McpRead[] }} a
    *   `runtime` is the runtime plugin id; `profile` defaults to `role`
    * @returns {Promise<Permissions>}
    */
-  async function permissionsFor({ runtime, role, profile = role, mcp_read }) {
+  async function permissionsFor({
+    runtime,
+    role,
+    profile = role,
+    project,
+    mcp_read,
+  }) {
     if (!PROFILES.includes(profile) || profileRole(profile) !== role) {
       throw new Error(`Profile ${profile} is not one of role ${role}.`);
     }
     const reads = role === "poll" && mcp_read?.length ? mcp_read : [];
     const packages = (await deps.packages?.()) ?? [];
-    const policy = corePolicy(profile, packages, reads, deps.agentMcp?.());
+    const direct = deps.direct?.(project) ?? new Set();
+    const policy = corePolicy(
+      profile,
+      packages,
+      reads,
+      deps.agentMcp?.(),
+      direct,
+    );
+    const own =
+      profile === role &&
+      project !== undefined &&
+      !sameSet(direct, deps.direct?.() ?? new Set());
     const mcp = reads.length
       ? corePolicy(role, [], reads).filter((r) => "mcp" in r.action)
       : null;
@@ -178,12 +202,11 @@ export function createPermissions(deps) {
     });
     checkResult(res, where);
 
-    const dir = mcp
-      ? path.join(
-          permissionsDir(deps.dataDir, runtime, role),
-          sha256(JSON.stringify(mcp)).slice(0, 12),
-        )
-      : permissionsDir(deps.dataDir, runtime, profile);
+    const base = permissionsDir(deps.dataDir, runtime, profile);
+    const key = mcp ?? (own ? [...direct].sort() : null);
+    const dir = key
+      ? path.join(base, sha256(JSON.stringify(key)).slice(0, 12))
+      : base;
     for (const f of /** @type {{ name: string, content: string }[]} */ (
       res.launch.files
     )) {
@@ -202,5 +225,29 @@ export function createPermissions(deps) {
     return { permission_argv, folder_files };
   }
 
-  return { permissionsFor };
+  /**
+   * What an agent working for `project` (or no project) does itself: each
+   * direct action with the commands it may use, for its instructions.
+   * @param {string} [project]
+   * @returns {Promise<{ outlet: string, name: string, commands: string[] }[]>}
+   */
+  async function directWork(project) {
+    const packages = (await deps.packages?.()) ?? [];
+    /** @type {Map<string, { outlet: string, name: string, commands: string[] }>} */
+    const out = new Map();
+    for (const { outlet, name, action } of directRules(
+      packages,
+      deps.direct?.(project) ?? new Set(),
+    )) {
+      const key = `${outlet}/${name}`;
+      const entry = out.get(key) ?? { outlet, name, commands: [] };
+      if (Array.isArray(action.shell)) {
+        entry.commands.push(action.shell.join(" "));
+      }
+      out.set(key, entry);
+    }
+    return [...out.values()];
+  }
+
+  return { permissionsFor, directWork };
 }

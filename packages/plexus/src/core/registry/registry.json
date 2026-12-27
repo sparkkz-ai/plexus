@@ -180,8 +180,18 @@
   "Mode": {
    "enum": [
     "ask",
-    "auto"
+    "auto",
+    "deny"
    ]
+  },
+  "ActionMode": {
+   "enum": [
+    "ask",
+    "auto",
+    "direct",
+    "deny"
+   ],
+   "description": "direct: agents take the action themselves, with the commands the integration names. deny: refused."
   },
   "Address": {
    "type": "string",
@@ -2107,8 +2117,32 @@
     "actions": {
      "type": "object",
      "additionalProperties": {
-      "$ref": "#/$defs/Mode"
+      "$ref": "#/$defs/ActionMode"
      }
+    },
+    "projects": {
+     "type": "object",
+     "description": "Overrides for the jobs of one project, by project id.",
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/$defs/ActionMode"
+      }
+     }
+    },
+    "directable": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Actions that may have mode direct."
+    },
+    "direct_default": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Actions that are direct when nothing sets them, unless the outlet mode is deny. An action an auto_when rule names is not one."
     },
     "chat_approval": {
      "type": "boolean"
@@ -2124,6 +2158,9 @@
     "outlet",
     "mode",
     "actions",
+    "projects",
+    "directable",
+    "direct_default",
     "chat_approval",
     "auto_when"
    ]
@@ -7488,7 +7525,7 @@
          "type": "object"
         },
         "mode": {
-         "$ref": "#/$defs/Mode"
+         "$ref": "#/$defs/ActionMode"
         },
         "chat_approval": {
          "type": "boolean"
@@ -7615,6 +7652,10 @@
     {
      "code": "unavailable",
      "when": "The integration plugin is not enabled or timed out"
+    },
+    {
+     "code": "forbidden",
+     "when": "The send policy denies the action for the job's project"
     }
    ],
    "idempotent": "no",
@@ -7786,12 +7827,16 @@
     {
      "code": "unavailable",
      "when": "The integration plugin is not enabled or not ready; the action stays in draft"
+    },
+    {
+     "code": "forbidden",
+     "when": "The send policy denies the action for the job's project"
     }
    ],
    "idempotent": "no",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "The mode is fixed on the action at submit. Under ask the action has awaiting user, and the tray and dashboard show it. Under auto the server records the approval {by: policy, via: auto, content_sha256} and sends; the result is sent or failed.",
+   "notes": "The mode is fixed on the action at submit. Under ask the action has awaiting user, and the tray and dashboard show it. Under auto, and under direct for an action an agent submits anyway, the server records the approval {by: policy, via: auto, content_sha256} and sends; the result is sent or failed.",
    "example": {
     "input": {
      "id": "3W1Z6Y0D"
@@ -8320,7 +8365,7 @@
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "An integration with no entry in send_policy is shown with mode ask, no overrides, chat_approval false and no auto_when rules.",
+   "notes": "An integration with no entry in send_policy is shown with mode ask, no overrides, no projects, chat_approval false and no auto_when rules.",
    "example": {
     "input": {
      "outlet": "github"
@@ -8348,6 +8393,20 @@
           ]
          }
         }
+       ],
+       "projects": {},
+       "directable": [
+        "ci.rerun",
+        "comment",
+        "pr.create",
+        "pr.merge",
+        "push",
+        "review"
+       ],
+       "direct_default": [
+        "push",
+        "pr.create",
+        "ci.rerun"
        ]
       }
      ]
@@ -8387,7 +8446,7 @@
       "additionalProperties": {
        "anyOf": [
         {
-         "$ref": "#/$defs/Mode"
+         "$ref": "#/$defs/ActionMode"
         },
         {
          "type": "null"
@@ -8395,6 +8454,10 @@
        ]
       },
       "description": "Merged by action name; null removes an override."
+     },
+     "project": {
+      "type": "string",
+      "description": "Applies actions to the jobs of this project only."
      },
      "chat_approval": {
       "type": "boolean"
@@ -8438,12 +8501,24 @@
     {
      "code": "invalid",
      "when": "Two auto_when rules have the same name"
+    },
+    {
+     "code": "usage",
+     "when": "project is given with an argument other than actions, or without actions"
+    },
+    {
+     "code": "not_found",
+     "when": "The project does not exist"
+    },
+    {
+     "code": "invalid",
+     "when": "An action is set to direct that agents cannot take themselves"
     }
    ],
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "Writes send_policy in plexus.yaml in the config folder and commits the config repository. An outlet name is the integration plugin id without its integration- prefix. A change applies to actions submitted afterwards, and to submitted actions through the stricter of the mode fixed at submit and the current mode.",
+   "notes": "Writes send_policy in plexus.yaml in the config folder and commits the config repository. An outlet name is the integration plugin id without its integration- prefix. Mode deny refuses the action; mode direct lets agents take it themselves. Permission files change at once, for sessions started afterwards. A change applies to actions submitted afterwards, and to submitted actions through the stricter of the mode fixed at submit and the current mode.",
    "example": {
     "input": {
      "outlet": "github",
@@ -9744,6 +9819,10 @@
          "items": {
           "$ref": "#/$defs/Role"
          }
+        },
+        "unless_direct": {
+         "type": "string",
+         "description": "The rule becomes an allow when the user sets this action of the package's integration to direct."
         }
        },
        "required": [

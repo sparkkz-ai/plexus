@@ -12,7 +12,7 @@ You do one run of one job. The brief (path in the footer) is your whole task and
 
 - Work in the folder or worktree you were started in. Deliverables go in the footer's `work/`, large or binary output in `attachments/`, scratch files in your scratch folder.
 - Update the card only when the brief says: `job.setSection`, `job.log` (`jobs` skill).
-- Commit code as the brief says. Pushes and every other outward action: draft and submit with the `send` skill (pushes and pull requests: `ci`). Name the action ids in your report.
+- Commit code as the brief says. Do what Direct work lists yourself; draft and submit every other outward action with the `send` skill. Pushes and pull requests either way: `ci` skill. Name the pull request and any action ids in your report.
 - For a pull request, follow the `ci` skill until checks are green and it is mergeable.
 - An action awaiting approval is never a reason to report `partial`, a rerun included: end your turn and continue on its `sent` notice.
 - Report `done` when checks pass and the pull request is mergeable. Report `partial` or `failed`, with the log excerpt, when a failure is not yours to fix, including a rerun the user refused.

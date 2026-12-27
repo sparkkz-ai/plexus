@@ -295,7 +295,7 @@ test("behaviour:AC-34", OPTS, async (t) => {
   const h = await harness(t);
   // Rules are read at submit only: a pending action is not released by a
   // later rule, and tightening still applies at approval.
-  h.plexus.send_policy.github = { mode: "ask" };
+  h.plexus.send_policy.github = { mode: "ask", actions: { push: "ask" } };
   const s = await submitPush(h);
   assert.equal(s.state, "submitted");
   h.plexus.send_policy.github = { mode: "ask", auto_when: [RULE] };
@@ -326,6 +326,9 @@ test("plan:AUTO-WHEN-3 policy.set round-trips auto_when", OPTS, async (t) => {
     outlet: "github",
     mode: "ask",
     actions: {},
+    projects: {},
+    directable: ["label"],
+    direct_default: ["pr.create", "ci.rerun"],
     chat_approval: false,
   };
   assert.deepEqual(res.outlets[0], { ...github, auto_when: [rule] });
@@ -341,7 +344,11 @@ test("plan:AUTO-WHEN-3 policy.set round-trips auto_when", OPTS, async (t) => {
   assert.equal(ev.length, 1);
   assert.deepEqual(ev[0].data, {
     outlet: "github",
-    before: { ...github, auto_when: [] },
+    before: {
+      ...github,
+      direct_default: ["push", "pr.create", "ci.rerun"],
+      auto_when: [],
+    },
     after: { ...github, auto_when: [rule] },
   });
   // The outbox reads the new rules.
@@ -456,7 +463,8 @@ test("behaviour:AC-36", OPTS, async (t) => {
     target: { base: ["main"] },
     require: ["pushed_by_job"],
   };
-  h.plexus.send_policy.github = { mode: "ask", auto_when: [pr] };
+  const actions = { push: "ask" };
+  h.plexus.send_policy.github = { mode: "ask", actions, auto_when: [pr] };
   // No earlier push: the rule does not match.
   assert.equal((await submitPr(h, {}, "plexus-dev")).state, "submitted");
   // A push submitted but not sent does not count.

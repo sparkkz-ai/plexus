@@ -68,6 +68,16 @@ export const SEND_POLICY_DEFAULT = deepFreeze({
   chat_approval: false,
 });
 
+/**
+ * The actions agents take themselves, with git and the code host's CLI,
+ * unless the send policy says otherwise: work on their own branch. Fixed here
+ * and not in a manifest, so an installed package cannot grant itself more.
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const DIRECT_DEFAULTS = deepFreeze({
+  github: ["push", "pr.create", "ci.rerun"],
+});
+
 /** Core settings defaults (config.md, section 3). */
 export const SETTINGS_DEFAULTS = deepFreeze({
   timezone: "system",
@@ -403,7 +413,7 @@ export async function loadPlexusYaml(configDir) {
  *
  * @param {Record<string, any>} plexus
  * @param {string} outlet
- * @returns {{ mode: string, actions: Record<string, string>, chat_approval: boolean, auto_when?: Record<string, any>[] }}
+ * @returns {{ mode: string, actions: Record<string, string>, chat_approval: boolean, auto_when?: Record<string, any>[], projects?: Record<string, { actions?: Record<string, string> }> }}
  */
 export function sendPolicyFor(plexus, outlet) {
   const entry = plexus.send_policy?.[outlet];
@@ -411,18 +421,67 @@ export function sendPolicyFor(plexus, outlet) {
 }
 
 /**
- * Mode for one action: actions[name] if present, else mode.
+ * Mode for one action (`ask`, `auto`, `direct` or `deny`): the project's
+ * `actions[name]`, else the outlet's, else `direct` for a default direct
+ * action (`directDefaults`, unless the outlet is `deny`), else the outlet's mode.
  *
  * @param {Record<string, any>} plexus
  * @param {string} outlet
  * @param {string} action
+ * @param {string | null} [project] The project the action's job belongs to.
  * @returns {string}
  */
-export function sendModeFor(plexus, outlet, action) {
+export function sendModeFor(plexus, outlet, action, project) {
   const policy = sendPolicyFor(plexus, outlet);
-  return Object.hasOwn(policy.actions, action)
-    ? policy.actions[action]
+  const own = project ? policy.projects?.[project]?.actions : undefined;
+  for (const actions of [own ?? {}, policy.actions]) {
+    if (Object.hasOwn(actions, action)) return actions[action];
+  }
+  return policy.mode !== "deny" &&
+    directDefaults(plexus, outlet).includes(action)
+    ? "direct"
     : policy.mode;
+}
+
+/**
+ * The default direct actions of an outlet. One that an `auto_when` rule
+ * names is left out: the user has said when it may go without asking.
+ * @param {Record<string, any>} plexus
+ * @param {string} outlet
+ * @returns {string[]}
+ */
+export function directDefaults(plexus, outlet) {
+  const ruled = new Set(
+    (sendPolicyFor(plexus, outlet).auto_when ?? []).map((r) => r.action),
+  );
+  return (DIRECT_DEFAULTS[outlet] ?? []).filter((a) => !ruled.has(a));
+}
+
+/**
+ * `<outlet>/<action>` of each action whose mode is `direct`.
+ * @param {Record<string, any>} plexus
+ * @param {string | null} [project]
+ * @returns {Set<string>}
+ */
+export function directActions(plexus, project) {
+  const out = new Set();
+  const outlets = new Set([
+    ...Object.keys(DIRECT_DEFAULTS),
+    ...Object.keys(plexus.send_policy ?? {}),
+  ]);
+  for (const outlet of outlets) {
+    const policy = sendPolicyFor(plexus, outlet);
+    for (const action of [
+      ...(DIRECT_DEFAULTS[outlet] ?? []),
+      ...Object.keys(policy.actions),
+      ...Object.keys((project && policy.projects?.[project]?.actions) || {}),
+    ]) {
+      if (sendModeFor(plexus, outlet, action, project) === "direct") {
+        out.add(`${outlet}/${action}`);
+      }
+    }
+  }
+  return out;
 }
 
 /**

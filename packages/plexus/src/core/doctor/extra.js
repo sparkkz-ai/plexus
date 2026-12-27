@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
+import { directActions } from "../config/index.js";
 import { sha256Hex } from "../jcs/index.js";
 import { resolveLayers } from "../layers/index.js";
 import { overdueBoxes, overdueMs, renoticeNote } from "../mail/overdue.js";
@@ -256,7 +257,13 @@ export async function checkAgentMcp(c, live) {
     try {
       res = await live.call(`runtime-${c.plexus.runtime}`, "permissions", {
         role,
-        policy: corePolicy(role, packages, [], agentMcp),
+        policy: corePolicy(
+          role,
+          packages,
+          [],
+          agentMcp,
+          directActions(c.plexus),
+        ),
         plexus_command: [...PLEXUS_COMMAND],
         mcp_command: [...MCP_COMMAND],
         data_dir: c.dataDir,
@@ -304,7 +311,13 @@ export async function checkPermissions(c, live) {
     try {
       res = await live.call(runtime, "permissions", {
         role,
-        policy: corePolicy(profile, packages, [], c.plexus.agent_mcp),
+        policy: corePolicy(
+          profile,
+          packages,
+          [],
+          c.plexus.agent_mcp,
+          directActions(c.plexus),
+        ),
         plexus_command: [...PLEXUS_COMMAND],
         mcp_command: [...MCP_COMMAND],
         data_dir: c.dataDir,
@@ -347,6 +360,59 @@ export async function checkPermissions(c, live) {
     }
   }
   return out;
+}
+
+/** Repositories `checkBranchProtection` asks about, most recent first. */
+const MAX_REPOS = 20;
+
+/**
+ * `permissions`: where agents push themselves, the default branch of each
+ * GitHub repository Plexus has seen a pull request of should be protected,
+ * since a push rule cannot tell branches apart. A repository the plugin
+ * cannot read is left out.
+ * @param {CheckContext} c
+ * @param {{ call: (id: string, method: string, params: Record<string, unknown>) => Promise<Record<string, any>> }} live
+ * @param {Db} db
+ * @returns {Promise<Finding[]>}
+ */
+export async function checkBranchProtection(c, live, db) {
+  const projects = Object.keys(c.plexus.send_policy?.github?.projects ?? {});
+  const pushes = [null, ...projects].some((p) =>
+    directActions(c.plexus, p).has("github/push"),
+  );
+  if (!pushes) return [];
+  const rows = /** @type {{ ref_id: string }[]} */ (
+    /** @type {unknown} */ (
+      db
+        .prepare(
+          "SELECT ref_id FROM ref_cache WHERE system = 'github' AND kind = 'pr' ORDER BY fetched_at DESC",
+        )
+        .all()
+    )
+  );
+  const repos = [...new Set(rows.map((r) => r.ref_id.split("#")[0]))];
+  if (repos.length === 0) return [];
+  let res;
+  try {
+    res = await live.call("integration-github", "refs.get", {
+      refs: repos
+        .slice(0, MAX_REPOS)
+        .map((id) => ({ system: "github", kind: "repo", id })),
+    });
+  } catch {
+    return [];
+  }
+  if (res?.ok !== true) return [];
+  return /** @type {any[]} */ (res.items)
+    .filter((i) => i.ok && i.state === "open" && i.detail?.protected === false)
+    .map((i) =>
+      finding(
+        "permissions",
+        "warn",
+        `Agents may push to ${i.ref.id} themselves, and its default branch ${i.detail.default_branch} is not protected`,
+        `Protect ${i.detail.default_branch} on GitHub, or set push to ask in Settings > Send policy`,
+      ),
+    );
 }
 
 /**

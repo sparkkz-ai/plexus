@@ -2,12 +2,15 @@
 // command links (ux/README.md section 2.1).
 
 /**
- * @typedef {"ask" | "auto"} Mode
+ * @typedef {"ask" | "auto" | "direct" | "deny"} Mode `direct` is for actions only.
  * @typedef {object} OutletPolicy As `policy.show` returns it; a draft has
  *   the same shape, an action missing from `actions` inherits the outlet's mode.
  * @property {string} outlet
  * @property {Mode} mode
  * @property {Record<string, Mode>} actions
+ * @property {Record<string, Record<string, Mode>>} [projects] Overrides by project.
+ * @property {string[]} [directable] Actions that may be `direct`.
+ * @property {string[]} [direct_default] Actions that are `direct` unless set.
  * @property {boolean} chat_approval
  * @property {AutoRule[]} [auto_when]
  * @typedef {object} AutoRule A `send_policy.<outlet>.auto_when` rule.
@@ -17,21 +20,57 @@
  * @property {string[]} [jobs]
  * @property {string} [until]
  * @property {string[]} [require]
- * @typedef {{ outlet: string, action: string | null, to: Mode | "chat" }} Loosening
+ * @typedef {{ outlet: string, action: string | null, from?: Mode, to: Mode | "chat" }} Loosening
  */
 
-export const MODES = /** @type {Mode[]} */ (["ask", "auto"]);
+/** An outlet's modes; an action that agents can take themselves adds `direct`. */
+export const MODES = /** @type {Mode[]} */ (["ask", "auto", "deny"]);
+
+/** How freely each mode lets an action go. */
+const RANK = { deny: 0, ask: 1, auto: 2, direct: 3 };
+
+/**
+ * The modes an action of an outlet may have.
+ * @param {OutletPolicy} policy
+ * @param {string} action
+ * @returns {Mode[]}
+ */
+export const actionModes = (policy, action) =>
+  policy.directable?.includes(action)
+    ? ["ask", "auto", "direct", "deny"]
+    : MODES;
+
+/**
+ * The mode of an action that has no override.
+ * @param {OutletPolicy} policy
+ * @param {string} action
+ * @returns {Mode}
+ */
+export const inheritedMode = (policy, action) =>
+  policy.mode !== "deny" && policy.direct_default?.includes(action)
+    ? "direct"
+    : policy.mode;
+
+/**
+ * Whether a change of mode lets more go without the user's approval.
+ * @param {Mode} was
+ * @param {Mode} now
+ */
+export const loosens = (was, now) => RANK[now] > Math.max(RANK[was], RANK.ask);
 
 /** "What it trusts", from the design's security table. */
 export const TRUST = Object.freeze({
   ask: "Only the user credential, which no agent holds",
   auto: "The drafting agent, within the integration's target schema",
+  direct:
+    "The agent, with your own git and CLI sign-in; it can reach any repository that sign-in can",
+  deny: "Nobody: agents cannot do it, with or without approval",
   chat: "The agent's report of what the user said; a misled agent can claim words that were never said",
 });
 
 /**
- * The changes that need a confirm: an outlet or action moved from `ask` to
- * `auto`, and chat approval turned on. An action that only
+ * The changes that need a confirm: an outlet or action that now goes with
+ * less approval (`loosens`), and chat approval turned on. An action that only
  * follows its outlet is covered by the outlet's line.
  * @param {OutletPolicy} before
  * @param {OutletPolicy} draft
@@ -41,9 +80,14 @@ export const TRUST = Object.freeze({
 export function loosening(before, draft, actionNames) {
   /** @type {Loosening[]} */
   const out = [];
-  const outletMoved = before.mode === "ask" && draft.mode !== "ask";
+  const outletMoved = loosens(before.mode, draft.mode);
   if (outletMoved) {
-    out.push({ outlet: draft.outlet, action: null, to: draft.mode });
+    out.push({
+      outlet: draft.outlet,
+      action: null,
+      from: before.mode,
+      to: draft.mode,
+    });
   }
   const names = new Set([
     ...actionNames,
@@ -51,11 +95,11 @@ export function loosening(before, draft, actionNames) {
     ...Object.keys(draft.actions),
   ]);
   for (const action of names) {
-    const was = before.actions[action] ?? before.mode;
-    const now = draft.actions[action] ?? draft.mode;
-    if (was !== "ask" || now === "ask") continue;
-    if (outletMoved && draft.actions[action] === undefined) continue;
-    out.push({ outlet: draft.outlet, action, to: now });
+    const was = before.actions[action] ?? inheritedMode(before, action);
+    const now = draft.actions[action] ?? inheritedMode(draft, action);
+    if (!loosens(was, now)) continue;
+    if (outletMoved && !draft.actions[action] && now === draft.mode) continue;
+    out.push({ outlet: draft.outlet, action, from: was, to: now });
   }
   if (!before.chat_approval && draft.chat_approval) {
     out.push({ outlet: draft.outlet, action: null, to: "chat" });
@@ -72,7 +116,7 @@ export function confirmLines(changes) {
     const where = c.action
       ? `Outlet ${c.outlet}, action ${c.action}`
       : `Outlet ${c.outlet}`;
-    const what = c.to === "chat" ? "chat approval on" : `ask to ${c.to}`;
+    const what = c.to === "chat" ? "chat approval on" : `${c.from} to ${c.to}`;
     return `${where}: ${what}. It trusts: ${TRUST[c.to]}.`;
   });
 }

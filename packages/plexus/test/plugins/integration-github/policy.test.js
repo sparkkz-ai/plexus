@@ -20,13 +20,22 @@ const PKG = path.resolve(HERE, "../../../plugins/integration-github");
 const RUNTIME = path.resolve(HERE, "../../../plugins/runtime-claude-code");
 const OPTS = { timeout: 120000 };
 
-/** The code-host CLI write commands the package denies. */
+/** The git and code-host CLI write commands the package denies. */
 const DENIED = [
+  ["git", "push"],
+  ["git", "push", "--force"],
+  ["git", "push", "-f"],
+  ["git", "push", "--force-with-lease"],
+  ["git", "push", "--mirror"],
+  ["git", "push", "--delete"],
+  ["git", "push", "-d"],
   ["gh", "pr", "create"],
+  ["gh", "pr", "edit"],
+  ["gh", "pr", "ready"],
   ["gh", "pr", "merge"],
   ["gh", "pr", "comment"],
   ["gh", "pr", "review"],
-  ["gh", "pr", "edit"],
+  ["gh", "run", "rerun"],
   ["gh", "pr", "close"],
   ["gh", "issue", "create"],
   ["gh", "issue", "comment"],
@@ -100,6 +109,61 @@ test(
   },
 );
 
+const DIRECT = new Set(["github/push", "github/pr.create", "github/ci.rerun"]);
+
+/** The shell rules of a policy with one effect, as text. */
+const shells = (/** @type {any[]} */ policy, /** @type {string} */ effect) =>
+  policy
+    .filter((r) => r.effect === effect && r.action.shell)
+    .map((r) => r.action.shell.join(" "));
+
+test("iter:DIRECT-WORK-3 direct actions turn their commands from deny to allow, for working roles only", () => {
+  const pkg = installed();
+  for (const role of ["worker", "orchestrator", "job_orchestrator"]) {
+    const policy = corePolicy(role, [pkg], [], {}, DIRECT);
+    assert.deepEqual(shells(policy, "allow"), [
+      "git push",
+      "gh pr create",
+      "gh pr edit",
+      "gh pr ready",
+      "gh run rerun",
+    ]);
+    const denied = shells(policy, "deny");
+    for (const c of shells(policy, "allow")) assert.ok(!denied.includes(c), c);
+    // Force pushes, deleted branches, merges and comments stay denied.
+    for (const c of [
+      "git push --force",
+      "git push -f",
+      "git push --force-with-lease",
+      "git push --delete",
+      "gh pr merge",
+      "gh pr comment",
+      "gh pr review",
+      "gh release create",
+    ]) {
+      assert.ok(denied.includes(c), c);
+    }
+  }
+  assert.deepEqual(
+    corePolicy("poll", [pkg], [], {}, DIRECT),
+    corePolicy("poll", [pkg]),
+  );
+});
+
+test("iter:DIRECT-WORK-4 a package lifts only rules of its own integration, and another package's deny still holds", () => {
+  const push = { action: { shell: ["git", "push"] }, effect: "deny" };
+  const other = { id: "extra", agent_policy: [push] };
+  const both = corePolicy("worker", [installed(), other], [], {}, DIRECT);
+  assert.ok(shells(both, "deny").includes("git push"));
+  const wrong = {
+    id: "integration-other",
+    agent_policy: [{ ...push, unless_direct: "push" }],
+  };
+  const policy = corePolicy("worker", [wrong], [], {}, DIRECT);
+  assert.ok(shells(policy, "deny").includes("git push"));
+  assert.deepEqual(shells(policy, "allow"), []);
+});
+
 test(
   "kit:R5 runtime-claude-code passes R5 with integration-github installed",
   OPTS,
@@ -121,7 +185,8 @@ test(
       ).content,
     );
     settings.permissions.deny.push(
-      ...DENIED_BASH,
+      // The scenario already denies git push, from the core rules.
+      ...DENIED_BASH.filter((r) => r !== "Bash(git push:*)"),
       ...pkg.agent_policy
         .filter((/** @type {any} */ r) => r.action.mcp)
         .map(

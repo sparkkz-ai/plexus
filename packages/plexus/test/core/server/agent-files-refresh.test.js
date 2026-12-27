@@ -28,7 +28,7 @@ import {
 
 const OPTS = { timeout: TEST_TIMEOUT_MS };
 
-/** @param {string} id @param {"host" | "runtime"} kind */
+/** @param {string} id @param {"host" | "runtime" | "integration"} kind */
 const agent = (id, kind) => ({
   id,
   interface: kind,
@@ -348,8 +348,13 @@ test(
     const shells = worker.policy
       .filter((/** @type {any} */ r) => r.action?.shell?.[0] === "gh")
       .map((/** @type {any} */ r) => r.action.shell.join(" "));
-    assert.equal(shells.length, 13, JSON.stringify(shells));
-    assert.ok(shells.includes("gh pr create"));
+    assert.equal(shells.length, 15, JSON.stringify(shells));
+    const effect = (/** @type {string} */ cmd) =>
+      worker.policy.find(
+        (/** @type {any} */ r) => r.action?.shell?.join(" ") === cmd,
+      )?.effect;
+    assert.equal(effect("gh pr create"), "allow");
+    assert.equal(effect("gh pr merge"), "deny");
   },
 );
 
@@ -483,5 +488,40 @@ test(
       (/** @type {any} */ r) => r.action.mcp === "*",
     );
     assert.deepEqual(mcpAll.action.except, ["plexus", "stash"]);
+  },
+);
+
+test(
+  "iter:DIRECT-WORK-11 policy.set changes the worker permission file and its instructions together",
+  OPTS,
+  async (t) => {
+    const h = await openServerHarness(t);
+    await commitFile(h.configDir, "plexus.yaml", GH_PLEXUS, "seed");
+    const server = await h.start({
+      secrets: createMemorySecretStore(),
+      plugins: [...POLICY_PLUGINS, agent("integration-github", "integration")],
+    });
+    const push = async () =>
+      JSON.parse(await workerFile(h))
+        .policy.filter(
+          (/** @type {any} */ r) => r.action?.shell?.join(" ") === "git push",
+        )
+        .map((/** @type {any} */ r) => r.effect);
+    const text = async () => {
+      const res = await call(server.port, "role.show", { role: "worker" });
+      assert.equal(res.ok, true, JSON.stringify(res));
+      return res.result.text;
+    };
+    assert.deepEqual(await push(), ["allow"]);
+    assert.match(await text(), /- github push: `git push`/);
+
+    const res = await call(server.port, "policy.set", {
+      outlet: "github",
+      mode: "deny",
+    });
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.ok(res.result.outlets[0].directable.includes("push"));
+    assert.ok((await push()).every((/** @type {string} */ e) => e === "deny"));
+    assert.match(await text(), /## Direct work\n\nNone:/);
   },
 );

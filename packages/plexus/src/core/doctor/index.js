@@ -34,6 +34,7 @@ import {
   checkAgentCommand,
   checkAgentMcp,
   checkBackup,
+  checkBranchProtection,
   checkDelivery,
   checkLock,
   checkOverlays,
@@ -165,9 +166,17 @@ const CHECKS = {
     ...checkAgentCommand(o.env ?? {}, c.platform),
   ],
   secrets: ({ c }) => checkSecrets(c),
-  permissions: ({ c, live }) =>
+  permissions: async ({ c, live }) =>
     live?.call
-      ? checkPermissions(c, { call: live.call, cacheDir: live.cacheDir })
+      ? [
+          ...(await checkPermissions(c, {
+            call: live.call,
+            cacheDir: live.cacheDir,
+          })),
+          ...(live.db
+            ? await checkBranchProtection(c, { call: live.call }, live.db)
+            : []),
+        ]
       : [],
   agent_mcp: ({ c, live }) =>
     checkAgentMcp(

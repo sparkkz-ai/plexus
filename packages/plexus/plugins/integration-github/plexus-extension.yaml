@@ -24,14 +24,52 @@ secrets:
       required: false,
     }
 agent_policy:
-  - { action: { shell: [gh, pr, create] }, effect: deny }
-  - { action: { shell: [gh, pr, merge] }, effect: deny }
-  - { action: { shell: [gh, pr, comment] }, effect: deny }
-  - { action: { shell: [gh, pr, review] }, effect: deny }
-  - { action: { shell: [gh, pr, edit] }, effect: deny }
+  # unless_direct: denied until the send policy makes that action direct.
+  - { action: { shell: [git, push] }, effect: deny, unless_direct: push }
+  - { action: { shell: [git, push, --force] }, effect: deny }
+  - { action: { shell: [git, push, -f] }, effect: deny }
+  - { action: { shell: [git, push, --force-with-lease] }, effect: deny }
+  - { action: { shell: [git, push, --mirror] }, effect: deny }
+  - { action: { shell: [git, push, --delete] }, effect: deny }
+  - { action: { shell: [git, push, -d] }, effect: deny }
+  - {
+      action: { shell: [gh, pr, create] },
+      effect: deny,
+      unless_direct: pr.create,
+    }
+  - {
+      action: { shell: [gh, pr, edit] },
+      effect: deny,
+      unless_direct: pr.create,
+    }
+  - {
+      action: { shell: [gh, pr, ready] },
+      effect: deny,
+      unless_direct: pr.create,
+    }
+  - {
+      action: { shell: [gh, pr, merge] },
+      effect: deny,
+      unless_direct: pr.merge,
+    }
+  - {
+      action: { shell: [gh, pr, comment] },
+      effect: deny,
+      unless_direct: comment,
+    }
+  - { action: { shell: [gh, pr, review] }, effect: deny, unless_direct: review }
+  - {
+      action: { shell: [gh, run, rerun] },
+      effect: deny,
+      unless_direct: ci.rerun,
+    }
   - { action: { shell: [gh, pr, close] }, effect: deny }
   - { action: { shell: [gh, issue, create] }, effect: deny }
-  - { action: { shell: [gh, issue, comment] }, effect: deny }
+  - {
+      action: { shell: [gh, issue, comment] },
+      effect: deny,
+      unless_direct: comment,
+    }
   - { action: { shell: [gh, issue, edit] }, effect: deny }
   - { action: { shell: [gh, issue, close] }, effect: deny }
   - { action: { shell: [gh, release, create] }, effect: deny }

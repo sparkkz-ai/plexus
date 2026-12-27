@@ -7,6 +7,7 @@ import YAML from "yaml";
 import {
   applyPlexusDefaults,
   autoWhenProblems,
+  directDefaults,
   sendPolicyFor,
 } from "../config/index.js";
 import { reviewerLeftovers } from "../config/reviewer-mode.ts";
@@ -23,6 +24,10 @@ import { CommandError } from "../registry/errors.js";
  * @property {() => Record<string, any>} plexus The current `plexus.yaml`.
  * @property {(next: Record<string, any>) => void} [setPlexus] Receives
  *   `plexus.yaml` after a change, for the outbox and the rest of the server.
+ * @property {() => Promise<Record<string, string[]>>} [directable] The
+ *   actions of each outlet that agents may take themselves.
+ * @property {(id: string) => Promise<boolean>} [isProject] Whether a job is a
+ *   project.
  */
 
 /** The commands `createPolicyHandlers` answers. */
@@ -36,17 +41,30 @@ const RAW_KIND = "Run record";
  * The registry `OutletPolicy` of an outlet.
  * @param {Record<string, any>} plexus
  * @param {string} outlet
+ * @param {string[]} [directable] The actions that may be `direct`.
  */
-export function outletView(plexus, outlet) {
+export function outletView(plexus, outlet, directable = []) {
   const p = sendPolicyFor(plexus, outlet);
   return {
     outlet,
     mode: p.mode,
     actions: { ...p.actions },
+    projects: Object.fromEntries(
+      Object.entries(p.projects ?? {}).map(([id, x]) => [
+        id,
+        { ...(x?.actions ?? {}) },
+      ]),
+    ),
+    directable,
+    direct_default: directDefaults(plexus, outlet),
     chat_approval: p.chat_approval === true,
     auto_when: structuredClone(p.auto_when ?? []),
   };
 }
+
+/** @param {unknown} node */
+const isEmpty = (node) =>
+  node === undefined || (YAML.isMap(node) && node.items.length === 0);
 
 /**
  * @param {PolicyDeps} deps
@@ -66,11 +84,12 @@ export function createPolicyHandlers(deps) {
 
   /**
    * @param {Record<string, any>} plexus
+   * @param {Record<string, string[]>} able
    * @param {string} [only]
    */
-  const result = (plexus, only) => ({
+  const result = (plexus, able, only) => ({
     outlets: (only === undefined ? outlets() : [only]).map((o) =>
-      outletView(plexus, o),
+      outletView(plexus, o, able[o]),
     ),
   });
 
@@ -89,9 +108,16 @@ export function createPolicyHandlers(deps) {
     }
     if (!doc.hasIn(at)) doc.setIn(at, doc.createNode({}));
     if (args.mode !== undefined) doc.setIn([...at, "mode"], args.mode);
+    const own = args.project ? [...at, "projects", args.project] : at;
     for (const [name, mode] of Object.entries(args.actions ?? {})) {
-      if (mode === null) doc.deleteIn([...at, "actions", name]);
-      else doc.setIn([...at, "actions", name], mode);
+      if (mode === null) doc.deleteIn([...own, "actions", name]);
+      else doc.setIn([...own, "actions", name], mode);
+    }
+    if (args.project && isEmpty(doc.getIn([...own, "actions"]))) {
+      doc.deleteIn(own);
+      if (isEmpty(doc.getIn([...at, "projects"]))) {
+        doc.deleteIn([...at, "projects"]);
+      }
     }
     if (args.chat_approval !== undefined) {
       doc.setIn([...at, "chat_approval"], args.chat_approval);
@@ -103,14 +129,42 @@ export function createPolicyHandlers(deps) {
   }
 
   return {
-    "policy.show"(args) {
+    async "policy.show"(args) {
       if (args.outlet !== undefined) known(args.outlet);
-      return result(deps.plexus(), args.outlet);
+      return result(
+        deps.plexus(),
+        (await deps.directable?.()) ?? {},
+        args.outlet,
+      );
     },
 
     async "policy.set"(args, ctx) {
       const outlet = /** @type {string} */ (args.outlet);
       known(outlet);
+      const able = (await deps.directable?.()) ?? {};
+      if (args.project !== undefined) {
+        const other = ["mode", "chat_approval", "auto_when"].find(
+          (k) => args[k] !== undefined,
+        );
+        if (other || args.actions === undefined) {
+          throw new CommandError("usage", "project takes only actions.");
+        }
+        const removes = Object.values(args.actions).every((m) => m === null);
+        if (!removes && (await deps.isProject?.(args.project)) === false) {
+          throw new CommandError(
+            "not_found",
+            `Project ${args.project} does not exist.`,
+          );
+        }
+      }
+      for (const [name, mode] of Object.entries(args.actions ?? {})) {
+        if (mode === "direct" && !able[outlet]?.includes(name)) {
+          throw new CommandError(
+            "invalid",
+            `Agents cannot take ${outlet} ${name} themselves; use ask, auto or deny.`,
+          );
+        }
+      }
       if (args.actions !== undefined || args.auto_when !== undefined) {
         const names = (await actionDefs(deps.plugins, outlet)).map(
           (/** @type {any} */ d) => d.name,
@@ -152,15 +206,15 @@ export function createPolicyHandlers(deps) {
           await docs.write(file, String(doc), RAW_KIND);
         },
         rows: () => ({
-          result: result(next),
+          result: result(next, able),
           events: [
             {
               type: "policy.changed",
               actor,
               data: {
                 outlet,
-                before: outletView(before, outlet),
-                after: outletView(next, outlet),
+                before: outletView(before, outlet, able[outlet]),
+                after: outletView(next, outlet, able[outlet]),
               },
             },
           ],

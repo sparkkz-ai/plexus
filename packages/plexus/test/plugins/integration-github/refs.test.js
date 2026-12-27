@@ -751,6 +751,43 @@ test("IG-1b describe declares refs and poll, with pr and issue kinds", () => {
     refs: true,
     poll: true,
     actions: true,
-    ref_kinds: ["pr", "issue"],
+    ref_kinds: ["pr", "issue", "repo"],
   });
+});
+
+test("iter:DIRECT-WORK-12 a repo ref says whether its default branch is protected, by branch protection or a ruleset", async () => {
+  const url = (/** @type {string} */ r, rest = "") =>
+    `GET ${API}/repos/example-org/${r}${rest}`;
+  const repo = (/** @type {string} */ r) => ({
+    status: 200,
+    body: {
+      full_name: `example-org/${r}`,
+      html_url: `https://github.com/example-org/${r}`,
+      default_branch: "main",
+    },
+  });
+  const { plugin, ctx } = await started({
+    [url("a")]: repo("a"),
+    [url("a", "/branches/main")]: { status: 200, body: { protected: true } },
+    [url("b")]: repo("b"),
+    [url("b", "/branches/main")]: { status: 200, body: { protected: false } },
+    [url("b", "/rules/branches/main")]: {
+      status: 200,
+      body: [{ type: "pull_request" }],
+    },
+    [url("c")]: repo("c"),
+    [url("c", "/branches/main")]: { status: 200, body: { protected: false } },
+    [url("c", "/rules/branches/main")]: { status: 200, body: [] },
+    [url("d")]: { status: 404, body: {} },
+  });
+  const res = await plugin.refs.get(
+    { refs: ["a", "b", "c", "d"].map((r) => ref(`example-org/${r}`, "repo")) },
+    ctx,
+  );
+  assert.deepEqual(
+    /** @type {any} */ (res).items.map(
+      (/** @type {any} */ i) => i.detail?.protected ?? i.code,
+    ),
+    [true, true, false, "not_found"],
+  );
 });
