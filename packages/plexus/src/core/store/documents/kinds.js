@@ -28,11 +28,6 @@ export const KINDS = {
   "Work file": { frontMatter: "none", schema: null, sections: true },
   Brief: { frontMatter: "optional", schema: "brief", sections: true },
   Report: { frontMatter: "required", schema: "report", sections: true },
-  "Action snapshot": {
-    frontMatter: "required",
-    schema: "action-snapshot",
-    sections: false,
-  },
   "Journal day": { frontMatter: "none", schema: null, sections: false },
   Handover: { frontMatter: "none", schema: null, sections: true },
   Profile: { frontMatter: "none", schema: null, sections: true },
@@ -87,11 +82,10 @@ export function canonicalOrder(kind, options) {
         "Files",
         ...types.map((s) => s.name),
         "Decisions",
-        "Sessions",
         "Log",
       ];
     case "Charter":
-      return ["Instructions", "Current state", "Sessions"];
+      return ["Instructions", "Current state"];
     case "History":
       return [
         "Decisions",
@@ -119,9 +113,7 @@ export function entryListSections(kind, options) {
     .map((s) => s.name);
   switch (kind) {
     case "Job card":
-      return ["Decisions", "Sessions", "Log", ...appends];
-    case "Charter":
-      return ["Sessions"];
+      return ["Decisions", "Log", ...appends];
     case "History":
       return ["Decisions", "Log", ...appends];
     default:

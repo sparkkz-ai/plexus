@@ -67,15 +67,14 @@ function insertMessage(h, m) {
  * @param {import("../jobs/harness.js").JobsHarness} h
  * @param {string} id
  * @param {number} days
- * @param {0 | 1} rendered
  */
-function insertEvent(h, id, days, rendered) {
+function insertEvent(h, id, days) {
   h.w.state.db
     .prepare(
-      `INSERT INTO events (id, ts, type, actor, data, rendered)
-       VALUES (?, ?, 'job.note', 'user', '{}', ?)`,
+      `INSERT INTO events (id, ts, type, actor, data)
+       VALUES (?, ?, 'job.note', 'user', '{}')`,
     )
-    .run(id, h.w.clock.nowMs() - days * DAY_MS, rendered);
+    .run(id, h.w.clock.nowMs() - days * DAY_MS);
 }
 
 /** @param {import("../jobs/harness.js").JobsHarness} h */
@@ -132,18 +131,6 @@ test("behaviour:ST-02", OPTS, async (t) => {
 
   assert.equal(
     count(h, "SELECT COUNT(*) AS n FROM messages WHERE id = ?", ULID(1)),
-    1,
-  );
-});
-
-test("behaviour:ST-03", OPTS, async (t) => {
-  const h = await openJobsHarness(t);
-  insertEvent(h, ULID(1), 100, 0);
-
-  await runRetention(h.deps, h.w.wp, LIMITS);
-
-  assert.equal(
-    count(h, "SELECT COUNT(*) AS n FROM events WHERE id = ?", ULID(1)),
     1,
   );
 });
@@ -243,9 +230,9 @@ test(
     db.prepare(
       "INSERT INTO deliveries (message_id, attempt, channel, at, outcome) VALUES (?, 1, 'dashboard', ?, 'ok')",
     ).run(ULID(1), now - 100 * DAY_MS);
-    // Events: rendered and old (deleted), rendered and recent (kept).
-    insertEvent(h, ULID(11), 100, 1);
-    insertEvent(h, ULID(12), 10, 1);
+    // Events: old (deleted), recent (kept).
+    insertEvent(h, ULID(11), 100);
+    insertEvent(h, ULID(12), 10);
     // Reminders: done long ago (deleted), not done (kept).
     const reminder = db.prepare(
       "INSERT INTO reminders (id, due_at, text, created_at, created_by, done_at) VALUES (?, ?, 'r', ?, 'user', ?)",

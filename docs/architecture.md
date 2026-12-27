@@ -33,7 +33,9 @@ A module is a folder of `core/`, and modules never import in a circle (`test/cor
 | Settings, `plexus.yaml`, the user's custom skills and fragments | Config folder, in git | The user, or the server applying an approved proposal |
 | Passwords and tokens | The operating system's secret store | The server |
 
-A command writes its documents, then commits SQLite rows and events in one transaction. Rendering (the journal, a job's Log and Sessions lists) and the git commit follow about a second later. So a command that edits a file which is also rendered must read it through the document writer it is given, which runs waiting renders first.
+Each thing has one home: nothing in the files is a copy of a database row.
+
+A command writes its documents, then changes SQLite rows and records its events in one transaction. The events' lines in the journal and the job's Log are written straight after, before the reply. Git is the folders' history, not part of a write: everything that changed, by Plexus or by hand, is committed together every five minutes, before a backup and at shutdown.
 
 ## Safety rules
 

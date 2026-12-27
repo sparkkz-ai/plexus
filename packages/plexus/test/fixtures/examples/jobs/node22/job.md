@@ -37,11 +37,6 @@ Node 20.
 - 2027-03-02 Keep Node 20 in the CI matrix until the release after next, so older deployments stay tested.
 - 2027-03-03 Pin the lockfile format to version 3.
 
-## Sessions
-
-- job_orchestrator 3QZ1A9GF live, orca "node22", since 2027-03-02 09:20
-- worker 2N4H6CDE ended run 3, orca "node22 run 3", 2027-03-03 10:02–10:41
-
 ## Log
 
 - 2027-03-02 09:14 created: Upgrade the build to Node 22

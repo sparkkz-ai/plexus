@@ -213,9 +213,6 @@ test("behaviour:AC-29", OPTS, async (t) => {
     s.id,
   );
   assert.equal(JSON.parse(log[0].data).approval.rule, "push-own-branch");
-  await h.w.fire();
-  const text = String(await h.w.read(`actions/2027-03/${s.id}.md`));
-  assert.match(text, /rule: push-own-branch/);
   const shown = await h.ok("outbox.show", { id: s.id }, "agent");
   assert.equal(shown.approval.rule, "push-own-branch");
 });

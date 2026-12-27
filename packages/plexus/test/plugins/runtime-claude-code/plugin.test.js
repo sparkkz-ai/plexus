@@ -317,7 +317,7 @@ describe("runtime-claude-code launch", () => {
 });
 
 describe("runtime-claude-code permissions", () => {
-  test("behaviour:ZN-07 worker files deny the config folder, job.md, actions/ and .plexus/ and allow notes/, work/ and attachments/", async () => {
+  test("behaviour:ZN-07 worker files deny the config folder, job.md and .plexus/ and allow notes/, work/ and attachments/", async () => {
     const p = await plugin({ home: HOME });
     const r = await p.permissions(params("worker"));
     assert.equal(r.ok, true);
@@ -332,7 +332,6 @@ describe("runtime-claude-code permissions", () => {
       for (const deny of [
         "Edit(//Users/alice/.config/plexus/**)",
         "Edit(//Users/alice/plexus-data/jobs/*/job.md)",
-        "Edit(//Users/alice/plexus-data/actions/**)",
         "Edit(//Users/alice/plexus-data/.plexus/**)",
       ]) {
         assert.ok(s.deny.includes(deny), deny);

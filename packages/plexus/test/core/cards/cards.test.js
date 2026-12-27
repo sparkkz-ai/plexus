@@ -81,8 +81,6 @@ function jobDocument(fm, card, summary = "Summary text.") {
     "",
     "## Decisions",
     "",
-    "## Sessions",
-    "",
     "## Log",
     "",
   ].join("\n");

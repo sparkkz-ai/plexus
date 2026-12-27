@@ -86,7 +86,7 @@ test("data:read-outside-edit a read sees an edit of the same length with the sam
   const at = new Date("2027-03-02T10:00:00.000Z");
   await fs.utimes(file, at, at);
   const before = String((await store.read(file))?.text);
-  const after = before.replace("node22", "node23");
+  const after = before.replace("Node 22", "Node 23");
   assert.equal(after.length, before.length);
   assert.notEqual(after, before);
   await fs.writeFile(file, after);
@@ -468,7 +468,6 @@ test("data:zone-server-allowed", async (t) => {
     "jobs/node22/runs/3/run.json",
     "archive/2027/node22/job.md",
     "archive/2027/node22/runs/3/report.md",
-    "actions/2027-03/01JQ9E0000000000000000000A.md",
     "journal/2027-03-02.md",
     ".plexus/server.json",
     ".plexus/cache/x.json",

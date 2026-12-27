@@ -34,7 +34,6 @@ const OWNED = [
   ".gitignore",
   ".plexus/**",
   "STATE.md",
-  "actions/**",
   "journal/**",
   ...J.flatMap((j) =>
     [
@@ -176,7 +175,7 @@ test(
       ];
       assert.deepEqual(corePolicy(role), expected, role);
     }
-    assert.equal(corePolicy("worker").length, 32);
+    assert.equal(corePolicy("worker").length, 31);
     assert.throws(() => corePolicy("user"));
     // A poll run's mcp_read: its servers join the MCP deny's except, and each
     // tool is an {mcp, tool} allow. Other roles ignore it.

@@ -74,17 +74,6 @@ test("schema:DS-2-02 data folder examples validate through validate()", () => {
   const resRun = validate("run", runJson);
   assert.strictEqual(resRun.ok, true, JSON.stringify(resRun.errors));
 
-  // 6. action snapshot
-  const [snapshotFm] = parseFrontMatter(
-    fs.readFileSync(
-      path.join(dataEx, "actions/2027-03/01JQ9C4RXT5N7Q2M8W0B3D6F9H.md"),
-      "utf8",
-    ),
-  );
-  const resSnapshot = validate("action-snapshot", snapshotFm);
-  assert.strictEqual(resSnapshot.ok, true, JSON.stringify(resSnapshot.errors));
-  assert.strictEqual(validate("actionSnapshot", snapshotFm).ok, true);
-
   // 7. server.json & server.lock
   const serverJson = JSON.parse(
     fs.readFileSync(path.join(dataEx, "plexus-dir/server.json"), "utf8"),

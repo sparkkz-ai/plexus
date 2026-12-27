@@ -106,7 +106,7 @@ test(
     const manifest = JSON.parse(
       await fs.readFile(path.join(folder, "manifest.json"), "utf8"),
     );
-    assert.equal(manifest.format_version, 4);
+    assert.equal(manifest.format_version, 5);
     assert.equal(manifest.plexus_version, "1.0.0");
     assert.equal(manifest.attachments, true);
     assert.equal(
@@ -135,7 +135,8 @@ test(
       attachments: true,
     });
     // Outside writes were committed before the bundle was made.
-    assert.equal(await h.w.status(), "");
+    // Only the backup's own journal line is left for the next commit.
+    assert.equal(await h.w.status(), "?? journal/2027-03-03.md\n");
     assert.match(
       await h.git(folder, ["bundle", "list-heads", "data.bundle"]),
       new RegExp(manifest.git_head),
@@ -382,7 +383,8 @@ test(
       ).trim(),
       "",
     );
-    assert.equal(await h.w.status(), "");
+    // Only the compaction's own journal line is left for the next commit.
+    assert.equal(await h.w.status(), "?? journal/2027-03-03.md\n");
     const after = await folderBytes(gitDir);
     assert.ok(after < before - 1_000_000, `${before} -> ${after}`);
     const events = h.w.all(

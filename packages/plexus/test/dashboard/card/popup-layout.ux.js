@@ -305,10 +305,6 @@ test("ux:UX-board-popup-11 long lists show their first rows and Show all; Sessio
       big: job("big", {
         runs: runs(12),
         notes: Array.from({ length: 10 }, (_, i) => `n${i}.md`),
-        sections: {
-          ...job("big").sections,
-          Sessions: "- worker",
-        },
         sessions: [
           session("01JQ8M4RXT2M8B5K7Q3W1Z6Y0A", "live"),
           session("01JQ8M4RXT2M8B5K7Q3W1Z6Y0B", "ended"),

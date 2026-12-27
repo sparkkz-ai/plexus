@@ -12,7 +12,3 @@ is ready for review or when blocked for more than a day.
 ## Current state
 
 Waiting for the CI runner image. Nothing running.
-
-## Sessions
-
-- job_orchestrator 3QZ1A9GF live, orca "node22", since 2027-03-02 09:20

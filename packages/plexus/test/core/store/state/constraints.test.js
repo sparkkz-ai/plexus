@@ -29,7 +29,7 @@ const MSG =
 const SES =
   "INSERT INTO sessions (id, role, job, run, name, host, runtime, credential, token_sha256, reviewer, action_id, state, created_at, report_to) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'user')";
 const ACT =
-  "INSERT INTO actions (id, integration, action, target, content, summary, state, policy, awaiting, content_sha256, drafted_by, created_at, updated_at, submitted_at, snapshot_path) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+  "INSERT INTO actions (id, integration, action, target, content, summary, state, policy, awaiting, content_sha256, drafted_by, created_at, updated_at, submitted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
 const PR =
   "INSERT INTO proposals (id, job, run, name, path, session, reason, tier, files, state, created_at, decided_at, decision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)";
 
@@ -211,7 +211,6 @@ test("data:DS-4-check-03 actions CHECK cases and the actions_log append-only tri
       1,
       1,
       1,
-      "actions/x.md",
     ]),
     true,
     "submitted action with awaiting accepted",
@@ -232,7 +231,6 @@ test("data:DS-4-check-03 actions CHECK cases and the actions_log append-only tri
       1,
       1,
       1,
-      "actions/x.md",
     ]),
     false,
     "submitted action without awaiting rejected",
@@ -253,7 +251,6 @@ test("data:DS-4-check-03 actions CHECK cases and the actions_log append-only tri
       1,
       1,
       null,
-      "actions/x.md",
     ]),
     false,
     "draft action with awaiting rejected",

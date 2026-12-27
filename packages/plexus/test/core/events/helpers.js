@@ -1,9 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-  createCoreRenderers,
-  createRenderRunner,
-} from "../../../src/core/render/index.js";
+import { eventsAfter } from "../../../src/core/events/index.js";
+import { createLogs } from "../../../src/core/logs/index.js";
 import { createDocumentStore } from "../../../src/core/store/documents/index.js";
 import { openStateDb } from "../../../src/core/store/state/index.js";
 import {
@@ -16,20 +14,19 @@ import {
  * @typedef {object} Harness
  * @property {import("../../../src/core/store/state/index.js").StateDb} state
  * @property {ReturnType<typeof createDocumentStore>} store
- * @property {ReturnType<typeof createRenderRunner>} runner
+ * @property {() => Promise<void>} writeLogs Writes the log lines of the events appended since the last call.
  * @property {ReturnType<typeof createClock>} clock
  * @property {ReturnType<typeof createIdGenerator>} idGenerator
  * @property {{ dataDir: string, configDir: string, rootDir: string }} folders
  * @property {string} dbPath
  * @property {(day: string) => string} journalPath
  * @property {(day: string) => Promise<string | null>} readJournal
- * @property {() => Promise<void>} reopen Closes the database and opens it again with a new store and runner, as a restarted server does.
  * @property {() => Promise<void>} close
  */
 
 /**
- * Opens a state database, a document store and a render runner with every
- * core renderer, in temporary folders. The database is closed before the
+ * Opens a state database, a document store and the log writer, in
+ * temporary folders. The database is closed before the
  * folders are removed.
  *
  * @param {import("node:test").TestContext} t
@@ -53,24 +50,27 @@ export async function openHarness(t, options = {}) {
       path.join(folders.dataDir, "journal", `${day}.md`),
   });
 
-  const open = () => {
-    h.state = openStateDb({ dbPath, clock, idGenerator });
-    h.store = createDocumentStore({
-      dataDir: folders.dataDir,
-      configDir: folders.configDir,
-      clock,
-    });
-    h.runner = createRenderRunner({
-      state: h.state,
-      renderers: createCoreRenderers({
-        state: h.state,
-        store: h.store,
-        dataDir: folders.dataDir,
-        timezone,
-      }).list,
-    });
+  h.state = openStateDb({ dbPath, clock, idGenerator });
+  h.store = createDocumentStore({
+    dataDir: folders.dataDir,
+    configDir: folders.configDir,
+    clock,
+  });
+  const logs = createLogs({
+    state: h.state,
+    store: h.store,
+    dataDir: folders.dataDir,
+    timezone,
+    log: (message, error) => {
+      throw new Error(message, { cause: error });
+    },
+  });
+  let last = h.state.storeRev();
+  h.writeLogs = async () => {
+    const events = eventsAfter(h.state.db, last);
+    last = h.state.storeRev();
+    await logs.append(events);
   };
-  open();
 
   h.readJournal = async (day) => {
     try {
@@ -79,10 +79,6 @@ export async function openHarness(t, options = {}) {
       if (/** @type {any} */ (err)?.code === "ENOENT") return null;
       throw err;
     }
-  };
-  h.reopen = async () => {
-    await h.state.close();
-    open();
   };
   let closed = false;
   h.close = async () => {
@@ -97,7 +93,7 @@ export async function openHarness(t, options = {}) {
 
 /**
  * @param {import("../../../src/core/store/state/index.js").StateDb} state
- * @returns {{ seq: number, id: string, ts: number, type: string, actor: string, job: string | null, run: string | null, session: string | null, data: string, rendered: number }[]}
+ * @returns {{ seq: number, id: string, ts: number, type: string, actor: string, job: string | null, run: string | null, session: string | null, data: string }[]}
  */
 export function allEventRows(state) {
   return /** @type {any} */ (

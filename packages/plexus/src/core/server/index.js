@@ -23,7 +23,6 @@ import {
 } from "../assembler/assembly.js";
 import { createAuth } from "../auth/index.js";
 import { directActions, loadSettings } from "../config/index.js";
-import { appendEvents } from "../events/index.js";
 import { createGitLayer } from "../git/index.js";
 import { createUlidGenerator } from "../ids/index.js";
 import { createIntake, openJobs, scheduleOf } from "../intake/index.js";
@@ -430,8 +429,6 @@ export async function startServer(options) {
       env: options.gitEnv,
       execGit: options.execGit,
       log,
-      // The write path records `git.commit_failed` from the commit result.
-      onCommitFailed: () => {},
     });
     const inner = createWritePath({
       state,
@@ -620,15 +617,20 @@ export async function startServer(options) {
     phaseDone("recovering: token, sends, schedules, runs");
 
     // Events the supervisor and package commands emit outside a command are
-    // the server's own changes; the next render pass renders them.
+    // the server's own changes.
     const db = state;
+    const write = writePath;
     const relay = createEventRelay({
       outside: (event) => {
-        db.writeTransaction((tx) =>
-          appendEvents(tx, [{ ...event, actor: "server" }]),
-        ).catch((err) =>
-          log(`recording ${event.type} failed: ${errorText(err)}`, err),
-        );
+        write
+          .run({
+            command: event.type,
+            actor: "server",
+            rows: () => ({ events: [{ ...event, actor: "server" }] }),
+          })
+          .catch((err) =>
+            log(`recording ${event.type} failed: ${errorText(err)}`, err),
+          );
       },
     });
 
@@ -807,7 +809,6 @@ export async function startServer(options) {
       storage: {
         ...jobsDeps,
         configDir,
-        git,
         writePath,
         maintenance,
         plexusVersion: version,

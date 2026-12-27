@@ -7,7 +7,7 @@
  */
 
 const HEAD = ["Card", "Summary", "Where I am", "Next steps"];
-const TAIL = ["Decisions", "Sessions", "Log"];
+const TAIL = ["Decisions", "Log"];
 
 /**
  * @param {JobsDeps} deps

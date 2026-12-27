@@ -113,10 +113,6 @@ test("api:C9", OPTS, async (t) => {
   assert.equal(a.approval.content_sha256, s.content_sha256);
   assert.equal(h.plugins.count("actions.send"), 1);
   await h.w.fire();
-  const text = await h.w.read(`actions/2027-03/${s.id}.md`);
-  assert.ok(text);
-  assert.match(text, /via: chat/);
-  assert.match(text, /words: send it/);
   assert.equal(await h.w.status(), "");
 });
 

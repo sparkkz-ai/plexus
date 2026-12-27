@@ -131,7 +131,7 @@ test(
     assert.deepEqual(await w.subjects(), subjects);
     assert.equal(w.timers.length, 1);
 
-    await w.fire();
+    await w.wp.flush();
     assert.deepEqual(await w.subjects(), subjects);
     assert.ok(w.logged.some((l) => /git commit failed/.test(l.message)));
 
@@ -144,6 +144,7 @@ test(
     assert.equal(again.ok, true, JSON.stringify(again));
     assert.equal(again.rev, h.rev());
     await w.fire();
+    assert.equal((await w.subjects())[0], "plexus: 2 changes");
     assert.equal((await w.subjects()).length, subjects.length + 1);
     assert.equal(await w.status(), "");
   },

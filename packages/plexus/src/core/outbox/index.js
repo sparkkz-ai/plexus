@@ -13,7 +13,6 @@ import { findJob } from "../records/jobs.js";
 import { runPlace } from "../records/runs.js";
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
-import { snapshotPath } from "../render/snapshot.js";
 import {
   approvalOf,
   chatApprovalOf,
@@ -424,8 +423,8 @@ export function createOutboxHandlers(deps) {
           tx.db
             .prepare(
               `INSERT INTO actions (id, job, integration, action, target, content, summary, state,
-                 content_sha256, drafted_by, created_at, updated_at, snapshot_path)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?)`,
+                 content_sha256, drafted_by, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)`,
             )
             .run(
               id,
@@ -439,7 +438,6 @@ export function createOutboxHandlers(deps) {
               actor,
               tx.nowMs,
               tx.nowMs,
-              snapshotPath(id, tx.nowMs),
             );
           tx.db
             .prepare(

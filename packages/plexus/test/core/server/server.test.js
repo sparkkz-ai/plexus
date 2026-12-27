@@ -4,8 +4,6 @@ import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import test from "node:test";
-import { appendEvent } from "../../../src/core/events/index.js";
-import { RECOVER_SUBJECT } from "../../../src/core/git/index.js";
 import { StartupError } from "../../../src/core/server/index.js";
 import {
   CARD,
@@ -23,7 +21,6 @@ import {
 const LOCK = ".plexus/server.lock";
 const SERVER_JSON = ".plexus/server.json";
 const TOKEN = ".plexus/agent.token";
-const JOURNAL = "journal/2027-03-03.md";
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/;
 const DEAD_PID = 2147480000;
 
@@ -61,11 +58,6 @@ async function failsAt(promise, step, check) {
   return caught;
 }
 
-/** @param {string | null} text @param {string} needle */
-function count(text, needle) {
-  return String(text ?? "").split(needle).length - 1;
-}
-
 test("behaviour:SRV-01", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   const h = await openServerHarness(t);
   assert.equal(await h.exists(LOCK), false);
@@ -92,7 +84,7 @@ test("behaviour:SRV-01", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   assert.ok(server.port >= 1024);
   assert.equal(info.version, "1.0.0");
   assert.equal(info.api, 1);
-  assert.equal(info.format_version, 4);
+  assert.equal(info.format_version, 5);
   assert.equal(info.started, "2027-03-03T10:02:00+00:00");
 
   const health = await get(server.port, "/health");
@@ -140,7 +132,7 @@ test("behaviour:SRV-04", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   await h.put(CARD, card.replace(/\n$/, "\nCrashed.\n"));
   await h.put(LOCK, lockText(DEAD_PID));
   await h.start({ isAlive: aliveExcept() });
-  assert.equal((await h.subjects())[0], RECOVER_SUBJECT);
+  assert.equal((await h.subjects())[0], "plexus: recover uncommitted changes");
   assert.match(/** @type {string} */ (await h.read(CARD)), /Crashed\./);
   assert.equal(await h.status(), "");
 });
@@ -196,34 +188,6 @@ test("plan:SV-1-1", { timeout: TEST_TIMEOUT_MS }, async (t) => {
   // The data folder is usable again.
   const server = await h.start();
   assert.equal(server.state(), "running");
-});
-
-test("behaviour:SRV-06", { timeout: TEST_TIMEOUT_MS }, async (t) => {
-  const h = await openServerHarness(t);
-  await h.db((db) => {
-    for (const text of ["left over", "also left"]) {
-      appendEvent(
-        { db, nowMs: h.clock.nowMs(), nextId: () => h.ids.next() },
-        { type: "job.log", actor: "user", job: "node22", data: { text } },
-      );
-    }
-  });
-  await h.put(LOCK, lockText(DEAD_PID));
-  const first = await h.start({ isAlive: aliveExcept() });
-  assert.equal(count(await h.read(CARD), "note: left over"), 1);
-  assert.equal(count(await h.read(JOURNAL), "note: also left"), 1);
-  assert.equal((await h.subjects())[0], "plexus: startup render");
-  await first.close();
-  const commits = (await h.subjects()).length;
-  const card = await h.read(CARD);
-
-  await h.start();
-  assert.equal(await h.read(CARD), card);
-  assert.equal((await h.subjects()).length, commits);
-  const left = await h.db((db) =>
-    db.prepare("SELECT COUNT(*) AS n FROM events WHERE rendered = 0").get(),
-  );
-  assert.equal(Number(left?.n), 0);
 });
 
 test("behaviour:SRV-07", { timeout: TEST_TIMEOUT_MS }, async (t) => {
@@ -431,14 +395,9 @@ test("behaviour:SRV-14", { timeout: TEST_TIMEOUT_MS }, async (t) => {
     /^start-up: locking took 0 ms$/,
     /^start-up: migrating took 0 ms$/,
     /^start-up: opening_store took 0 ms$/,
-    /^start-up: recovery R1 temporary files took 0 ms$/,
-    /^start-up: recovery R3 \.gitignore lines took 0 ms$/,
-    /^start-up: recovery R2 outside writes in data took 0 ms$/,
-    /^start-up: recovery R2 outside writes in config took 0 ms$/,
-    /^start-up: recovery R6 render of 0 events took 0 ms$/,
-    /^start-up: recovery R6 render commit took 0 ms$/,
-    /^start-up: recovery R6 action snapshots took 0 ms$/,
-    /^start-up: recovery R6 snapshot commit took 0 ms$/,
+    /^start-up: recovery temporary files took 0 ms$/,
+    /^start-up: recovery \.gitignore lines took 0 ms$/,
+    /^start-up: recovery uncommitted changes took 0 ms$/,
     /^start-up: recovering: documents and git took 0 ms$/,
     /^start-up: recovering: token, sends, schedules, runs took 250 ms$/,
     /^start-up: plugin integration-good ready after \d+ ms$/,

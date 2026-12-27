@@ -18,7 +18,6 @@ import { measureSize } from "./size.js";
 /**
  * @typedef {import("../records/jobs.js").JobsDeps & {
  *   configDir: string,
- *   git: { recover(repo: "data" | "config", opts: { crashed: boolean }): Promise<unknown> },
  *   writePath: { flush(): Promise<unknown> },
  *   maintenance: ReturnType<typeof import("./maintenance.js").createMaintenance>,
  *   plexusVersion: string,
@@ -296,10 +295,8 @@ export function createBackup(deps) {
     }
     await checkTarget(deps, dir, attachments);
 
-    // Step 2: outside writes in both repositories.
+    // Step 2: commit what has changed in both repositories.
     await deps.writePath.flush();
-    await deps.git.recover("data", { crashed: false });
-    await deps.git.recover("config", { crashed: false });
 
     const now = deps.clock.nowMs();
     const final = path.join(dir, `plexus-backup-${backupStamp(now)}`);

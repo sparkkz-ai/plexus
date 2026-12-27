@@ -25,14 +25,6 @@ const CLEAN_KIND_MAP = new Map([
   ["brief", "https://plexus.local/schemas/1/brief.schema.json"],
   ["report", "https://plexus.local/schemas/1/report.schema.json"],
   ["run", "https://plexus.local/schemas/1/run.schema.json"],
-  [
-    "action-snapshot",
-    "https://plexus.local/schemas/1/action-snapshot.schema.json",
-  ],
-  [
-    "actionSnapshot",
-    "https://plexus.local/schemas/1/action-snapshot.schema.json",
-  ],
   ["plexus-yaml", "https://plexus.local/schemas/1/plexus-yaml.schema.json"],
   ["plexusYaml", "https://plexus.local/schemas/1/plexus-yaml.schema.json"],
   ["plexus.yaml", "https://plexus.local/schemas/1/plexus-yaml.schema.json"],
@@ -82,14 +74,6 @@ const CLEAN_KIND_MAP = new Map([
  */
 const FILENAME_MAP = new Map([
   // data schemas
-  [
-    "action-snapshot.schema.json",
-    "https://plexus.local/schemas/1/action-snapshot.schema.json",
-  ],
-  [
-    "data/action-snapshot.schema.json",
-    "https://plexus.local/schemas/1/action-snapshot.schema.json",
-  ],
   ["brief.schema.json", "https://plexus.local/schemas/1/brief.schema.json"],
   [
     "data/brief.schema.json",

@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import YAML from "yaml";
 import { appendEvents } from "../events/index.js";
-import { formatCommitMessage } from "../git/index.js";
+import { commitMessage } from "../git/index.js";
 import { createUlidGenerator } from "../ids/index.js";
 import {
   atomicWrite,
@@ -602,10 +602,7 @@ export async function migrate(options) {
     // A rerun in the same second keeps the first snapshot.
     if (!(await exists(backup))) db.prepare("VACUUM INTO ?").run(backup);
 
-    const before = formatCommitMessage({
-      subject: `plexus: before migrate to format ${C}`,
-      actor: "server",
-    });
+    const before = commitMessage(`plexus: before migrate to format ${C}`);
     for (const dir of repos) await commit(dir, before, true);
 
     for (const step of pending) {
@@ -621,11 +618,10 @@ export async function migrate(options) {
         });
         note("info", `applied ${step.id}: ${changes.length} changes`);
         await flush();
-        const message = formatCommitMessage({
-          subject: `plexus: migrate ${step.id} (format ${step.from} → ${step.to})`,
-          lines: changes.map(changeLine),
-          actor: "server",
-        });
+        const message = commitMessage(
+          `plexus: migrate ${step.id} (format ${step.from} → ${step.to})`,
+          changes.map(changeLine),
+        );
         for (const dir of repos) await commit(dir, message, false);
       } catch (err) {
         const text = err instanceof Error ? err.message : String(err);

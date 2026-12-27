@@ -471,20 +471,20 @@ test("behaviour:MG-06 a database at another format than plexus.yaml refuses star
   const h = await openServerHarness(t);
   await fs.writeFile(
     path.join(h.configDir, "plexus.yaml"),
-    "format_version: 5\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions, 0005-later]\ngit_commits: true\n",
+    "format_version: 6\nmigrations: [0001-initial, 0002-ref-cache-detail, 0003-watch-cache, 0004-quick-sessions, 0005-one-home, 0006-later]\ngit_commits: true\n",
   );
   /** @param {any} ctx */
-  const atFive = (ctx) => migrate({ ...ctx, formatVersion: 5, steps: [] });
-  await assert.rejects(h.start({ migrate: atFive }), (err) => {
+  const atSix = (ctx) => migrate({ ...ctx, formatVersion: 6, steps: [] });
+  await assert.rejects(h.start({ migrate: atSix }), (err) => {
     const e = /** @type {any} */ (err);
     assert.equal(e.name, "StartupError");
     assert.equal(e.step, "migrating");
     assert.equal(e.check, "format_version");
     assert.equal(e.cause.code, "invalid");
     assert.deepEqual(e.cause.details, {
-      format_version: 5,
-      server_format_version: 5,
-      user_version: 4,
+      format_version: 6,
+      server_format_version: 6,
+      user_version: 5,
     });
     return true;
   });
@@ -539,7 +539,7 @@ test("plan:OP-2-2 a fresh folder with no state.db starts and gets one", async (t
   await server.close();
   assert.equal(
     withDb(path.join(h.dataDir, ".plexus", "state.db"), userVersion),
-    4,
+    5,
   );
 });
 

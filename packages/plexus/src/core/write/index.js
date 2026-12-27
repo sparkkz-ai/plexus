@@ -1,15 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { appendEvents, eventText } from "../events/index.js";
-import { createCoreRenderers, createRenderRunner } from "../render/index.js";
-import {
-  atomicWrite,
-  documentRev,
-  StoreError,
-} from "../store/documents/index.js";
+import { appendEvents, eventsAfter, eventText } from "../events/index.js";
+import { commitMessage } from "../git/index.js";
+import { createLogs } from "../logs/index.js";
+import { atomicWrite, StoreError } from "../store/documents/index.js";
 
-/** Steps 5 and 6 wait at most this long after a command's step 4 (rule 4). */
-export const FLUSH_DELAY_MS = 1000;
+/** Changes are committed to git at most this long after they are made. */
+export const COMMIT_DELAY_MS = 5 * 60 * 1000;
 
 /**
  * Lines each `.gitignore` must hold (data `examples/gitignore.txt` and
@@ -49,9 +46,7 @@ const REPOS = ["data", "config"];
  * @typedef {Pick<WriteSet, "write" | "update" | "setSection" | "move" | "remove"> & Pick<DocumentStore, "read">} DocumentWriter
  *   Step 3 writes. `setSection` refuses a file that does not exist, so a job
  *   card is only ever created with `write`. `move` moves a job folder; the
- *   files at its source are recorded as deleted. `read` runs the queued
- *   renders first: a command that writes back what it read must use it, or
- *   it overwrites what an earlier command's render adds.
+ *   files at its source are recorded as deleted.
  *
  * @typedef {object} RowsResult
  * @property {unknown} [result] The reply's `result`.
@@ -78,15 +73,9 @@ const REPOS = ["data", "config"];
  * @property {unknown} result
  * @property {number} rev Global revision after the command.
  *
- * @typedef {object} Queued A command waiting for steps 5 and 6.
- * @property {WriteCommand} command
- * @property {EventRecord[]} events
- * @property {Set<string>} paths Absolute paths written in step 3.
- *
  * @typedef {object} StartupResult
- * @property {string[]} removed Temporary files deleted (R1).
+ * @property {string[]} removed Temporary files deleted.
  * @property {Repo[]} gitignore Repositories whose `.gitignore` was repaired.
- * @property {number} rendered Events rendered (R6).
  *
  * @typedef {(fn: () => void, ms: number) => () => void} Schedule
  *   Calls `fn` after `ms`; returns a cancel function.
@@ -105,18 +94,14 @@ function errorText(err) {
 }
 
 /**
- * The write path: the command step of behaviour `README.md` (steps 1 to 7,
- * rules 1 to 5) and the start-up recovery steps R1, R2, R3 (`.gitignore`
- * lines) and R6 of `server.md`.
+ * The write path: every command that changes stored data runs through it, one
+ * at a time under one lock. A command checks, writes its documents, then
+ * changes its database rows and records its events in one transaction. The
+ * log lines of those events are written straight after, before the reply.
  *
- * Steps 1, 3 and 4 of every command, and every deferred render and commit,
- * run one at a time under one lock, so a command's documents never land
- * while another command's commit is being made. Steps 5 and 6 run after
- * `FLUSH_DELAY_MS`, for every queued command in order: render that command's
- * events, then commit exactly its paths and the files its render wrote.
- *
- * The git layer passed in should not record `git.commit_failed` itself: the
- * write path records it from the commit result.
+ * Git is the history of the two folders, not part of a write: everything
+ * that changed is committed together every `COMMIT_DELAY_MS`, on `flush` and
+ * at shutdown.
  *
  * @param {object} options
  * @param {import("../store/state/index.js").StateDb} options.state
@@ -157,14 +142,18 @@ export function createWritePath(options) {
     return run;
   }
 
-  /** @type {Queued[]} */
-  const queue = [];
   /** @type {(() => void) | null} */
   let cancelTimer = null;
   let closing = false;
-  /** Paths of failed commits, included in the next commit (operations.md 2). */
-  /** @type {Record<Repo, Set<string>>} */
-  const carry = { data: new Set(), config: new Set() };
+  /**
+   * What each repository's next commit names: a subject per command that
+   * wrote there, and the text of the events.
+   * @type {Record<Repo, { subjects: string[], lines: string[] }>}
+   */
+  const uncommitted = {
+    data: { subjects: [], lines: [] },
+    config: { subjects: [], lines: [] },
+  };
 
   /**
    * @param {string} abs
@@ -185,37 +174,17 @@ export function createWritePath(options) {
     throw new RangeError(`${abs} is outside both folders`);
   }
 
-  /** Render writes of the current pass; null outside a pass. */
-  /** @type {Set<string> | null} */
-  let renderWrites = null;
-  /**
-   * @param {import("../store/documents/store.js").WriteResult} res
-   */
-  function noteRender(res) {
-    renderWrites?.add(res.path);
-    git.recordWrite(repoOf(res.path), res.path, res.rev);
-    return res;
-  }
-  /** @type {DocumentStore} */
-  const renderStore = {
-    ...store,
-    write: (file, content, kind, opts) =>
-      store.write(file, content, kind, opts).then(noteRender),
-    update: (file, kind, fn, opts) =>
-      store.update(file, kind, fn, opts).then(noteRender),
-    setSection: (file, kind, name, body, opts) =>
-      store.setSection(file, kind, name, body, opts).then(noteRender),
-  };
-  const core = createCoreRenderers({
+  const logs = createLogs({
     state,
-    store: renderStore,
+    store,
     dataDir: roots.data,
     timezone: options.timezone,
     kindOptions: options.kindOptions,
+    log,
   });
 
   /**
-   * Restores step 3's files after a failed step 3 or 4 (rule 1).
+   * Restores a command's documents after it failed.
    * @param {WriteSet} set
    */
   async function undo(set) {
@@ -227,7 +196,7 @@ export function createWritePath(options) {
   }
 
   /**
-   * Steps 1 (unless already run), 3 and 4, under the lock.
+   * The command, under the lock.
    * @param {WriteCommand} cmd
    * @param {CommandContext} ctx
    * @param {boolean} runCheck
@@ -236,44 +205,14 @@ export function createWritePath(options) {
   async function writeSteps(cmd, ctx, runCheck) {
     if (runCheck && cmd.check) ctx.plan = await cmd.check(ctx);
     const set = store.writeSet();
-    /** Revision each step 3 write produced, by path. */
-    /** @type {Map<string, string>} */
-    const revs = new Map();
-    /**
-     * Before the command's first document write, renders and commits every
-     * queued command, so no earlier command's commit can hold this
-     * command's changes (operations.md section 2). `runFlush`, not `flush`:
-     * the lock is already held.
-     * @template {{ path: string, rev: string }} R
-     * @param {() => Promise<R>} write
-     * @returns {Promise<R>}
-     */
-    async function docWrite(write) {
-      if (queue.length > 0) await runFlush();
-      const res = await write();
-      revs.set(res.path, res.rev);
-      return res;
-    }
     /** @type {DocumentWriter} */
     const docs = {
-      async read(file) {
-        if (queue.length > 0) await runFlush();
-        return store.read(file);
-      },
-      write: (file, content, kind, opts) =>
-        docWrite(() => set.write(file, content, kind, opts)),
-      update: (file, kind, fn, opts) =>
-        docWrite(() => set.update(file, kind, fn, opts)),
-      setSection: (file, kind, name, body, opts) =>
-        docWrite(() => guardedSection(file, kind, name, body, opts)),
-      async remove(file) {
-        if (queue.length > 0) await runFlush();
-        return set.remove(file);
-      },
-      async move(from, to) {
-        if (queue.length > 0) await runFlush();
-        return set.move(from, to);
-      },
+      read: store.read,
+      write: set.write,
+      update: set.update,
+      setSection: guardedSection,
+      remove: set.remove,
+      move: set.move,
     };
     /** @type {DocumentWriter["setSection"]} */
     async function guardedSection(file, kind, name, body, opts) {
@@ -297,40 +236,50 @@ export function createWritePath(options) {
     let out;
     try {
       out = await state.writeTransaction(async (tx) => {
+        const before = tx.storeRev();
         /** @type {RowsResult} */
         const rows = (await cmd.rows?.(tx, ctx)) || {};
-        const events = appendEvents(tx, rows.events ?? []);
-        return { result: rows.result ?? null, events, rev: tx.storeRev() };
+        appendEvents(tx, rows.events ?? []);
+        return {
+          result: rows.result ?? null,
+          // Also those `rows` appended itself.
+          events: eventsAfter(tx.db, before),
+          rev: tx.storeRev(),
+        };
       });
     } catch (err) {
       await undo(set);
       throw err;
     }
-    // The command has succeeded; nothing below may fail it (rule 4).
-    /** @type {Set<string>} */
-    const paths = new Set();
-    for (const abs of set.paths) {
-      paths.add(abs);
-      try {
-        const rev = revs.has(abs)
-          ? revs.get(abs)
-          : (await store.read(abs))?.rev;
-        git.recordWrite(repoOf(abs), abs, rev ?? null);
-      } catch (err) {
-        log(`recording a write failed: ${errorText(err)}`, err);
-      }
-    }
-    queue.push({ command: cmd, events: out.events, paths });
-    arm();
+    // The command has succeeded; nothing below may fail it.
+    await logs.append(out.events);
+    noteWrite(cmd, new Set([...set.paths].map(repoOf)), out.events);
     return { ok: true, result: out.result, rev: out.rev };
   }
 
-  function arm() {
-    if (cancelTimer || queue.length === 0) return;
-    cancelTimer = schedule(() => {
-      cancelTimer = null;
-      void flush();
-    }, FLUSH_DELAY_MS);
+  /**
+   * Notes a command for the next commit's message and starts its timer.
+   * @param {WriteCommand} cmd
+   * @param {Set<Repo>} repos The repositories whose documents it wrote.
+   * @param {EventRecord[]} events
+   */
+  function noteWrite(cmd, repos, events) {
+    const lines = events.map(eventText).filter((t) => t !== null);
+    // Log lines are in the data folder.
+    if (lines.length > 0) repos.add("data");
+    const subject = cmd.schedule
+      ? `schedule ${cmd.schedule}: ${cmd.detail ?? ""}`
+      : `${cmd.job ? `${cmd.job}: ` : ""}${cmd.command} ${cmd.detail ?? ""}`;
+    for (const repo of repos) {
+      uncommitted[repo].subjects.push(subject.trim());
+      uncommitted[repo].lines.push(...lines);
+    }
+    if (repos.size > 0 && !cancelTimer && !closing) {
+      cancelTimer = schedule(() => {
+        cancelTimer = null;
+        void flush();
+      }, COMMIT_DELAY_MS);
+    }
   }
 
   /**
@@ -341,7 +290,7 @@ export function createWritePath(options) {
   async function commitFailed(repo, error) {
     log(`git commit failed (${repo}): ${error}`, error);
     try {
-      await state.writeTransaction((tx) =>
+      const events = await state.writeTransaction((tx) =>
         appendEvents(tx, [
           {
             type: "git.commit_failed",
@@ -350,141 +299,43 @@ export function createWritePath(options) {
           },
         ]),
       );
+      await logs.append(events);
     } catch (err) {
       log(`recording git.commit_failed failed: ${errorText(err)}`, err);
     }
   }
 
   /**
-   * Runs every core renderer through a render runner. With `owner`, events
-   * of a later batched command are held, so only events of command `index`
-   * and events of no queued command are rendered. Never throws.
-   * @param {Map<number, number>} [owner] Event seq to batch index.
-   * @param {number} [index]
-   * @returns {Promise<{ rendered: number, wrote: Set<string> }>}
+   * Commits everything that changed in both repositories, under the lock.
+   * What a failed commit held stays for the next one.
+   * @param {string} [subject] For changes no command here made.
    */
-  async function renderPass(owner, index = 0) {
-    const wrote = new Set();
-    renderWrites = wrote;
-    const renderers = owner
-      ? core.list.map((r) => ({
-          name: r.name,
-          applies: r.applies,
-          /** @param {EventRecord[]} events */
-          async render(events) {
-            const later = (/** @type {EventRecord} */ e) =>
-              (owner.get(e.seq) ?? -1) > index;
-            const mine = events.filter((e) => !later(e));
-            const res = /** @type {{ held?: number[] } | undefined} */ (
-              mine.length > 0 ? await r.render(mine) : undefined
-            );
-            return {
-              held: [
-                ...(res?.held ?? []),
-                ...events.filter(later).map((e) => e.seq),
-              ],
-            };
-          },
-        }))
-      : core.list;
-    let rendered = 0;
-    try {
-      ({ rendered } = await createRenderRunner({ state, renderers }).run());
-    } catch (err) {
-      log(`render failed: ${errorText(err)}`, err);
-    } finally {
-      renderWrites = null;
-    }
-    return { rendered, wrote };
-  }
-
-  /**
-   * Step 6 for one command: its paths, its render's files and any paths of
-   * an earlier failed commit, per repository.
-   * @param {Queued} entry
-   * @param {Set<string>} rendered
-   */
-  async function commitEntry(entry, rendered) {
-    const { command: cmd, events } = entry;
-    /** @type {Record<Repo, Set<string>>} */
-    const byRepo = { data: new Set(), config: new Set() };
-    for (const abs of [...entry.paths, ...rendered]) {
-      byRepo[repoOf(abs)].add(abs);
-    }
-    const lines = events
-      .filter((e) => e.rendered === 0)
-      .map((e) => eventText(e))
-      .filter((t) => t !== null);
-    const range =
-      events.length > 0
-        ? { first: events[0].seq, last: events[events.length - 1].seq }
-        : undefined;
+  async function commitAll(subject = "outside changes") {
     for (const repo of REPOS) {
-      const paths = [...carry[repo], ...byRepo[repo]];
-      if (paths.length === 0) continue;
-      /** @type {import("../git/index.js").CommitResult} */
-      const result = await git.commit(repo, {
-        paths,
-        job: cmd.job,
-        command: cmd.command,
-        ...(cmd.schedule ? { schedule: cmd.schedule } : {}),
-        detail: cmd.detail,
-        lines,
-        actor: cmd.actor,
-        events: range,
-        exact: true,
-      });
-      if (result.ok) {
-        carry[repo].clear();
-      } else {
-        for (const p of paths) carry[repo].add(p);
-        await commitFailed(repo, result.error);
-      }
-    }
-  }
-
-  /** Steps 5 and 6 for every queued command, in order. */
-  async function runFlush() {
-    const batch = queue.splice(0);
-    if (batch.length === 0) return;
-    /** @type {Map<number, number>} */
-    const owner = new Map();
-    batch.forEach((entry, i) => {
-      for (const e of entry.events) owner.set(e.seq, i);
-    });
-    for (let i = 0; i < batch.length; i++) {
-      try {
-        const { wrote } = await renderPass(owner, i);
-        await commitEntry(batch[i], wrote);
-      } catch (err) {
-        log(`render or commit failed: ${errorText(err)}`, err);
-      }
+      const { subjects, lines } = uncommitted[repo];
+      const title =
+        subjects.length === 0
+          ? subject
+          : subjects.length === 1
+            ? subjects[0]
+            : `${subjects.length} changes`;
+      const result = await git.commit(
+        repo,
+        commitMessage(`plexus: ${title}`, lines),
+      );
+      if (result.ok) uncommitted[repo] = { subjects: [], lines: [] };
+      else await commitFailed(repo, result.error);
     }
   }
 
   /**
-   * Runs steps 5 and 6 now for every queued command. Never throws.
+   * Commits now what has changed in either folder. Never throws.
    * @returns {Promise<void>}
    */
   function flush() {
-    if (cancelTimer) {
-      cancelTimer();
-      cancelTimer = null;
-    }
-    return locked(runFlush);
-  }
-
-  /**
-   * Commits every uncommitted change of a repository as a crash recovery
-   * (`plexus: recover uncommitted changes`).
-   * @param {Repo} repo
-   * @param {boolean} crashed
-   */
-  async function recover(repo, crashed) {
-    /** @type {import("../git/index.js").CommitResult} */
-    const result = await git.recover(repo, { crashed });
-    if (result.ok) carry[repo].clear();
-    else await commitFailed(repo, result.error);
+    cancelTimer?.();
+    cancelTimer = null;
+    return locked(() => commitAll());
   }
 
   /**
@@ -523,70 +374,10 @@ export function createWritePath(options) {
     return repaired;
   }
 
-  /**
-   * Commits a start-up repair (`plexus: startup <repair>`, SCR-040): exactly
-   * `paths`, plus the paths of an earlier failed commit.
-   * @param {"gitignore" | "render" | "snapshots"} repair
-   * @param {Iterable<string>} paths Absolute.
-   */
-  async function commitRepair(repair, paths) {
-    /** @type {Record<Repo, string[]>} */
-    const byRepo = { data: [], config: [] };
-    for (const abs of paths) byRepo[repoOf(abs)].push(abs);
-    for (const repo of REPOS) {
-      if (byRepo[repo].length === 0) continue;
-      const all = [...carry[repo], ...byRepo[repo]];
-      /** @type {import("../git/index.js").CommitResult} */
-      const result = await git.commit(repo, {
-        paths: all,
-        command: "startup",
-        detail: repair,
-        actor: "server",
-        exact: true,
-      });
-      if (result.ok) {
-        carry[repo].clear();
-      } else {
-        for (const p of all) carry[repo].add(p);
-        await commitFailed(repo, result.error);
-      }
-    }
-  }
-
-  /**
-   * Commits a repaired `.gitignore` on its own, before R2. The repository's
-   * other changes are recorded as pending at their current revision, so
-   * this commit leaves them for R2's recovery commit, which clears them.
-   * @param {Repo} repo
-   */
-  async function commitGitignore(repo) {
-    if (!git.enabled) return;
-    /** @param {string} abs */
-    const revOf = async (abs) => {
-      try {
-        return documentRev(await fs.readFile(abs));
-      } catch {
-        return null;
-      }
-    };
-    try {
-      for (const rel of await git.outsideWrites(repo)) {
-        const abs = path.join(roots[repo], ...rel.split("/"));
-        git.recordWrite(repo, abs, await revOf(abs));
-      }
-    } catch (err) {
-      log(`listing outside writes failed: ${errorText(err)}`, err);
-    }
-    const file = path.join(roots[repo], ".gitignore");
-    git.recordWrite(repo, file, await revOf(file));
-    await commitRepair("gitignore", [file]);
-  }
-
   return {
     /**
-     * Runs one write command (the command step). Resolves with the reply
-     * once step 4 has committed; steps 5 and 6 follow within
-     * `FLUSH_DELAY_MS`. A failure in steps 1 to 4 rejects and leaves no
+     * Runs one write command. Resolves with the reply once its documents,
+     * rows, events and log lines are written. A command that fails leaves no
      * written document, row or event.
      * @param {WriteCommand} cmd
      * @returns {Promise<WriteReply>}
@@ -609,18 +400,15 @@ export function createWritePath(options) {
     flush,
 
     /**
-     * Start-up recovery, in this order: R1 delete old temporary files; R3
-     * restore missing `.gitignore` lines and commit them (before any
-     * recovery commit, so `.plexus/` cannot be committed); R2 commit
-     * uncommitted changes in each repository; R6 render every unrendered
-     * event, then rewrite differing action snapshots. Each repair that
-     * wrote files is its own `plexus: startup <repair>` commit (SCR-040).
+     * Start-up recovery: deletes old temporary files, puts back missing
+     * `.gitignore` lines (first, so `.plexus/` cannot be committed), then
+     * commits what the last run left uncommitted.
      * @param {{ crashed: boolean }} opts
      * @returns {Promise<StartupResult>}
      */
     startup({ crashed }) {
       return locked(async () => {
-        // One log line per recovery step with its duration, for a slow start.
+        // One log line per step with its duration, for a slow start.
         let lapMs = options.clock?.nowMs() ?? 0;
         /** @param {string} what */
         const lap = (what) => {
@@ -630,52 +418,24 @@ export function createWritePath(options) {
           lapMs = now;
         };
         const removed = await store.cleanTemp();
-        lap("R1 temporary files");
+        lap("temporary files");
         const gitignore = await restoreGitignore();
-        for (const repo of gitignore) await commitGitignore(repo);
-        lap("R3 .gitignore lines");
-        for (const repo of REPOS) {
-          await recover(repo, crashed);
-          lap(`R2 outside writes in ${repo}`);
-        }
-        const { rendered, wrote } = await renderPass();
-        lap(`R6 render of ${rendered} events`);
-        await commitRepair("render", wrote);
-        lap("R6 render commit");
-        const snapshots = new Set();
-        renderWrites = snapshots;
-        try {
-          await core.snapshots.repairSnapshots();
-        } catch (err) {
-          log(`snapshot repair failed: ${errorText(err)}`, err);
-        } finally {
-          renderWrites = null;
-        }
-        lap("R6 action snapshots");
-        await commitRepair("snapshots", snapshots);
-        lap("R6 snapshot commit");
-        return { removed, gitignore, rendered };
+        lap(".gitignore lines");
+        await commitAll(
+          crashed ? "recover uncommitted changes" : "outside changes",
+        );
+        lap("uncommitted changes");
+        return { removed, gitignore };
       });
     },
 
     /**
-     * Shutdown step 5: runs the queued steps 5 and 6, renders what is left,
-     * and when a commit failed or a render wrote files, commits them as a
-     * recovery commit. Later `run` calls are refused.
+     * Commits what is left. Later `run` calls are refused.
      * @returns {Promise<void>}
      */
-    async close() {
+    close() {
       closing = true;
-      await flush();
-      await locked(async () => {
-        const { wrote } = await renderPass();
-        for (const repo of REPOS) {
-          const renderedHere = repo === "data" && wrote.size > 0;
-          if (carry[repo].size > 0 || renderedHere) {
-            await recover(repo, true);
-          }
-        }
-      });
+      return flush();
     },
   };
 }
