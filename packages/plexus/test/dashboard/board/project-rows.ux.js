@@ -91,9 +91,15 @@ test("ux:UX-project-01 an open project is a row below In progress with Active, W
   const row = page.locator('[data-group="project:gateway"]');
   await row.waitFor();
 
-  const groups = await page
-    .locator("[data-group]")
-    .evaluateAll((els) => els.map((el) => el.getAttribute("data-group")));
+  // Live events redraw the board while the page loads: read it once drawn.
+  /** @type {(string | null)[]} */
+  let groups = [];
+  await waitFor(async () => {
+    groups = await page
+      .locator("[data-group]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-group")));
+    return groups.includes("progress");
+  }, "the board's rows");
   assert.equal(
     groups[groups.indexOf("progress") + 1],
     "project:gateway",
