@@ -288,6 +288,9 @@ test(
     assert.ok(runs[0].args.includes("-STA"));
     const script = runs[0].args.at(-1) ?? "";
     assert.match(script, /System\.Windows\.Forms\.FolderBrowserDialog/);
+    // In front of the browser: owned by a window kept on top.
+    assert.match(script, /\$o\.TopMost = \$true/);
+    assert.match(script, /\$d\.ShowDialog\(\$o\)/);
     assert.ok(
       script.includes(`'${start.replace(/'/g, "''")}'`),
       `start quoted in ${script}`,
