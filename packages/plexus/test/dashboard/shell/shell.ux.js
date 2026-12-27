@@ -176,7 +176,7 @@ test("ux:UX-README-01 an unknown route shows the Board with a toast; a missing c
   await popup.waitFor({ state: "hidden" });
 });
 
-test("ux:UX-README-02 the needs-you flag counts items in --px-danger when one is an error, opens the For your attention row, and hides at 0; the header has no Outbox or Needs you tab", {
+test("ux:UX-README-02 the needs-you flag counts items on --px-danger when one is an error, opens the For your attention row, and hides at 0; the header has no Outbox or Needs you tab", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   /** @type {Item[]} */
@@ -206,11 +206,11 @@ test("ux:UX-README-02 the needs-you flag counts items in --px-danger when one is
   assert.equal(String(await flag.textContent()).trim(), "⚑ 2");
   const colours = await flag.evaluate((el) => {
     const probe = document.createElement("span");
-    probe.style.color = "var(--px-danger)";
+    probe.style.color = "var(--px-attn-error-bg)";
     document.body.append(probe);
     const want = getComputedStyle(probe).color;
     probe.remove();
-    return { got: getComputedStyle(el).color, want };
+    return { got: getComputedStyle(el).backgroundColor, want };
   });
   assert.equal(colours.got, colours.want);
 

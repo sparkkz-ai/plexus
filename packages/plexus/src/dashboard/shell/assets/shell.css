@@ -6,7 +6,8 @@
 body {
   margin: 0;
   font:
-    14px / 1.4 system-ui,
+    14px / 1.42 "Segoe UI Variable Text",
+    system-ui,
     sans-serif;
   background: var(--px-bg);
   color: var(--px-ink);
@@ -32,7 +33,39 @@ textarea {
   color: var(--px-ink);
   background: var(--px-card);
   border: 1px solid var(--px-control);
-  border-radius: 4px;
+  border-radius: 6px;
+}
+.px-icon {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.px-icon[stroke-width] {
+  stroke-width: 4.5;
+}
+.px-mark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.px-mark circle {
+  fill: currentColor;
+}
+.px-mark circle:first-of-type {
+  fill: var(--px-accent);
+}
+.px-swatch {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--px-control);
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--px-card) 50%, var(--px-accent) 50%);
 }
 button {
   padding: 3px 10px;
@@ -68,12 +101,15 @@ select {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  padding: 10px 16px;
+  gap: 6px 14px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--px-line);
   background: var(--px-bg);
 }
 .px-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 18px;
   font-weight: 700;
   color: var(--px-ink);
@@ -81,12 +117,16 @@ select {
 }
 .px-tabs {
   display: flex;
-  gap: 4px;
+  gap: 2px;
 }
 .px-tabs a {
-  padding: 3px 12px;
-  border: 1px solid transparent;
-  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--px-ink);
   text-decoration: none;
 }
@@ -94,38 +134,73 @@ select {
   background: var(--px-surface);
 }
 .px-tabs a[aria-current="page"] {
-  color: var(--px-accent);
-  border-color: var(--px-accent);
+  color: var(--px-bg);
+  background: var(--px-ink);
+}
+.px-tabs a[aria-current="page"] .px-count {
+  color: inherit;
 }
 .px-count {
   margin-left: 4px;
-}
-.px-updated {
-  color: var(--px-muted);
-  font-size: 13px;
 }
 .px-header-end {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
-.px-header-end button,
 .px-header-end select,
-.px-header-end > a:not(.px-flag) {
-  font: inherit;
-  font-size: 13px;
-  color: var(--px-ink);
-  background: var(--px-card);
-  border: 1px solid var(--px-control);
-  border-radius: 16px;
-  padding: 3px 12px;
-  min-height: 28px;
-  cursor: pointer;
-  text-decoration: none;
+.px-header-end .px-chat-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  border-color: var(--px-line);
 }
-.px-header-end select {
-  padding: 3px 8px;
+.px-header-end .px-chat-button:hover {
+  border-color: var(--px-ink);
+}
+.px-icon-button,
+.px-theme-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+.px-icon-button:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.px-refresh[aria-busy] .px-icon {
+  animation: px-turn 1s linear infinite;
+}
+@keyframes px-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .px-refresh[aria-busy] .px-icon {
+    animation: none;
+  }
+}
+.px-themes {
+  display: flex;
+}
+.px-theme-button {
+  width: 28px;
+}
+.px-theme-button[aria-pressed="true"] .px-swatch {
+  border-color: var(--px-ink);
+  transform: scale(1.2);
 }
 .px-project {
   display: flex;
@@ -140,19 +215,20 @@ select {
 .px-project select {
   border-radius: 4px;
 }
-.px-header-end button.px-chat-button {
-  color: var(--px-accent);
-  border-color: var(--px-accent);
-}
 .px-flag {
-  font-weight: 600;
+  padding: 4px 10px;
+  font-weight: 650;
+  color: var(--px-attn-ink);
   text-decoration: none;
+  background: var(--px-attn-bg);
+  border-radius: 6px;
+}
+.px-flag[hidden] {
+  display: none;
 }
 .px-flag-error {
-  color: var(--px-danger);
-}
-.px-flag-warn {
-  color: var(--px-warn);
+  color: var(--px-attn-error-ink);
+  background: var(--px-attn-error-bg);
 }
 .px-dot {
   color: var(--px-muted);
@@ -420,13 +496,7 @@ html[data-px-offline] .px-screen {
     padding: 4px 8px;
   }
   .px-menu-button {
-    display: inline-block;
-    font: inherit;
-    font-size: 18px;
-    background: none;
-    border: 0;
-    color: var(--px-ink);
-    cursor: pointer;
+    display: inline-flex;
   }
   .px-tabs {
     display: none;
@@ -455,7 +525,7 @@ html[data-px-offline] .px-screen {
     gap: 4px;
     flex-wrap: wrap;
   }
-  .px-updated {
+  .px-themes {
     display: none;
   }
   .px-screen {

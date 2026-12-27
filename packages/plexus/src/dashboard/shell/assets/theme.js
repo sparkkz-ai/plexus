@@ -1,17 +1,39 @@
-// Themes (ux/README.md section 13): the page follows the system theme; a
-// per-browser choice of Light or Dark sets `data-theme` on `<html>`.
+// Themes: the page follows the system between Daylight and Graphite; a choice
+// kept in this browser sets `data-theme` on `<html>`. The colours are in
+// `tokens.css`, one block for each theme.
 
 /** The `localStorage` key of the theme choice. */
 export const THEME_KEY = "px.theme";
 
+/** The themes, as stored and as shown. @type {Map<string, string>} */
+export const THEMES = new Map([
+  ["light", "Daylight"],
+  ["dark", "Graphite"],
+  ["blueprint", "Blueprint"],
+  ["aubergine", "Aubergine"],
+  ["fern", "Fern"],
+]);
+
+/** Fired on `window` after the choice changes. */
+export const THEME_EVENT = "px-theme";
+
 /**
- * The `data-theme` value for a choice: `light`, `dark`, or null to follow
- * the system.
- * @param {unknown} choice `system`, `light` or `dark`
- * @returns {"light" | "dark" | null}
+ * The `data-theme` value for a choice, or null to follow the system.
+ * @param {unknown} choice `system` or a theme's id
+ * @returns {string | null}
  */
 export function themeAttr(choice) {
-  return choice === "light" || choice === "dark" ? choice : null;
+  return typeof choice === "string" && THEMES.has(choice) ? choice : null;
+}
+
+/** The theme in use, also when it follows the system. @returns {string} */
+export function shownTheme() {
+  return (
+    themeAttr(storedTheme()) ??
+    (window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light")
+  );
 }
 
 /** The stored choice, or `system`. */
@@ -31,8 +53,8 @@ export function applyTheme() {
 }
 
 /**
- * Stores and applies a choice (Settings > Appearance).
- * @param {"system" | "light" | "dark"} choice
+ * Stores and applies a choice.
+ * @param {string} choice `system` or a theme's id
  */
 export function setTheme(choice) {
   try {
@@ -42,4 +64,5 @@ export function setTheme(choice) {
     // The page works without localStorage.
   }
   applyTheme();
+  window.dispatchEvent(new Event(THEME_EVENT));
 }

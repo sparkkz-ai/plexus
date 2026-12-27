@@ -43,7 +43,7 @@ If you keep everything under one parent folder, for example `~/plexus/data`, the
 - **Sessions**: every agent session and who holds the orchestrator role.
 - **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Config files, Proposals and Appearance tabs.
 
-Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), a theme select, and on the Board a **Project** select (shows only the jobs that belong to the chosen project, see "Projects"). The strip under the title shows each integration's last poll (for example `github: ok 10:04`, or the reason a poll failed).
+Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), five themes (Daylight, Graphite, Blueprint, Aubergine and Fern; **Settings > Appearance** also has **Follow the system**), and on the Board a **Project** select (shows only the jobs that belong to the chosen project, see "Projects"). The strip under the title shows each integration's last poll (for example `github: ok 10:04`, or the reason a poll failed).
 
 ### The board
 

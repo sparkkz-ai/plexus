@@ -1,9 +1,10 @@
-// The header (ux/README.md section 3): tabs with counts, the needs-you flag
-// (a link to the For your attention row on the Board), the connection dot
-// and the banners.
+// The header: tabs with counts, the needs-you flag (a link to the For your
+// attention row on the Board), the themes, the connection dot and the
+// banners.
 
 import { boardProjects, filterHash, readFilters } from "./board/model.js";
 import { h } from "./dom.js";
+import { icon, mark } from "./icons.js";
 import {
   bannerItem,
   dismissKey,
@@ -11,14 +12,14 @@ import {
   itemRoute,
   today,
 } from "./needs-you.js";
-import { setTheme, storedTheme } from "./theme.js";
+import { setTheme, shownTheme, THEME_EVENT, THEMES } from "./theme.js";
 
 /** @typedef {import("./needs-you.js").NeedsYouItem} NeedsYouItem */
 
 const DOT = {
-  live: "● Live",
-  reconnecting: "◌ Reconnecting",
-  offline: "○ Offline",
+  live: ["●", "Live"],
+  reconnecting: ["◌", "Reconnecting"],
+  offline: ["○", "Offline"],
 };
 
 /** @param {string} kind */
@@ -52,51 +53,60 @@ export function createHeader(container, actions) {
     "button",
     {
       type: "button",
-      class: "px-refresh",
+      class: "px-refresh px-icon-button",
+      "aria-label": "Refresh",
+      title: "Refresh, and check the integrations now",
       onclick: async () => {
         if (refresh.dataset.polling) return;
         refresh.dataset.polling = "1";
-        refresh.textContent = "Polling…";
+        refresh.setAttribute("aria-label", "Polling…");
         refresh.setAttribute("aria-busy", "true");
         try {
           await actions.refresh?.();
         } finally {
           delete refresh.dataset.polling;
           refresh.removeAttribute("aria-busy");
-          refresh.textContent = "Refresh";
+          refresh.setAttribute("aria-label", "Refresh");
         }
       },
     },
-    "Refresh",
+    icon("sync"),
   );
   const dot = h("span", {
     class: "px-dot",
     "data-testid": "connection",
     role: "status",
   });
-  const updated = h("span", {
-    class: "px-updated",
-    "data-testid": "last-updated",
-  });
-  const theme = h(
-    "select",
-    {
-      "aria-label": "Theme",
-      onchange: () =>
-        setTheme(
-          /** @type {"system" | "light" | "dark"} */ (
-            /** @type {HTMLSelectElement} */ (theme).value
-          ),
-        ),
-    },
-    [
-      ["system", "System"],
-      ["light", "Light"],
-      ["dark", "Dark"],
-    ].map(([value, label]) =>
-      h("option", { value, selected: value === storedTheme() }, label),
+  const swatches = [...THEMES].map(([value, label]) =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: "px-theme-button",
+        "aria-label": label,
+        title: label,
+        "data-theme-choice": value,
+        onclick: () => setTheme(value),
+      },
+      h("span", { class: "px-swatch", "data-swatch": value }),
     ),
   );
+  const theme = h(
+    "div",
+    { class: "px-themes", role: "group", "aria-label": "Theme" },
+    swatches,
+  );
+  function markTheme() {
+    const now = shownTheme();
+    for (const b of swatches) {
+      b.setAttribute("aria-pressed", String(b.dataset.themeChoice === now));
+    }
+  }
+  markTheme();
+  window.addEventListener(THEME_EVENT, markTheme);
+  window
+    .matchMedia("(prefers-color-scheme: dark)")
+    .addEventListener("change", markTheme);
   /** @type {string[]} */
   let projects = [];
   const project = h("select", {
@@ -124,19 +134,18 @@ export function createHeader(container, actions) {
     "button",
     {
       type: "button",
-      class: "px-menu-button",
+      class: "px-menu-button px-icon-button",
       "aria-label": "Menu",
       "aria-expanded": "false",
       "aria-controls": "px-tabs",
       onclick: () => toggleMenu(),
     },
-    "☰",
+    icon("menu"),
   );
   const header = h(
     "header",
     { class: "px-header" },
-    h("a", { class: "px-logo", href: "#/board" }, "Plexus"),
-    updated,
+    h("a", { class: "px-logo", href: "#/board" }, mark(), "Plexus"),
     menu,
     h(
       "nav",
@@ -164,9 +173,19 @@ export function createHeader(container, actions) {
           class: "px-chat-button",
           onclick: () => actions.toggleChat?.(),
         },
+        icon("chat", 20),
         "Chat",
       ),
-      h("a", { href: "#/settings/policy", "aria-label": "Settings" }, "⚙"),
+      h(
+        "a",
+        {
+          class: "px-icon-button",
+          href: "#/settings/policy",
+          "aria-label": "Settings",
+          title: "Settings",
+        },
+        icon("settings", 24),
+      ),
       dot,
     ),
   );
@@ -256,7 +275,7 @@ export function createHeader(container, actions) {
       items = board.needs_you ?? [];
       projects = boardProjects(board.columns ?? []);
       drawProject();
-      updated.textContent = `Last updated ${new Date().toLocaleTimeString([], { hour12: false })}`;
+      dot.title = `Last updated ${new Date().toLocaleTimeString([], { hour12: false })}`;
       const state = flagState(items);
       flag.hidden = state.count === 0;
       flag.textContent = `⚑ ${state.count}`;
@@ -274,7 +293,12 @@ export function createHeader(container, actions) {
     },
     /** @param {"live" | "reconnecting" | "offline"} state */
     connection(state) {
-      dot.textContent = DOT[state];
+      // While all is well the dot is enough; its word stays for screen readers.
+      const [sign, word] = DOT[state];
+      dot.replaceChildren(
+        `${sign} `,
+        h("span", { class: state === "live" ? "px-sr" : null }, word),
+      );
       dot.className = `px-dot px-dot-${state}`;
     },
     versionBanner() {

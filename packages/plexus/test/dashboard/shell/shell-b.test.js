@@ -17,6 +17,7 @@ import {
 } from "../../../src/dashboard/shell/assets/moves.js";
 import {
   THEME_KEY,
+  THEMES,
   themeAttr,
 } from "../../../src/dashboard/shell/assets/theme.js";
 import { inFlight } from "../../../src/dashboard/shell/assets/write.js";
@@ -43,7 +44,7 @@ function block(css, selector) {
   const body = css.slice(at, css.indexOf("}", at));
   /** @type {Record<string, string>} */
   const out = {};
-  for (const m of body.matchAll(/(--px-[a-z]+)\s*:\s*(#[0-9a-f]{6})/g)) {
+  for (const m of body.matchAll(/(--px-[a-z-]+)\s*:\s*(#[0-9a-f]{6})/g)) {
     out[m[1]] = m[2];
   }
   return out;
@@ -64,56 +65,38 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const LIGHT = {
-  "--px-bg": "#f7f7f5",
-  "--px-surface": "#efefeb",
-  "--px-panel": "#ebebe6",
-  "--px-card": "#ffffff",
-  "--px-ink": "#1d1d1b",
-  "--px-muted": "#66665f",
-  "--px-line": "#d9d9d3",
-  "--px-control": "#85857e",
-  "--px-accent": "#1f5fbf",
-  "--px-ok": "#1c7a3a",
-  "--px-warn": "#8a5300",
-  "--px-danger": "#b3261e",
-  "--px-info": "#1f5fbf",
-  "--px-focus": "#1f5fbf",
-};
-const DARK = {
-  "--px-bg": "#2e3440",
-  "--px-surface": "#363d4b",
-  "--px-panel": "#363d4b",
-  "--px-card": "#3f4758",
-  "--px-ink": "#eceff4",
-  "--px-muted": "#b1bac9",
-  "--px-line": "#4c566a",
-  "--px-control": "#8e99ad",
-  "--px-accent": "#88c0d0",
-  "--px-ok": "#a3be8c",
-  "--px-warn": "#ebcb8b",
-  "--px-danger": "#f49ea5",
-  "--px-info": "#88c0d0",
-  "--px-focus": "#88c0d0",
-};
 const TEXT = ["ink", "muted", "accent", "ok", "warn", "danger", "info"];
 const BACKGROUNDS = ["bg", "surface", "panel", "card"];
+/** Text drawn on a colour of its own. */
+const PAIRS = [
+  ["on-accent", "accent"],
+  ["attn-ink", "attn-bg"],
+  ["attn-error-ink", "attn-error-bg"],
+];
 
-test("plan:DB-1b-1 tokens.css holds the section 13 values for both themes, and every text token has 4.5:1 contrast", () => {
+test("plan:DB-1b-1 every theme sets every colour, and its text has 4.5:1 contrast", () => {
   const css = fs.readFileSync(path.join(ASSETS, "tokens.css"), "utf8");
   const light = block(css, ":root");
-  const dark = block(css, ':root[data-theme="dark"]');
-  const system = block(css, ':root:not([data-theme="light"])');
-  assert.deepEqual(light, LIGHT);
-  assert.deepEqual(dark, DARK);
-  assert.deepEqual(system, DARK, "the system dark theme uses the dark values");
+  const names = Object.keys(light).sort();
+  assert.equal(names.length, 19);
   assert.match(css, /@media \(prefers-color-scheme: dark\)/);
-  for (const theme of [light, dark]) {
-    for (const t of TEXT) {
-      for (const b of BACKGROUNDS) {
-        const ratio = contrast(theme[`--px-${t}`], theme[`--px-${b}`]);
-        assert.ok(ratio >= 4.5, `--px-${t} on --px-${b}: ${ratio.toFixed(2)}`);
-      }
+  assert.deepEqual(
+    block(css, ":root:not([data-theme])"),
+    block(css, ':root[data-theme="dark"]'),
+    "the system's dark theme is Graphite",
+  );
+  for (const id of THEMES.keys()) {
+    const theme =
+      id === "light" ? light : block(css, `:root[data-theme="${id}"]`);
+    assert.deepEqual(Object.keys(theme).sort(), names, id);
+    assert.ok(css.includes(`[data-swatch="${id}"]`), `${id} has a swatch`);
+    const pairs = [
+      ...TEXT.flatMap((t) => BACKGROUNDS.map((b) => [t, b])),
+      ...PAIRS,
+    ];
+    for (const [t, b] of pairs) {
+      const ratio = contrast(theme[`--px-${t}`], theme[`--px-${b}`]);
+      assert.ok(ratio >= 4.5, `${id}: ${t} on ${b}: ${ratio.toFixed(2)}`);
     }
   }
 });
@@ -122,6 +105,7 @@ test("plan:DB-1b-2 the theme preference maps to data-theme: System sets none", (
   assert.equal(THEME_KEY, "px.theme");
   assert.equal(themeAttr("light"), "light");
   assert.equal(themeAttr("dark"), "dark");
+  assert.equal(themeAttr("fern"), "fern");
   assert.equal(themeAttr("system"), null);
   assert.equal(themeAttr(null), null);
   assert.equal(themeAttr("purple"), null);

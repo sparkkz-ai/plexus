@@ -376,7 +376,7 @@ test("plan:DB-7b-5 a package.add command link shows the plan first and Run sends
   assert.deepEqual(fake.calls.add[0], { source: SOURCE, confirm: HASH_2 });
 });
 
-test("plan:DB-7b-6 Appearance sets the theme for this browser: Light and Dark set data-theme, System follows the system", {
+test("plan:DB-7b-6 Appearance sets the theme for this browser: a theme sets data-theme, Follow the system sets none", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
@@ -388,21 +388,21 @@ test("plan:DB-7b-6 Appearance sets the theme for this browser: Light and Dark se
       attr: document.documentElement.dataset.theme ?? null,
       stored: localStorage.getItem("px.theme"),
     }));
-  const system = page.getByRole("radio", { name: "System" });
+  const system = page.getByRole("radio", { name: "Follow the system" });
   await system.waitFor();
   assert.equal(await system.isChecked(), true);
 
-  await page.getByRole("radio", { name: "Dark" }).check();
+  await page.getByRole("radio", { name: "Graphite" }).check();
   assert.deepEqual(await theme(), { attr: "dark", stored: "dark" });
   await page.reload();
   assert.equal(
-    await page.getByRole("radio", { name: "Dark" }).isChecked(),
+    await page.getByRole("radio", { name: "Graphite" }).isChecked(),
     true,
   );
   assert.deepEqual(await theme(), { attr: "dark", stored: "dark" });
 
-  await page.getByRole("radio", { name: "Light" }).check();
+  await page.getByRole("radio", { name: "Daylight" }).check();
   assert.deepEqual(await theme(), { attr: "light", stored: "light" });
-  await page.getByRole("radio", { name: "System" }).check();
+  await page.getByRole("radio", { name: "Follow the system" }).check();
   assert.deepEqual(await theme(), { attr: null, stored: null });
 });
