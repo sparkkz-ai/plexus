@@ -120,6 +120,49 @@ export function readDecl(raw, declared) {
   return /** @type {OAuthDecl} */ (d);
 }
 
+/** The `plugin_state` key holding a plugin's sign-in details. */
+const META_KEY = "core.oauth";
+
+/**
+ * The sign-in details, kept in the state database.
+ * @param {import("../store/state/index.js").StateDb} state
+ * @param {{ nowMs(): number }} clock
+ * @returns {MetaStore}
+ */
+export function pluginStateMeta({ db }, clock) {
+  return {
+    get(id) {
+      const row = /** @type {{ value: string } | undefined} */ (
+        db
+          .prepare(
+            "SELECT value FROM plugin_state WHERE plugin = ? AND key = ?",
+          )
+          .get(id, META_KEY)
+      );
+      return row ? JSON.parse(row.value) : null;
+    },
+    set(id, meta) {
+      db.prepare(
+        `INSERT INTO plugin_state (plugin, key, value, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (plugin, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      ).run(id, META_KEY, JSON.stringify(meta), clock.nowMs());
+    },
+    delete(id) {
+      db.prepare("DELETE FROM plugin_state WHERE plugin = ? AND key = ?").run(
+        id,
+        META_KEY,
+      );
+    },
+    ids() {
+      return /** @type {{ plugin: string }[]} */ (
+        db
+          .prepare("SELECT plugin FROM plugin_state WHERE key = ?")
+          .all(META_KEY)
+      ).map((r) => r.plugin);
+    },
+  };
+}
+
 /**
  * @param {object} o
  * @param {{has(id: string): boolean, def(id: string): {oauth?: OAuthDecl}, ids(): string[]}} o.plugins

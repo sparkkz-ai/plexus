@@ -70,41 +70,21 @@ export async function pluginDefs(packages, log) {
  * @param {object} o
  * @param {() => Record<string, any>} o.plexus
  * @param {PluginDef[]} o.defs
- * @param {Set<string>} o.liveHosts
+ * @param {(id: string) => boolean} o.hostInUse Whether a host has a live
+ *   session.
  * @param {boolean} o.given The plugins came from `options.plugins`.
  */
-export function enabledRule({ plexus, defs, liveHosts, given }) {
+export function enabledRule({ plexus, defs, hostInUse, given }) {
   const kinds = new Map(defs.map((d) => [d.id, d.interface]));
   return (/** @type {string} */ id) => {
     const p = plexus();
     if (!Array.isArray(p.plugins)) return given;
     if (!p.plugins.includes(id)) return false;
     const kind = kinds.get(id);
-    if (kind === "host") return id === `host-${p.host}` || liveHosts.has(id);
+    if (kind === "host") return id === `host-${p.host}` || hostInUse(id);
     if (kind === "runtime") return id === `runtime-${p.runtime}`;
     return true;
   };
-}
-
-/**
- * Runs `after` once each named handler in `table` succeeds: the commands
- * after which the runtime's agent files are regenerated (runtime.md 4.3 and
- * 5).
- * @param {Record<string, import("./handlers.js").Handler>} table
- *   Changed in place.
- * @param {string[]} names
- * @param {(name: string) => Promise<void>} after
- */
-export function runAfter(table, names, after) {
-  for (const name of names) {
-    const base = table[name];
-    if (!base) continue;
-    table[name] = async (args, ctx) => {
-      const result = await base(args, ctx);
-      await after(name);
-      return result;
-    };
-  }
 }
 
 /**
