@@ -36,9 +36,7 @@ import { renderDocument, setSection } from "./render.js";
  * @property {string} text
  * @property {string} rev
  *
- * @typedef {object} CacheEntry
- * @property {number} size
- * @property {number} mtimeMs
+ * @typedef {object} FileEntry
  * @property {Buffer} bytes
  * @property {string} rev
  */
@@ -242,8 +240,6 @@ export function createDocumentStore(options) {
     randomHex: options.randomHex,
     sleep: options.sleep,
   };
-  /** @type {Map<string, CacheEntry>} */
-  const cache = new Map();
 
   /**
    * Real paths of the two roots (macOS `/var` is `/private/var`). A root
@@ -354,41 +350,20 @@ export function createDocumentStore(options) {
 
   /**
    * @param {string} abs
-   * @returns {Promise<CacheEntry | null>}
+   * @returns {Promise<FileEntry | null>}
    */
   async function readEntry(abs) {
-    let stat;
     try {
-      stat = await fsx.stat(abs);
+      const bytes = await fsx.readFile(abs);
+      return { bytes, rev: documentRev(bytes) };
     } catch (err) {
-      if (/** @type {any} */ (err)?.code === "ENOENT") {
-        cache.delete(abs);
-        return null;
-      }
+      if (/** @type {any} */ (err)?.code === "ENOENT") return null;
       throw err;
     }
-    const cached = cache.get(abs);
-    if (
-      cached &&
-      cached.size === stat.size &&
-      cached.mtimeMs === stat.mtimeMs
-    ) {
-      return cached;
-    }
-    const bytes = await fsx.readFile(abs);
-    const entry = {
-      size: stat.size,
-      mtimeMs: stat.mtimeMs,
-      bytes,
-      rev: documentRev(bytes),
-    };
-    cache.set(abs, entry);
-    return entry;
   }
 
   /**
-   * Reads a document from disk, or from the cache while its size and
-   * modification time are unchanged. Returns null when the file is absent.
+   * Reads a document from disk. Returns null when the file is absent.
    * @param {string} filePath
    * @returns {Promise<ReadResult | null>}
    */
@@ -423,7 +398,7 @@ export function createDocumentStore(options) {
 
   /**
    * @param {string} abs
-   * @param {CacheEntry | null} current
+   * @param {FileEntry | null} current
    * @param {string | null | undefined} expectRev
    */
   function checkExpected(abs, current, expectRev) {
@@ -456,23 +431,16 @@ export function createDocumentStore(options) {
    */
   async function commitBytes(abs, bytes) {
     await atomicWrite(abs, bytes, deps);
-    const stat = await fsx.stat(abs);
-    cache.set(abs, {
-      size: stat.size,
-      mtimeMs: stat.mtimeMs,
-      bytes,
-      rev: documentRev(bytes),
-    });
     return documentRev(bytes);
   }
 
   /**
-   * @typedef {(abs: string, current: CacheEntry | null) => void} BeforeWrite
+   * @typedef {(abs: string, current: FileEntry | null) => void} BeforeWrite
    */
 
   /**
    * @param {string} abs
-   * @param {CacheEntry | null} current
+   * @param {FileEntry | null} current
    * @param {string} text
    * @param {BeforeWrite | undefined} before
    * @returns {Promise<WriteResult>}
@@ -621,7 +589,6 @@ export function createDocumentStore(options) {
         await commitBytes(abs, bytes);
         return;
       }
-      cache.delete(abs);
       await withRetry(() => fsx.unlink(abs), options.sleep ?? nodeSleep).catch(
         (/** @type {any} */ err) => {
           if (err?.code !== "ENOENT") throw err;
@@ -676,7 +643,6 @@ export function createDocumentStore(options) {
         }
         remember(abs, current);
         await withRetry(() => fsx.unlink(abs), options.sleep ?? nodeSleep);
-        cache.delete(abs);
         return { path: abs, rev: null };
       },
       /**
@@ -699,7 +665,6 @@ export function createDocumentStore(options) {
         await rename(from, to);
         done.push({ from, to });
         for (const f of files) {
-          cache.delete(f);
           addPath(f);
           addPath(path.join(to, path.relative(from, f)));
         }
