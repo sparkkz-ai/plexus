@@ -254,6 +254,9 @@ test("ux:UX-project-03 a drop into a project row sets project then status; a dro
     async () => (await ok(ux, "job.show", { id: "loose" })).status === "active",
     "the move to be saved",
   );
+  // The page ignores a second drop of a card until it has the reply to the
+  // first; it says so once that is in and the board is redrawn.
+  await page.getByText("Moved loose to Active").waitFor({ state: "attached" });
   assert.equal((await ok(ux, "job.show", { id: "loose" })).project, "gateway");
 
   await drag(

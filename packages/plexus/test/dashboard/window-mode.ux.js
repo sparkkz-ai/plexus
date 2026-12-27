@@ -349,8 +349,9 @@ test(
       },
     });
     await o.refetch();
-    await button(page, "Approve this change").waitFor({ state: "detached" });
-    assert.equal(await button(page, "Open in dashboard").count(), 1);
+    // Approve is already gone after "Send back", so wait for the new state.
+    await button(page, "Open in dashboard").waitFor();
+    assert.equal(await button(page, "Approve this change").count(), 0);
   },
 );
 
