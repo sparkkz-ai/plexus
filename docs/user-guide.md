@@ -209,7 +209,7 @@ Each action of an outlet has a mode:
 
 Change a mode in Settings > Send policy, for every project or for one under "Different for a project". A change reaches sessions started afterwards. To go back to approving every push, set `push` to `ask`. Only actions with a matching command line, such as GitHub's, can be `direct`.
 
-> **Warning:** with `push` direct, Plexus blocks the usual ways to force a push or delete a branch, but it cannot reliably tell your default branch from another. Turn on branch protection for the default branch of every repository your agents work in.
+> **Warning:** with `push` direct, Plexus blocks the usual ways to force a push or delete a branch, but it cannot reliably tell your default branch from another. Turn on branch protection for the default branch of every repository your agents work in; `plexus doctor` warns about the ones without it.
 
 An agent drafts like this:
 

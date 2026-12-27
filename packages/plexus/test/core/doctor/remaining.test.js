@@ -653,3 +653,61 @@ test("plan:NO-REVIEWER-3 config: a warning names each leftover key of reviewer m
   );
   assert.equal(found[0].fix, `Edit ${file}: send_policy.github.mode`);
 });
+
+test("iter:DIRECT-WORK-13 permissions: a repository agents push to whose default branch is not protected", async (t) => {
+  const f = await install(t);
+  const state = openStateDb({ dbPath: stateDbPath(f.dataDir), clock: f.clock });
+  // Closed before the temporary folders are removed (Windows).
+  try {
+    const insert = state.db.prepare(
+      "INSERT INTO ref_cache (key, system, kind, ref_id, fetched_at) VALUES (?, 'github', 'pr', ?, ?)",
+    );
+    for (const id of ["ex/open#1", "ex/open#2", "ex/safe#1", "ex/gone#1"]) {
+      insert.run(`github:pr:${id}`, id, NOW);
+    }
+    /** @type {any[]} */
+    const asked = [];
+    const call = async (
+      /** @type {string} */ id,
+      /** @type {string} */ method,
+      /** @type {any} */ params,
+    ) => {
+      if (id !== "integration-github") return { ok: false, code: "disabled" };
+      asked.push({ method, refs: params.refs });
+      return {
+        ok: true,
+        items: params.refs.map((/** @type {any} */ ref) =>
+          ref.id === "ex/gone"
+            ? { ref, ok: false, code: "not_found" }
+            : {
+                ref,
+                ok: true,
+                state: "open",
+                detail: {
+                  default_branch: "main",
+                  protected: ref.id === "ex/safe",
+                },
+              },
+        ),
+      };
+    };
+    const run = () =>
+      f.run({ live: { db: state.db, call }, only: ["permissions"] });
+    const found = of(await run(), "permissions");
+    assert.equal(found.length, 1, JSON.stringify(found));
+    assert.equal(found[0].severity, "warn");
+    assert.match(found[0].message, /ex\/open.*default branch main/);
+    assert.equal(asked[0].method, "refs.get");
+    assert.equal(asked[0].refs.length, 3, "each repository once");
+
+    // Nothing is asked when agents do not push themselves.
+    await fs.writeFile(
+      path.join(f.configDir, "plexus.yaml"),
+      `${PLEXUS_YAML}send_policy:\n  github: {actions: {push: ask}}\n`,
+    );
+    assert.deepEqual(of(await run(), "permissions"), []);
+    assert.equal(asked.length, 1);
+  } finally {
+    await state.close();
+  }
+});

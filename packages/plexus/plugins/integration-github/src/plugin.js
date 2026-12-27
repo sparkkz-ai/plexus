@@ -26,7 +26,7 @@ const EVENT_RANK = Object.freeze([
   "commented",
   "opened",
 ]);
-const KINDS = Object.freeze(["pr", "issue"]);
+const KINDS = Object.freeze(["pr", "issue", "repo"]);
 const WATCH = Object.freeze(["own_prs", "review_requested", "assigned"]);
 // Events about the user's own pull requests: what `own_pr_events` filters.
 const OWN_PR_EVENTS = Object.freeze([
@@ -72,7 +72,7 @@ const DECISIVE_REVIEWS = Object.freeze([
  * @typedef {{system: string, kind: string, id: string, role?: string}} Ref
  * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
  * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string}>, log?: {warn?: (msg: string, fields?: any) => void}}} Ctx
- * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}, detail?: {branch: string, merged?: true, checks?: string, head_sha?: string, mergeable?: string}}} Found
+ * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}, detail?: {branch: string, merged?: true, checks?: string, head_sha?: string, mergeable?: string} | {default_branch: string, protected: boolean}}} Found
  * @typedef {{found: Found} | {code: string, detail?: string} | {retryAfter: number}} Outcome
  * @typedef {{at: number, outcome: Promise<Outcome>}} CacheEntry
  * @typedef {{type: string, text: string, by?: string}} PollEvent
@@ -592,6 +592,50 @@ export function createPlugin({ now }) {
   }
 
   /**
+   * A repository, with its default branch and whether GitHub protects it
+   * (branch protection or a ruleset).
+   * @param {Ctx} ctx @param {string} repo
+   * @returns {Promise<Outcome>}
+   */
+  async function repository(ctx, repo) {
+    const r = await read(ctx, `/repos/${repo}`);
+    if ("miss" in r) return r.miss;
+    const branch = String(r.body.default_branch);
+    const at = encodeURIComponent(branch);
+    const b = await read(ctx, `/repos/${repo}/branches/${at}`);
+    if ("miss" in b) return b.miss;
+    let isProtected = b.body.protected === true;
+    if (!isProtected) {
+      const rules = await read(ctx, `/repos/${repo}/rules/branches/${at}`);
+      if ("miss" in rules) return rules.miss;
+      isProtected = Array.isArray(rules.body) && rules.body.length > 0;
+    }
+    const archived = r.body.archived === true;
+    return {
+      found: {
+        title: String(r.body.full_name ?? repo),
+        state: archived ? "closed" : "open",
+        state_label: archived ? "archived" : "open",
+        url: String(r.body.html_url),
+        detail: { default_branch: branch, protected: isProtected },
+      },
+    };
+  }
+
+  /** @param {Ctx} ctx @param {Ref} ref @returns {Promise<Outcome>} */
+  function fetchRef(ctx, ref) {
+    if (ref.kind === "repo") return repository(ctx, ref.id);
+    const [, owner, repo, number] = /** @type {RegExpExecArray} */ (
+      REF_ID.exec(ref.id)
+    );
+    return (ref.kind === "issue" ? issue : pull)(
+      ctx,
+      `${owner}/${repo}`,
+      Number(number),
+    );
+  }
+
+  /**
    * At most one fetch per ref per 10 minutes; concurrent asks share it.
    * @param {Ctx} ctx @param {Ref} ref
    * @returns {Promise<Outcome>}
@@ -602,12 +646,7 @@ export function createPlugin({ now }) {
     let entry = cache.get(key);
     if (!entry || at - entry.at >= TTL_MS) {
       for (const [k, e] of cache) if (at - e.at >= TTL_MS) cache.delete(k);
-      const [, owner, repo, number] = /** @type {RegExpExecArray} */ (
-        REF_ID.exec(ref.id)
-      );
-      const path = `${owner}/${repo}`;
-      const n = Number(number);
-      const outcome = (ref.kind === "issue" ? issue : pull)(ctx, path, n).catch(
+      const outcome = fetchRef(ctx, ref).catch(
         () => /** @type {Outcome} */ ({ code: "internal" }),
       );
       entry = { at, outcome };
@@ -743,6 +782,9 @@ export function createPlugin({ now }) {
     if (!isObject(ref)) return false;
     if (ref.system !== "github" || !KINDS.includes(ref.kind)) return false;
     if (typeof ref.id !== "string") return false;
+    if (ref.kind === "repo") {
+      return REPO.test(ref.id) && ref.id.split("/").every(usableName);
+    }
     const m = REF_ID.exec(ref.id);
     return m !== null && usableName(m[1]) && usableName(m[2]);
   }
@@ -1190,7 +1232,7 @@ export function createPlugin({ now }) {
         const bad = refs.findIndex((r) => !validRef(r));
         if (bad >= 0) {
           return invalid(
-            "each ref must be a github pr or issue with id <owner>/<repo>#<number>",
+            "each ref must be a github pr or issue with id <owner>/<repo>#<number>, or a repo with id <owner>/<repo>",
             `/refs/${bad}`,
           );
         }
