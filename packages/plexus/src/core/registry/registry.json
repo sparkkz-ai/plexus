@@ -2669,6 +2669,27 @@
       ]
      }
     },
+    "effects": {
+     "type": "array",
+     "description": "What the change does, in plain sentences, the ones that loosen a safety setting first. Empty once the proposal is decided.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "text": {
+        "type": "string"
+       },
+       "loosens": {
+        "type": "boolean",
+        "description": "Agents can do more without the user after the change."
+       }
+      },
+      "required": [
+       "text",
+       "loosens"
+      ]
+     }
+    },
     "sha256": {
      "$ref": "#/$defs/Sha256",
      "description": "SHA-256 of the canonical JSON of {id, files: [{path, sha256, base_sha256}]}; the user confirms with it."
@@ -2755,6 +2776,7 @@
     "reason",
     "tier",
     "files",
+    "effects",
     "sha256",
     "proposed_by",
     "decision",
@@ -9925,6 +9947,10 @@
        }
       ],
       "description": "Hash of the file as it was read; null or absent for a new file."
+     },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Check the text and return its effects without writing."
      }
     },
     "required": [
@@ -9948,7 +9974,7 @@
         "type": "null"
        }
       ],
-      "description": "Null when the file was deleted."
+      "description": "Null when the file was deleted; absent with dry_run."
      },
      "restart": {
       "type": "array",
@@ -9956,12 +9982,32 @@
        "type": "string"
       },
       "description": "What changed that the server takes in only at a restart, in plain words; empty when all of it is in effect."
+     },
+     "effects": {
+      "type": "array",
+      "description": "What the change does, in plain sentences, the ones that loosen a safety setting first.",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "loosens": {
+         "type": "boolean",
+         "description": "Agents can do more without the user after the change."
+        }
+       },
+       "required": [
+        "text",
+        "loosens"
+       ]
+      }
      }
     },
     "required": [
      "path",
-     "sha256",
-     "restart"
+     "effects"
     ]
    },
    "errors": [
@@ -9987,7 +10033,13 @@
     "output": {
      "path": "config/profile.md",
      "sha256": "(64 hex)",
-     "restart": []
+     "restart": [],
+     "effects": [
+      {
+       "text": "Adds your profile.",
+       "loosens": false
+      }
+     ]
     }
    },
    "callers": [
@@ -10090,7 +10142,13 @@
      "decision": null,
      "commit": null,
      "created": "2027-03-03T11:02:00+00:00",
-     "updated": "2027-03-03T11:02:00+00:00"
+     "updated": "2027-03-03T11:02:00+00:00",
+     "effects": [
+      {
+       "text": "Adds the skill release-notes.",
+       "loosens": false
+      }
+     ]
     }
    }
   },

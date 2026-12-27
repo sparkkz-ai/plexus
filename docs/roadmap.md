@@ -113,7 +113,7 @@ Done when: opening a session works, at some level, on every host; a new host opt
 - The agent edits a private copy of the config folder, using its normal tools.
 - Plexus validates the whole result, then shows only what changed for approval. A file that changed in the meantime goes back to the agent.
 - Any tracked config file can be changed, added or deleted. Secrets and `local.yaml` stay out of reach.
-- **`plexus.yaml` is fully editable**, by proposal and in Settings. Today `config.set` accepts only the proposal mode and retention settings, others are spread over separate commands, and some (such as `agent_mcp`) can only be changed by a whole-file proposal or by hand. One route will cover them all, and changes to safety settings always need your approval.
+- **`plexus.yaml` is fully editable**, by proposal and in Settings > Config files. One route covers every setting, and a change that loosens a safety setting is marked and always needs your approval. (Built.)
 - Plexus restarts or reloads what the change needs, and says so.
 
 **One approval screen for outbox actions and config changes**, built first in the new dashboard:

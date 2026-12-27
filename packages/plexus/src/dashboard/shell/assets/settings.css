@@ -352,3 +352,17 @@
   width: 100%;
   font-family: monospace;
 }
+.px-config-pick,
+.px-config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.px-config-pick input {
+  flex: 1 1 280px;
+}
+.px-config-text {
+  width: 100%;
+  font-family: monospace;
+}

@@ -10,6 +10,7 @@ export const SETTINGS_TABS = Object.freeze([
   "backup",
   "doctor",
   "board",
+  "files",
   "proposals",
   "appearance",
 ]);
