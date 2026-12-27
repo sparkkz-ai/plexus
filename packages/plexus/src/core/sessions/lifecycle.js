@@ -32,6 +32,7 @@ import { errorText } from "../util/index.js";
 import {
   db,
   endRows,
+  expireStarting,
   pluginError,
   runOf,
   sessionId,
@@ -678,6 +679,7 @@ export function createSessionReconciler(deps) {
    * @param {string} [actor]
    */
   async function reconcile(writePath, actor = `schedule:${ENTRY}`) {
+    await expireStarting(deps);
     const d = db(deps);
     const lostAfter = parseDuration(
       deps.settings?.().sessions?.lost_after ?? "24h",

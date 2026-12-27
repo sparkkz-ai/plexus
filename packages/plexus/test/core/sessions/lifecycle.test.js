@@ -260,6 +260,30 @@ test(
 );
 
 test(
+  "a session never confirmed is ended by the reconciler after sessions.start_timeout",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const { session } = await worker(h);
+    const reconcile = reconciler(h);
+    h.host.listed = [{ id: `h-${session.id}`, liveness: "running" }];
+    h.w.state.db
+      .prepare(
+        "UPDATE sessions SET state = 'starting', started_at = NULL WHERE id = ?",
+      )
+      .run(session.id);
+    h.w.clock.advance(9 * 60_000);
+    await reconcile();
+    assert.equal(h.row(session.id).state, "starting");
+    h.w.clock.advance(2 * 60_000);
+    await reconcile();
+    const row = h.row(session.id);
+    assert.equal(row.state, "ended");
+    assert.equal(row.end_reason, "start_timeout");
+  },
+);
+
+test(
   "behaviour:RS-12 a session lost for 25 hours is ended (lost) and its leases are freed",
   OPTS,
   async (t) => {

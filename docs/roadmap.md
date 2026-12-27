@@ -137,9 +137,9 @@ Done when: agents stop asking you to edit config by hand, and a routine approval
 - Bundled plugins stay separate processes until this phase, then move in process behind the same interface if that proves simpler.
 - Packages: install from a folder or git address, check the manifest, load. Drop semver ranges and the published contract kit.
 
-**Migration.** Only the work Mac needs one; the Windows PC holds no real data and starts fresh. It ships as a short checklist an agent can follow: back up, archive the old data folder as it is, then create a job for each piece of work in progress and copy its card, notes and open pull requests. Settings, skills and fragments are copied over.
+**Migration.** Only the work Mac needs one: [a checklist an agent can follow](move-to-this-version.md). The new version upgrades an existing install by itself, so archiving the old data folder and carrying over only the work in progress is a choice, not a need.
 
-Done when: the old data folder is archived, work in progress is on the new version, and no module imports in a circle.
+Done, except for the move of the work Mac. Bundled plugins stay separate processes: that keeps a plugin that hangs or crashes away from the server, and the supervisor is needed for installed plugins anyway.
 
 ## Phase 6: The rest of the dashboard
 

@@ -756,3 +756,18 @@ test("plan:FU-13-2 the step's folders, schema and migration.applied event are in
     "send_policy",
   ]);
 });
+
+test("init makes a new data folder beside a kept config folder (docs/move-to-this-version.md)", async (t) => {
+  const s = await setup(t);
+  const argv = ["init", "--yes", "--data", s.dataDir, "--config", s.configDir];
+  assert.equal((await s.run(argv)).code, 0);
+  const plexus = path.join(s.configDir, "plexus.yaml");
+  const kept = await fs.readFile(plexus, "utf8");
+  await fs.rename(s.dataDir, `${s.dataDir}-old`);
+
+  const again = await s.run(argv);
+  assert.equal(again.code, 0, again.stderr);
+  assert.equal(await fs.readFile(plexus, "utf8"), kept);
+  assert.equal(await exists(path.join(s.dataDir, ".git")), true);
+  assert.equal(await exists(path.join(s.dataDir, ".gitignore")), true);
+});
