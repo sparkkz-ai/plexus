@@ -1,4 +1,2 @@
 id: m11-pass
 version: 1.0.0
-requires:
-  plexus: ">=0.1.0"

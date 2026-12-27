@@ -16,7 +16,6 @@ npm install plexus-plugin-sdk
 id: integration-statuspage
 version: 0.1.0
 description: Status page incidents as refs
-requires: {plexus: ">=1.0 <2"}
 plugins:
   - {id: integration-statuspage, interface: integration, entry: {node: src/index.js}}
 config_schema: config.schema.json
@@ -62,10 +61,10 @@ serve({
 });
 ```
 
-**5. Record fixtures and write scenarios**. Run once against the real API with recording on:
+**5. Record fixtures and write scenarios**. The contract kit is part of the Plexus repository, not an npm package: clone it, run `npm ci` in it, and use its path for `<plexus>` below. Run the kit once against the real API with recording on:
 
 ```sh
-npx plexus-plugin-testkit . --record
+node <plexus>/packages/plugin-testkit/bin/plexus-plugin-testkit.js . --record
 ```
 
 This writes `test/fixtures/integration-statuspage/http.json`. Add `test/config.yaml` (`{integration-statuspage: {page_id: abc}}`), `test/secrets.yaml` (`{statuspage_token: fake}`) and `test/scenarios.yaml` with `refs.parse` samples.
@@ -73,7 +72,7 @@ This writes `test/fixtures/integration-statuspage/http.json`. Add `test/config.y
 **6. Run the contract kit**.
 
 ```sh
-npx plexus-plugin-testkit .
+node <plexus>/packages/plugin-testkit/bin/plexus-plugin-testkit.js .
 ```
 
 Fix every failure. Tests reported as skipped need scenario input.
@@ -88,7 +87,7 @@ The dashboard shows the install preview: the plugin, its interface and the secre
 
 **8. Check.** `plexus doctor` shows the plugin `ready`, the layer each config value came from, and no missing secret. Paste an incident URL as a ref on a job; the card chip shows its title and state.
 
-**9. Publish** (optional). Publish to npm with provenance (`npm publish --provenance`). Users install it with `plexus package add integration-statuspage`.
+**9. Share it** (optional). Push the folder to a git repository. Others install it with its address, and a branch or tag if they want a fixed version: `plexus package add https://git.example.com/me/integration-statuspage.git#v0.1.0`. Plexus clones it and installs the npm dependencies its `package.json` names, without running any script; a package that brings its own `node_modules` is taken as it is.
 
 To add actions, implement `actions.list`, `validate`, `preview` and `send` (`integration.schema.json`), add `actions.valid`, `actions.invalid` and `actions.send` scenarios, and add any CLI write commands your system has to `agent_policy`.
 

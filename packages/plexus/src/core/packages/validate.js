@@ -1,17 +1,15 @@
-// Manifest validation, rules M1 to M12 (plugin README 2.5). The rules match
-// plexus-plugin-testkit/src/manifest.js, which package authors run; the core
-// keeps its own copy because it cannot depend on the kit at run time.
+// Manifest validation, rules M1 to M12. There is no M2: it was a range of
+// Plexus versions; the plugin protocol's own version is checked instead.
 
 import fs from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { compileCustomSchema, validate } from "../schemas/index.js";
-import { satisfiesRange } from "./semver.js";
 
 export const MANIFEST_FILE = "plexus-extension.yaml";
 
 /** README 3.2: prefixes the server marks as session identity. */
-const SESSION_IDENTITY_PREFIXES = [
+export const SESSION_IDENTITY_PREFIXES = [
   "ORCA_",
   "CLAUDE",
   "TMUX",
@@ -64,7 +62,6 @@ async function readOptional(file) {
   }
 }
 
-/** @param {any} s */
 /**
  * Why M10 disables a dashboard contribution, or null when it does not: an
  * `action` must bind a registry command of effect `read` or `local` that
@@ -85,6 +82,7 @@ export function actionProblem(c) {
   return null;
 }
 
+/** @param {any} s */
 export const secretName = (s) => (typeof s === "string" ? s : s.name);
 
 /**
@@ -92,10 +90,10 @@ export const secretName = (s) => (typeof s === "string" ? s : s.name);
  * `ok` is false when any rule other than M10 fails (M10 only disables the
  * contribution).
  * @param {string} pkgDir
- * @param {{plexusVersion: string, installedPluginIds?: Iterable<string>, core?: boolean}} options
+ * @param {{installedPluginIds?: Iterable<string>, core?: boolean}} [options]
  * @returns {Promise<ManifestResult>}
  */
-export async function validateManifest(pkgDir, options) {
+export async function validateManifest(pkgDir, options = {}) {
   /** @type {Problem[]} */
   const problems = [];
   /**
@@ -160,19 +158,6 @@ export async function validateManifest(pkgDir, options) {
     });
   });
   if (problems.length > 0) return done();
-
-  // M2: requires.plexus.
-  const range = manifest.requires.plexus;
-  const satisfied = satisfiesRange(options.plexusVersion, range);
-  if (satisfied === null) {
-    add(
-      "M2",
-      `requires.plexus is not a valid range: ${range}`,
-      "/requires/plexus",
-    );
-  } else if (!satisfied) {
-    add("M2", `needs Plexus ${range}`, "/requires/plexus");
-  }
 
   // M3: paths are relative, inside the package after symlinks, and exist.
   const pkgReal = await fs.realpath(pkgDir);
@@ -377,7 +362,7 @@ export async function validateManifest(pkgDir, options) {
  * @param {string} file
  * @returns {Promise<string | null>}
  */
-async function configSchemaError(file) {
+export async function configSchemaError(file) {
   let schema;
   try {
     schema = JSON.parse(await fs.readFile(file, "utf8"));

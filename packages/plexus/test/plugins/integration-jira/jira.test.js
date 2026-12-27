@@ -118,8 +118,8 @@ const reply = (url, status, body = {}, headers = {}) => ({
 
 const ME = RECORDED[0];
 
-test("plan:IJ-1-1 the manifest, config schema and kit inputs are valid", () => {
-  const m = validateManifest(PKG);
+test("plan:IJ-1-1 the manifest, config schema and kit inputs are valid", async () => {
+  const m = await validateManifest(PKG);
   assert.ok(m.ok, JSON.stringify(m.problems));
   assert.equal(m.manifest.id, "integration-jira");
   assert.deepEqual(

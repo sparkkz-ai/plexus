@@ -18,4 +18,3 @@ export {
   TEST_IDS,
   wrongTypeCalls,
 } from "./run-package.js";
-export { satisfiesRange } from "./semver.js";

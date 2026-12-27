@@ -10529,7 +10529,7 @@
     "properties": {
      "source": {
       "type": "string",
-      "description": "npm name[@version], local path or git url."
+      "description": "A folder, or a git address with an optional #<branch or tag>."
      }
     },
     "required": [
@@ -10544,9 +10544,6 @@
       "type": "string"
      },
      "version": {
-      "type": "string"
-     },
-     "requires": {
       "type": "string"
      },
      "plugins": {
@@ -10737,7 +10734,6 @@
     "required": [
      "id",
      "version",
-     "requires",
      "plugins",
      "secrets",
      "skills",
@@ -10778,7 +10774,6 @@
     "output": {
      "id": "example-team-pack",
      "version": "1.2.0",
-     "requires": ">=1.0 <2",
      "plugins": [],
      "secrets": [],
      "skills": [

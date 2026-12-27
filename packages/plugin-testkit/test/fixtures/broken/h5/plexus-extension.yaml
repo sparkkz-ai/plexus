@@ -1,8 +1,6 @@
 id: broken-h5
 version: 0.1.0
 description: Fails H5 only
-requires:
-  plexus: ">=0.1.0"
 plugins:
   - id: host-kit
     interface: host

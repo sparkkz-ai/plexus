@@ -1,7 +1,6 @@
 id: host-orca
 version: 0.1.0
 description: Run Plexus sessions in Orca
-requires: { plexus: ">=0.1.0 <2" }
 plugins:
   - id: host-orca
     interface: host

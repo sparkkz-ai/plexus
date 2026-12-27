@@ -12,7 +12,6 @@ const WORKFLOW = path.join(REPO_ROOT, ".github", "workflows", "release.yml");
 const SCRIPT = path.join(REPO_ROOT, "scripts", "check-release-version.mjs");
 const PACKAGES = [
   ["plexus-plugin-sdk", "packages/plugin-sdk"],
-  ["plexus-plugin-testkit", "packages/plugin-testkit"],
   ["@sparkkz-ai/plexus", "packages/plexus"],
 ];
 
@@ -68,18 +67,18 @@ test("plan:OS-5-3 no token or secret is named anywhere", () => {
   assert.doesNotMatch(text, /registry-url/);
 });
 
-test("plan:OS-5-4 packages publish in order SDK, test kit, main package", () => {
+test("plan:OS-5-4 packages publish in order SDK, main package", () => {
   const { doc } = loadWorkflow();
   const order = publishSteps(doc).map((s) =>
     PACKAGES.findIndex(([, dir]) => s.run.includes(dir)),
   );
-  assert.deepEqual(order, [0, 1, 2]);
+  assert.deepEqual(order, [0, 1]);
 });
 
 test("plan:OS-5-5 every publish step passes --access public and --provenance, and --dry-run only when dry", () => {
   const { doc, text } = loadWorkflow();
   const steps = publishSteps(doc);
-  assert.equal(steps.length, 3);
+  assert.equal(steps.length, 2);
   for (const s of steps) {
     assert.match(s.run, /--access public/);
     assert.match(s.run, /--provenance/);
@@ -139,11 +138,13 @@ test("plan:OS-5-7 each publishable package has files, publishConfig and reposito
     assert.equal(pkg.repository.directory, dir);
     assert.match(pkg.repository.url, /sparkkz-ai\/plexus/);
   }
-  assert.equal(readJson("packages/tray/package.json").private, true);
+  for (const name of ["tray", "plugin-testkit"]) {
+    assert.equal(readJson(`packages/${name}/package.json`).private, true);
+  }
 });
 
-test("plan:OS-5-8 npm pack --dry-run includes sources and no tests for the SDK and the test kit", () => {
-  for (const [, dir] of PACKAGES.slice(0, 2)) {
+test("plan:OS-5-8 npm pack --dry-run includes sources and no tests for the SDK", () => {
+  for (const [, dir] of PACKAGES.slice(0, 1)) {
     const files = packedFiles(path.basename(dir));
     assert.ok(files.includes("package.json"));
     assert.ok(
@@ -157,7 +158,7 @@ test("plan:OS-5-8 npm pack --dry-run includes sources and no tests for the SDK a
   }
 });
 
-/** Writes a fake repository with the three publishable package.json files. */
+/** Writes a fake repository with the package.json files that share a version. */
 function fixture(versions = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "plexus-os5-"));
   const v = {

@@ -1,4 +1,4 @@
-// Release version check. Every publishable package must have the same version,
+// Release version check. Every package must have the same version,
 // that version must match the tag when one is given, and the main package must
 // depend on exactly the SDK's own version.
 // Usage: node scripts/check-release-version.mjs [<tag, e.g. v0.1.0>] [--root <repo>]

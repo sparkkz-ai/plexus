@@ -60,7 +60,7 @@ Why two checkouts of one repository: the dev checkout and its worktrees change a
 | Dashboard in a real browser | `npm run test:ux` |
 | Commands named in the docs, changelog fragments | `npm run check:docs`, `npm run check:changes` |
 | Lint and types | `npm run lint`, `npm run typecheck` |
-| Plugin contract kit on a plugin folder | `npx plexus-plugin-testkit <folder>` |
+| Plugin contract kit on a plugin folder | `node packages/plugin-testkit/bin/plexus-plugin-testkit.js <folder>` |
 
 Tests use an injected clock and id generator, temporary folders and an in-memory secret store (`packages/plexus/test/helpers/`); they never touch the home folder or the real keychain. The server tests start a real server through `packages/plexus/test/core/server/harness.js` (`openServerHarness`), which is also the quickest way to see how to start one from code.
 

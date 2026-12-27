@@ -1,7 +1,5 @@
 id: broken-a3
 version: 0.0.1
-requires:
-  plexus: ">=0.1.0"
 secrets:
   - broken_token
 plugins:

@@ -17,7 +17,6 @@ export const KIT_MANIFESTS = fileURLToPath(
     import.meta.url,
   ),
 );
-export const PLEXUS_VERSION = "0.1.0";
 export const START = "2026-03-04T05:06:07.000Z";
 
 export const PLEXUS_YAML = [
@@ -46,7 +45,7 @@ export async function writeFiles(dir, files) {
  * A package folder with one integration plugin whose code writes a marker
  * file when run, so a test can tell it never ran.
  * @param {string} dir
- * @param {{id: string, version?: string, plugin?: string, extra?: string}} o
+ * @param {{id: string, version?: string, plugin?: string, extra?: string, dependencies?: Record<string, string>}} o
  */
 export async function writePackage(dir, o) {
   const plugin = o.plugin ?? `integration-${o.id}`;
@@ -54,8 +53,6 @@ export async function writePackage(dir, o) {
     "plexus-extension.yaml": [
       `id: ${o.id}`,
       `version: ${o.version ?? "1.0.0"}`,
-      "requires:",
-      '  plexus: ">=0.1.0"',
       "secrets: [token]",
       "plugins:",
       `  - id: ${plugin}`,
@@ -73,71 +70,64 @@ export async function writePackage(dir, o) {
     "package.json": JSON.stringify({
       name: o.id,
       version: o.version ?? "1.0.0",
+      dependencies: o.dependencies,
     }),
   });
 }
 
 /**
- * A fake npm: records each call and lays out `<prefix>/package.json` and
- * `<prefix>/node_modules/` the way `npm install --prefix` does, copying a
- * package folder registered for the requested source.
+ * Fake git and npm: records each call. `git clone` copies the folder
+ * registered for the address; `npm install` adds a `left-pad` dependency.
  */
-export function createFakeNpm() {
+export function createFakePrograms() {
   /** @type {{command: string, args: string[], options: any}[]} */
   const calls = [];
-  /** @type {Map<string, {name: string, dir: string}>} */
-  const sources = new Map();
-  /** @type {{code: number, stderr: string} | null} */
+  /** @type {Map<string, string>} */
+  const repos = new Map();
+  /** @type {string | null} */
   let failure = null;
   return {
     calls,
-    /** @param {string} source @param {string} name @param {string} dir */
-    register(source, name, dir) {
-      sources.set(source, { name, dir });
+    /** @param {string} address @param {string} dir */
+    register(address, dir) {
+      repos.set(address, dir);
     },
-    /** @param {{code: number, stderr: string} | null} f */
-    fail(f) {
-      failure = f;
+    /** @param {string | null} stderr What the next calls fail with. */
+    fail(stderr) {
+      failure = stderr;
     },
     /**
      * @param {string} command @param {string[]} args @param {any} options
      */
     async run(command, args, options) {
       calls.push({ command, args: [...args], options });
-      if (failure) {
-        return { code: failure.code, stdout: "", stderr: failure.stderr };
+      if (failure) return { code: 1, stdout: "", stderr: failure };
+      if (command === "git") {
+        const [address, to] = args.slice(-2);
+        const dir = repos.get(address);
+        if (!dir) {
+          return {
+            code: 128,
+            stdout: "",
+            stderr: "remote: Repository not found.",
+          };
+        }
+        await fs.cp(dir, to, { recursive: true });
+        await writeFiles(to, { ".git/HEAD": "ref: refs/heads/main\n" });
+      } else {
+        await writeFiles(path.join(options.cwd, "node_modules"), {
+          "left-pad/package.json": '{"name":"left-pad","version":"1.3.0"}',
+          "left-pad/index.js": "module.exports = 1;\n",
+        });
       }
-      const prefix = args[args.indexOf("--prefix") + 1];
-      const source = args[args.length - 1];
-      const known = sources.get(source);
-      if (!known) {
-        return { code: 1, stdout: "", stderr: "npm error code E404" };
-      }
-      await fs.mkdir(prefix, { recursive: true });
-      await fs.writeFile(
-        path.join(prefix, "package.json"),
-        JSON.stringify({ dependencies: { [known.name]: source } }),
-      );
-      if (!known.name.includes("..")) {
-        const target = path.join(
-          prefix,
-          "node_modules",
-          ...known.name.split("/"),
-        );
-        await fs.cp(known.dir, target, { recursive: true });
-      }
-      await writeFiles(path.join(prefix, "node_modules"), {
-        "left-pad/package.json": '{"name":"left-pad","version":"1.3.0"}',
-        "left-pad/index.js": "module.exports = 1;\n",
-      });
       return { code: 0, stdout: "", stderr: "" };
     },
   };
 }
 
 /**
- * Temporary data and config folders with a plexus.yaml, a clock, ids, a fake
- * npm and the command handlers.
+ * Temporary data and config folders with a plexus.yaml, a clock, ids, fake
+ * git and npm, and the command handlers.
  * @param {import("node:test").TestContext} t
  * @param {{plexusYaml?: string, options?: Record<string, any>}} [overrides]
  */
@@ -149,7 +139,7 @@ export async function setup(t, overrides = {}) {
   );
   const clock = createClock(START);
   const ids = createIdGenerator({ clock });
-  const npm = createFakeNpm();
+  const programs = createFakePrograms();
   /** @type {any[]} */
   const events = [];
   /** @type {any[][]} */
@@ -159,10 +149,9 @@ export async function setup(t, overrides = {}) {
   const commands = createPackageCommands({
     dataDir: folders.dataDir,
     configDir: folders.configDir,
-    plexusVersion: PLEXUS_VERSION,
     clock,
     newId: () => ids.next(),
-    runProcess: npm.run,
+    runProcess: programs.run,
     platform: "linux",
     execPath: "/opt/node/bin/node",
     env: { PATH: "/usr/bin" },
@@ -181,7 +170,7 @@ export async function setup(t, overrides = {}) {
   return {
     ...folders,
     clock,
-    npm,
+    programs,
     events,
     started,
     stopped,

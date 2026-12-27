@@ -1,8 +1,6 @@
 id: good-host
 version: 0.1.0
 description: A well-behaved host built with plexus-plugin-sdk
-requires:
-  plexus: ">=0.1.0"
 plugins:
   - id: host-kit
     interface: host

@@ -17,7 +17,6 @@ const HASH_2 = "b".repeat(64);
 const PLAN = {
   id: "example-team-pack",
   version: "1.2.0",
-  requires: ">=1.0 <2",
   plugins: [{ id: "integration-example", interface: "integration" }],
   secrets: ["example_token"],
   skills: ["skills/release-notes"],

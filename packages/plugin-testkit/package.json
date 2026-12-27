@@ -1,6 +1,7 @@
 {
   "name": "plexus-plugin-testkit",
   "version": "0.1.0",
+  "private": true,
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -24,13 +25,5 @@
   },
   "devDependencies": {
     "plexus-plugin-sdk": "0.1.0"
-  },
-  "files": [
-    "bin/",
-    "src/"
-  ],
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
   }
 }

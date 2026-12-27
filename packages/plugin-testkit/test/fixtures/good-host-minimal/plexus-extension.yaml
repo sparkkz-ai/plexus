@@ -1,8 +1,6 @@
 id: good-host-minimal
 version: 0.1.0
 description: A host with only spawn and list
-requires:
-  plexus: ">=0.1.0"
 plugins:
   - id: host-kit
     interface: host

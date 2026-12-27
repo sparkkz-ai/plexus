@@ -34,7 +34,7 @@
             "additionalProperties": false,
             "properties": {
               "id": { "$ref": "common.schema.json#/$defs/slug" },
-              "source": { "type": "string", "minLength": 1, "description": "npm name with version, absolute path, or git URL with ref." },
+              "source": { "type": "string", "minLength": 1, "description": "Absolute folder, or git address with ref." },
               "version": { "type": "string" }
             }
           }

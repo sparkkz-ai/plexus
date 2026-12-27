@@ -16,24 +16,15 @@ const addFormats =
     ? addFormatsModule
     : addFormatsModule.default;
 
-// The published kit holds its own copy (scripts/stage-packages.mjs); in the
-// repository the kit reads the main package's files.
-const BUNDLED = path.join(
+const CORE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "schemas",
+  "../../plexus/src/core",
 );
-const CORE = path.resolve(BUNDLED, "../../../plexus/src/core");
-const DIRS = fs.existsSync(BUNDLED)
-  ? {
-      api: path.join(BUNDLED, "api"),
-      data: path.join(BUNDLED, "data"),
-      plugin: path.join(BUNDLED, "plugin"),
-    }
-  : {
-      api: path.join(CORE, "registry"),
-      data: path.join(CORE, "schemas/defs/data"),
-      plugin: path.join(CORE, "schemas/defs/plugin"),
-    };
+const DIRS = {
+  api: path.join(CORE, "registry"),
+  data: path.join(CORE, "schemas/defs/data"),
+  plugin: path.join(CORE, "schemas/defs/plugin"),
+};
 
 export const PLUGIN_BASE = "https://plexus.dev/schemas/plugin/";
 export const JOB_TYPE_ID =

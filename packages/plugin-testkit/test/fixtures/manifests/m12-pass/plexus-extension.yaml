@@ -1,6 +1,4 @@
 id: m12-pass
 version: 1.0.0
-requires:
-  plexus: ">=0.1.0"
 job_types:
   - job-types/bug.yaml

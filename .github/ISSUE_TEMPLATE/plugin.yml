@@ -36,7 +36,7 @@ body:
     id: kit
     attributes:
       label: Contract kit output
-      description: Output of npx plexus-plugin-testkit <plugin folder>, if relevant.
+      description: Output of node packages/plugin-testkit/bin/plexus-plugin-testkit.js <plugin folder>, if relevant.
       render: text
   - type: input
     id: version

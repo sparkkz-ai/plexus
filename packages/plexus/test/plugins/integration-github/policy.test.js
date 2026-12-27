@@ -48,8 +48,8 @@ const DENIED_BASH = DENIED.map((s) => `Bash(${s.join(" ")}:*)`);
 const ASKED_BASH = ["Bash(gh api:*)"];
 
 /** The package as the server holds it once installed. */
-function installed() {
-  const r = validateManifest(PKG);
+async function installed() {
+  const r = await validateManifest(PKG);
   assert.ok(r.ok, JSON.stringify(r.problems));
   return /** @type {any} */ (r.manifest);
 }
@@ -57,8 +57,8 @@ function installed() {
 test(
   "plan:IG-3-1 the manifest denies the code-host write commands for every role",
   OPTS,
-  () => {
-    const pkg = installed();
+  async () => {
+    const pkg = await installed();
     assert.deepEqual(
       pkg.agent_policy
         .filter((/** @type {any} */ r) => r.effect === "deny" && r.action.shell)
@@ -74,7 +74,7 @@ test(
   "plan:IG-3-2 generated worker settings deny the listed write commands and git push",
   OPTS,
   async (t) => {
-    const pkg = installed();
+    const pkg = await installed();
     const home = await createTempFolders(t);
     const plugin = /** @type {any} */ (
       createPlugin({ homedir: () => home.rootDir })
@@ -117,8 +117,8 @@ const shells = (/** @type {any[]} */ policy, /** @type {string} */ effect) =>
     .filter((r) => r.effect === effect && r.action.shell)
     .map((r) => r.action.shell.join(" "));
 
-test("iter:DIRECT-WORK-3 direct actions turn their commands from deny to allow, for working roles only", () => {
-  const pkg = installed();
+test("iter:DIRECT-WORK-3 direct actions turn their commands from deny to allow, for working roles only", async () => {
+  const pkg = await installed();
   for (const role of ["worker", "orchestrator", "job_orchestrator"]) {
     const policy = corePolicy(role, [pkg], [], {}, DIRECT);
     assert.deepEqual(shells(policy, "allow"), [
@@ -150,10 +150,10 @@ test("iter:DIRECT-WORK-3 direct actions turn their commands from deny to allow, 
   );
 });
 
-test("iter:DIRECT-WORK-4 a package lifts only rules of its own integration, and another package's deny still holds", () => {
+test("iter:DIRECT-WORK-4 a package lifts only rules of its own integration, and another package's deny still holds", async () => {
   const push = { action: { shell: ["git", "push"] }, effect: "deny" };
   const other = { id: "extra", agent_policy: [push] };
-  const both = corePolicy("worker", [installed(), other], [], {}, DIRECT);
+  const both = corePolicy("worker", [await installed(), other], [], {}, DIRECT);
   assert.ok(shells(both, "deny").includes("git push"));
   const wrong = {
     id: "integration-other",
@@ -168,9 +168,9 @@ test(
   "kit:R5 runtime-claude-code passes R5 with integration-github installed",
   OPTS,
   async (t) => {
-    const pkg = installed();
+    const pkg = await installed();
     const home = await createTempFolders(t);
-    const runtime = validateManifest(RUNTIME);
+    const runtime = await validateManifest(RUNTIME);
     assert.ok(runtime.ok, JSON.stringify(runtime.problems));
     const manifest = /** @type {any} */ (runtime.manifest);
     const inputs = loadTestInputs(RUNTIME);

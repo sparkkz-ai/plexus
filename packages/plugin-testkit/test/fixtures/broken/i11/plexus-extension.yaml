@@ -1,8 +1,6 @@
 id: broken-i11
 version: 0.1.0
 description: Fails I11 only
-requires:
-  plexus: ">=0.1.0"
 secrets:
   - kit_token
 plugins:
