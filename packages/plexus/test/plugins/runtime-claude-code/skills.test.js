@@ -131,7 +131,12 @@ describe("runtime-claude-code installSkills", () => {
     const second = await s.install(s.skills);
     assert.deepEqual(second, first);
     assert.deepEqual(tree(s.market), before);
-    assert.deepEqual(s.calls, [M_UPDATE, P_UPDATE]);
+    // Added again, so a name that points at another folder comes back here.
+    assert.deepEqual(s.calls, [
+      [...ADD, `${s.pluginDir}/marketplace`],
+      M_UPDATE,
+      P_UPDATE,
+    ]);
   });
 
   test("plan:RC-2-3 the version follows the skill content", async (t) => {

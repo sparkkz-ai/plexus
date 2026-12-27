@@ -19,6 +19,18 @@
       "stderr": ""
     },
     {
+      "argv": [
+        "claude",
+        "plugin",
+        "marketplace",
+        "add",
+        "{plugin_dir}/marketplace"
+      ],
+      "exit": 0,
+      "stdout": "✔ Marketplace 'plexus-local' already on disk\n",
+      "stderr": ""
+    },
+    {
       "argv": ["claude", "plugin", "marketplace", "update", "plexus-local"],
       "exit": 0,
       "stdout": "✔ Successfully updated marketplace: plexus-local\n",
@@ -28,6 +40,18 @@
       "argv": ["claude", "plugin", "update", "plexus@plexus-local"],
       "exit": 0,
       "stdout": "✔ Plugin \"plexus\" updated\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "claude",
+        "plugin",
+        "marketplace",
+        "add",
+        "{plugin_dir}/marketplace"
+      ],
+      "exit": 0,
+      "stdout": "✔ Marketplace 'plexus-local' already on disk\n",
       "stderr": ""
     },
     {
