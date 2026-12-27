@@ -72,6 +72,7 @@ const WRITES = {
   "policy.set": ["policy.changed"],
   "config.set": ["config.changed"],
   "host.use": ["config.changed"],
+  "host.setOptions": ["config.changed"],
   "config.propose": ["proposal.state"],
   "config.applyProposal": ["proposal.state", "config.changed"],
   "config.rejectProposal": ["proposal.state"],

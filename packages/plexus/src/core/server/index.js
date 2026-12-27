@@ -886,7 +886,11 @@ export async function startServer(options) {
         ids: nextId,
         randomBytes: options.randomBytes ?? nodeRandomBytes,
         plugins,
-        plexus: () => ({ host: plexus.host, runtime: plexus.runtime }),
+        plexus: () => ({
+          host: plexus.host,
+          runtime: plexus.runtime,
+          start_options: plexus.start_options,
+        }),
         plexusVersion: version,
         permissionsFor,
         directWork,
@@ -908,6 +912,7 @@ export async function startServer(options) {
         },
         plugins: supervisor,
         plexusVersion: version,
+        projectOf: (job) => policyProjectOf(jobsDeps, job),
         whoamiEnv: (id) => defs.find((d) => d.id === id)?.whoami_env ?? [],
         layers: () => loadLayers({ configDir, packages, log, plexus }),
         hostChanged: async (id) => {

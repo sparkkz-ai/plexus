@@ -92,6 +92,21 @@ The dashboard shows the install preview: the plugin, its interface and the secre
 
 To add actions, implement `actions.list`, `validate`, `preview` and `send` (`integration.schema.json`), add `actions.valid`, `actions.invalid` and `actions.send` scenarios, and add any CLI write commands your system has to `agent_policy`.
 
+**Start options** (host plugins). A host can offer its own choices for starting a session, such as a tab or a window. List them in `describe` under `capabilities.start_options`, each with an `id`, a `label`, two or more `choices` and a `default`:
+
+```js
+start_options: [
+  {
+    id: "open_in",
+    label: "Open in",
+    choices: [{ id: "tab", label: "A tab" }, { id: "window", label: "A window" }],
+    default: "tab",
+  },
+]
+```
+
+`spawn` then receives a value for each in `options` (`{ open_in: "window" }`). Plexus draws the form in the start dialog and in Settings > Agent host, and keeps the user's default and any project's own value, so a new option needs no change outside the plugin. Values you stop offering are ignored. `spawn` also gets `foreground: true` when the user started the session themselves, so you can bring it forward then and not for a worker an agent starts.
+
 **Browser sign-in** (optional, integrations only). If the system uses OAuth with PKCE, add an `x-oauth` key to the package manifest instead of asking the user to paste a token. Plexus runs the flow (a one-shot listener on `127.0.0.1`, state check, five minute limit), stores the tokens, refreshes the access token before it expires and restarts the plugin with the new one:
 
 ```yaml

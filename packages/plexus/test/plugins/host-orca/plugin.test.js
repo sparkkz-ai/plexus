@@ -182,15 +182,171 @@ test("plan:HO-1a-4 spawn uses the title, --keep-open and the config's agent", as
   assert.ok(argv.includes("--keep-open"));
 });
 
-test("plan:HO-1a-5 spawn without a coordinator is refused and runs nothing (SD25)", async () => {
+const { parent: _none, ...ALONE } = spawnParams();
+const LAUNCH =
+  "orca agent launch --agent claude --worktree path:/w/app-node22 --model sonnet --prompt";
+const launched = (/** @type {any} */ outcome) => ({
+  ok: true,
+  result: { outcome, worktreeId: "w::/w/app-node22" },
+});
+const CHAT = {
+  kind: "structured",
+  handle: "orca_session_id:chat-1",
+  sessionId: "chat-1",
+  paneKey: "structured-agent-session-chat-1:leaf",
+};
+
+test("plan:HO-1a-5 spawn without a coordinator launches an agent of its own, brought forward for the user, under the ref whoami gives", async () => {
   const p = await plugin();
-  const ctx = fakeCtx([]);
-  const { parent: _omit, ...params } = spawnParams();
-  const r = await p.spawn(params, ctx);
-  assert.equal(r.ok, false);
-  assert.equal(r.code, "refused");
-  assert.equal(r.reason, "Orca needs a coordinator session");
-  assert.equal(ctx.calls.length, 0);
+  const ctx = fakeCtx([
+    { match: LAUNCH, stdout: launched(CHAT) },
+    { match: "orca chat rename", stdout: { ok: true } },
+    { match: "orca window focus main", stdout: { ok: true } },
+  ]);
+  const r = await p.spawn({ ...ALONE, foreground: true }, ctx);
+  assert.deepEqual(r, {
+    ok: true,
+    ref: {
+      host: "orca",
+      id: "chat-1",
+      name: "node22-3",
+      data: {
+        launched: "1",
+        kind: "chat",
+        handle: "orca_session_id:chat-1",
+      },
+    },
+  });
+  const { argv } = ctx.calls[0];
+  assert.equal(argv[argv.indexOf("--prompt") + 1], PROMPT);
+  assert.ok(argv.includes("--focus"));
+  assert.ok(!argv.includes("--surface"));
+  const who = await p.whoami(
+    { env: { ORCA_AGENT_SESSION_ID: "chat-1" } },
+    fakeCtx([]),
+  );
+  assert.equal(who.ref.id, r.ref.id);
+});
+
+test("iter:HOST-OPTIONS-1 the start options choose chat or terminal, a window of its own, and whether it comes forward", async () => {
+  const p = await plugin();
+  const terminal = {
+    kind: "terminal",
+    handle: "term_9",
+    paneKey: "tab-9:leaf",
+  };
+  const ctx = fakeCtx([
+    { match: LAUNCH, stdout: launched(terminal) },
+    { match: "orca terminal rename --terminal term_9", stdout: { ok: true } },
+    {
+      match: "orca tab move --tab tab-9 --new-window --focus --json",
+      stdout: { ok: true },
+    },
+  ]);
+  const r = await p.spawn(
+    {
+      ...ALONE,
+      foreground: true,
+      options: { surface: "terminal", window: "own", front: "started" },
+    },
+    ctx,
+  );
+  assert.equal(r.ref.id, "term_9");
+  assert.equal(r.ref.data.kind, "terminal");
+  const { argv } = ctx.calls[0];
+  assert.equal(argv[argv.indexOf("--surface") + 1], "terminal");
+  assert.ok(!argv.includes("--focus"));
+
+  // Not brought forward, and an Orca that refuses the rename changes nothing.
+  const quiet = fakeCtx([
+    { match: LAUNCH, stdout: launched(CHAT) },
+    { match: "orca chat rename", exit: 1, stdout: { ok: false } },
+  ]);
+  const q = await p.spawn(
+    { ...ALONE, foreground: true, options: { front: "never" } },
+    quiet,
+  );
+  assert.equal(q.ok, true);
+  assert.ok(!quiet.calls[0].argv.includes("--focus"));
+});
+
+test("iter:HOST-OPTIONS-2 release closes a launched terminal; a launched chat is unsupported, so the user closes its tab", async () => {
+  const p = await plugin();
+  const release = (/** @type {any} */ data, /** @type {any} */ ctx) =>
+    p.release(
+      {
+        ref: { host: "orca", id: "term_9", name: "ask", data },
+        children: "keep",
+        worktree: "keep",
+      },
+      ctx,
+    );
+  const ctx = fakeCtx([
+    {
+      match: "orca terminal close --terminal term_9 --tab",
+      stdout: { ok: true },
+    },
+  ]);
+  const terminal = { launched: "1", kind: "terminal", handle: "term_9" };
+  assert.deepEqual(await release(terminal, ctx), { ok: true });
+  // Orca without an answer is not a closed terminal.
+  const down = fakeCtx([{ match: "orca terminal close", exit: 1, stdout: "" }]);
+  assert.equal((await release(terminal, down)).code, "unavailable");
+  const gone = fakeCtx([
+    {
+      match: "orca terminal close",
+      exit: 1,
+      stdout: { ok: false, error: { code: "terminal_handle_stale" } },
+    },
+  ]);
+  assert.equal((await release(terminal, gone)).code, "not_found");
+  const chat = { launched: "1", kind: "chat", handle: "orca_session_id:c" };
+  assert.equal((await release(chat, fakeCtx([]))).code, "unsupported");
+});
+
+test("iter:HOST-OPTIONS-3 list includes the chats and terminals that are not Orca workers, so Plexus does not lose them", async () => {
+  const p = await plugin();
+  const ctx = fakeCtx([
+    {
+      match: "orca orchestration worker-list",
+      stdout: { ok: true, result: { workers: [], page: {} } },
+    },
+    {
+      match: "orca agent list",
+      stdout: {
+        ok: true,
+        result: {
+          agents: [
+            { kind: "chat", orcaSessionId: "chat-1", state: "working" },
+            { kind: "chat", orcaSessionId: "chat-2", state: "done" },
+            { kind: "terminal", orcaSessionId: null, state: "waiting" },
+          ],
+        },
+      },
+    },
+    {
+      match: "orca terminal list",
+      stdout: {
+        ok: true,
+        result: {
+          terminals: [
+            { handle: "term_1", verdict: "exited" },
+            { handle: "term_2", verdict: "live" },
+          ],
+        },
+      },
+    },
+  ]);
+  const { sessions } = await p.list({}, ctx);
+  assert.deepEqual(
+    sessions.map((/** @type {any} */ s) => [s.ref.id, s.liveness]),
+    [
+      ["chat-1", "running"],
+      ["chat-2", "idle"],
+      ["term_1", "exited"],
+      ["term_2", "running"],
+    ],
+  );
 });
 
 test("plan:UI3-1 an orchestrator spawn has no coordinator, so the plugin opens one in its folder and starts from it (the ref is marked root)", async () => {
@@ -660,7 +816,10 @@ test("plan:HO-1a-14 list follows every page and maps Orca's liveness", async () 
     name: "a",
     data: { run: "run_77", task: "task_a", handle: "structworker_a" },
   });
-  assert.equal(ctx.calls.length, 2);
+  const pages = ctx.calls.filter((/** @type {any} */ c) =>
+    c.argv.includes("worker-list"),
+  );
+  assert.equal(pages.length, 2);
   for (const c of ctx.calls) {
     assert.ok("ORCA_TERMINAL_HANDLE" in c.options.env);
     assert.equal(c.options.env.ORCA_TERMINAL_HANDLE, undefined);

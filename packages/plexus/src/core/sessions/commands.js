@@ -30,6 +30,11 @@ import {
 import { parseDuration } from "../scheduler/index.js";
 import { moveLease } from "./leases/commands.js";
 import { leaseKey, liveHolder, takeLease } from "./leases/leases.js";
+import {
+  checkStartOptions,
+  resolveStartOptions,
+  startValues,
+} from "./start-options.ts";
 import { leaseOf, sessionView } from "./view.js";
 
 /**
@@ -47,7 +52,7 @@ import { leaseOf, sessionView } from "./view.js";
  *   ids: () => string,
  *   randomBytes: (size: number) => Buffer,
  *   plugins: { call(id: string, method: string, params?: Record<string, unknown>): Promise<Record<string, any>> },
- *   plexus: () => { host: string, runtime: string },
+ *   plexus: () => { host: string, runtime: string, start_options?: import("./start-options.ts").SavedOptions },
  *   permissionsFor?: (a: { runtime: string, role: string, profile?: string, project?: string }) => Permissions | Promise<Permissions>,
  *   directWork?: (project?: string) => Promise<{ outlet: string, name: string, commands: string[] }[]>,
  *   prompts?: string,
@@ -710,6 +715,7 @@ function sessionStart(deps) {
         `Host ${host} cannot spawn sessions.`,
       );
     }
+    checkStartOptions(caps.start_options, args.options ?? {});
     const tier =
       args.role === "orchestrator"
         ? null
@@ -872,6 +878,19 @@ function sessionStart(deps) {
       env: { PLEXUS_TOKEN: token },
       keep_open: args.keep_open === true,
     };
+    if (caps.start_options?.length > 0) {
+      const plexus = deps.plexus();
+      spawn.options = startValues(
+        resolveStartOptions(
+          caps.start_options,
+          plexus.start_options,
+          plexus.host,
+          project,
+        ),
+        args.options,
+      );
+    }
+    if (caller.credential === "user") spawn.foreground = true;
     if (caps.runtime_launch !== "argv") spawn.folder_files = perms.folder_files;
     if (parentRef?.id) spawn.parent = parentRef;
     /** @type {Record<string, any>} */

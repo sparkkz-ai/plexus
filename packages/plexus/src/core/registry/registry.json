@@ -2752,6 +2752,71 @@
    "description": "Slug naming the proposal folder; unique in its run (or, for a coordinator, in the job).",
    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
    "maxLength": 64
+  },
+  "StartOptions": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string"
+   },
+   "description": "Values for the host's own start options, by option id (host.status start_options)."
+  },
+  "StartOption": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "help": {
+     "type": "string"
+    },
+    "choices": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "label"
+      ]
+     }
+    },
+    "default": {
+     "type": "string",
+     "description": "The host's own default."
+    },
+    "value": {
+     "type": "string",
+     "description": "The value a session starts with now."
+    },
+    "from": {
+     "enum": [
+      "host",
+      "user",
+      "project"
+     ],
+     "description": "Where value comes from: the host's default, the user's, or the project's."
+    }
+   },
+   "required": [
+    "id",
+    "label",
+    "choices",
+    "default",
+    "value",
+    "from"
+   ]
   }
  },
  "commands": [
@@ -5442,6 +5507,9 @@
       "type": "string",
       "description": "Extra text after the standard start prompt.",
       "maxLength": 20000
+     },
+     "options": {
+      "$ref": "#/$defs/StartOptions"
      }
     },
     "required": [
@@ -5517,6 +5585,10 @@
     {
      "code": "unavailable",
      "when": "The host or runtime plugin is not enabled or timed out"
+    },
+    {
+     "code": "invalid",
+     "when": "options names an option or a value the host does not offer"
     }
    ],
    "idempotent": "no",
@@ -8968,7 +9040,12 @@
    "args": {
     "type": "object",
     "additionalProperties": false,
-    "properties": {},
+    "properties": {
+     "job": {
+      "$ref": "#/$defs/JobId",
+      "description": "Start option values as for this job: its project's come first."
+     }
+    },
     "required": []
    },
    "result": {
@@ -9054,6 +9131,13 @@
        }
       ],
       "description": "The host's name, e.g. Orca."
+     },
+     "start_options": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/StartOption"
+      },
+      "description": "The host's own choices for starting a session, with the value each has now."
      }
     },
     "required": [
@@ -9061,7 +9145,8 @@
      "runtime",
      "capabilities",
      "state",
-     "name"
+     "name",
+     "start_options"
     ]
    },
    "errors": [],
@@ -9083,7 +9168,8 @@
       ]
      },
      "state": "ready",
-     "name": "Orca"
+     "name": "Orca",
+     "start_options": []
     }
    },
    "callers": [
@@ -9149,6 +9235,88 @@
     },
     "output": {
      "host": "host-tmux"
+    }
+   },
+   "callers": [
+    "user"
+   ]
+  },
+  {
+   "name": "host.setOptions",
+   "group": "config",
+   "cli": "host set-options",
+   "positional": [],
+   "summary": "Set how the host starts sessions, for every project or one.",
+   "effect": "user",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "options": {
+      "type": "object",
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "description": "Merged by option id; null goes back to the default."
+     },
+     "project": {
+      "$ref": "#/$defs/JobId",
+      "description": "Only for the jobs of this project."
+     }
+    },
+    "required": [
+     "options"
+    ]
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "start_options": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/StartOption"
+      }
+     }
+    },
+    "required": [
+     "start_options"
+    ]
+   },
+   "errors": [
+    {
+     "code": "invalid",
+     "when": "The host does not offer the option or the value"
+    },
+    {
+     "code": "not_found",
+     "when": "The project does not exist"
+    }
+   ],
+   "idempotent": "yes",
+   "paginated": false,
+   "since": "1.0.0",
+   "notes": "Writes start_options in plexus.yaml. Applies to sessions started afterwards. host.status lists the options of the selected host.",
+   "example": {
+    "input": {
+     "options": {
+      "surface": "terminal"
+     }
+    },
+    "output": {
+     "start_options": []
     }
    },
    "callers": [

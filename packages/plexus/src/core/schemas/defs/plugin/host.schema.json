@@ -13,9 +13,33 @@
         "completion_push": {"type": "boolean"},
         "runtime_launch": {"enum": ["argv", "agent"], "description": "argv: the host runs runtime.argv; agent: the host starts the runtime by its agent name"},
         "runtimes": {"type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true},
-        "focus": {"enum": ["session", "workspace", "host", "none"], "description": "The nearest focus can usually get to a session: its own chat or terminal, its folder or worktree, or the host's window. none (the default): nothing comes forward; a plugin may still implement focus to give a command or hint"}
+        "focus": {"enum": ["session", "workspace", "host", "none"], "description": "The nearest focus can usually get to a session: its own chat or terminal, its folder or worktree, or the host's window. none (the default): nothing comes forward; a plugin may still implement focus to give a command or hint"},
+        "start_options": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/startOption"}, "description": "The host's own choices for starting a session. The dashboard builds its form from them; spawn gets the chosen values in options"}
       }
     },
+    "startOption": {
+      "type": "object",
+      "required": ["id", "label", "choices", "default"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/optionId"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 60},
+        "help": {"type": "string", "maxLength": 200},
+        "choices": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "required": ["id", "label"],
+            "additionalProperties": false,
+            "properties": {"id": {"$ref": "#/$defs/optionId"}, "label": {"type": "string", "minLength": 1, "maxLength": 60}}
+          }
+        },
+        "default": {"$ref": "#/$defs/optionId"}
+      }
+    },
+    "optionId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,39}$"},
     "placement": {
       "type": "object",
       "required": ["kind"],
@@ -70,6 +94,8 @@
         "folder_files": {"type": "array", "items": {"$ref": "#/$defs/folderFile"}, "description": "Present when runtime_launch is agent"},
         "env": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Session environment from the core: PLEXUS_TOKEN, the token bound to this session and role"},
         "keep_open": {"type": "boolean"},
+        "options": {"type": "object", "propertyNames": {"$ref": "#/$defs/optionId"}, "additionalProperties": {"$ref": "#/$defs/optionId"}, "description": "A value for each of the plugin's start_options"},
+        "foreground": {"type": "boolean", "description": "The user just started this session themselves and is likely to want to see it"},
         "parent": {"$ref": "protocol.schema.json#/$defs/sessionRef"},
         "takeover_of": {"$ref": "protocol.schema.json#/$defs/sessionRef"}
       }

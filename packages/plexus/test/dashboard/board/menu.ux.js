@@ -205,7 +205,7 @@ test("ux:UX-board-menu-02 Labels… edits the labels and Chat about this puts th
  * Opens the card menu of job `a` and starts a run of `mode` through its item;
  * the handlers record the calls. Returns the page and the calls.
  * @param {import("node:test").TestContext} t
- * @param {{ failSession?: boolean, failOnce?: boolean, sessions?: any[] }} [options]
+ * @param {{ failSession?: boolean, failOnce?: boolean, sessions?: any[], handlers?: Record<string, any> }} [options]
  */
 async function menuRunPage(t, options = {}) {
   /** @type {{ name: string, args: any }[]} */
@@ -232,6 +232,7 @@ async function menuRunPage(t, options = {}) {
           items: options.sessions ?? [],
           next: null,
         }),
+        ...options.handlers,
         "session.start": async (/** @type {any} */ args) => {
           calls.push({ name: "session.start", args });
           if (options.failSession) throw new Error("host is down");
@@ -432,4 +433,50 @@ test("ux:UX-board-menu-07 a refused placement shows in the dialog and Start retr
     ["run.create", "session.start", "session.start"],
   );
   assert.equal(calls[2].args.placement.path, "/other");
+});
+
+test("iter:HOST-OPTIONS-8 the start dialog offers the host's own options and passes the choice on", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const made = await menuRunPage(t, {
+    handlers: {
+      "host.status": async () => ({
+        host: "host-fake",
+        name: "Fake",
+        state: "ready",
+        capabilities: {
+          spawn: "cli",
+          wake: "none",
+          completion_push: false,
+          focus: "none",
+          whoami_env: [],
+        },
+        start_options: [
+          {
+            id: "planet",
+            label: "Open on",
+            choices: [
+              { id: "mars", label: "Mars" },
+              { id: "venus", label: "Venus" },
+            ],
+            default: "mars",
+            value: "mars",
+            from: "host",
+          },
+        ],
+      }),
+    },
+  });
+  if (!made) return;
+  const { page } = made.ux;
+  await page
+    .getByRole("menu", { name: "Actions for a" })
+    .getByRole("menuitem", { name: "Start yolo session…" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /Start yolo session/ });
+  await dialog.getByText("In Fake").click();
+  await dialog.getByLabel("Open on").selectOption("venus");
+  await dialog.getByRole("button", { name: "Start session" }).click();
+  await waitFor(() => made.calls.length === 2, "run.create, session.start");
+  assert.deepEqual(made.calls[1].args.options, { planet: "venus" });
 });

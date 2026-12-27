@@ -622,3 +622,16 @@ html[data-px-offline] .px-screen {
 .px-toast-action {
   margin-left: 8px;
 }
+
+.px-start-options {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.px-start-options label,
+.px-start-options-for {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 24rem;
+}

@@ -3,6 +3,7 @@
 /** Settings tabs (`#/settings/<tab>`). */
 export const SETTINGS_TABS = Object.freeze([
   "policy",
+  "host",
   "plugins",
   "credentials",
   "storage",

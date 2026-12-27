@@ -24,7 +24,38 @@ const IDENTITY_PREFIXES = Object.freeze([
 // plugin/README.md 3: the plugin process's own variables, not the session's.
 const PLUGIN_PREFIX = "PLEXUS_PLUGIN_";
 const PLUGIN_PROTOCOL = "PLEXUS_PROTOCOL";
-const NO_COORDINATOR = "Orca needs a coordinator session";
+// How a session the user starts opens. Sessions an orchestrator starts are
+// Orca workers, which take none of these.
+const START_OPTIONS = Object.freeze([
+  {
+    id: "surface",
+    label: "Open as",
+    choices: [
+      { id: "orca", label: "Orca's own setting" },
+      { id: "chat", label: "Chat" },
+      { id: "terminal", label: "Terminal" },
+    ],
+    default: "orca",
+  },
+  {
+    id: "window",
+    label: "Where",
+    choices: [
+      { id: "tab", label: "A tab in its workspace" },
+      { id: "own", label: "Its own window" },
+    ],
+    default: "tab",
+  },
+  {
+    id: "front",
+    label: "Bring to the front",
+    choices: [
+      { id: "started", label: "When I start it" },
+      { id: "never", label: "Never" },
+    ],
+    default: "started",
+  },
+]);
 const SUBJECT = "Plexus";
 // worker-show `state` values of a worker that has settled (host.md 6).
 const SETTLED = Object.freeze(["succeeded", "failed", "stopped"]);
@@ -212,6 +243,18 @@ function rowRef(row) {
  */
 const isUserSession = (ref) =>
   ref.data?.kind === "chat" || ref.data?.kind === "terminal";
+
+/**
+ * The ref of a session that is no Orca worker.
+ * @param {"chat" | "terminal"} kind @param {string} id
+ * @returns {SessionRef}
+ */
+const userRef = (kind, id) => ({
+  host: HOST,
+  id,
+  name: id.slice(0, MAX_NAME),
+  data: { kind, handle: kind === "chat" ? `orca_session_id:${id}` : id },
+});
 
 /**
  * A ref this plugin's `spawn` returned: it names the coordinator it was
@@ -485,6 +528,136 @@ export function createPlugin({ env, platform }) {
   }
 
   /**
+   * Runs `start`. A plain folder Orca does not know yet (the folder Plexus
+   * gives a session with no worktree) is added first, then it runs once more.
+   * @param {Ctx} ctx @param {string} folder @param {string} kind
+   * @param {() => ReturnType<typeof orca>} start
+   */
+  async function startIn(ctx, folder, kind, start) {
+    const started = await start();
+    if (
+      "result" in started ||
+      started.orca !== "selector_not_found" ||
+      kind !== "folder" ||
+      !(await isDirectory(folder)) ||
+      (await exists(paths.join(folder, ".git")))
+    )
+      return started;
+    const added = await addFolder(ctx, folder);
+    return "result" in added ? start() : started;
+  }
+
+  /**
+   * Starts a session that has no coordinator with `agent launch`, as a chat
+   * or a terminal. Its ref is the one `whoami` gives inside it, marked
+   * `launched`.
+   * @param {Ctx} ctx @param {any} params @param {string} agent
+   * @param {string} folder @param {string} leftBehind
+   * @returns {Promise<any>}
+   */
+  async function launch(ctx, params, agent, folder, leftBehind) {
+    const { placement, options = {} } = params;
+    const front = params.foreground === true && options.front !== "never";
+    const ownWindow = options.window === "own";
+    const started = await startIn(ctx, folder, placement.kind, () =>
+      orca(
+        ctx,
+        [
+          "agent",
+          "launch",
+          "--agent",
+          agent,
+          "--worktree",
+          `path:${folder}`,
+          "--model",
+          params.runtime.model,
+          "--prompt",
+          params.prompt,
+          ...(["chat", "terminal"].includes(options.surface)
+            ? ["--surface", options.surface]
+            : []),
+          ...(front && !ownWindow ? ["--focus"] : []),
+          "--json",
+        ],
+        { env: sessionEnv(params.env, env, os) },
+      ),
+    );
+    if (!("result" in started))
+      return failure(started.code, `${started.reason}${leftBehind}`);
+    const { outcome } = started.result ?? {};
+    const chat = outcome?.sessionId;
+    const id = isText(chat) ? chat : outcome?.handle;
+    if (!isText(id))
+      return failure(
+        "unavailable",
+        `${bin} agent launch gave no session id${leftBehind}`,
+      );
+    // What follows is for show: the session runs whether it works or not.
+    if (isText(chat))
+      await orca(ctx, [
+        "chat",
+        "rename",
+        "--session",
+        chat,
+        "--name",
+        params.name,
+        "--json",
+      ]);
+    else
+      await orca(ctx, [
+        "terminal",
+        "rename",
+        "--terminal",
+        id,
+        "--title",
+        params.name,
+        "--json",
+      ]);
+    if (ownWindow && isText(outcome.paneKey))
+      await orca(ctx, [
+        "tab",
+        "move",
+        "--tab",
+        outcome.paneKey.split(":")[0],
+        "--new-window",
+        ...(front ? ["--focus"] : []),
+        "--json",
+      ]);
+    else if (front) await orca(ctx, ["window", "focus", "main", "--json"]);
+    /** @type {SessionRef} */
+    const ref = { host: HOST, id, name: params.name };
+    if (placement.kind === "new_worktree") ref.worktree = folder;
+    ref.data = {
+      launched: "1",
+      ...(isText(chat)
+        ? { kind: "chat", handle: `orca_session_id:${chat}` }
+        : { kind: "terminal", handle: id }),
+    };
+    return { ok: true, ref };
+  }
+
+  /**
+   * Removes the worktree of an ended session.
+   * @param {Ctx} ctx @param {SessionRef} ref
+   * @returns {Promise<{ ok: true } | Failure>}
+   */
+  async function removeWorktree(ctx, ref) {
+    const removed = await orca(ctx, [
+      "worktree",
+      "rm",
+      "--worktree",
+      `path:${ref.worktree}`,
+      "--json",
+    ]);
+    if (!("result" in removed))
+      return failure(
+        removed.code,
+        `session ${ref.id} ended, but its worktree ${ref.worktree} was not removed: ${removed.reason}`,
+      );
+    return { ok: true };
+  }
+
+  /**
    * Closes a terminal the plugin opened; failures are not worth reporting.
    * @param {Ctx} ctx @param {string} terminal
    */
@@ -651,6 +824,41 @@ export function createPlugin({ env, platform }) {
       cursor = isText(next) && next !== cursor ? next : null;
     } while (cursor);
     return { rows };
+  }
+
+  /**
+   * The chats and terminals that are not Orca workers, under the refs
+   * `whoami` gives them. An Orca that cannot list them gives none.
+   * @param {Ctx} ctx
+   * @returns {Promise<{ref: SessionRef, liveness: Liveness}[]>}
+   */
+  async function agentRows(ctx) {
+    /** @param {string[]} args @param {string} key */
+    const rows = async (args, key) => {
+      const page = await orca(ctx, [...args, "--json"]);
+      const found = "result" in page ? page.result?.[key] : null;
+      return Array.isArray(found) ? found.filter(isObject) : [];
+    };
+    const chats = (await rows(["agent", "list"], "agents")).filter(
+      (a) => a.kind === "chat" && isText(a.orcaSessionId),
+    );
+    const terminals = (await rows(["terminal", "list"], "terminals")).filter(
+      (t) => isText(t.handle),
+    );
+    return [
+      ...chats.map((a) => ({
+        ref: userRef("chat", a.orcaSessionId),
+        liveness: /** @type {Liveness} */ (
+          a.state === "working" ? "running" : "idle"
+        ),
+      })),
+      ...terminals.map((t) => ({
+        ref: userRef("terminal", t.handle),
+        liveness: /** @type {Liveness} */ (
+          t.verdict === "exited" ? "exited" : "running"
+        ),
+      })),
+    ];
   }
 
   /**
@@ -821,6 +1029,7 @@ export function createPlugin({ env, platform }) {
         wake: "live",
         completion_push: true,
         focus: "workspace",
+        start_options: START_OPTIONS,
         runtime_launch: "agent",
         runtimes: [...RUNTIMES],
       },
@@ -849,9 +1058,9 @@ export function createPlugin({ env, platform }) {
       const bad = checkSpawn(params);
       if (bad) return bad;
       const { placement, runtime, parent } = params;
-      // The orchestrator is the one session that has no coordinator.
-      if (!parent && params.role !== "orchestrator")
-        return failure("refused", NO_COORDINATOR);
+      // Orca's worker-start needs a coordinator. A session the user starts has
+      // none, so it opens as an agent of its own.
+      const alone = !parent && params.role !== "orchestrator";
       if (parent && !isText(parent.data?.handle))
         return invalid(
           "parent must carry its Orca handle in data.handle",
@@ -916,6 +1125,8 @@ export function createPlugin({ env, platform }) {
         if (!("result" in added)) return failure(added.code, added.reason);
       }
 
+      if (alone) return launch(ctx, params, agent, folder, leftBehind);
+
       // Orca needs a sender for `worker-start`, and the plugin runs without the
       // ORCA_ variables that name one. The orchestrator has no coordinator, so
       // open a terminal in its folder to start from.
@@ -941,42 +1152,31 @@ export function createPlugin({ env, platform }) {
       }
       const from = parent ? parent.data.handle : coordinator;
 
-      const startArgs = /** @type {[Ctx, string[], ExecOptions]} */ ([
-        ctx,
-        [
-          "orchestration",
-          "worker-start",
-          "--spec-file",
-          "-",
-          "--worktree",
-          `path:${folder}`,
-          "--agent",
-          agent,
-          "--model",
-          runtime.model,
-          "--task-title",
-          isText(params.title) ? params.title : params.name,
-          "--display-name",
-          params.name,
-          ...(params.keep_open ? ["--keep-open"] : []),
-          ...(isText(from) ? ["--from", from] : []),
-          "--json",
-        ],
-        { stdin: params.prompt, env: sessionEnv(params.env, env, os) },
-      ]);
-      let started = await orca(...startArgs);
-      // A plain folder Orca does not know yet (the folder Plexus gives a
-      // session with no worktree): add it, then start once more.
-      if (
-        !("result" in started) &&
-        started.orca === "selector_not_found" &&
-        placement.kind === "folder" &&
-        (await isDirectory(folder)) &&
-        !(await exists(paths.join(folder, ".git")))
-      ) {
-        const added = await addFolder(ctx, folder);
-        if ("result" in added) started = await orca(...startArgs);
-      }
+      const started = await startIn(ctx, folder, placement.kind, () =>
+        orca(
+          ctx,
+          [
+            "orchestration",
+            "worker-start",
+            "--spec-file",
+            "-",
+            "--worktree",
+            `path:${folder}`,
+            "--agent",
+            agent,
+            "--model",
+            runtime.model,
+            "--task-title",
+            isText(params.title) ? params.title : params.name,
+            "--display-name",
+            params.name,
+            ...(params.keep_open ? ["--keep-open"] : []),
+            ...(isText(from) ? ["--from", from] : []),
+            "--json",
+          ],
+          { stdin: params.prompt, env: sessionEnv(params.env, env, os) },
+        ),
+      );
       if (!("result" in started)) {
         if (coordinator) await closeTerminal(ctx, coordinator);
         return failure(started.code, `${started.reason}${leftBehind}`);
@@ -1145,6 +1345,30 @@ export function createPlugin({ env, platform }) {
         return invalid("worktree must be keep or remove", "/worktree");
       /** @type {SessionRef} */
       const ref = params.ref;
+      if (ref.data?.launched === "1") {
+        // Orca closes a terminal, but has no command that closes a chat.
+        if (ref.data.kind !== "terminal")
+          return failure(
+            "unsupported",
+            `Orca cannot close a chat from here; close the tab "${ref.name}"`,
+          );
+        const closed = await orca(ctx, [
+          "terminal",
+          "close",
+          "--terminal",
+          ref.id,
+          "--tab",
+          "--json",
+        ]);
+        if (!("result" in closed))
+          return failure(
+            closed.orca === "terminal_handle_stale" ? "not_found" : closed.code,
+            closed.reason,
+          );
+        return params.worktree === "remove" && isText(ref.worktree)
+          ? removeWorktree(ctx, ref)
+          : { ok: true };
+      }
       if (isUserSession(ref))
         return failure(
           "refused",
@@ -1183,18 +1407,8 @@ export function createPlugin({ env, platform }) {
         isSpawned(ref) &&
         isText(ref.worktree)
       ) {
-        const removed = await orca(ctx, [
-          "worktree",
-          "rm",
-          "--worktree",
-          `path:${ref.worktree}`,
-          "--json",
-        ]);
-        if (!("result" in removed))
-          return failure(
-            removed.code,
-            `worker ${ref.id} ended, but its worktree ${ref.worktree} was not removed: ${removed.reason}`,
-          );
+        const removed = await removeWorktree(ctx, ref);
+        if (!removed.ok) return removed;
       }
       if (isSpawned(ref) && isText(ref.data?.coordinator))
         await closeTerminal(ctx, ref.data.coordinator);
@@ -1219,6 +1433,11 @@ export function createPlugin({ env, platform }) {
           seen.add(ref.id);
           sessions.push({ ref, liveness: rowLiveness(row) });
         }
+      }
+      for (const s of await agentRows(ctx)) {
+        if (seen.has(s.ref.id)) continue;
+        seen.add(s.ref.id);
+        sessions.push(s);
       }
       return { ok: true, sessions };
     },
@@ -1250,20 +1469,8 @@ export function createPlugin({ env, platform }) {
             : undefined;
         if (match) ref = rowRef(match);
       }
-      if (!ref && isText(chat))
-        ref = {
-          host: HOST,
-          id: chat,
-          name: chat.slice(0, MAX_NAME),
-          data: { kind: "chat", handle: `orca_session_id:${chat}` },
-        };
-      else if (!ref && isText(terminal))
-        ref = {
-          host: HOST,
-          id: terminal,
-          name: terminal.slice(0, MAX_NAME),
-          data: { kind: "terminal", handle: terminal },
-        };
+      if (!ref && isText(chat)) ref = userRef("chat", chat);
+      else if (!ref && isText(terminal)) ref = userRef("terminal", terminal);
       if (!ref)
         return failure("not_found", "the caller is not in an Orca session");
       if (isRef(params.takeover_of) && ref.data) {

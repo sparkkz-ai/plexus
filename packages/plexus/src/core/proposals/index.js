@@ -932,6 +932,7 @@ export function createProposalCommands(deps) {
           proposals: p.proposals,
           retention: p.retention,
           agent_mcp: p.agent_mcp,
+          start_options: p.start_options,
         });
       } catch {
         // The file passed its schema at propose time; a later failure is
