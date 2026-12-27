@@ -3,7 +3,7 @@
 // `require` ownership conditions.
 
 import { execFile } from "node:child_process";
-import { worktreePath } from "../sessions/commands.js";
+import { worktreePath } from "../hosts/worktree-path.js";
 
 /** @type {Map<string, RegExp>} */
 const compiled = new Map();

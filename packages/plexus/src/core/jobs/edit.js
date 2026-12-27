@@ -5,25 +5,6 @@
 import path from "node:path";
 import { SUMMARY_LINES, withSummaryLine } from "../cards/index.js";
 import { appendEvent } from "../events/index.js";
-import { CommandError } from "../registry/errors.js";
-import {
-  compactEntries,
-  DECISIONS_KEEP,
-  DECISIONS_MAX_BYTES,
-  historyWithEntries,
-  sectionEntries,
-} from "../render/compaction.js";
-import { dayTime, isoWithOffset } from "../render/time.js";
-import { compileCustomSchema } from "../schemas/index.js";
-import { checkLogText, parseDocument } from "../store/documents/index.js";
-import {
-  checkedStoredPath,
-  cleanLabel,
-  FILES_SECTION,
-  MAX_FILES,
-  parseFiles,
-  renderFiles,
-} from "./files.js";
 import {
   CARD_KIND,
   coreJobTypes,
@@ -33,13 +14,32 @@ import {
   refKey,
   summarise,
   timezoneOf,
-} from "./read.js";
+} from "../records/jobs.js";
+import { CommandError } from "../registry/errors.js";
+import {
+  compactEntries,
+  DECISIONS_KEEP,
+  DECISIONS_MAX_BYTES,
+  historyWithEntries,
+  sectionEntries,
+} from "../render/compaction.js";
+import { compileCustomSchema } from "../schemas/index.js";
+import { checkLogText, parseDocument } from "../store/documents/index.js";
+import { dayTime, isoWithOffset } from "../time/index.js";
+import {
+  checkedStoredPath,
+  cleanLabel,
+  FILES_SECTION,
+  MAX_FILES,
+  parseFiles,
+  renderFiles,
+} from "./files.js";
 
 /**
- * @typedef {import("./read.js").JobsDeps} JobsDeps
- * @typedef {import("./read.js").LoadedJob} LoadedJob
- * @typedef {import("../registry/handlers.js").Handler} Handler
- * @typedef {import("../store/write.js").DocumentWriter} DocumentWriter
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
+ * @typedef {import("../records/jobs.js").LoadedJob} LoadedJob
+ * @typedef {import("../server/handlers.js").Handler} Handler
+ * @typedef {import("../write/index.js").DocumentWriter} DocumentWriter
  * @typedef {import("../events/index.js").EventRecord} EventRecord
  */
 
@@ -526,7 +526,7 @@ function jobSetSection(deps) {
  * A command that appends one event to a live job, optionally after a
  * document step, and answers with that event.
  * @param {JobsDeps} deps
- * @param {import("../registry/handlers.js").HandlerContext} ctx
+ * @param {import("../server/handlers.js").HandlerContext} ctx
  * @param {string} id
  * @param {string} type
  * @param {string} text

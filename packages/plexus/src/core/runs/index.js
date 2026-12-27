@@ -3,7 +3,7 @@
 
 import { createRunCommands } from "./commands.js";
 
-export { RUN_RECORD_KIND } from "./records.js";
+export { RUN_RECORD_KIND } from "../records/runs.js";
 export { abandonedRuns } from "./recovery.js";
 
 /** The commands `createRunHandlers` answers. */
@@ -18,8 +18,8 @@ export const RUN_COMMANDS = Object.freeze([
 /**
  * Handlers for the run commands. They use the job commands' store, clock and
  * settings.
- * @param {import("../jobs/read.js").JobsDeps} deps
- * @returns {Record<string, import("../registry/handlers.js").Handler>}
+ * @param {import("../records/jobs.js").JobsDeps} deps
+ * @returns {Record<string, import("../server/handlers.js").Handler>}
  */
 export function createRunHandlers(deps) {
   return createRunCommands(deps);

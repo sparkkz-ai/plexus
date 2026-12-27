@@ -8,10 +8,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { SETTINGS_DEFAULTS } from "../../../src/core/config/index.js";
 import {
-  createHandlers,
   createInvoke,
   createTestCredentialSource,
 } from "../../../src/core/registry/index.js";
+import { createHandlers } from "../../../src/core/server/handlers.js";
 import { createMaintenance } from "../../../src/core/storage/index.js";
 import { createIdGenerator } from "../../helpers/index.js";
 import { fakePackages, fakeSupervisor, LOADED } from "../registry/harness.js";

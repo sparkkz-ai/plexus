@@ -5,14 +5,14 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { loadJobs, refKey, settingsOf } from "../jobs/read.js";
 import { discardStaleDrafts } from "../outbox/approval.js";
+import { loadJobs, refKey, settingsOf } from "../records/jobs.js";
 
 /**
- * @typedef {import("../jobs/read.js").JobsDeps} JobsDeps
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
  * @typedef {JobsDeps & { cacheDir?: string }} RetentionDeps `cacheDir` is
  *   `<OS cache dir>/plexus`; without it no scratch is pruned.
- * @typedef {{ run: (cmd: import("../store/write.js").WriteCommand) => Promise<unknown> }} WritePath
+ * @typedef {{ run: (cmd: import("../write/index.js").WriteCommand) => Promise<unknown> }} WritePath
  *
  * @typedef {object} RetentionLimits Days, from `plexus.yaml` `retention`.
  * @property {number} attachments_days

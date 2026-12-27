@@ -1,18 +1,18 @@
 // Start-up recovery step R7 for runs (behaviour `server.md`): every
 // `running` run whose worker session is ended or absent becomes `abandoned`.
 
-import { listPlaces } from "../jobs/read.js";
-import { abandoned, statusEvent } from "./commands.js";
+import { listPlaces } from "../records/jobs.js";
 import {
   jobRuns,
   now,
   RUN_RECORD_KIND,
   recordText,
   runPlace,
-} from "./records.js";
+} from "../records/runs.js";
+import { abandoned, statusEvent } from "./commands.js";
 
 /**
- * @typedef {import("./records.js").RunRecord} RunRecord
+ * @typedef {import("../records/runs.js").RunRecord} RunRecord
  */
 
 /**

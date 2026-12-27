@@ -1,7 +1,7 @@
 // The API `Action` view of an `actions` row (registry `$defs/Action`).
 
 import { canonicalizeActionContent } from "../jcs/index.js";
-import { isoWithOffset } from "../render/time.js";
+import { isoWithOffset } from "../time/index.js";
 
 /**
  * @typedef {import("../render/snapshot.js").ActionRow & { updated_at: number, rev: number }} ActionRow

@@ -7,15 +7,15 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
-import { selectLayers } from "../assembler/select.js";
 import { applyPlexusDefaults } from "../config/index.js";
 import { coreJobTypes, findJob, loadJob } from "../jobs/index.js";
 import { loadLayer, loadUserLayer, resolveLayers } from "../layers/index.js";
 import { MANIFEST_FILE } from "../packages/index.js";
+import { selectLayers } from "./select.js";
 
 /**
- * @typedef {import("../registry/handlers.js").Handler} Handler
- * @typedef {import("../jobs/read.js").JobType} JobType
+ * @typedef {import("../server/handlers.js").Handler} Handler
+ * @typedef {import("../records/jobs.js").JobType} JobType
  * @typedef {{ id: string, dir: string, manifest: Record<string, any> }} InstalledPackage
  */
 
@@ -200,7 +200,7 @@ export async function loadLayers({
     firstParty,
     installed,
     user: user[0],
-    plexus: /** @type {import("../assembler/select.js").PlexusSelection} */ ({
+    plexus: /** @type {import("./select.js").PlexusSelection} */ ({
       host: plexus.host,
       runtime: plexus.runtime,
       plugins: ids,
@@ -342,7 +342,7 @@ function jobWrite(specOf) {
  * `InboxJobs` over the job command handlers (RG-5a `job.create`, and
  * `job.setFields` `add_refs` to track).
  * @param {Record<string, Handler>} handlers
- * @param {import("../jobs/read.js").JobsDeps} jobsDeps
+ * @param {import("../records/jobs.js").JobsDeps} jobsDeps
  * @returns {import("../intake/items/index.js").InboxJobs}
  */
 export function inboxJobs(handlers, jobsDeps) {

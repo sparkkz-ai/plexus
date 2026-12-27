@@ -137,7 +137,7 @@ Done when: agents stop asking you to edit config by hand, and a routine approval
 - Bundled plugins stay separate processes until this phase, then move in process behind the same interface if that proves simpler.
 - Packages: install from a folder or git address, check the manifest, load. Drop semver ranges and the published contract kit.
 
-**Migration.** Ships with a short checklist an agent can follow: back up, archive the old data folder as it is, then create a job for each piece of work in progress and copy its card, notes and open pull requests. Settings, skills and fragments are copied over.
+**Migration.** Only the work Mac needs one; the Windows PC holds no real data and starts fresh. It ships as a short checklist an agent can follow: back up, archive the old data folder as it is, then create a job for each piece of work in progress and copy its card, notes and open pull requests. Settings, skills and fragments are copied over.
 
 Done when: the old data folder is archived, work in progress is on the new version, and no module imports in a circle.
 

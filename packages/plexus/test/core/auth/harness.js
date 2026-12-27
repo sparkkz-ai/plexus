@@ -4,10 +4,8 @@
 
 import { createAuth } from "../../../src/core/auth/index.js";
 import { sha256Hex } from "../../../src/core/auth/tokens.js";
-import {
-  createHandlers,
-  createInvoke,
-} from "../../../src/core/registry/index.js";
+import { createInvoke } from "../../../src/core/registry/index.js";
+import { createHandlers } from "../../../src/core/server/handlers.js";
 import { createIdGenerator } from "../../helpers/index.js";
 import { fakePackages, fakeSupervisor, LOADED } from "../registry/harness.js";
 import { openWriteHarness } from "../store/write/harness.js";

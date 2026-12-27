@@ -3,12 +3,12 @@
 // data README section 5.1).
 
 import path from "node:path";
-import { dayTime } from "../render/time.js";
-import { loadJobs, logOf, settingsOf, timezoneOf } from "./read.js";
+import { loadJobs, logOf, settingsOf, timezoneOf } from "../records/jobs.js";
+import { dayTime } from "../time/index.js";
 
 /**
- * @typedef {import("./read.js").JobsDeps} JobsDeps
- * @typedef {import("./read.js").LoadedJob} LoadedJob
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
+ * @typedef {import("../records/jobs.js").LoadedJob} LoadedJob
  */
 
 const ENTRY = "core:archive";
@@ -43,7 +43,7 @@ function busy(deps, id) {
  * Runs `core:archive` once: one command and one commit per archived job.
  * A job whose move fails is logged and left in place.
  * @param {JobsDeps} deps
- * @param {{ run: (cmd: import("../store/write.js").WriteCommand) => Promise<unknown> }} writePath
+ * @param {{ run: (cmd: import("../write/index.js").WriteCommand) => Promise<unknown> }} writePath
  * @returns {Promise<string[]>} Ids of the jobs archived.
  */
 export async function runArchive(deps, writePath) {

@@ -7,7 +7,7 @@ import { RECOVER_SUBJECT } from "../../../../src/core/git/index.js";
 import {
   FLUSH_DELAY_MS,
   GITIGNORE_LINES,
-} from "../../../../src/core/store/write.js";
+} from "../../../../src/core/write/index.js";
 import { commitFile } from "../../../helpers/index.js";
 import { skipOn } from "../../../helpers/platform.js";
 import {

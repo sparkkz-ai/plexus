@@ -4,11 +4,11 @@
 
 import path from "node:path";
 import {
-  createHandlers,
   createInvoke,
   createTestCredentialSource,
   loadRegistry,
 } from "../../../src/core/registry/index.js";
+import { createHandlers } from "../../../src/core/server/handlers.js";
 import { openStateDb } from "../../../src/core/store/state/index.js";
 import {
   createClock,

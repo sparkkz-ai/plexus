@@ -4,8 +4,8 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { isoWithOffset } from "../render/time.js";
 import { validate } from "../schemas/index.js";
+import { isoWithOffset } from "../time/index.js";
 
 export const RUN_RECORD_KIND = "Run record";
 

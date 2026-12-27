@@ -3,19 +3,19 @@
 
 import { buildColumns, buildJobCard, buildRows } from "../cards/index.js";
 import { deriveNeedsYou } from "../needs-you/index.js";
-import { isoWithOffset } from "../render/time.js";
 import {
   jobStats,
   loadJobs,
   settingsOf,
   timezoneOf,
   updatedOf,
-} from "./read.js";
+} from "../records/jobs.js";
+import { isoWithOffset } from "../time/index.js";
 
 /**
- * @typedef {import("./read.js").JobsDeps} JobsDeps
+ * @typedef {import("../records/jobs.js").JobsDeps} JobsDeps
  * @typedef {import("../cards/index.js").ActionView} ActionView
- * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../server/handlers.js").Handler} Handler
  *
  * @typedef {object} NeedsYou
  * @property {string} kind

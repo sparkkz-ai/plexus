@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { takeLease } from "../../../src/core/sessions/leases/index.js";
+import { takeLease } from "../../../src/core/records/leases.js";
 import { createIdGenerator } from "../../helpers/index.js";
 import { OPTS, openOutboxHarness } from "./harness.js";
 

@@ -2,11 +2,11 @@
 // `board.show`; nothing is stored. Also the alert-once rule (D13) the tray
 // applies to the items.
 
-import { settingsOf, timezoneOf } from "../jobs/read.js";
-import { overdueBoxes, overdueMs, renoticeNote } from "../mail/overdue.js";
-import { openQuestions, permissionOf } from "../mail/questions.js";
-import { isoWithOffset } from "../render/time.js";
-import { FAILURE_NOTICE_AFTER, latestRun } from "../scheduler/streak.js";
+import { settingsOf, timezoneOf } from "../records/jobs.js";
+import { overdueBoxes, overdueMs, renoticeNote } from "../records/overdue.js";
+import { openQuestions, permissionOf } from "../records/questions.js";
+import { FAILURE_NOTICE_AFTER, latestRun } from "../records/streak.js";
+import { isoWithOffset } from "../time/index.js";
 
 /**
  * @typedef {object} NeedsYou
@@ -36,7 +36,7 @@ function oneLine(v) {
 /**
  * Plugins that are enabled in the configuration (the selected host or
  * runtime, or an id in `plugins:`) and `failed` or `disabled`.
- * @param {import("../jobs/read.js").JobsDeps} deps
+ * @param {import("../records/jobs.js").JobsDeps} deps
  * @returns {NeedsYou[]}
  */
 function pluginItems(deps) {
@@ -64,7 +64,7 @@ function pluginItems(deps) {
 /**
  * Scheduler entries whose latest runs failed `FAILURE_NOTICE_AFTER` times or
  * more in a row. The item clears with the next `ok` run.
- * @param {import("../jobs/read.js").JobsDeps} deps
+ * @param {import("../records/jobs.js").JobsDeps} deps
  * @returns {NeedsYou[]}
  */
 function scheduleItems(deps) {
@@ -91,7 +91,7 @@ function scheduleItems(deps) {
 
 /**
  * The items, ordered by kind as `needs-you.md` lists them, then oldest first.
- * @param {import("../jobs/read.js").JobsDeps} deps
+ * @param {import("../records/jobs.js").JobsDeps} deps
  * @param {OpenAction[]} actions Open actions, oldest first.
  * @param {{ last: string | null, warn: boolean }} backup
  * @param {{ total: number, warn: boolean }} storage

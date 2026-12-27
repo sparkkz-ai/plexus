@@ -4,8 +4,8 @@
 // and never changes the message.
 
 /**
- * @typedef {import("../registry/handlers.js").Handler} Handler
- * @typedef {import("../store/write.js").WriteCommand} WriteCommand
+ * @typedef {import("../server/handlers.js").Handler} Handler
+ * @typedef {import("../write/index.js").WriteCommand} WriteCommand
  * @typedef {import("node:sqlite").DatabaseSync} Db
  *
  * @typedef {object} DeliveryDeps
@@ -19,7 +19,7 @@
  * @typedef {(spec: Omit<WriteCommand, "command" | "actor">) => Promise<unknown>} Write
  */
 
-import { parseDuration } from "../scheduler/index.js";
+import { parseDuration } from "../time/index.js";
 
 /** The scheduler entry. */
 export const DELIVERY = "core:delivery";
@@ -336,7 +336,7 @@ export function createDelivery(deps) {
 
   /**
    * A command context's write, as the server.
-   * @param {import("../registry/handlers.js").HandlerContext} ctx
+   * @param {import("../server/handlers.js").HandlerContext} ctx
    * @returns {Write}
    */
   const serverWrite = (ctx) => (spec) =>

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createGitLayer } from "../../../../src/core/git/index.js";
 import { createDocumentStore } from "../../../../src/core/store/documents/index.js";
 import { openStateDb } from "../../../../src/core/store/state/index.js";
-import { createWritePath } from "../../../../src/core/store/write.js";
+import { createWritePath } from "../../../../src/core/write/index.js";
 import {
   commitFile,
   createClock,

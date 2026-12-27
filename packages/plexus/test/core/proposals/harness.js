@@ -4,9 +4,9 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { loadLayers } from "../../../src/core/assembler/assembly.js";
 import { mintToken, PREFIX, sha256Hex } from "../../../src/core/auth/tokens.js";
 import { createProposalCommands } from "../../../src/core/proposals/index.js";
-import { loadLayers } from "../../../src/core/server/assembly.js";
 import { openSessionsHarness } from "../sessions/harness.js";
 
 export { OPTS } from "../sessions/harness.js";

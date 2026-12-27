@@ -1,12 +1,7 @@
 // Plugin config subtrees across the settings layers (layers.md 4; data config.md 1).
 
-import {
-  LAYER_CORE,
-  LAYER_ENV,
-  LAYER_LOCAL,
-  LAYER_SETTINGS,
-} from "../config/index.js";
 import { compileCustomSchema, escapeJsonPointer } from "../schemas/index.js";
+import { LAYER_CORE, LAYER_ENV, LAYER_LOCAL, LAYER_SETTINGS } from "./index.js";
 
 /**
  * @typedef {Record<string, any>} JsonSchema

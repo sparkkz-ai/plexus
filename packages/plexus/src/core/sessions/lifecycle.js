@@ -10,20 +10,24 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { hostName } from "../hosts/host-name.ts";
+import { worktreePath } from "../hosts/worktree-path.js";
 import { resolveShortId } from "../ids/index.js";
-import { findJob, loadJob, refKey } from "../jobs/read.js";
-import { withdrawSessionPermissions } from "../mail/questions.js";
 import { discardSessionDrafts } from "../outbox/approval.js";
-import { CommandError } from "../registry/errors.js";
-import { paginate } from "../registry/paging.js";
-import { abandoned, statusEvent } from "../runs/commands.js";
+import { findJob, loadJob, refKey } from "../records/jobs.js";
+import { holderOf } from "../records/leases.js";
+import { withdrawSessionPermissions } from "../records/questions.js";
 import {
   now,
   RUN_RECORD_KIND,
   readRecord,
   recordText,
-} from "../runs/records.js";
-import { parseDuration } from "../scheduler/index.js";
+} from "../records/runs.js";
+import { leaseOf, toSession, viewState } from "../records/sessions.js";
+import { CommandError } from "../registry/errors.js";
+import { paginate } from "../registry/paging.js";
+import { abandoned, statusEvent } from "../runs/commands.js";
+import { parseDuration } from "../time/index.js";
 import {
   db,
   endRows,
@@ -33,17 +37,13 @@ import {
   stateEvent,
   tz,
   view,
-  worktreePath,
 } from "./commands.js";
-import { hostName } from "./host-name.ts";
-import { holderOf } from "./leases/leases.js";
-import { leaseOf, toSession, viewState } from "./view.js";
 
 /**
  * @typedef {import("./commands.js").SessionsDeps & { log?: (message: string, error: unknown) => void }} Deps
- * @typedef {import("../registry/handlers.js").Handler} Handler
+ * @typedef {import("../server/handlers.js").Handler} Handler
  * @typedef {import("../store/state/index.js").WriteTransaction} WriteTransaction
- * @typedef {import("../store/write.js").WriteCommand} WriteCommand
+ * @typedef {import("../write/index.js").WriteCommand} WriteCommand
  * @typedef {{ run: (cmd: WriteCommand) => Promise<unknown> }} WritePath
  */
 
@@ -113,7 +113,7 @@ async function endSpec(deps, row, reason, actor, removed = null) {
     row.role === "worker" && row.job && row.run
       ? (await runOf(deps, row.job, row.run)).place
       : null;
-  /** @type {import("../runs/records.js").RunRecord | null} */
+  /** @type {import("../records/runs.js").RunRecord | null} */
   let moved = null;
   return {
     actor,

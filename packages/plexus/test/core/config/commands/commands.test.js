@@ -8,12 +8,14 @@ import YAML from "yaml";
 import { SETTINGS_DEFAULTS } from "../../../../src/core/config/index.js";
 import { EVENT_TYPES } from "../../../../src/core/events/index.js";
 import {
-  createHandlers,
   createInvoke,
   createTestCredentialSource,
-  IMPLEMENTED,
   NOT_IMPLEMENTED,
 } from "../../../../src/core/registry/index.js";
+import {
+  createHandlers,
+  IMPLEMENTED,
+} from "../../../../src/core/server/handlers.js";
 import { createIdGenerator } from "../../../helpers/index.js";
 import {
   fakePackages,

@@ -6,11 +6,9 @@ import path from "node:path";
 import { createAuth, readAgentToken } from "../../../src/core/auth/index.js";
 import { mintToken, PREFIX } from "../../../src/core/auth/tokens.js";
 import { SETTINGS_DEFAULTS } from "../../../src/core/config/index.js";
-import {
-  createHandlers,
-  createInvoke,
-} from "../../../src/core/registry/index.js";
+import { createInvoke } from "../../../src/core/registry/index.js";
 import { USER_TOKEN } from "../../../src/core/secrets/index.js";
+import { createHandlers } from "../../../src/core/server/handlers.js";
 import { createIdGenerator } from "../../helpers/index.js";
 import { countingBytes, memorySecrets } from "../auth/harness.js";
 import { fakePackages, fakeSupervisor, LOADED } from "../registry/harness.js";

@@ -7,10 +7,15 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
+import {
+  activePackages,
+  firstPartyPackages,
+  loadLayers,
+} from "../assembler/assembly.js";
 import { directActions } from "../config/index.js";
 import { sha256Hex } from "../jcs/index.js";
 import { changedOverrides, resolveLayers } from "../layers/index.js";
-import { overdueBoxes, overdueMs, renoticeNote } from "../mail/overdue.js";
+import { lockPath, serverJsonPath } from "../lock/index.js";
 import {
   corePolicy,
   MCP_COMMAND,
@@ -21,12 +26,7 @@ import {
   profileRole,
   ROLES,
 } from "../permissions/index.js";
-import {
-  activePackages,
-  firstPartyPackages,
-  loadLayers,
-} from "../server/assembly.js";
-import { lockPath, serverJsonPath } from "../server/lock.js";
+import { overdueBoxes, overdueMs, renoticeNote } from "../records/overdue.js";
 import { finding, withStateCopy } from "./checks.js";
 
 /**

@@ -10,7 +10,6 @@ import {
   isEntryId,
   isInWorkingHours,
   nextPeriodStart,
-  parseDuration,
   pollEntry,
   resolveEntries,
   resolveTimeZone,
@@ -18,6 +17,7 @@ import {
   sourceEntry,
   TICK_MS,
 } from "../../../src/core/scheduler/index.js";
+import { parseDuration } from "../../../src/core/time/index.js";
 import { createClock, createTempFolders } from "../../helpers/index.js";
 
 const MIN = 60_000;

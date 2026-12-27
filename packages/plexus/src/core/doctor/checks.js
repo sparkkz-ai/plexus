@@ -9,7 +9,11 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import YAML from "yaml";
-import { pluginSettings } from "../assembler/plugin-config.js";
+import {
+  activePackages,
+  firstPartyPackages,
+  installedPackages,
+} from "../assembler/assembly.js";
 import {
   ConfigError,
   LAYER_LOCAL,
@@ -17,20 +21,16 @@ import {
   LAYER_SETTINGS,
   loadPlexusYaml,
 } from "../config/index.js";
+import { pluginSettings } from "../config/plugin-config.js";
 import { reviewerLeftovers } from "../config/reviewer-mode.ts";
 import { isValidJobId } from "../ids/index.js";
 import { loadSteps } from "../migrations/index.js";
 import { secretName } from "../packages/validate.js";
 import { validate } from "../schemas/index.js";
 import { secretAccount, USER_TOKEN } from "../secrets/store.js";
-import {
-  activePackages,
-  firstPartyPackages,
-  installedPackages,
-} from "../server/assembly.js";
 import { measureSize, sizeFinding } from "../storage/size.js";
 import { FORMAT_VERSION, stateDbPath } from "../store/state/index.js";
-import { GITIGNORE_LINES } from "../store/write.js";
+import { GITIGNORE_LINES } from "../write/index.js";
 
 /**
  * @typedef {{ check: string, severity: "error" | "warn" | "info", message: string, fix: string | null }} Finding
@@ -45,7 +45,7 @@ import { GITIGNORE_LINES } from "../store/write.js";
  * @property {Record<string, string>} sources The layer of each setting.
  * @property {Record<string, any>} plexus plexus.yaml as parsed, `{}` when it
  *   does not parse (`config` reports why).
- * @property {import("../server/assembly.js").InstalledPackage[]} packages
+ * @property {import("../assembler/assembly.js").InstalledPackage[]} packages
  * @property {(args: string[], cwd: string) => Promise<string>} git
  * @property {number} now Epoch milliseconds when the run began.
  */
@@ -495,7 +495,7 @@ export async function checkSchema(c) {
 /**
  * The plugins of the installed packages with their config schemas.
  * @param {CheckContext["packages"]} packages
- * @returns {Promise<import("../assembler/plugin-config.js").PluginConfigSource[]>}
+ * @returns {Promise<import("../config/plugin-config.js").PluginConfigSource[]>}
  */
 export async function pluginSources(packages) {
   /** @param {string} dir @param {unknown} file */
