@@ -1,8 +1,6 @@
 id: broken-h6
 version: 0.1.0
 description: Fails H6 only
-requires:
-  plexus: ">=0.1.0"
 plugins:
   - id: host-kit
     interface: host

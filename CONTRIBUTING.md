@@ -28,7 +28,7 @@ All commands run unchanged in PowerShell, `cmd.exe`, bash and zsh.
 | One test by name | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.{js,ts}"` |
 | Docs commands | `npm run check:docs` |
 | Validate changelog fragments | `npm run check:changes` |
-| Plugin contract kit | `npx plexus-plugin-testkit <plugin folder>` |
+| Plugin contract kit | `node packages/plugin-testkit/bin/plexus-plugin-testkit.js <plugin folder>` |
 
 ## How changes are made
 

@@ -12,40 +12,25 @@ import { PluginCommandError } from "../supervisor/commands.js";
 import { retryBusy } from "../util/index.js";
 import { isInside } from "./validate.js";
 
-const NPM_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
-const NPM_TIMEOUT_MS = 10 * 60_000;
+const RUN_TIMEOUT_MS = 10 * 60_000;
 
 /**
  * @typedef {(command: string, args: string[], options: {cwd: string, env: Record<string, string | undefined>}) => Promise<{code: number, stdout: string, stderr: string}>} RunProcess
  */
 
 /**
- * The npm invocation for a source: an argument array, never a shell string.
- * On Windows `npm` is a `.cmd` shim, so npm's own script runs under the
- * server's Node binary instead.
- * @param {{platform: NodeJS.Platform, execPath: string, prefix: string, source: string}} o
+ * The command that installs a package's own npm dependencies into its
+ * folder: an argument array, never a shell string. On Windows `npm` is a
+ * `.cmd` shim, so npm's own script runs under the server's Node instead.
+ * @param {{platform: NodeJS.Platform, execPath: string}} o
  * @returns {{command: string, args: string[]}}
  */
-export function npmInstallCommand({ platform, execPath, prefix, source }) {
-  const args = [
-    "install",
-    "--ignore-scripts",
-    "--omit=dev",
-    "--prefix",
-    prefix,
-    source,
-  ];
-  if (platform === "win32") {
-    const cli = path.win32.join(
-      path.win32.dirname(execPath),
-      "node_modules",
-      "npm",
-      "bin",
-      "npm-cli.js",
-    );
-    return { command: execPath, args: [cli, ...args] };
-  }
-  return { command: "npm", args };
+export function npmInstallCommand({ platform, execPath }) {
+  const args = ["install", "--ignore-scripts", "--omit=dev", "--no-audit"];
+  if (platform !== "win32") return { command: "npm", args };
+  const bin = path.win32.dirname(execPath);
+  const cli = path.win32.join(bin, "node_modules", "npm", "bin", "npm-cli.js");
+  return { command: execPath, args: [cli, ...args] };
 }
 
 /** @type {RunProcess} */
@@ -59,7 +44,7 @@ export function runProcess(command, args, options) {
         env: options.env,
         shell: false,
         windowsHide: true,
-        timeout: NPM_TIMEOUT_MS,
+        timeout: RUN_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
       },
       (err, stdout, stderr) => {
@@ -82,19 +67,25 @@ export function removeTree(p) {
 }
 
 /**
- * The local folder a source names, or null for an npm or git source.
+ * Where a source is: a folder, a git address with an optional `#<branch or
+ * tag>`, or null for anything else.
  * @param {string} source
+ * @returns {{folder: string} | {git: string, ref: string | null} | null}
  */
-export function localPath(source) {
-  if (source.startsWith("file:")) return fileURLToPath(source);
+export function parseSource(source) {
+  if (source.startsWith("file:")) return { folder: fileURLToPath(source) };
   if (
     path.isAbsolute(source) ||
     /^[A-Za-z]:[\\/]/.test(source) ||
     /^\.\.?(?:[\\/]|$)/.test(source)
   ) {
-    return path.resolve(source);
+    return { folder: path.resolve(source) };
   }
-  return null;
+  const m =
+    /^(?:git\+)?((?:https?|ssh|git):\/\/[^\s#]+|[\w.-]+@[\w.-]+:[^\s#]+)(?:#(\w[\w./-]*))?$/.exec(
+      source,
+    );
+  return m && !m[1].startsWith("-") ? { git: m[1], ref: m[2] ?? null } : null;
 }
 
 /** @param {string} message */
@@ -140,8 +131,9 @@ export async function copyTree(rootReal, from, to, o = {}) {
 }
 
 /**
- * Fetches `source` into `workDir/package`. For npm sources the package's
- * production dependencies go to `package/node_modules/`.
+ * Fetches `source` into `workDir/package`, with the npm dependencies its
+ * package.json names when it does not bring them itself. No script of the
+ * package runs.
  * @param {{
  *   source: string,
  *   workDir: string,
@@ -150,88 +142,85 @@ export async function copyTree(rootReal, from, to, o = {}) {
  *   execPath: string,
  *   env: Record<string, string | undefined>,
  * }} o
- * @returns {Promise<{dir: string, recorded: string, npmName: string | null}>}
+ * @returns {Promise<{dir: string, recorded: string}>}
  */
 export async function fetchPackage(o) {
-  const dir = path.join(o.workDir, "package");
-  const local = localPath(o.source);
-  if (local !== null) {
-    let rootReal;
-    try {
-      rootReal = await fs.realpath(local);
-    } catch {
-      throw new PluginCommandError(
-        "not_found",
-        `The source ${o.source} does not exist.`,
-      );
-    }
-    if (!(await fs.stat(rootReal)).isDirectory()) {
-      throw new PluginCommandError(
-        "not_found",
-        `The source ${o.source} is not a folder.`,
-      );
-    }
-    await copyTree(rootReal, rootReal, dir, { skip: new Set([".git"]) });
-    return { dir, recorded: local, npmName: null };
-  }
-
-  if (
-    o.source === "" ||
-    o.source.startsWith("-") ||
-    /[\s\p{Cc}]/u.test(o.source)
-  ) {
+  const from = parseSource(o.source);
+  if (from === null) {
     throw new PluginCommandError(
       "invalid",
-      `The source ${JSON.stringify(o.source)} is not an npm name, path or git url.`,
+      `The source ${JSON.stringify(o.source)} is not a folder or a git address.`,
       { errors: [{ path: "/source", message: "not a package source" }] },
     );
   }
-  const prefix = path.join(o.workDir, "fetch");
-  await fs.mkdir(prefix, { recursive: true });
-  const { command, args } = npmInstallCommand({
-    platform: o.platform,
-    execPath: o.execPath,
-    prefix,
-    source: o.source,
-  });
-  const res = await o.run(command, args, { cwd: prefix, env: o.env });
-  if (res.code !== 0) {
-    const notFound = /\bE404\b|\b404 Not Found\b/.test(res.stderr);
-    throw new PluginCommandError(
-      notFound ? "not_found" : "unavailable",
-      notFound
-        ? `The source ${o.source} does not exist.`
-        : `The download of ${o.source} failed.`,
-      { reason: res.stderr.trim().split(/\r?\n/).slice(-3).join("\n") },
-    );
-  }
-  let deps;
+  const root = "folder" in from ? from.folder : await clone(o, from);
+  const missing = (/** @type {string} */ what) =>
+    new PluginCommandError("not_found", `The source ${o.source} ${what}.`);
+  let real;
   try {
-    const pkg = JSON.parse(
-      await fs.readFile(path.join(prefix, "package.json"), "utf8"),
-    );
-    deps = Object.keys(pkg.dependencies ?? {});
+    real = await fs.realpath(root);
   } catch {
-    deps = [];
+    throw missing("does not exist");
   }
-  const [name] = deps;
-  if (deps.length !== 1 || !NPM_NAME.test(name)) {
-    throw invalid(`npm installed an unexpected package ${String(name)}`);
-  }
-  const modules = path.join(prefix, "node_modules");
-  const modulesReal = await fs.realpath(modules);
-  await copyTree(modulesReal, path.join(modules, ...name.split("/")), dir);
-  const [scope, base] = name.includes("/") ? name.split("/") : [null, name];
-  for (const entry of (await fs.readdir(modulesReal)).sort()) {
-    if (entry === ".bin" || entry.startsWith(".package-lock")) continue;
-    if (entry === base && scope === null) continue;
-    const skip = entry === scope ? new Set([base]) : undefined;
-    await copyTree(
-      modulesReal,
-      path.join(modulesReal, entry),
-      path.join(dir, "node_modules", entry),
-      { skip },
+  if (!(await fs.stat(real)).isDirectory()) throw missing("is not a folder");
+  const dir = path.join(o.workDir, "package");
+  await copyTree(real, real, dir, { skip: new Set([".git"]) });
+  await installDependencies(o, dir);
+  return { dir, recorded: "folder" in from ? from.folder : o.source };
+}
+
+/**
+ * @param {Parameters<typeof fetchPackage>[0]} o
+ * @param {{git: string, ref: string | null}} from
+ * @returns {Promise<string>} The folder it was cloned into.
+ */
+async function clone(o, { git, ref }) {
+  const to = path.join(o.workDir, "clone");
+  const branch = ref === null ? [] : ["--branch", ref];
+  const args = ["clone", "--depth", "1", ...branch, "--", git, to];
+  await fs.mkdir(o.workDir, { recursive: true });
+  // Without a terminal, a question for a password would wait for ever.
+  const env = { ...o.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
+  const res = await o.run("git", args, { cwd: o.workDir, env });
+  if (res.code !== 0) {
+    throw failed(
+      res,
+      /not found|does not exist|does not appear to be a git repository/i,
+      o.source,
     );
   }
-  return { dir, recorded: o.source, npmName: name };
+  return to;
+}
+
+/**
+ * @param {Parameters<typeof fetchPackage>[0]} o
+ * @param {string} dir
+ */
+async function installDependencies(o, dir) {
+  let pkg;
+  try {
+    pkg = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
+  } catch {
+    return;
+  }
+  if (Object.keys(pkg?.dependencies ?? {}).length === 0) return;
+  const own = await fs.stat(path.join(dir, "node_modules")).catch(() => null);
+  if (own) return;
+  const { command, args } = npmInstallCommand(o);
+  const res = await o.run(command, args, { cwd: dir, env: o.env });
+  if (res.code !== 0) {
+    throw failed(res, /\bE404\b/, `the npm dependencies of ${o.source}`);
+  }
+}
+
+/**
+ * @param {{stderr: string}} res @param {RegExp} missing @param {string} what
+ */
+function failed(res, missing, what) {
+  const gone = missing.test(res.stderr);
+  return new PluginCommandError(
+    gone ? "not_found" : "unavailable",
+    gone ? `Not found: ${what}.` : `The download of ${what} failed.`,
+    { reason: res.stderr.trim().split(/\r?\n/).slice(-3).join("\n") },
+  );
 }

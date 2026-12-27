@@ -1,7 +1,6 @@
 id: integration-slack
 version: 0.1.0
 description: Chat mentions and watched channels in the inbox; post and reply as actions
-requires: { plexus: ">=0.1.0 <2" }
 plugins:
   - id: integration-slack
     interface: integration

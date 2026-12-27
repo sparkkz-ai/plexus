@@ -7,7 +7,10 @@ import path from "node:path";
 import test from "node:test";
 import YAML from "yaml";
 import { jcsSha256 } from "../../../src/core/jcs/index.js";
-import { npmInstallCommand } from "../../../src/core/packages/index.js";
+import {
+  npmInstallCommand,
+  parseSource,
+} from "../../../src/core/packages/index.js";
 import { compileCustomSchema } from "../../../src/core/schemas/index.js";
 import {
   exists,
@@ -95,41 +98,52 @@ test("plan:PS-6-1 a duplicate plugin id gives conflict", async (t) => {
   assert.equal(bundledErr.code, "conflict");
 });
 
-test("plan:PS-6-2 package.add installs with npm --ignore-scripts into .plexus/packages/", async (t) => {
+test("plan:PS-6-2 package.add clones a git address and installs its dependencies without running a script", async (t) => {
   const s = await setup(t);
-  const src = path.join(s.rootDir, "registry", "team-pack");
-  await writePackage(src, { id: "team-pack", version: "1.2.0" });
-  s.npm.register("team-pack@1.2.0", "team-pack", src);
-
-  const plan = await s.commands["package.inspect"]({
-    source: "team-pack@1.2.0",
+  const src = path.join(s.rootDir, "repos", "team-pack");
+  await writePackage(src, {
+    id: "team-pack",
+    version: "1.2.0",
+    dependencies: { "left-pad": "1.3.0" },
   });
-  assert.equal(s.npm.calls.length, 1);
-  const [call] = s.npm.calls;
-  assert.equal(call.command, "npm");
-  const prefix = call.args[4];
-  assert.deepEqual(call.args, [
+  const address = "https://git.example.com/team/pack.git";
+  const source = `${address}#v1.2.0`;
+  s.programs.register(address, src);
+
+  const plan = await s.commands["package.inspect"]({ source });
+  const [git, npm] = s.programs.calls;
+  assert.equal(s.programs.calls.length, 2);
+  assert.equal(git.command, "git");
+  const to = git.args[git.args.length - 1];
+  assert.deepEqual(git.args, [
+    "clone",
+    "--depth",
+    "1",
+    "--branch",
+    "v1.2.0",
+    "--",
+    address,
+    to,
+  ]);
+  assert.equal(git.options.env.GIT_TERMINAL_PROMPT, "0");
+  assert.equal(npm.command, "npm");
+  assert.deepEqual(npm.args, [
     "install",
     "--ignore-scripts",
     "--omit=dev",
-    "--prefix",
-    prefix,
-    "team-pack@1.2.0",
+    "--no-audit",
   ]);
-  const rel = path.relative(s.packagesDir, prefix);
-  assert.ok(
-    rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel),
-    `prefix ${prefix} is under .plexus/packages/`,
-  );
-  assert.equal(call.options.cwd, prefix);
-  assert.equal(call.options.shell, undefined);
+  for (const folder of [to, npm.options.cwd]) {
+    const rel = path.relative(s.packagesDir, folder);
+    assert.ok(
+      rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel),
+      `${folder} is under .plexus/packages/`,
+    );
+  }
 
   // A changed plan is refused with the new plan.
   const stale = await rejection(
-    s.commands["package.add"]({
-      source: "team-pack@1.2.0",
-      confirm: "f".repeat(64),
-    }),
+    s.commands["package.add"]({ source, confirm: "f".repeat(64) }),
   );
   assert.equal(stale.code, "conflict");
   assert.deepEqual(stale.details.plan, plan);
@@ -138,23 +152,18 @@ test("plan:PS-6-2 package.add installs with npm --ignore-scripts into .plexus/pa
 
   s.clock.advance(60_000);
   const pkg = await s.commands["package.add"]({
-    source: "team-pack@1.2.0",
+    source,
     confirm: plan.plan_sha256,
   });
   assert.deepEqual(pkg, {
     id: "team-pack",
     version: "1.2.0",
-    source: "team-pack@1.2.0",
+    source,
     plugins: ["integration-team-pack"],
     secrets: ["token"],
     installed: "2026-03-04T05:07:07+00:00",
   });
   assertRegistryShape(command("package.add").result, pkg);
-  for (const c of s.npm.calls) {
-    assert.ok(c.args.includes("--ignore-scripts"));
-    assert.ok(c.args.includes("--omit=dev"));
-  }
-
   const installed = path.join(s.packagesDir, "team-pack");
   assert.equal(
     await exists(path.join(installed, "plexus-extension.yaml")),
@@ -165,11 +174,12 @@ test("plan:PS-6-2 package.add installs with npm --ignore-scripts into .plexus/pa
     true,
   );
   assert.equal(await exists(path.join(installed, "RAN")), false);
+  assert.equal(await exists(path.join(installed, ".git")), false);
   assert.deepEqual(await listDir(s.packagesDir), ["team-pack"]);
 
   const yaml = await readYaml(s.plexusFile);
   assert.deepEqual(yaml.packages, [
-    { id: "team-pack", source: "team-pack@1.2.0", version: "1.2.0" },
+    { id: "team-pack", source, version: "1.2.0" },
   ]);
   assert.deepEqual(yaml.plugins, [
     "host-orca",
@@ -215,66 +225,81 @@ test("plan:PS-6-2 package.add installs with npm --ignore-scripts into .plexus/pa
   // The same id and version again returns it unchanged.
   s.clock.advance(60_000);
   const again = await s.commands["package.add"]({
-    source: "team-pack@1.2.0",
+    source,
     confirm: plan.plan_sha256,
   });
   assert.deepEqual(again, pkg);
   assert.equal(s.events.length, 1);
   assert.equal(s.started.length, 1);
 
-  // A download failure is unavailable; a missing package is not_found.
-  s.npm.fail({ code: 1, stderr: "npm error code ECONNRESET" });
-  const down = await rejection(
-    s.commands["package.inspect"]({ source: "other-pack@1.0.0" }),
-  );
+  // A download failure is unavailable; a missing repository is not_found.
+  s.programs.fail("fatal: unable to access: Could not resolve host");
+  const down = await rejection(s.commands["package.inspect"]({ source }));
   assert.equal(down.code, "unavailable");
-  s.npm.fail(null);
+  s.programs.fail(null);
   const missing = await rejection(
-    s.commands["package.inspect"]({ source: "nope-pack@1.0.0" }),
+    s.commands["package.inspect"]({ source: "git@git.example.com:no/pack" }),
   );
   assert.equal(missing.code, "not_found");
   assert.deepEqual(await listDir(s.packagesDir), ["team-pack"]);
 });
 
 test("plan:PS-6-2 npm argv on each platform", () => {
+  const args = ["install", "--ignore-scripts", "--omit=dev", "--no-audit"];
   assert.deepEqual(
-    npmInstallCommand({
-      platform: "darwin",
-      execPath: "/usr/local/bin/node",
-      prefix: "/d/.plexus/packages/.staging/X/fetch",
-      source: "team-pack@1.2.0",
-    }),
-    {
-      command: "npm",
-      args: [
-        "install",
-        "--ignore-scripts",
-        "--omit=dev",
-        "--prefix",
-        "/d/.plexus/packages/.staging/X/fetch",
-        "team-pack@1.2.0",
-      ],
-    },
+    npmInstallCommand({ platform: "darwin", execPath: "/usr/local/bin/node" }),
+    { command: "npm", args },
   );
-  assert.deepEqual(
-    npmInstallCommand({
-      platform: "win32",
-      execPath: "C:\\Program Files\\nodejs\\node.exe",
-      prefix: "C:\\d\\.plexus\\packages\\.staging\\X\\fetch",
-      source: "team-pack@1.2.0",
-    }),
-    {
-      command: "C:\\Program Files\\nodejs\\node.exe",
-      args: [
-        "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js",
-        "install",
-        "--ignore-scripts",
-        "--omit=dev",
-        "--prefix",
-        "C:\\d\\.plexus\\packages\\.staging\\X\\fetch",
-        "team-pack@1.2.0",
-      ],
-    },
+  const execPath = "C:\\Program Files\\nodejs\\node.exe";
+  assert.deepEqual(npmInstallCommand({ platform: "win32", execPath }), {
+    command: execPath,
+    args: [
+      "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js",
+      ...args,
+    ],
+  });
+});
+
+test("package sources are folders and git addresses, nothing else", async (t) => {
+  const s = await setup(t);
+  assert.deepEqual(parseSource("git+ssh://git@git.example.com/a/b.git#main"), {
+    git: "ssh://git@git.example.com/a/b.git",
+    ref: "main",
+  });
+  assert.deepEqual(parseSource("git@git.example.com:a/b.git"), {
+    git: "git@git.example.com:a/b.git",
+    ref: null,
+  });
+  assert.deepEqual(parseSource("./pack"), { folder: path.resolve("pack") });
+  for (const source of [
+    "",
+    "team-pack",
+    "team-pack@1.2.0",
+    "--upload-pack=x",
+    "-x@git.example.com:a/b",
+    "ext::sh -c id",
+    "https://git.example.com/a b",
+    "https://git.example.com/a#--config=x",
+  ]) {
+    const err = await rejection(s.commands["package.inspect"]({ source }));
+    assert.equal(err.code, "invalid", source);
+  }
+  assert.equal(s.programs.calls.length, 0);
+});
+
+test("a folder that brings its node_modules is not installed again", async (t) => {
+  const s = await setup(t);
+  const src = path.join(s.rootDir, "own-pack");
+  await writePackage(src, {
+    id: "own-pack",
+    dependencies: { "left-pad": "1.3.0" },
+  });
+  await writeFiles(src, { "node_modules/left-pad/index.js": "\n" });
+  await inspectAndAdd(s.commands, src);
+  assert.equal(s.programs.calls.length, 0);
+  assert.equal(
+    await exists(path.join(s.packagesDir, "own-pack/node_modules/left-pad")),
+    true,
   );
 });
 
@@ -384,7 +409,6 @@ test("plan:PS-6-5 package.inspect does not install", async (t) => {
   assert.deepEqual(rest, {
     id: "look-pack",
     version: "1.0.0",
-    requires: ">=0.1.0",
     plugins: [{ id: "integration-look-pack", interface: "integration" }],
     secrets: ["token"],
     skills: ["skills/notes"],
@@ -420,7 +444,7 @@ test("plan:PS-6-5 package.inspect does not install", async (t) => {
   assert.equal(await fs.readFile(s.plexusFile, "utf8"), PLEXUS_YAML);
   assert.deepEqual(s.events, []);
   assert.deepEqual(s.started, []);
-  assert.equal(s.npm.calls.length, 0);
+  assert.equal(s.programs.calls.length, 0);
 });
 
 test("plan:PS-6-6 traversal and untrusted paths are refused", async (t) => {
@@ -450,38 +474,12 @@ test("plan:PS-6-6 traversal and untrusted paths are refused", async (t) => {
   // A manifest path with "..".
   const dotdot = path.join(s.rootDir, "dotdot");
   await writeFiles(dotdot, {
-    "plexus-extension.yaml": `id: dotdot\nversion: 1.0.0\nrequires:\n  plexus: ">=0.1.0"\nskills: [../outside]\n`,
+    "plexus-extension.yaml": `id: dotdot\nversion: 1.0.0\nskills: [../outside]\n`,
   });
   const dotErr = await rejection(
     s.commands["package.inspect"]({ source: dotdot }),
   );
   assert.equal(dotErr.code, "invalid");
-
-  // An npm package name that would leave the staging folder.
-  s.npm.register("evil@1.0.0", "../../evil", linked);
-  const evil = await rejection(
-    s.commands["package.inspect"]({ source: "evil@1.0.0" }),
-  );
-  assert.equal(evil.code, "invalid");
-
-  // An npm package whose name is not the manifest id.
-  const named = path.join(s.rootDir, "named");
-  await writePackage(named, { id: "real-pack" });
-  s.npm.register("fake-name@1.0.0", "fake-name", named);
-  const nameErr = await rejection(
-    s.commands["package.inspect"]({ source: "fake-name@1.0.0" }),
-  );
-  assert.equal(nameErr.code, "invalid");
-
-  // A source that npm would read as an option.
-  const optErr = await rejection(
-    s.commands["package.inspect"]({ source: "--global" }),
-  );
-  assert.equal(optErr.code, "invalid");
-  assert.equal(
-    s.npm.calls.some((c) => c.args.includes("--global")),
-    false,
-  );
 
   assert.deepEqual(await listDir(s.packagesDir), []);
   assert.equal(await fs.readFile(s.plexusFile, "utf8"), PLEXUS_YAML);

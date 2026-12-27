@@ -1,8 +1,6 @@
 id: broken-h9
 version: 0.1.0
 description: Fails H9 only
-requires:
-  plexus: ">=0.1.0"
 plugins:
   - id: host-kit
     interface: host

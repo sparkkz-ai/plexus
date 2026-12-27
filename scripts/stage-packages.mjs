@@ -1,8 +1,7 @@
 // Assembles the npm packages as they are published:
 //   node scripts/stage-packages.mjs <out>   writes <out>/packages/<name>/
 // Node runs the repository's `.ts` files directly but refuses to inside
-// `node_modules`, so published code must be plain JavaScript. The test kit
-// also gets its copy of the main package's schemas and command registry.
+// `node_modules`, so published code must be plain JavaScript.
 // Uses only Node: the release job installs nothing.
 
 import fs from "node:fs";
@@ -11,13 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PACKAGES = ["plugin-sdk", "plugin-testkit", "plexus"];
-const KIT_FILES = [
-  ["registry/registry.json", "api/registry.json"],
-  ["schemas/defs/data/common.schema.json", "data/common.schema.json"],
-  ["schemas/defs/data/job-type.schema.json", "data/job-type.schema.json"],
-  ["schemas/defs/plugin", "plugin"],
-];
+const PACKAGES = ["plugin-sdk", "plexus"];
 
 // The specifier of an import, export, import() or new URL() of a local file.
 const LOCAL_TS =
@@ -56,13 +49,6 @@ export function stagePackages(out) {
         !/(^|[\\/])(test|node_modules)([\\/]|$)/.test(path.relative(from, src)),
     });
     toJavaScript(to);
-  }
-  for (const [from, to] of KIT_FILES) {
-    fs.cpSync(
-      path.join(ROOT, "packages/plexus/src/core", from),
-      path.join(out, "packages/plugin-testkit/src/schemas", to),
-      { recursive: true },
-    );
   }
 }
 

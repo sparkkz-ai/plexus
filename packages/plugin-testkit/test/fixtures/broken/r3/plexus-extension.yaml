@@ -1,8 +1,6 @@
 id: broken-r3
 version: 0.1.0
 description: Fails R3 only
-requires:
-  plexus: ">=0.1.0"
 config_schema: config.schema.json
 plugins:
   - id: runtime-kit

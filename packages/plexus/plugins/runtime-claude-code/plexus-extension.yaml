@@ -1,7 +1,6 @@
 id: runtime-claude-code
 version: 0.1.0
 description: Claude Code as the agent harness
-requires: { plexus: ">=0.1.0 <2" }
 plugins:
   - id: runtime-claude-code
     interface: runtime

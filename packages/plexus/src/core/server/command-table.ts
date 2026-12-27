@@ -60,7 +60,6 @@ export function buildCommands(
     packages: createPackageCommands({
       dataDir,
       configDir,
-      plexusVersion: version,
       clock,
       newId: setup.nextId,
       env,

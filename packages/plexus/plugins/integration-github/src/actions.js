@@ -3,7 +3,7 @@
 // push, pr.merge and ci.rerun.
 
 import path from "node:path";
-import { fail, invalid, isObject, schemaError } from "plexus-plugin-sdk";
+import { fail, invalid, schemaError } from "plexus-plugin-sdk";
 
 const WEB = "https://github.com";
 const NAME = "[A-Za-z0-9_.-]+";

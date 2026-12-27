@@ -1,7 +1,5 @@
 id: inspect
 version: 0.0.1
-requires:
-  plexus: ">=0.1.0"
 secrets:
   - a_token
   - b_token

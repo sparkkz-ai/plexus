@@ -1,7 +1,5 @@
 id: core
 version: 0.1.0
-requires:
-  plexus: "*"
 skills:
   - skills/jobs
   - skills/runs

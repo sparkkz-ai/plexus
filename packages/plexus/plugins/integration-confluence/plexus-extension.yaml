@@ -1,7 +1,6 @@
 id: integration-confluence
 version: 0.1.0
 description: Confluence Cloud pages - page.create and page.update actions
-requires: { plexus: ">=0.1.0 <2" }
 plugins:
   - id: integration-confluence
     interface: integration

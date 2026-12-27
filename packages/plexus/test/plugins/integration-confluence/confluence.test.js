@@ -115,15 +115,15 @@ async function start(t, o = {}) {
 /** @param {{method: string, url: string, headers: any, body?: any}[]} requests */
 const writes = (requests) => requests.filter((r) => r.method !== "GET");
 
-test("plan:CONF-1 the manifest, config schema and kit inputs are valid; the secret is Jira's", () => {
-  const m = validateManifest(PKG);
+test("plan:CONF-1 the manifest, config schema and kit inputs are valid; the secret is Jira's", async () => {
+  const m = await validateManifest(PKG);
   assert.ok(m.ok, JSON.stringify(m.problems));
   assert.equal(m.manifest.id, "integration-confluence");
   assert.deepEqual(
     m.manifest.plugins.map((/** @type {any} */ p) => [p.id, p.interface]),
     [["integration-confluence", "integration"]],
   );
-  const jira = validateManifest(path.join(PKG, "..", "integration-jira"));
+  const jira = await validateManifest(path.join(PKG, "..", "integration-jira"));
   assert.deepEqual(
     m.manifest.secrets.map((/** @type {any} */ s) => s.name),
     jira.manifest.secrets.map((/** @type {any} */ s) => s.name),

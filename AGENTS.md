@@ -33,7 +33,7 @@ Plexus is a local work assistant for people who run coding agents. Its purpose i
 | One test by name | `node --test --test-name-pattern="behaviour:JOB-04" "packages/*/test/**/*.test.{js,ts}"` |
 | Dashboard tests in a browser | `npm run test:ux` |
 | Docs and changelog fragments | `npm run check:docs`, `npm run check:changes` |
-| Plugin contract kit | `npx plexus-plugin-testkit <plugin folder>` |
+| Plugin contract kit | `node packages/plugin-testkit/bin/plexus-plugin-testkit.js <plugin folder>` |
 
 ## Rules
 

@@ -53,12 +53,7 @@ export function planView(plan) {
   return h(
     "section",
     { class: "px-plan", "aria-label": "Package plan" },
-    h(
-      "p",
-      {},
-      h("strong", {}, `${plan.id} ${plan.version}`),
-      ` requires Plexus ${plan.requires}`,
-    ),
+    h("p", {}, h("strong", {}, `${plan.id} ${plan.version}`)),
     part(
       "Plugins",
       plan.plugins.map((/** @type {any} */ p) => `${p.id} (${p.interface})`),
@@ -230,7 +225,7 @@ function addPackage(ctx, installed) {
           h(
             "span",
             { class: "px-muted" },
-            " (npm name, local path or git URL)",
+            " (a folder, or a git address with an optional #branch or #tag)",
           ),
         ),
         source,

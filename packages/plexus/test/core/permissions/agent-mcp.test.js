@@ -44,8 +44,8 @@ const FULL = {
 };
 
 /** @param {string} id */
-function firstParty(id) {
-  const r = validateManifest(path.join(FIRST_PARTY_DIR, id));
+async function firstParty(id) {
+  const r = await validateManifest(path.join(FIRST_PARTY_DIR, id));
   assert.ok(r.ok, JSON.stringify(r.problems));
   return {
     id,
@@ -53,10 +53,12 @@ function firstParty(id) {
   };
 }
 
-const INTEGRATIONS = () =>
+const MANIFESTS = await Promise.all(
   ["integration-github", "integration-jira", "integration-slack"].map(
     firstParty,
-  );
+  ),
+);
+const INTEGRATIONS = () => structuredClone(MANIFESTS);
 
 /**
  * A package that denies one tool of one server.

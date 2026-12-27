@@ -39,8 +39,8 @@ const PACKAGES = [
 ];
 
 /** @param {string} id */
-function installed(id) {
-  const r = validateManifest(path.join(PLUGINS, id));
+async function installed(id) {
+  const r = await validateManifest(path.join(PLUGINS, id));
   assert.ok(r.ok, JSON.stringify(r.problems));
   return /** @type {any} */ (r.manifest);
 }
@@ -53,8 +53,8 @@ for (const p of PACKAGES) {
   test(
     `plan:MCP-3-1 ${p.id} denies ${p.writes} write tools under each server name`,
     OPTS,
-    () => {
-      const pkg = installed(p.id);
+    async () => {
+      const pkg = await installed(p.id);
       const rules = mcpRules(pkg);
       assert.equal(rules.length, p.writes * p.servers.length);
       assert.ok(rules.every((/** @type {any} */ r) => r.effect === "deny"));
@@ -69,7 +69,7 @@ for (const p of PACKAGES) {
     `plan:MCP-3-2 ${p.id}: coordinator and worker settings deny the write tool in both forms and not the read tool`,
     OPTS,
     async (t) => {
-      const pkg = installed(p.id);
+      const pkg = await installed(p.id);
       const home = await createTempFolders(t);
       const plugin = /** @type {any} */ (
         createPlugin({ homedir: () => home.rootDir })

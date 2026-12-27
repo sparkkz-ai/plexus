@@ -41,8 +41,6 @@ jobs:
         run: node scripts/stage-packages.mjs .tmp/publish
       - name: Publish plexus-plugin-sdk
         run: npm publish ./.tmp/publish/packages/plugin-sdk --access public --provenance $DRY_RUN
-      - name: Publish plexus-plugin-testkit
-        run: npm publish ./.tmp/publish/packages/plugin-testkit --access public --provenance $DRY_RUN
       - name: Publish @sparkkz-ai/plexus
         run: npm publish ./.tmp/publish/packages/plexus --access public --provenance $DRY_RUN
       - name: Create GitHub Release

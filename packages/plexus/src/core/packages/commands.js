@@ -36,7 +36,6 @@ const STAGING = ".staging";
  * @typedef {{
  *   dataDir: string,
  *   configDir: string,
- *   plexusVersion: string,
  *   clock: {nowMs(): number},
  *   newId: () => string,
  *   runProcess?: import("./fetch.js").RunProcess,
@@ -61,7 +60,6 @@ export function buildPlan(m) {
   return {
     id: m.id,
     version: m.version,
-    requires: m.requires.plexus,
     plugins: plugins.map((p) => ({ id: p.id, interface: p.interface })),
     secrets: (m.secrets ?? []).map(secretName),
     skills: m.skills ?? [],
@@ -263,7 +261,6 @@ export function createPackageCommands(o) {
         }
       }
       const res = await validateManifest(fetched.dir, {
-        plexusVersion: o.plexusVersion,
         installedPluginIds,
       });
       const failed = res.problems.filter((p) => p.rule !== "M10");
@@ -285,17 +282,6 @@ export function createPackageCommands(o) {
         );
       }
       const m = res.manifest;
-      if (
-        fetched.npmName !== null &&
-        fetched.npmName !== m.id &&
-        !fetched.npmName.endsWith(`/${m.id}`)
-      ) {
-        throw new PluginCommandError(
-          "invalid",
-          `The npm name ${fetched.npmName} must be ${m.id} or @<scope>/${m.id}.`,
-          { errors: [{ path: "/id", message: "npm name differs from id" }] },
-        );
-      }
       const body = buildPlan(m);
       const plan = { ...body, plan_sha256: jcsSha256(body) };
       return {

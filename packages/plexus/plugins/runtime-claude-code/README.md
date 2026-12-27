@@ -32,4 +32,4 @@ A twin is a plugin server with the same `command` and `args`, or the same `url`,
 
 ## Tests
 
-`npx plexus-plugin-testkit packages/plexus/plugins/runtime-claude-code` runs the contract kit with `test/config.yaml`, `test/secrets.yaml` and `test/scenarios.yaml`. The R5 scenarios give the expected settings for every role, for Windows folder paths, and for a policy where a deny and an allow cover the same path. R7 and R8 fail until RC-2 builds `installSkills`. Unit tests are in `packages/plexus/test/plugins/runtime-claude-code/`.
+`node packages/plugin-testkit/bin/plexus-plugin-testkit.js packages/plexus/plugins/runtime-claude-code` runs the contract kit with `test/config.yaml`, `test/secrets.yaml` and `test/scenarios.yaml`. The R5 scenarios give the expected settings for every role, for Windows folder paths, and for a policy where a deny and an allow cover the same path. R7 and R8 fail until RC-2 builds `installSkills`. Unit tests are in `packages/plexus/test/plugins/runtime-claude-code/`.

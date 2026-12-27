@@ -373,7 +373,7 @@ export async function runPlugin({ pkgDir, manifest, plugin, inputs, options }) {
   const schemaRel = plugin.config_schema ?? manifest.config_schema;
   if (schemaRel) {
     const file = path.join(pkgDir, schemaRel);
-    const bad = configSchemaError(file);
+    const bad = await configSchemaError(file);
     if (bad) {
       configError = `config schema ${schemaRel}: ${bad}`;
     } else {
@@ -906,8 +906,7 @@ async function checkPingWhileBusy(
  */
 export async function runPackage(pkgDir, options = {}) {
   const dir = path.resolve(pkgDir);
-  const manifestResult = validateManifest(dir, {
-    plexusVersion: options.plexusVersion,
+  const manifestResult = await validateManifest(dir, {
     installedPluginIds: options.installedPluginIds,
   });
   const manifest = manifestResult.manifest;

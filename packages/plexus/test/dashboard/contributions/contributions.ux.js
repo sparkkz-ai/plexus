@@ -9,11 +9,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { validateManifest } from "../../../src/core/packages/index.js";
-import {
-  PLEXUS_VERSION,
-  setup,
-  writeFiles,
-} from "../../core/packages/helpers.js";
+import { setup, writeFiles } from "../../core/packages/helpers.js";
 import { waitFor } from "../../core/server/harness.js";
 import { openPairedPage, UX_TIMEOUT_MS } from "../harness/index.js";
 
@@ -443,8 +439,6 @@ test("ux:UX-contributions-06 package.add installs a package whose action binds a
       "plexus-extension.yaml": [
         `id: ${id}`,
         "version: 1.0.0",
-        "requires:",
-        '  plexus: ">=0.1.0"',
         "dashboard:",
         "  - type: action",
         "    kind: review",
@@ -453,7 +447,7 @@ test("ux:UX-contributions-06 package.add installs a package whose action binds a
         "",
       ].join("\n"),
     });
-    const res = await validateManifest(dir, { plexusVersion: PLEXUS_VERSION });
+    const res = await validateManifest(dir);
     const plan = s.commands["package.inspect"]({ source: dir });
     if (!command.includes(".")) {
       // Client commands (`init`, `start`, ...) have one-word names, which

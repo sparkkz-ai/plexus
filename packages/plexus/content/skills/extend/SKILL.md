@@ -35,6 +35,6 @@ An extension package is a folder with `plexus-extension.yaml`. Non-code parts ar
 
 ## Test and install
 
-- Run the contract test kit for the plugin's interface with recorded fixtures until it passes.
-- Installing is the user's step: `plexus package add <npm name | path | git url>` prints the dashboard link, which shows the install preview first. Enabling a package changes `plexus.yaml`, so an agent can only propose it.
+- Run the contract test kit with recorded fixtures until it passes: `node packages/plugin-testkit/bin/plexus-plugin-testkit.js <plugin folder>`, from a clone of the Plexus repository.
+- Installing is the user's step: `plexus package add <folder | git address>` prints the dashboard link, which shows the install preview first. Enabling a package changes `plexus.yaml`, so an agent can only propose it.
 - After install, `plexus doctor` reports manifest, instruction and permission problems, each with a fix.

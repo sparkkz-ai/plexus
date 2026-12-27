@@ -1,8 +1,6 @@
 id: integration-fake
 version: 0.1.0
 description: Fake integration plugin for tests (contract-tests.md section 6)
-requires:
-  plexus: ">=0.1.0"
 secrets:
   - token
 plugins:
