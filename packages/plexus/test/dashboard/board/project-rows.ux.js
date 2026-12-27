@@ -350,3 +350,31 @@ test("ux:UX-project-04 a click on the blank part of a project bar toggles the ro
   await page.getByTestId("popup").waitFor();
   assert.equal(await toggle.getAttribute("aria-expanded"), "true");
 });
+
+test("a board drawn while its own load still runs is not replaced by the loading state", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  // The shell's board reply draws the board; the board's own load also waits
+  // for the plugins. The page's clock stands still until the board is drawn,
+  // so that the loading state is due only then.
+  /** @type {() => void} */
+  let release = () => {};
+  const held = new Promise((r) => {
+    release = () => r(undefined);
+  });
+  await page.route(/plugin\.list/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.clock.pauseAt(ux.h.clock.nowMs() + 3_600_000);
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  const rows = page.locator("[data-group]");
+  await rows.first().waitFor();
+  await page.clock.runFor(1000);
+  assert.notEqual(await rows.count(), 0, "the rows are still there");
+  release();
+});
