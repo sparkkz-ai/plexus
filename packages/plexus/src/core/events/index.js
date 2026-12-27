@@ -252,8 +252,9 @@ export const EVENT_CATALOGUE = Object.freeze({
     { role: str(), host: str(), name: str(), mode: opt(oneOf(["yolo"])) },
     {
       envelope: SESSION,
-      cardLog: yes,
-      journal: yes,
+      // A quick question leaves no trace on the card.
+      cardLog: (e) => e.data.role !== "quick",
+      journal: (e) => e.data.role !== "quick",
       text: (e) => {
         if (e.data.mode === "yolo") {
           return `yolo session ${short(e.session)} started (run ${line(e.run)})`;

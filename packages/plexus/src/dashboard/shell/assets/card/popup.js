@@ -7,6 +7,7 @@ import { ApiError } from "../api.js";
 import { askOutcome, askWaiting } from "../board/ask.js";
 import { focusButtons, loadFocusTargets } from "../board/focus.js";
 import { labelEditor } from "../board/labels.js";
+import { questionBox } from "../board/question.js";
 import { buttonText, jobButtons, runTriage } from "../board/triage.js";
 import { renderMarkdown } from "../chat/markdown.js";
 import { reportFields, saveEdit, saveFields } from "../conflict.js";
@@ -1540,6 +1541,9 @@ export function jobPopup(el, slug, ctx, failed) {
     });
   }
 
+  // One box for the popup's life, so a redraw keeps what is typed in it.
+  const question = questionBox(ctx, slug, () => refetch());
+
   /**
    * The header, the action row, the attention and pending rows and the
    * at-a-glance part.
@@ -1550,6 +1554,7 @@ export function jobPopup(el, slug, ctx, failed) {
   const top = (job, outbox, pending) => [
     header(job),
     actionRow(job),
+    question,
     ...flags(outbox, pending),
     glance(job),
   ];

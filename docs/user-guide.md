@@ -27,7 +27,7 @@ plexus doctor   # check that everything is healthy
 |---|---|---|
 | Data folder | `~/plexus-data` | A git repository: jobs, cards, briefs, run reports, outbox actions, the journal. `plexus init --data <dir>` or `PLEXUS_DATA` chooses another. |
 | Config folder | `~/Library/Application Support/plexus` (macOS), `%APPDATA%\plexus` (Windows), `~/.config/plexus` (Linux) | A git repository: `plexus.yaml`, `config/settings.yaml`, `config/profile.md`, `custom/` (your skills, fragments, job types), `location.json` (points at the data folder). `PLEXUS_CONFIG_DIR` chooses another. |
-| Session folders | Beside the data folder: `orchestrator`, `workers`, `workers-yolo`, `job-orchestrators` | Plain folders (not git repositories) where Plexus starts agent sessions that were given no place of their own. Plexus creates them. |
+| Session folders | Beside the data folder: `orchestrator`, `workers`, `workers-yolo`, `job-orchestrators`, `quick` | Plain folders (not git repositories) where Plexus starts agent sessions that were given no place of their own. Plexus creates them. |
 | Login item | macOS: launchd agent `plexus.server`; Windows: a Startup shortcut; Linux: a systemd user unit `plexus.service` | Runs `plexus start --foreground` at login. |
 | Tray app | Optional; see the [operations guide](operations-guide.md) | A menu bar icon that shows status and needs-you items. |
 
@@ -143,6 +143,20 @@ How a session you start opens is up to the host, which describes its own choices
 With the Orca host, Orca must be running and its `orca` command on your PATH (`plugins.host-orca.orca_bin` and `worktree_root` are in Settings > Plugins). With the Claude Code host, Claude Code must be installed, logged in once with `/login`, and its background service running.
 
 An agent finishes a run by writing a report (`plexus run report`); you read it on the card. Release a worker only after its run has a report: releasing it earlier marks the run abandoned (a late report is still accepted once from you or the coordinator).
+
+### Asking a quick question
+
+Press **?** on a card, **Ask** on a project row, or use the box at the top of a card's popup. Type the question and press Enter (Shift+Enter starts a new line). A session opens in your agent host with the question already asked, and it knows the job's title, status, Summary and repository folder. Carry on the conversation there. In a terminal:
+
+```sh
+plexus session ask node22 "Which tests still need Node 20?"
+```
+
+A question adds no run, no report and nothing to the card. To keep an answer, tell the session to save it: it adds one line to the job's Log. If it turns into real work, ask the session to make it a run.
+
+The session only reads. Its file-editing tools and the usual git writes (commit, checkout, reset, push and the like) are blocked, and it is told not to change anything. A shell has other ways to write a file, so treat this as a guard rail, not a sandbox. It runs in the `quick` folder beside your data folder rather than in your checkout, so these limits do not reach your own sessions there.
+
+Open questions show in the card's popup and menu and on the Sessions screen, where you can end them. Closing the tab in your host ends one too, after a few minutes.
 
 ### Talking to a worker in its chat tab (interactive runs)
 

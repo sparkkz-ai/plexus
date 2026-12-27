@@ -6,6 +6,7 @@ export const ROLES = Object.freeze([
   "job_orchestrator",
   "worker",
   "poll",
+  "quick",
 ]);
 
 /**
@@ -65,6 +66,39 @@ const PLEXUS_DENIED = [
   ["plexus", "restore"],
   ["plexus", "uninstall"],
   ["plexus", "start", "--break-lock"],
+];
+
+/**
+ * What a quick session is refused beyond file edits: the usual ways a shell
+ * changes a working copy. A shell has others, so its first message says too
+ * that it only reads.
+ */
+const QUICK_DENIED = [
+  ...[
+    "add",
+    "am",
+    "apply",
+    "branch -D",
+    "branch -d",
+    "checkout",
+    "cherry-pick",
+    "clean",
+    "commit",
+    "merge",
+    "mv",
+    "pull",
+    "rebase",
+    "reset",
+    "restore",
+    "revert",
+    "rm",
+    "stash",
+    "switch",
+    "tag",
+    "worktree",
+  ].map((c) => ["git", ...c.split(" ")]),
+  ["rm"],
+  ["mv"],
 ];
 
 const RANK = { deny: 0, ask: 1, allow: 2 };
@@ -197,6 +231,9 @@ function tableRules(role, mcpRead, grants) {
     rule({ shell: ["git", "push"] }, "deny"),
     ...PLEXUS_DENIED.map((shell) => rule({ shell }, "deny")),
   ];
+  if (role === "quick") {
+    rules.push(...QUICK_DENIED.map((shell) => rule({ shell }, "deny")));
+  }
   if (WRITERS.includes(role)) {
     for (const p of AGENT_WORKSPACE_PATHS)
       rules.push(rule({ write: p }, "allow"));

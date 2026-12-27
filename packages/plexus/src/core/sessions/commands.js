@@ -14,6 +14,7 @@ import { appendEvents } from "../events/index.js";
 import { resolveShortId } from "../ids/index.js";
 import {
   findJob,
+  loadJob,
   openProjectOf,
   orchestratorJobOf,
   policyProjectOf,
@@ -30,6 +31,7 @@ import {
 import { parseDuration } from "../scheduler/index.js";
 import { moveLease } from "./leases/commands.js";
 import { leaseKey, liveHolder, takeLease } from "./leases/leases.js";
+import { repoFolders } from "./repo-folders.ts";
 import {
   checkStartOptions,
   resolveStartOptions,
@@ -258,6 +260,7 @@ const DEFAULT_FOLDERS = Object.freeze({
   worker: "workers",
   [YOLO_PROFILE]: "workers-yolo",
   job_orchestrator: "job-orchestrators",
+  quick: "quick",
 });
 
 /**
@@ -490,7 +493,10 @@ function checkStart(d, args, record, replacing = false) {
     if (!replacing && liveHolder(d, "orchestrator")) {
       throw new CommandError("conflict", "A live session holds orchestrator.");
     }
-  } else if (liveHolder(d, `job_orchestrator:${args.job}`)) {
+  } else if (
+    args.role === "job_orchestrator" &&
+    liveHolder(d, `job_orchestrator:${args.job}`)
+  ) {
     throw new CommandError(
       "conflict",
       `A live session holds job_orchestrator:${args.job}.`,
@@ -760,6 +766,7 @@ function sessionStart(deps) {
           : job
             ? path.join(job.dir, "job.md")
             : "",
+        ...args.values,
       },
       args.prompt,
       replacing,
@@ -890,7 +897,14 @@ function sessionStart(deps) {
         args.options,
       );
     }
-    if (caller.credential === "user") spawn.foreground = true;
+    // A quick session with no session as its caller is the user's own, also
+    // from a terminal.
+    if (
+      caller.credential === "user" ||
+      (args.role === "quick" && !caller.session)
+    ) {
+      spawn.foreground = true;
+    }
     if (caps.runtime_launch !== "argv") spawn.folder_files = perms.folder_files;
     if (parentRef?.id) spawn.parent = parentRef;
     /** @type {Record<string, any>} */
@@ -930,6 +944,53 @@ function sessionStart(deps) {
       host_call: res.tool_call ?? null,
       instructions: typeof res.user_steps === "string" ? res.user_steps : null,
     };
+  };
+}
+
+/** The most of a card's Summary a quick session starts with. */
+const SUMMARY_MAX = 4000;
+
+/**
+ * `session.ask`: a quick session about a job. Its first message holds what it
+ * needs to answer, so it runs no Plexus command first.
+ * @param {SessionsDeps} deps
+ * @returns {Handler}
+ */
+function sessionAsk(deps) {
+  const start = sessionStart(deps);
+  return async (args, ctx) => {
+    const place = await jobPlace(deps, args.job);
+    const job = await loadJob(/** @type {any} */ (deps), place);
+    if (!job) {
+      throw new CommandError("not_found", `Job ${args.job} does not exist.`);
+    }
+    const repos = await repoFolders(/** @type {any} */ (deps), job.id);
+    const summary = (
+      job.doc.sections.find((s) => s.name === "Summary")?.body ?? ""
+    ).trim();
+    return start(
+      {
+        role: "quick",
+        job: job.id,
+        name: `${job.id}-ask`,
+        ...(args.tier ? { tier: args.tier } : {}),
+        ...(args.options ? { options: args.options } : {}),
+        values: {
+          title: job.front.title,
+          status: job.front.status,
+          repos:
+            repos.length > 0
+              ? repos.map((r) => `\`${r}\``).join(", then ")
+              : "Plexus knows no repository folder for this job; ask the user if you need one.",
+          summary:
+            summary.length > SUMMARY_MAX
+              ? `${summary.slice(0, SUMMARY_MAX)}…`
+              : summary || "(none yet)",
+          question: args.question,
+        },
+      },
+      ctx,
+    );
   };
 }
 
@@ -1426,6 +1487,7 @@ export async function expireStarting(deps) {
 /** The commands `createSessionCommands` answers. */
 export const SESSION_COMMANDS = Object.freeze([
   "session.start",
+  "session.ask",
   "session.startOrchestrator",
   "session.confirm",
   "session.register",
@@ -1438,6 +1500,7 @@ export const SESSION_COMMANDS = Object.freeze([
 export function createSessionCommands(deps) {
   return {
     "session.start": sessionStart(deps),
+    "session.ask": sessionAsk(deps),
     "session.startOrchestrator": sessionStartOrchestrator(deps),
     "session.confirm": sessionConfirm(deps),
     "session.register": sessionRegister(deps),

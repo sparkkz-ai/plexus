@@ -167,7 +167,8 @@
     "orchestrator",
     "job_orchestrator",
     "worker",
-    "poll"
+    "poll",
+    "quick"
    ]
   },
   "Tier": {
@@ -5645,6 +5646,146 @@
    ]
   },
   {
+   "name": "session.ask",
+   "group": "sessions",
+   "cli": "session ask",
+   "positional": [
+    "job",
+    "question"
+   ],
+   "summary": "Ask a question about a job in a new read-only session.",
+   "effect": "local",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "job": {
+      "$ref": "#/$defs/JobId"
+     },
+     "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     },
+     "tier": {
+      "$ref": "#/$defs/Tier"
+     },
+     "options": {
+      "$ref": "#/$defs/StartOptions"
+     }
+    },
+    "required": [
+     "job",
+     "question"
+    ]
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "session": {
+      "$ref": "#/$defs/Session"
+     },
+     "host_call": {
+      "anyOf": [
+       {
+        "type": "object",
+        "description": "With spawn: agent-tool, the tool call the caller must make, then session.confirm."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "instructions": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "With spawn: user, text the caller shows the user."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "session",
+     "host_call",
+     "instructions"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The job does not exist"
+    },
+    {
+     "code": "unsupported",
+     "when": "The host's spawn capability is none"
+    },
+    {
+     "code": "unavailable",
+     "when": "The host or runtime plugin is not enabled or timed out"
+    },
+    {
+     "code": "invalid",
+     "when": "options names an option or a value the host does not offer"
+    }
+   ],
+   "idempotent": "no",
+   "paginated": false,
+   "text_args": [
+    "question"
+   ],
+   "since": "1.0.0",
+   "notes": "Starts a session with role quick. Its first message holds the job's title, status and Summary, the job's repository folder when one is known, and the question. It creates no run and no report, sends no notices and is left out of the card. Its permission files deny file edits and the usual git writes. It runs in the folder quick beside the data folder.",
+   "example": {
+    "input": {
+     "job": "node22",
+     "question": "Which tests still need Node 20?"
+    },
+    "output": {
+     "session": {
+      "id": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C",
+      "role": "quick",
+      "job": "node22",
+      "run": null,
+      "name": "node22-ask",
+      "host": "host-orca",
+      "host_ref": {
+       "id": "w-77"
+      },
+      "cwd": "/home/dev/quick",
+      "model": "model-default",
+      "tier": "default",
+      "state": "live",
+      "parent": null,
+      "report_to": "user",
+      "done_at": null,
+      "started": "2027-03-03T10:02:40+00:00",
+      "ended": null,
+      "runtime": "runtime-claude-code",
+      "keep_open": false,
+      "lease": null,
+      "unacked": 0,
+      "delivery_overdue": false
+     },
+     "host_call": null,
+     "instructions": null
+    }
+   },
+   "callers": [
+    "agent",
+    "user"
+   ]
+  },
+  {
    "name": "session.startOrchestrator",
    "group": "sessions",
    "cli": "session start-orchestrator",
@@ -5863,7 +6004,12 @@
     "additionalProperties": false,
     "properties": {
      "role": {
-      "$ref": "#/$defs/Role"
+      "enum": [
+       "orchestrator",
+       "job_orchestrator",
+       "worker",
+       "poll"
+      ]
      },
      "job": {
       "$ref": "#/$defs/JobId"
@@ -6452,7 +6598,12 @@
     "additionalProperties": false,
     "properties": {
      "role": {
-      "$ref": "#/$defs/Role"
+      "enum": [
+       "orchestrator",
+       "job_orchestrator",
+       "worker",
+       "poll"
+      ]
      },
      "job": {
       "$ref": "#/$defs/JobId"

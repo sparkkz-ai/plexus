@@ -356,7 +356,7 @@ test("plan:CT-1-templates every template validates as its document kind", async 
     const doc = parseDocument(text, "Work file");
     assert.deepEqual(
       doc.sections.map((s) => s.name),
-      ["worker", "worker_yolo", "job_orchestrator", "poll"],
+      ["worker", "worker_yolo", "job_orchestrator", "quick", "poll"],
     );
     const filled = fillServer(text, {
       brief_path: "jobs/node22/runs/3/brief.md",
@@ -373,6 +373,10 @@ test("plan:CT-1-templates every template validates as its document kind", async 
       skill: "poll-github",
       source: "github/poll",
       prompt: "Poll now.",
+      title: "Upgrade to Node 22",
+      status: "active",
+      repos: "`/src/app`",
+      question: "Which tests are left?",
     });
     assert.doesNotMatch(filled, /\{\{/);
   });

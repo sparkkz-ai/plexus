@@ -244,7 +244,12 @@ export function createSessionsRenderer(options) {
     const ko = kindOptions(job);
     const lines = (/** @type {SessionRow[]} */ list) =>
       listedSessions(list).map((r) => sessionLine(r, timezone));
-    await writeSessions(jobFile(job, "job.md"), CARD_KIND, lines(rows), ko);
+    await writeSessions(
+      jobFile(job, "job.md"),
+      CARD_KIND,
+      lines(rows.filter((r) => r.role !== "quick")),
+      ko,
+    );
     await writeSessions(
       jobFile(job, "charter.md"),
       CHARTER_KIND,

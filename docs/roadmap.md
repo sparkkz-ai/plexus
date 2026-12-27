@@ -76,6 +76,8 @@ Done when: a worker goes from commit to a green pull request with no approval, a
 
 ## Phase 3: Agent hosts and quick sessions
 
+**Built, 27 December 2026.** Still to see: a chat opened from the dashboard on a real Orca. Its command line cannot yet select or close one chat among several, so opening one goes to its workspace, and the user closes its tab.
+
 Hosts change quickly and this is where most change requests come from, so the design aims for cheap additions.
 
 **One interface, best effort.** Plexus asks for an outcome; the host plugin gets as close as it can and reports what it did.
