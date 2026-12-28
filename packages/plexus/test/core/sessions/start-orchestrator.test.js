@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { orchestratorFolder } from "../../../src/core/sessions/commands.js";
 import { OPTS, openSessionsHarness } from "./harness.js";
 
 /** @param {any} res @param {string} code */
@@ -42,6 +43,16 @@ test(
     assert.equal(spawn.keep_open, true);
   },
 );
+
+test("iter:ORCH-FOLDER-1 the orchestrator's folder is Plexus only when the data folder is in a plexus folder, so it is never the app's own folder", () => {
+  const home = path.resolve("home");
+  const of = (/** @type {string[]} */ ...data) =>
+    path.relative(home, orchestratorFolder(path.join(home, ...data)));
+  assert.equal(of("plexus", "data"), path.join("plexus", "Plexus"));
+  assert.equal(of("Plexus", "data"), path.join("Plexus", "Plexus"));
+  // Beside ~/plexus-data, Plexus would be ~/plexus where case is ignored.
+  assert.equal(of("plexus-data"), "orchestrator");
+});
 
 test(
   "api:SO2 startOrchestrator uses the default tier's model when the runtime has no orchestrator tier",

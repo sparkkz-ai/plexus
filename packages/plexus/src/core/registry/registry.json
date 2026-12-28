@@ -6171,7 +6171,7 @@
     "properties": {
      "folder": {
       "type": "string",
-      "description": "Absolute folder the session runs in; created if missing. Default: orchestrator beside the data folder."
+      "description": "Absolute folder the session runs in; created if missing. Default: beside the data folder, Plexus when that is in a plexus folder, else orchestrator."
      },
      "name": {
       "type": "string",

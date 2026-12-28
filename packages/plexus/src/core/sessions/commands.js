@@ -249,8 +249,19 @@ function startPrompt(deps, role, values, extra, takeover = false) {
   return extra ? `${filled}\n\n${extra}` : filled;
 }
 
-/** The folder beside the data folder that `startOrchestrator` uses. */
-const ORCHESTRATOR_FOLDER = "orchestrator";
+/**
+ * The folder beside the data folder that `startOrchestrator` uses. Agent
+ * hosts show it under its name, so it is `Plexus` when the data folder is in
+ * a `plexus` folder (`~/plexus/data`). Elsewhere it is `orchestrator`: beside
+ * the default `~/plexus-data`, `Plexus` is `~/plexus` itself on a disk that
+ * ignores case, and that may hold the app.
+ * @param {string} dataDir
+ */
+export function orchestratorFolder(dataDir) {
+  const beside = path.dirname(path.resolve(dataDir));
+  const own = path.basename(beside).toLowerCase() === "plexus";
+  return path.join(beside, own ? "Plexus" : "orchestrator");
+}
 
 /**
  * The folders beside the data folder for sessions started with no
@@ -347,10 +358,7 @@ function checkPlacementFolder(deps, p, cwd) {
     }
   }
   const real = realOrResolved(cwd);
-  const orchestrator = path.join(
-    path.dirname(path.resolve(deps.dataDir)),
-    ORCHESTRATOR_FOLDER,
-  );
+  const orchestrator = orchestratorFolder(deps.dataDir);
   const folders = /** @type {any[]} */ (
     db(deps)
       .prepare(
@@ -998,11 +1006,7 @@ function sessionStartOrchestrator(deps) {
    */
   async function startNew(args, ctx, takeover) {
     const folder = path.resolve(
-      args.folder ??
-        path.join(
-          path.dirname(path.resolve(deps.dataDir)),
-          ORCHESTRATOR_FOLDER,
-        ),
+      args.folder ?? orchestratorFolder(deps.dataDir),
     );
     try {
       fs.mkdirSync(folder, { recursive: true });

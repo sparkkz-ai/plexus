@@ -27,11 +27,11 @@ plexus doctor   # check that everything is healthy
 |---|---|---|
 | Data folder | `~/plexus-data` | A git repository: jobs, cards, briefs, run reports, outbox actions, the journal. `plexus init --data <dir>` or `PLEXUS_DATA` chooses another. |
 | Config folder | `~/Library/Application Support/plexus` (macOS), `%APPDATA%\plexus` (Windows), `~/.config/plexus` (Linux) | A git repository: `plexus.yaml`, `config/settings.yaml`, `config/profile.md`, `custom/` (your skills, roles, fragments, job types), `location.json` (points at the data folder). `PLEXUS_CONFIG_DIR` chooses another. |
-| Session folders | Beside the data folder: `orchestrator`, `workers`, `workers-yolo`, `job-orchestrators`, `quick` | Plain folders (not git repositories) where Plexus starts agent sessions that were given no place of their own. Plexus creates them. |
+| Session folders | Beside the data folder: `Plexus` or `orchestrator` (see below), `workers`, `workers-yolo`, `job-orchestrators`, `quick` | Plain folders (not git repositories) where Plexus starts agent sessions that were given no place of their own. Plexus creates them. |
 | Login item | macOS: launchd agent `plexus.server`; Windows: a Startup shortcut; Linux: a systemd user unit `plexus.service` | Runs `plexus start --foreground` at login. |
 | Tray app | Optional; see the [operations guide](operations-guide.md) | A menu bar icon that shows status and needs-you items. |
 
-If you keep everything under one parent folder, for example `~/plexus/data`, the session folders land next to it (`~/plexus/orchestrator`, `~/plexus/workers`, `~/plexus/job-orchestrators`). The operations guide shows a full layout including a source checkout.
+If you keep everything under one parent folder, for example `~/plexus/data`, the session folders land next to it (`~/plexus/Plexus`, `~/plexus/workers`, `~/plexus/job-orchestrators`). The orchestrator's folder is called `Plexus` only in a parent called `plexus`, so that Orca lists it as a project of that name; elsewhere it is `orchestrator`. The operations guide shows a full layout including a source checkout.
 
 ## The dashboard
 
@@ -117,13 +117,13 @@ plexus reminder list
 
 Three kinds of agent session do the work, all started through your host plugin (Orca or Claude Code) and your runtime plugin (Claude Code):
 
-- The **orchestrator**: one long-lived session that reads your chat messages, your inbox and the other mailboxes, triages incoming items, creates jobs and starts the others. It runs in the `orchestrator` folder beside the data folder.
+- The **orchestrator**: one long-lived session that reads your chat messages, your inbox and the other mailboxes, triages incoming items, creates jobs and starts the others. It runs in its own folder beside the data folder (`Plexus` or `orchestrator`).
 - A **job orchestrator**: one per larger job, started by the orchestrator. It breaks the job into runs and keeps the job's charter. Its folder is `job-orchestrators`.
 - **Workers**: short-lived sessions that do one run from a written brief and finish with a report. A run that changes no code (a review, an investigation) starts in the `workers` folder; code work starts in a git worktree of the repository.
 
 ### Starting and replacing the orchestrator
 
-While no session holds the orchestrator role, the Chat panel and the Sessions screen show **Start orchestrator**. It starts one session through your host and runtime, in the `orchestrator` folder (created if missing), on the runtime's `orchestrator` model tier, and the session joins the role by itself. In a terminal: `plexus session start-orchestrator` (it prints a dashboard link, because starting the orchestrator needs you, not an agent). Calling it again while one is starting or live returns that session.
+While no session holds the orchestrator role, the Chat panel and the Sessions screen show **Start orchestrator**. It starts one session through your host and runtime, in the orchestrator's folder (created if missing), on the runtime's `orchestrator` model tier, and the session joins the role by itself. In a terminal: `plexus session start-orchestrator` (it prints a dashboard link, because starting the orchestrator needs you, not an agent). Calling it again while one is starting or live returns that session.
 
 When the orchestrator's context is full, use **New orchestrator session** in the Chat panel (or `plexus session start-orchestrator --replace`). The current orchestrator is asked to write its hand-over (`STATE.md`), a new session starts and takes the role over, and the old one is marked `superseded` but keeps running until you close it in your host. By hand: start any session in the orchestrator folder and type "take over" (or `/takeover`). It registers and takes the role in one step (`plexus session register --role orchestrator --takeover`), reads the hand-over and replies with what is running and what waits on you. To replace a job's orchestrator, type "take over <job>" in a new session in the job orchestrators folder.
 
