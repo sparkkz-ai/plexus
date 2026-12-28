@@ -161,7 +161,7 @@ From use, to build with the board:
 - Every move can be undone.
 - Icons are larger and have names.
 - A review whose pull request has merged or closed is finished by the next GitHub check. Work of your own is not: a merged pull request may not be the end of the job.
-- The job card's popup has its new layout, with one box to ask about the job. It is still the old kind of code: port it to React with the inbox popup.
+- The job card's popup has its new layout, with one box to ask about the job. Done, in React with the inbox item's popup.
 - GitHub Issues as a tracker, beside Jira: repositories to follow, the issue on its job, projects that watch issues, and creating, editing, closing and reopening them. Done.
 
 Done when: the old dashboard code is deleted.

@@ -5,8 +5,6 @@
 // ref: with no URL for the primary the title stays plain text. A click on the link
 // opens the page in a new tab only: not the popup, and not a drag.
 
-import { h } from "../dom.js";
-
 /** Refs of one card whose URLs are looked up. */
 const MAX_REFS = 4;
 const BATCH = 100;
@@ -81,28 +79,6 @@ export function rememberUrls(items) {
   for (const item of items) {
     if (item?.ref) urls.set(keyOf(item.ref), safeUrl(item.url));
   }
-}
-
-/**
- * A link to `url` that opens a new tab and stays out of the tile's click
- * and drag.
- * @param {string} title
- * @param {string} url
- * @returns {HTMLElement}
- */
-export function linkNode(title, url) {
-  return h(
-    "a",
-    {
-      class: "px-title-link",
-      href: url,
-      target: "_blank",
-      rel: "noopener noreferrer",
-      draggable: "false",
-      onclick: (/** @type {Event} */ e) => e.stopPropagation(),
-    },
-    title,
-  );
 }
 
 /**

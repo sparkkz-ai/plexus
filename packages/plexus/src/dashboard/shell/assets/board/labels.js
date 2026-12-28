@@ -52,7 +52,7 @@ export function confirmDialog(title, yes) {
 
 /**
  * The label editor for a job from `job.show`.
- * @param {{ id: string, labels: string[], project?: string, rev: number }} job
+ * @param {{ id: string, labels: string[], project?: string, rev: number | string }} job
  * @param {import("../views.js").ViewContext} ctx
  * @param {() => void} changed Called after a change is saved.
  */

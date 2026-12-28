@@ -10,7 +10,7 @@ import {
   showMenu,
 } from "../../../plexus/src/dashboard/shell/assets/board/menu.js";
 import { openStartRun } from "../../../plexus/src/dashboard/shell/assets/board/start-run.js";
-import { openAsk } from "../../../plexus/src/dashboard/shell/assets/card/conversation.js";
+import { openAsk } from "../../../plexus/src/dashboard/shell/assets/card/ask.js";
 import { actionButtons } from "../../../plexus/src/dashboard/shell/assets/contributions.js";
 import { openDialog } from "../../../plexus/src/dashboard/shell/assets/dialog.js";
 import { h } from "../../../plexus/src/dashboard/shell/assets/dom.js";

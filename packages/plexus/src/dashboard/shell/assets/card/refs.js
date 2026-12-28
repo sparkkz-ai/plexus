@@ -1,8 +1,6 @@
 // What a card stands for, in a word: the pill under it and at the top of its
 // popup. A ref of the outside world has its own mark and a link.
 
-import { h } from "../dom.js";
-import { icon } from "../icons.js";
 import { linkRef, refUrl } from "./links.js";
 
 /** @typedef {{ system: string, kind: string, id: string, role?: string }} Ref */
@@ -92,41 +90,3 @@ export function cardRef(card) {
 
 /** The tooltip of `+n`. @param {Ref[]} more */
 export const moreTitle = (more) => more.map((r) => refName(r).title).join("\n");
-
-/**
- * The pill, for screens outside React.
- * @param {any} card
- * @returns {HTMLElement[]}
- */
-export function refPill(card) {
-  const { icon: mark, text, title, url, ref, more } = cardRef(card);
-  const inside = [icon(mark, 16), h("span", {}, text)];
-  return [
-    url
-      ? h(
-          "a",
-          {
-            class: "px-ref",
-            href: url,
-            title,
-            target: "_blank",
-            rel: "noopener noreferrer",
-          },
-          ...inside,
-        )
-      : h(
-          "span",
-          { class: "px-ref", title, "data-plain": ref ? null : "" },
-          ...inside,
-        ),
-    ...(more.length > 0
-      ? [
-          h(
-            "span",
-            { class: "px-muted", title: moreTitle(more) },
-            `+${more.length}`,
-          ),
-        ]
-      : []),
-  ];
-}

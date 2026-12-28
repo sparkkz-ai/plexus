@@ -864,7 +864,6 @@ test("ux:UX-board-popup-12 a live update keeps text typed in the charter, a deci
     await at.getByRole("button", { name: "Cancel" }).click();
     assert.equal(await box.count(), 0, part);
   }
-  // Cancel draws what the edit held back; type only after that.
   const decided = popup.locator('[data-section="Decisions"]');
   await decided.getByText(`u${n}`).waitFor({ state: "attached" });
   const label = popup.getByRole("combobox", { name: "Add label" });
@@ -872,7 +871,6 @@ test("ux:UX-board-popup-12 a live update keeps text typed in the charter, a deci
   await update();
   assert.equal(await label.inputValue(), "half");
   await label.fill("");
-  // Once nothing is being edited, updates are drawn again.
   await update();
   await decided.getByText(`u${n}`).waitFor({ state: "attached" });
 });
@@ -907,4 +905,39 @@ test("ux:UX-board-popup-13 Escape, × and the backdrop ask before typed text is 
   await where.getByRole("button", { name: "Edit" }).click();
   await page.keyboard.press("Escape");
   await popup.waitFor({ state: "detached" });
+});
+
+test("iter:POPUP-UI-1 an update is drawn while the user types elsewhere in the popup, and saving over a change made meanwhile asks first", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/card/job:node22`);
+  const popup = page.getByTestId("popup");
+  await openPart(popup, "Decisions");
+  await openPart(popup, "Next steps");
+  const next = popup.locator('[data-section="Next steps"]');
+  await next.getByRole("button", { name: "Edit" }).click();
+  const box = next.getByRole("textbox", { name: "Next steps" });
+  await box.fill("mine");
+
+  for (const [name, args] of /** @type {[string, any][]} */ ([
+    ["job.decide", { text: "drawn at once" }],
+    ["job.setSection", { section: "Next steps", text: "theirs" }],
+  ])) {
+    const res = await ux.call(name, { id: "node22", ...args });
+    assert.equal(res.body.ok, true, JSON.stringify(res.body));
+  }
+  await popup.getByText("drawn at once").first().waitFor();
+  assert.equal(await box.inputValue(), "mine");
+
+  await box.press("Control+Enter");
+  const ask = page.getByRole("dialog", {
+    name: "This changed while you were editing",
+  });
+  await ask.getByText("theirs").waitFor();
+  await ask.getByRole("button", { name: "Use the current text" }).click();
+  await next.getByText("theirs").waitFor();
+  assert.equal(await box.count(), 0);
 });

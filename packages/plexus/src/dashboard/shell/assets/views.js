@@ -1,11 +1,10 @@
 // The shell's own views: the Board (board.js), the card popup
-// (card/popup.js), the approval view as a first, minimal version, and a
+// (packages/dashboard/src/popup), the approval view as a first, minimal version, and a
 // placeholder for every other route. The board, inbox, outbox, sessions and settings items replace them by calling
 // `registerView` with the same route name.
 
-import { jobPopup } from "./card/popup.js";
+import { appView } from "./app-view.js";
 import { h } from "./dom.js";
-import { inboxDetailView } from "./inbox.js";
 
 export { boardView } from "./board.js";
 
@@ -59,11 +58,14 @@ export const cardView = {
   title: "Card",
   overlay: true,
   mount(el, route, ctx) {
-    if (route.param.startsWith("inbox:")) {
-      return inboxDetailView.mount(el, route, ctx);
-    }
-    if (route.param.startsWith("job:")) {
-      return jobPopup(el, route.param.slice(4), ctx, missing);
+    if (/^(job|inbox):/.test(route.param)) {
+      // At its own width from the start, before the screen is loaded.
+      if (route.param.startsWith("job:")) {
+        el.closest(".px-popup")?.setAttribute("data-card-popup", "");
+      }
+      return appView(el, "popup", (screen) =>
+        screen.mount(el, route.param, ctx),
+      );
     }
     el.append(
       h("h2", { id: "px-popup-title" }, route.param),
