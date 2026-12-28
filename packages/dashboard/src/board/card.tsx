@@ -9,20 +9,23 @@ import {
 } from "../../../plexus/src/dashboard/shell/assets/board/focus.js";
 import { showMenu } from "../../../plexus/src/dashboard/shell/assets/board/menu.js";
 import { attentionRoute } from "../../../plexus/src/dashboard/shell/assets/board/model.js";
-import { openQuestion } from "../../../plexus/src/dashboard/shell/assets/board/question.js";
 import {
   INCOMING_ROW,
   triageRow,
 } from "../../../plexus/src/dashboard/shell/assets/board/triage.js";
-import { cardUrl } from "../../../plexus/src/dashboard/shell/assets/card/links.js";
+import { openAsk } from "../../../plexus/src/dashboard/shell/assets/card/conversation.js";
 import { tileRows } from "../../../plexus/src/dashboard/shell/assets/card/model.js";
+import {
+  cardRef,
+  moreTitle,
+} from "../../../plexus/src/dashboard/shell/assets/card/refs.js";
 import {
   callRenderer,
   rendererFor,
 } from "../../../plexus/src/dashboard/shell/assets/card/renderers.js";
 import { modeTag } from "../../../plexus/src/dashboard/shell/assets/run-mode.js";
 import { openCardMenu } from "./card-menu.ts";
-import { IconButton, Slot } from "./parts.tsx";
+import { Icon, IconButton, Slot } from "./parts.tsx";
 import {
   type BoardStore,
   type Card,
@@ -69,43 +72,49 @@ const Failed = ({ error }: { error: string }) => (
   </span>
 );
 
-/** A reference of the card, as its package draws it. */
-function RefChip({ card, text }: { card: Card; text: string }) {
-  const ref = card.refs.find((r) => String(r.id) === text);
+/** What the card stands for: its main reference, as its package draws it. */
+function RefPill({ card }: { card: Card }) {
+  const { icon, text, title, url, ref, more } = cardRef(card);
   const draw = ref && rendererFor(`ref:${ref.system}/${ref.kind}`)?.chip;
+  const content = contentOf(card);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `content` is the card
   const out = useMemo(
     () => (draw ? callRenderer(draw, { ...card, refs: [ref] }) : null),
-    [draw, card, ref],
+    [draw, content],
   );
-  if (out && "node" in out) return <Slot make={() => out.node} of={out} />;
-  return (
+  const inside = (
     <>
-      <span className="px-chip">{text}</span>
-      {out && <Failed error={out.error} />}
+      <Icon name={icon} size={16} />
+      <span>{text}</span>
     </>
   );
-}
-
-function Title({ card }: { card: Card }) {
-  const url = cardUrl(card);
   return (
-    <span className="px-tile-title">
-      {url ? (
-        // biome-ignore lint/a11y/useKeyWithClickEvents: only keeps the click from the card
+    <>
+      {out && "node" in out ? (
+        <Slot make={() => out.node} of={out} />
+      ) : url ? (
         <a
-          className="px-title-link"
+          className="px-ref"
           href={url}
+          title={title}
           target="_blank"
           rel="noopener noreferrer"
           draggable={false}
-          onClick={(e) => e.stopPropagation()}
         >
-          {card.title}
+          {inside}
         </a>
       ) : (
-        card.title
+        <span
+          className="px-ref"
+          title={title}
+          data-plain={ref ? undefined : ""}
+        >
+          {inside}
+        </span>
       )}
-    </span>
+      {out && "error" in out && <Failed error={out.error} />}
+      {more.length > 0 && <span title={moreTitle(more)}>+{more.length}</span>}
+    </>
   );
 }
 
@@ -157,7 +166,7 @@ function CoreTile(props: {
         <span className="px-tile-age">{rows.age}</span>
         {extra}
       </span>
-      <Title card={card} />
+      <span className="px-tile-title">{card.title}</span>
       {line("status", rows.statusLine)}
       {line("next", rows.nextLine, "Next: ")}
       {rows.text && card.status !== "waiting" && (
@@ -231,14 +240,13 @@ export function CardView(props: {
   const { ctx } = store;
   const job = card.id.startsWith("job:");
   const id = slug(card.id);
-  const { chips } = tileRows(card, Date.now());
-  // The section says which project it is, and mostly which type.
-  const shown = chips.filter(
-    (c) => c !== card.project && `job:${c}` !== card.kind,
-  );
   const content = contentOf(card);
   const buttons = card.item || triageRowOf(props) !== null;
+  const open = () => {
+    location.hash = routeOf(card);
+  };
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the tile inside is the button
     <li
       data-card={card.id}
       data-status={job ? card.status : undefined}
@@ -250,6 +258,10 @@ export function CardView(props: {
       data-held={store.drops && store.dragging === card.id ? "" : undefined}
       data-testid={card.item ? `attention-${card.item.kind}` : undefined}
       draggable={!still() && /^(job|inbox):/.test(card.id)}
+      onClick={(e) => {
+        const on = e.target as Element;
+        if (!on.closest("a, button, input, select, textarea, label")) open();
+      }}
       onContextMenu={(e) => {
         if (!job || offline() || e.shiftKey) return;
         e.preventDefault();
@@ -266,9 +278,7 @@ export function CardView(props: {
         type="button"
         className="px-tile"
         onKeyDown={(e) => onKey(e, card.id)}
-        onClick={() => {
-          location.hash = routeOf(card);
-        }}
+        onClick={open}
       >
         <Tile card={card} column={column} store={store} />
       </button>
@@ -287,12 +297,10 @@ export function CardView(props: {
           className={card.item ? "px-tile-actions" : undefined}
         />
       )}
-      {(job || shown.length > 0) && (
+      {(!card.item || card.refs.length > 0) && (
         <div className="px-tile-foot">
-          <span className="px-tile-refs" title={id}>
-            {shown.length > 0
-              ? shown.map((c) => <RefChip key={c} card={card} text={c} />)
-              : id}
+          <span className="px-tile-refs">
+            <RefPill card={card} />
           </span>
           {job && (
             <>
@@ -302,7 +310,7 @@ export function CardView(props: {
                 title="Ask a question about this"
                 className="px-tile-ask"
                 write
-                onClick={() => openQuestion(ctx, id, card.title)}
+                onClick={() => openAsk(id)}
               />
               <OpenButton store={store} job={id} />
               <IconButton

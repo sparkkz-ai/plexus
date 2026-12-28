@@ -16,6 +16,7 @@ import { closeTop, openDialog, trapFocus } from "./dialog.js";
 import { h } from "./dom.js";
 import { errorText } from "./errors.js";
 import { createHeader } from "./header.js";
+import { icon } from "./icons.js";
 import { inboxView } from "./inbox.js";
 import { globalAction, isTextField, SHORTCUTS } from "./keys.js";
 import { createLive } from "./live.js";
@@ -367,7 +368,7 @@ function openOverlay(view, route) {
         "aria-label": "Close",
         onclick: () => void leaveOverlay(),
       },
-      "×",
+      icon("cancel", 20),
     ),
     content,
   );

@@ -10,7 +10,7 @@ const ITEM_ID = "01JQ9D0000000000000000000B";
 const SLACK = { system: "slack", kind: "message", id: "C1/1700.1" };
 const URL_OF_MESSAGE = "https://example.test/archives/C1/p17001";
 
-test("ux:UX-board-links-01 an FYI job and a raw inbox item link their titles to the external object on the tile and in the popup, in a new tab, without opening the popup", {
+test("ux:UX-board-links-01 an FYI job and a raw inbox item link their reference to the external object on the tile and in the popup, in a new tab, without opening the popup", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const now = new Date().toISOString();
@@ -62,13 +62,13 @@ test("ux:UX-board-links-01 an FYI job and a raw inbox item link their titles to 
   await page.goto(`${baseUrl}/#/board`);
   await page.reload();
 
-  const tile = page.locator('[data-card="job:note"] a.px-title-link');
+  const tile = page.locator('[data-card="job:note"] a.px-ref');
   await tile.waitFor();
   assert.equal(await tile.getAttribute("href"), URL_OF_MESSAGE);
   assert.equal(await tile.getAttribute("target"), "_blank");
   assert.equal(await tile.getAttribute("rel"), "noopener noreferrer");
 
-  const raw = page.locator(`[data-card="inbox:${ITEM_ID}"] a.px-title-link`);
+  const raw = page.locator(`[data-card="inbox:${ITEM_ID}"] a.px-ref`);
   await raw.waitFor();
   assert.equal(await raw.getAttribute("href"), item.url);
   assert.equal(await raw.getAttribute("target"), "_blank");
@@ -86,7 +86,7 @@ test("ux:UX-board-links-01 an FYI job and a raw inbox item link their titles to 
   assert.ok(!page.url().includes("#/card/"), "the popup did not open");
 
   await page.goto(`${baseUrl}/#/card/job:note`);
-  const popup = page.locator("#px-popup-title a.px-title-link");
+  const popup = page.locator(".px-card-about a.px-ref");
   await popup.waitFor();
   assert.equal(await popup.getAttribute("href"), URL_OF_MESSAGE);
   assert.equal(await popup.getAttribute("target"), "_blank");

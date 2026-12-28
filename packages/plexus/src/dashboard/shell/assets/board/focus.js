@@ -147,23 +147,3 @@ export const openButton = (ctx, session, thing, label) =>
     },
     label,
   );
-
-/**
- * Buttons for `targets`: one, or one named "Open <label>" each when there
- * are several.
- * @param {Ctx} ctx
- * @param {Host} host
- * @param {{ id: string, label: string }[]} targets
- * @param {string} job
- * @returns {HTMLElement[]}
- */
-export function focusButtons(ctx, host, targets, job) {
-  return targets.map((t) =>
-    openButton(
-      ctx,
-      t.id,
-      `${t.label} of ${job}`,
-      targets.length === 1 ? openLabel(host) : `Open ${t.label.toLowerCase()}`,
-    ),
-  );
-}

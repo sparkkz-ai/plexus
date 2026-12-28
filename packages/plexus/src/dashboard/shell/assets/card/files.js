@@ -5,6 +5,7 @@
 import { ApiError, NetworkError, write } from "../api.js";
 import { h } from "../dom.js";
 import { errorText } from "../errors.js";
+import { icon } from "../icons.js";
 import { showToast } from "../toasts.js";
 import { zoneOf } from "./model.js";
 
@@ -19,7 +20,7 @@ export const ZONE_HELP = /** @type {Record<string, string>} */ ({
 /**
  * A link to a file of the data folder, or of the config folder.
  * @param {string} path Relative to the folder, e.g. `jobs/node22/job.md`.
- * @param {{ folder?: "data" | "config", label?: string, missing?: string, noZone?: boolean }} [options]
+ * @param {{ folder?: "data" | "config", label?: string, icon?: keyof typeof import("../icons.js").PATHS, missing?: string, noZone?: boolean }} [options]
  *   `missing` is shown instead of the error when the file is not there;
  *   `noZone` leaves out the zone chip.
  * @returns {HTMLElement}
@@ -59,7 +60,8 @@ export function fileLink(path, options = {}) {
         title: path,
         onclick: () => void open(),
       },
-      options.label ?? "Open ↗",
+      icon(options.icon ?? "view", 16),
+      options.label ?? "Open",
     ),
     zone && !options.noZone
       ? h(

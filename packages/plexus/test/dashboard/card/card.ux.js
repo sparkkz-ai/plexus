@@ -1,5 +1,5 @@
 // The card's acceptance scenarios (ux/board.md section 3, UX-board-11 to 15,
-// plan DB-3): tile markers, popup section edits, Ask orchestrator, file links
+// plan DB-3): tile markers, popup section edits, file links
 // with their zones, and package renderers inside the core's tile frame. Run
 // by `npm run test:ux` through the DB-0 harness.
 
@@ -182,109 +182,6 @@ test("ux:UX-board-12 a section edit saved with Ctrl+Enter carries expect_rev; th
     text: "CI is green on the new runner image.",
     mode: "replace",
     expect_rev: rev,
-  });
-});
-
-test("ux:UX-board-13 with no orchestrator lease the Ask dialog says the orchestrator is not running and Send still sends the request", {
-  timeout: UX_TIMEOUT_MS,
-}, async (t) => {
-  const ux = await openPairedPage(t);
-  if (!ux) return;
-  const { page, baseUrl } = ux;
-  const sent = calls(page, "mail.send");
-  await page.goto(`${baseUrl}/#/card/job:node22`);
-  const popup = page.getByTestId("popup");
-  await popup.getByRole("button", { name: "Ask orchestrator…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Ask orchestrator" });
-  await dialog
-    .getByText(
-      "The orchestrator is not running. The request will wait in its mailbox.",
-    )
-    .waitFor();
-  await dialog
-    .getByRole("textbox", {
-      name: "What should the orchestrator do with this card?",
-    })
-    .fill("Create a follow-up job for the runner");
-  const send = dialog.getByRole("button", { name: "Send" });
-  assert.equal(await send.isEnabled(), true);
-  await send.click();
-  await waitFor(() => sent.length === 1, "mail.send to be called");
-  assert.deepEqual(sent[0], {
-    to: "role:orchestrator",
-    kind: "request",
-    subject: "job:node22",
-    body: "Create a follow-up job for the runner",
-    job: "node22",
-  });
-  await popup
-    .getByText(/⧗ Pending: "Create a follow-up job for the runner"/)
-    .waitFor();
-});
-
-test("ux:UX-board-13 Ask orchestrator on a job in an open project sends to that project's job orchestrator box and notes when its lease is free", {
-  timeout: UX_TIMEOUT_MS,
-}, async (t) => {
-  /**
-   * @param {string} id
-   * @param {Record<string, any>} extra
-   */
-  const job = (id, extra) => ({
-    id,
-    type: "task",
-    status: "active",
-    outcome: null,
-    title: `Job ${id}`,
-    labels: [],
-    refs: [],
-    waiting_on: null,
-    rank: "a0V",
-    created: UPDATED,
-    updated: UPDATED,
-    pending: 0,
-    archived: false,
-    rev: "7",
-    fields: {},
-    ext: {},
-    sections: { Summary: "", "Where I am": "", "Next steps": "", Log: "" },
-    runs: [],
-    ...extra,
-  });
-  const ux = await openPairedPage(t, {
-    server: {
-      handlers: {
-        "job.show": async (/** @type {any} */ args) =>
-          args.id === "cba"
-            ? job("cba", { type: "project" })
-            : job(args.id, { project: "cba" }),
-      },
-    },
-  });
-  if (!ux) return;
-  const { page, baseUrl } = ux;
-  const sent = calls(page, "mail.send");
-  await page.goto(`${baseUrl}/#/card/job:fix-ci`);
-  const popup = page.getByTestId("popup");
-  await popup.getByRole("button", { name: "Ask orchestrator…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Ask orchestrator" });
-  await dialog
-    .getByText(
-      "The orchestrator is not running. The request will wait in its mailbox.",
-    )
-    .waitFor();
-  await dialog
-    .getByRole("textbox", {
-      name: "What should the orchestrator do with this card?",
-    })
-    .fill("Chase the certificate");
-  await dialog.getByRole("button", { name: "Send" }).click();
-  await waitFor(() => sent.length === 1, "mail.send to be called");
-  assert.deepEqual(sent[0], {
-    to: "role:job_orchestrator:cba",
-    kind: "request",
-    subject: "job:fix-ci",
-    body: "Chase the certificate",
-    job: "fix-ci",
   });
 });
 
@@ -570,7 +467,7 @@ test("ux:UX-board-popup-01 a popup section shows its text and nothing else", {
   );
 });
 
-test("ux:UX-board-links-02 a ticket title is a link that opens the issue in a new tab and not the popup; type pills do not truncate", {
+test("ux:UX-board-links-02 a ticket shows its key, which opens the issue in a new tab and not the popup", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ref = { system: "jira", kind: "issue", id: "FW-1", role: "primary" };
@@ -606,7 +503,7 @@ test("ux:UX-board-links-02 a ticket title is a link that opens the issue in a ne
   if (!ux) return;
   const { page, baseUrl } = ux;
   await page.goto(`${baseUrl}/#/board`);
-  const link = page.locator('[data-card="job:tk"] a.px-title-link');
+  const link = page.locator('[data-card="job:tk"] a.px-ref');
   await link.waitFor();
   assert.equal(await link.getAttribute("target"), "_blank");
   assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
@@ -615,16 +512,11 @@ test("ux:UX-board-links-02 a ticket title is a link that opens the issue in a ne
     "https://example.test/browse/FW-1",
   );
   assert.equal(
-    await page.locator('[data-card="job:plain"] a.px-title-link').count(),
+    await page.locator('[data-card="job:plain"] a.px-ref').count(),
     0,
     "no URL, plain text",
   );
-  const cut = await page
-    .locator(".px-tile-foot .px-chip")
-    .evaluateAll(
-      (els) => els.filter((e) => e.scrollWidth > e.clientWidth).length,
-    );
-  assert.equal(cut, 0, "no chip is truncated");
+  assert.equal(await link.textContent(), "FW-1");
   await page
     .context()
     .route("https://example.test/**", (r) =>
@@ -950,8 +842,8 @@ test("ux:UX-board-popup-12 a live update keeps text typed in the charter, a deci
   /** @type {[string, string, string][]} */
   const forms = [
     ["Charter", "Edit", "Charter"],
-    ["Decisions", "+ Add", "Decision"],
-    ["Reminders", "+ Add", "Reminder"],
+    ["Decisions", "Add", "Decision"],
+    ["Reminders", "Add", "Reminder"],
   ];
   let n = 0;
   /** Another client records a decision; its event reaches this page. */

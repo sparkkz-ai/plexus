@@ -278,15 +278,15 @@ test("ux:UX-board-triage-04 Start investigation sends the alert request; Start w
     "the FYI in Tasks",
   );
 
-  // The popup of a triaged job has the same buttons.
+  // The popup of a triaged job starts it too; Dismissed is one of its places.
   await page.goto(`${baseUrl}/#/card/job:al`);
   const row = page.locator(".px-card-actions");
-  await row.getByRole("button", { name: "Dismiss" }).waitFor();
+  await row.getByRole("button", { name: "Start investigation" }).waitFor();
   assert.deepEqual(
     await row
       .locator("[data-action]")
       .evaluateAll((els) => els.map((e) => e.textContent)),
-    ["Dismiss", "Start investigation"],
+    ["Start investigation"],
   );
   await row.getByRole("button", { name: "Start investigation" }).click();
   await waitFor(() => sent.length === 3, "mail.send from the popup");

@@ -236,14 +236,12 @@ test("plan:FU-26-4 a failing chip renderer gives the core chip with the same ⚠
   assert.equal(await marker.textContent(), "⚠");
   assert.equal(await marker.getAttribute("title"), "Renderer error: chip boom");
   assert.ok(
-    (await tile.locator(".px-chip").allTextContents()).includes(
-      "example-org/app#418",
-    ),
+    (await tile.locator(".px-ref").allTextContents()).includes("PR app#418"),
   );
   // The marker follows the chip it belongs to.
   assert.equal(
     await marker.evaluate((el) => el.previousElementSibling?.textContent),
-    "example-org/app#418",
+    "PR app#418",
   );
 });
 

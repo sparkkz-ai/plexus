@@ -84,17 +84,6 @@ export function rememberUrls(items) {
 }
 
 /**
- * The title's content: a link when the URL is known, else the text.
- * @param {string} title
- * @param {any | null} ref
- * @returns {Node}
- */
-export function titleContent(title, ref) {
-  const url = ref ? urls.get(keyOf(ref)) : null;
-  return url ? linkNode(title, url) : document.createTextNode(title);
-}
-
-/**
  * A link to `url` that opens a new tab and stays out of the tile's click
  * and drag.
  * @param {string} title
@@ -117,15 +106,14 @@ export function linkNode(title, url) {
 }
 
 /**
- * The address a card's title links to, when it is known.
- * @param {any} card
+ * The web address of a ref, when it is known, or of an address itself.
+ * @param {{ system: string, kind: string, id: string } | string | null | undefined} ref
  * @returns {string | null}
  */
-export function cardUrl(card) {
-  if (String(card.id ?? "").startsWith("inbox:")) return safeUrl(card.url);
-  const ref = linkRef(card);
-  return (ref && urls.get(keyOf(ref))) ?? null;
-}
+export const refUrl = (ref) =>
+  ref && typeof ref === "object"
+    ? (urls.get(keyOf(ref)) ?? null)
+    : safeUrl(ref);
 
 /**
  * Reads the addresses the cards' titles may link to and that are not known

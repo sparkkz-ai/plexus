@@ -9,8 +9,8 @@ import {
   type MenuItem,
   showMenu,
 } from "../../../plexus/src/dashboard/shell/assets/board/menu.js";
-import { openQuestion } from "../../../plexus/src/dashboard/shell/assets/board/question.js";
 import { openStartRun } from "../../../plexus/src/dashboard/shell/assets/board/start-run.js";
+import { openAsk } from "../../../plexus/src/dashboard/shell/assets/card/conversation.js";
 import { actionButtons } from "../../../plexus/src/dashboard/shell/assets/contributions.js";
 import { openDialog } from "../../../plexus/src/dashboard/shell/assets/dialog.js";
 import { h } from "../../../plexus/src/dashboard/shell/assets/dom.js";
@@ -65,7 +65,7 @@ export function openCardMenu(
     [
       {
         label: "Ask a question…",
-        run: () => openQuestion(ctx, id, card.title),
+        run: () => openAsk(id),
       },
       ...focusMenuItems(ctx, store.host, store.sessionsOf(id), id),
       {
