@@ -12,7 +12,10 @@ import { openEventStream } from "./stream.js";
 
 /** How long Start waits for `/health` (ux/tray.md section 6). */
 export const START_WAIT_MS = 30000;
+const RESTARTING = "Restarting Plexus…";
 const START_POLL_MS = 500;
+/** How long a restart may take before the tray says it failed. */
+export const RESTART_WAIT_MS = 30000;
 /** `board.show` is refetched at most once per this (api/http.md S7). */
 export const BOARD_INTERVAL_MS = 1000;
 /** How often `watch()` checks `/health`. */
@@ -71,10 +74,14 @@ export function createTray(d) {
   let connected = false;
   /** @type {"stop" | "restart" | null} */
   let expecting = null;
+  /** The restart being waited for: the old server's pid, and when to give up. */
+  let restarting = { pid: /** @type {number | null} */ (null), until: 0 };
   let starting = false;
   let closed = false;
   /** @type {number | null} */
   let port = null;
+  /** @type {number | null} */
+  let pid = null;
   /** @type {{ close(): void } | null} */
   let stream = null;
   /** @type {string | undefined} */
@@ -223,6 +230,21 @@ export function createTray(d) {
     });
   };
 
+  /** Shown as Starting, with the restart's own status line. */
+  const showRestarting = () => {
+    setState(STATES.starting);
+    note = RESTARTING;
+    render();
+  };
+
+  /** Checks again in `ms`, unless a check is due already. @param {number} ms */
+  const checkIn = (ms) => {
+    reconnectTimer ??= d.timers.setTimeout(() => {
+      reconnectTimer = null;
+      void check();
+    }, ms);
+  };
+
   /** @param {number} serverPort */
   const openStream = (serverPort) => {
     /** @type {Record<string, string>} */
@@ -231,10 +253,12 @@ export function createTray(d) {
     stream = openEventStream(serverPort, h, {
       onOpen() {
         connected = true;
-        if (expecting === "restart") {
+        // Only a new process shows that it did restart.
+        if (expecting === "restart" && pid !== restarting.pid) {
           expecting = null;
           note = null;
           render();
+          notify({ text: `Plexus restarted · v${version}`, buttons: [] });
         }
         // A stream resumed with Last-Event-ID sends no `hello`.
         if (
@@ -258,10 +282,14 @@ export function createTray(d) {
         stream = null;
         log("tray: event stream closed");
         if (closed) return;
-        reconnectTimer = d.timers.setTimeout(() => {
-          reconnectTimer = null;
-          void check();
-        }, retryMs);
+        if (expecting === "restart") {
+          // At once: a quick restart is over before the next check.
+          connected = false;
+          showRestarting();
+          checkIn(START_POLL_MS);
+          return;
+        }
+        checkIn(retryMs);
       },
     });
   };
@@ -278,7 +306,10 @@ export function createTray(d) {
     }
     const up = await health();
     if (closed) return;
+    const late = expecting === "restart" && d.clock.nowMs() >= restarting.until;
     if (up) {
+      if (late && up.pid === restarting.pid) restartFailed();
+      pid = up.pid;
       port = up.port;
       version = up.version;
       if (!stream && !reconnectTimer) openStream(up.port);
@@ -288,11 +319,18 @@ export function createTray(d) {
     connected = false;
     port = null;
     dropStream();
+    if (late) {
+      expecting = null;
+      setState(STATES.crashed);
+      notify({
+        text: "Plexus has not started again after the restart",
+        buttons: ["Start", "Open log"],
+      });
+      return;
+    }
     if (expecting === "restart") {
-      // Shown as Starting, with the restart's own status line.
-      setState(STATES.starting);
-      note = "Restarting Plexus…";
-      render();
+      showRestarting();
+      checkIn(START_POLL_MS);
       return;
     }
     if (expecting === "stop") {
@@ -371,11 +409,22 @@ export function createTray(d) {
     await check();
   };
 
-  /** @param {"server.stop" | "server.restart"} name */
+  /** The old server is still the one that runs. */
+  const restartFailed = () => {
+    expecting = null;
+    note = null;
+    render();
+    notify({ text: "Plexus did not restart", buttons: ["Open log"] });
+  };
+
+  /**
+   * @param {"server.stop" | "server.restart"} name
+   * @returns {Promise<boolean>} False when the server did not take it.
+   */
   const serverCommand = async (name) => {
     try {
       const r = await request("POST", `/api/cmd/${name}`, {});
-      if (r.json?.ok === true) return;
+      if (r.json?.ok === true) return true;
       log(`tray: ${name}: ${r.json?.error?.code ?? r.status}`);
     } catch (err) {
       log(`tray: ${name}: ${message(err)}`);
@@ -383,6 +432,7 @@ export function createTray(d) {
     expecting = null;
     note = null;
     render();
+    return false;
   };
 
   /** @returns {string | null} */
@@ -405,12 +455,17 @@ export function createTray(d) {
       expecting = "stop";
       await serverCommand("server.stop");
     },
-    /** Restart Plexus with `server.restart`; no crash is reported. */
+    /**
+     * Restart Plexus with `server.restart`. No crash is reported; a notice
+     * says when the new server runs, or that it does not.
+     */
     async restart() {
+      if (expecting === "restart") return;
       expecting = "restart";
-      note = "Restarting Plexus…";
+      restarting = { pid, until: d.clock.nowMs() + RESTART_WAIT_MS };
+      note = RESTARTING;
       render();
-      await serverCommand("server.restart");
+      if (!(await serverCommand("server.restart"))) restartFailed();
     },
     /**
      * Runs a command with the user token (ux/tray.md section 1). For other
