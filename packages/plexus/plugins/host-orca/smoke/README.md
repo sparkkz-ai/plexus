@@ -102,7 +102,7 @@ Plexus host-orca live smoke test
   ok
 [4/11] spawn
   request: spawn {"session":"smoke-mx1l3yng","role":"worker","name":"px-smoke-mx1l3yng",...,"placement":{"kind":"new_worktree",...}}
-  result: {"ok":true,"ref":{"host":"orca","id":"ctx_9f13…","name":"px-smoke-mx1l3yng","worktree":".../px-smoke-mx1l3yng","data":{"run":"run_…","task":"task_…","from":"orca_session_id:4e2c…","handle":"structworker_…"}}}
+  result: {"ok":true,"ref":{"host":"orca","id":"ctx_9f13…","name":"px-smoke-mx1l3yng","worktree":".../px-smoke-mx1l3yng","data":{"run":"run_…","task":"task_…","from":"term_…","coordinator":"term_…","handle":"structworker_…"}}}
   ok
 [5/11] ready
   request: list {} (repeatedly)

@@ -31,7 +31,7 @@ const SMOKE = path.resolve(HERE, "../../../plugins/host-orca/smoke/smoke.js");
 const FAKE = path.join(HERE, "fake-orca.js");
 const CWD = path.resolve("/work");
 const ABS_REPO = path.resolve("/repos/app");
-const HANDLE = "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
+const HANDLE = "structworker_4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
 const FOREIGN = "ctx_foreign000001";
 
 describe("HO-2 smoke script, pure parts", () => {

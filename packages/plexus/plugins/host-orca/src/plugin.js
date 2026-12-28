@@ -1117,29 +1117,33 @@ export function createPlugin({ env, platform }) {
       if (alone) return launch(ctx, params, agent, folder, leftBehind);
 
       // Orca needs a sender for `worker-start`, and the plugin runs without the
-      // ORCA_ variables that name one. The orchestrator has no coordinator, so
-      // open a terminal in its folder to start from.
+      // ORCA_ variables that name one. The orchestrator has no coordinator, and
+      // Orca refuses a chat named as the sender (one the user opened, then made
+      // the orchestrator), so open a terminal in the folder to start from.
       /** @type {string | undefined} */
       let coordinator;
-      if (!parent && params.role === "orchestrator") {
-        const made = await orca(ctx, [
-          "terminal",
-          "create",
-          "--worktree",
-          `path:${folder}`,
-          "--title",
-          "Plexus coordinator",
-          "--json",
-        ]);
-        if (!("result" in made)) return failure(made.code, made.reason);
+      if (!parent || parent.data.handle.startsWith(CHAT_PREFIX)) {
+        const made = await startIn(ctx, folder, placement.kind, () =>
+          orca(ctx, [
+            "terminal",
+            "create",
+            "--worktree",
+            `path:${folder}`,
+            "--title",
+            "Plexus coordinator",
+            "--json",
+          ]),
+        );
+        if (!("result" in made))
+          return failure(made.code, `${made.reason}${leftBehind}`);
         coordinator = made.result?.terminal?.handle;
         if (!isText(coordinator))
           return failure(
             "unavailable",
-            `${bin} terminal create gave no terminal handle`,
+            `${bin} terminal create gave no terminal handle${leftBehind}`,
           );
       }
-      const from = parent ? parent.data.handle : coordinator;
+      const from = coordinator ?? parent.data.handle;
 
       const started = await startIn(ctx, folder, placement.kind, () =>
         orca(
@@ -1182,12 +1186,9 @@ export function createPlugin({ env, platform }) {
       const data = {};
       if (isText(r.runId)) data.run = r.runId;
       if (isText(r.taskId)) data.task = r.taskId;
-      if (parent) data.from = parent.data.handle;
-      else {
-        data.root = "1";
-        if (isText(from)) data.from = from;
-        if (coordinator) data.coordinator = coordinator;
-      }
+      if (!parent) data.root = "1";
+      data.from = from;
+      if (coordinator) data.coordinator = coordinator;
       if (isText(r.terminal)) data.handle = r.terminal;
       if (baseUsed) data.base = baseUsed;
       if (r.mode === "structured") {
@@ -1408,6 +1409,10 @@ export function createPlugin({ env, platform }) {
           if ("abandoned" in ended) return { ok: true };
         }
       }
+      // Before the worktree goes: its shell may be in there, and Windows does
+      // not remove a folder in use.
+      if (isSpawned(ref) && isText(ref.data?.coordinator))
+        await closeTerminal(ctx, ref.data.coordinator);
       if (
         params.worktree === "remove" &&
         isSpawned(ref) &&
@@ -1416,8 +1421,6 @@ export function createPlugin({ env, platform }) {
         const removed = await removeWorktree(ctx, ref);
         if (!removed.ok) return removed;
       }
-      if (isSpawned(ref) && isText(ref.data?.coordinator))
-        await closeTerminal(ctx, ref.data.coordinator);
       return { ok: true };
     },
 

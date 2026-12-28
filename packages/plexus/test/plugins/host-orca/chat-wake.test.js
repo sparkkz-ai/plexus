@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createPlugin } from "../../../plugins/host-orca/src/plugin.js";
 
-const HANDLE = "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
+const HANDLE = "structworker_4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
 const CHAT_ID = "8f07d116-a825-4f16-aac2-8c8b5753342b";
 const SESSION = `orca_session_id:${CHAT_ID}`;
 const TEXT = "Plexus: 2 new messages. Run `plexus mail read`.";
@@ -26,7 +26,7 @@ const PARENT = Object.freeze({
   host: "orca",
   id: "4e2c",
   name: "4e2c",
-  data: { kind: "chat", handle: HANDLE },
+  data: { handle: HANDLE },
 });
 
 /**
@@ -313,14 +313,15 @@ test("plan:CW-1-10 list and whoami fill data.chat from resource.endpointIncarnat
 
 test("plan:CW-1-11 a chat that is no worker is sent a chat message by its own handle, whatever data.chat says", async () => {
   const p = await plugin();
+  const own = "orca_session_id:4e2c";
   const ctx = fakeCtx([
-    { match: `orca agent show --id ${HANDLE}`, stdout: ok({}) },
-    { match: `orca agent send --id ${HANDLE}`, stdout: ok({}) },
+    { match: `orca agent show --id ${own}`, stdout: ok({}) },
+    { match: `orca agent send --id ${own}`, stdout: ok({}) },
   ]);
   assert.deepEqual(
     await p.send(
       {
-        ref: { ...PARENT, data: { ...PARENT.data, chat: CHAT_ID } },
+        ref: { ...PARENT, data: { kind: "chat", handle: own, chat: CHAT_ID } },
         text: TEXT,
       },
       ctx,

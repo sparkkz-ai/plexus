@@ -9,7 +9,7 @@ import { createPlugin } from "../../../plugins/host-orca/src/plugin.js";
 import { createTempFolders } from "../../helpers/index.js";
 
 const PROMPT = "Run `plexus role worker`, then do the brief.";
-const HANDLE = "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
+const HANDLE = "structworker_4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
 const PARENT = Object.freeze({
   host: "orca",
   id: "ctx_51a0c3d4e5f6",
@@ -432,6 +432,50 @@ test("plan:UI3-1b a refused worker-start closes the coordinator terminal the plu
   const r = await p.spawn(params, ctx);
   assert.equal(r.ok, false);
   assert.ok(ctx.calls.some((c) => c.argv.includes("close")));
+});
+
+test("iter:TAKE-1 a worker of a chat the user opened starts from a terminal the plugin opens, since Orca refuses a chat as the sender", async () => {
+  const p = await plugin();
+  const terminal = {
+    match: "orca terminal create",
+    stdout: { ok: true, result: { terminal: { handle: "term_c00rd" } } },
+  };
+  const parent = {
+    host: "orca",
+    id: "chat-9",
+    name: "chat-9",
+    data: { kind: "chat", handle: "orca_session_id:chat-9" },
+  };
+  const ctx = fakeCtx([
+    terminal,
+    { match: "orca orchestration worker-start", stdout: RECEIPT },
+  ]);
+  const r = await p.spawn(spawnParams({ parent }), ctx);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.ref.data.from, "term_c00rd");
+  assert.equal(r.ref.data.coordinator, "term_c00rd");
+  assert.equal(r.ref.data.root, undefined);
+  const argvs = ctx.calls.map((c) => c.argv);
+  const start = argvs.find((a) => a.includes("worker-start")) ?? [];
+  assert.equal(start[start.indexOf("--from") + 1], "term_c00rd");
+  assert.ok(!argvs.flat().includes(parent.data.handle));
+
+  // A refused start leaves no terminal behind.
+  const refused = fakeCtx([
+    terminal,
+    {
+      match: "orca orchestration worker-start",
+      exit: 1,
+      stdout: { ok: false, error: { code: "x", message: "no" } },
+    },
+    { match: "orca terminal close", stdout: { ok: true } },
+  ]);
+  assert.equal((await p.spawn(spawnParams({ parent }), refused)).ok, false);
+  assert.ok(
+    refused.calls.some((c) =>
+      c.argv.join(" ").includes("close --terminal term_c00rd"),
+    ),
+  );
 });
 
 test("plan:HO-1a-6 an Orca error or an unreadable receipt is unavailable", async () => {
