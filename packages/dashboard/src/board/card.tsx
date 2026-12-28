@@ -13,7 +13,7 @@ import {
   INCOMING_ROW,
   triageRow,
 } from "../../../plexus/src/dashboard/shell/assets/board/triage.js";
-import { openAsk } from "../../../plexus/src/dashboard/shell/assets/card/conversation.js";
+import { openAsk } from "../../../plexus/src/dashboard/shell/assets/card/ask.js";
 import { tileRows } from "../../../plexus/src/dashboard/shell/assets/card/model.js";
 import {
   cardRef,

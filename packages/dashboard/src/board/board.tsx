@@ -25,7 +25,7 @@ import {
   groupColumns,
 } from "../../../plexus/src/dashboard/shell/assets/board/model.js";
 import { openNewJob } from "../../../plexus/src/dashboard/shell/assets/board/new-job.js";
-import { openAsk } from "../../../plexus/src/dashboard/shell/assets/card/conversation.js";
+import { openAsk } from "../../../plexus/src/dashboard/shell/assets/card/ask.js";
 import { onRenderers } from "../../../plexus/src/dashboard/shell/assets/card/renderers.js";
 import { tileAction } from "../../../plexus/src/dashboard/shell/assets/keys.js";
 import { stepTarget } from "../../../plexus/src/dashboard/shell/assets/moves.js";

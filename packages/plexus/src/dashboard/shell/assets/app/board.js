@@ -18,7 +18,7 @@ import {
   groupColumns
 } from "/assets/board/model.js";
 import { openNewJob } from "/assets/board/new-job.js";
-import { openAsk as openAsk3 } from "/assets/card/conversation.js";
+import { openAsk as openAsk3 } from "/assets/card/ask.js";
 import { onRenderers } from "/assets/card/renderers.js";
 import { tileAction } from "/assets/keys.js";
 import { stepTarget } from "/assets/moves.js";
@@ -37,7 +37,7 @@ import {
   INCOMING_ROW,
   triageRow
 } from "/assets/board/triage.js";
-import { openAsk as openAsk2 } from "/assets/card/conversation.js";
+import { openAsk as openAsk2 } from "/assets/card/ask.js";
 import { tileRows } from "/assets/card/model.js";
 import {
   cardRef,
@@ -58,7 +58,7 @@ import {
   showMenu
 } from "/assets/board/menu.js";
 import { openStartRun } from "/assets/board/start-run.js";
-import { openAsk } from "/assets/card/conversation.js";
+import { openAsk } from "/assets/card/ask.js";
 import { actionButtons } from "/assets/contributions.js";
 import { openDialog } from "/assets/dialog.js";
 import { h } from "/assets/dom.js";

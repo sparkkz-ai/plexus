@@ -39,6 +39,7 @@ export function appView(el, name, mount) {
   return {
     refetch: () => screen?.refetch(),
     events: (events) => screen?.events?.(events),
+    unsaved: () => screen?.unsaved?.() ?? false,
     unmount: () => {
       gone = true;
       screen?.unmount?.();

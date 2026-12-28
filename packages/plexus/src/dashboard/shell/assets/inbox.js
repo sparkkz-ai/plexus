@@ -1,17 +1,14 @@
-// An inbox item opened as a card (`#/card/inbox:<ulid>`), with Create job,
-// Link to job, Dismiss, Ask orchestrator and Bring back; and the form that
-// makes a job of an item. The board lists the items.
+// What the user can do with an inbox item, from the board or its popup
+// (`#/card/inbox:<ulid>`): Create job, Link to job, Dismiss, Ask orchestrator
+// and Bring back; and the form that makes a job of an item.
 
 import { ApiError } from "./api.js";
-import { isPullRequest, startReview } from "./board/start.js";
-import { linkNode } from "./card/links.js";
+import { startReview } from "./board/start.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { clockText, timeText } from "./time.js";
 import { showToast } from "./toasts.js";
 
 /**
- * @typedef {import("./views.js").View} View
  * @typedef {import("./views.js").ViewContext} ViewContext
  *
  * @typedef {object} InboxItem
@@ -40,26 +37,6 @@ function slug(title) {
     .replace(/^-+|-+$/g, "")
     .slice(0, 40)
     .replace(/-+$/, "");
-}
-
-/** @param {string} url */
-const safeUrl = (url) => (/^https?:\/\//i.test(url) ? url : null);
-
-/** @param {string} iso @param {string} text */
-const timeEl = (iso, text) => h("time", { datetime: iso, title: iso }, text);
-
-/** The first ref, its id linked to the item's url. @param {InboxItem} item */
-function refEl(item) {
-  const ref = item.refs[0];
-  if (!ref) return null;
-  const href = item.url ? safeUrl(item.url) : null;
-  return href
-    ? h(
-        "a",
-        { href, target: "_blank", rel: "noopener noreferrer", class: "px-ref" },
-        `${ref.id} ↗`,
-      )
-    : h("span", { class: "px-ref" }, ref.id);
 }
 
 /**
@@ -175,7 +152,7 @@ export function acceptForm(ctx, item, options) {
  * @param {ViewContext} ctx
  * @param {() => void} changed Called after a change, to load again.
  */
-function itemActions(ctx, changed) {
+export function itemActions(ctx, changed) {
   return {
     /** @param {InboxItem} item */
     async dismiss(item) {
@@ -312,121 +289,3 @@ function itemActions(ctx, changed) {
     },
   };
 }
-
-/**
- * @param {string} label
- * @param {() => void} onclick
- * @param {Record<string, string>} [extra] More attributes, such as `title`.
- */
-const writeButton = (label, onclick, extra = {}) =>
-  h(
-    "button",
-    { type: "button", "data-px-write": "", onclick, ...extra },
-    label,
-  );
-
-/** @type {View} */
-export const inboxDetailView = {
-  title: "Inbox item",
-  overlay: true,
-  mount(el, route, ctx) {
-    const id = route.param.slice("inbox:".length);
-    const heading = h("h2", { id: "px-popup-title" }, route.param);
-    const body = h("div");
-    el.append(heading, body);
-    const actions = itemActions(ctx, () => void screen.refetch());
-    const screen = ctx.screen({
-      container: body,
-      load: () => ctx.api.read("inbox.show", { id }),
-      render(/** @type {InboxItem} */ item) {
-        const href = safeUrl(item.url);
-        heading.replaceChildren(href ? linkNode(item.title, href) : item.title);
-        const boxTitle = `px-external-${item.id}`;
-        return [
-          h(
-            "p",
-            { class: "px-muted px-item-meta" },
-            item.source,
-            " · ",
-            refEl(item),
-            " · ",
-            item.status,
-            " · ",
-            timeEl(item.received, timeText(item.received)),
-          ),
-          h(
-            "div",
-            { class: "px-row-actions" },
-            item.status === "new" && [
-              isPullRequest(item) &&
-                writeButton(
-                  "Start review",
-                  () => void actions.startReview(item),
-                  { class: "px-primary" },
-                ),
-              writeButton("Create job…", () => actions.accept(item), {
-                ...(isPullRequest(item) ? {} : { class: "px-primary" }),
-                title: "Make a new job from this item",
-              }),
-              writeButton("Link to job…", () => actions.linkToJob(item), {
-                title: "Add this item to an existing job",
-              }),
-              writeButton("Dismiss", () => void actions.dismiss(item)),
-              writeButton("Ask orchestrator…", () => actions.ask(item)),
-            ],
-            item.status === "dismissed" &&
-              writeButton("Bring back", () => void actions.restore(item)),
-            item.status === "accepted" &&
-              item.job &&
-              h("a", { href: `#/card/job:${item.job}` }, "Open job"),
-          ),
-          item.status === "new" &&
-            h(
-              "p",
-              { class: "px-muted px-helper", "data-testid": "inbox-help" },
-              "Create job… makes a new job from this item. Link to job… adds it to an existing job.",
-            ),
-          h(
-            "section",
-            {
-              class: "px-external",
-              "data-testid": "external",
-              "aria-labelledby": boxTitle,
-            },
-            h("h3", { id: boxTitle }, `External content from ${item.source}`),
-            item.summary && h("p", {}, item.summary),
-            item.body && h("div", { class: "px-external-body" }, item.body),
-          ),
-          item.events.length > 0 &&
-            h(
-              "section",
-              { "aria-label": "Events" },
-              h("h3", {}, "Events"),
-              h(
-                "ul",
-                { class: "px-events" },
-                item.events.map((e) =>
-                  h("li", {}, timeEl(e.at, clockText(e.at)), " ", e.text),
-                ),
-              ),
-            ),
-        ].filter((n) => n instanceof Node);
-      },
-      failed: (err) =>
-        err.code === "not_found"
-          ? [
-              h("p", {}, "Not found"),
-              h("a", { href: "#/board" }, "Back to the Board"),
-            ]
-          : null,
-    });
-    void screen.refetch();
-    return {
-      refetch: () => void screen.refetch(),
-      events(events) {
-        if (events.some((e) => e.type.startsWith("inbox.")))
-          void screen.refetch();
-      },
-    };
-  },
-};
