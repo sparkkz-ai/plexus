@@ -330,3 +330,54 @@ test("plan:CW-1-11 a chat that is no worker is sent a chat message by its own ha
   );
   assert.equal(ctx.calls.length, 2);
 });
+
+test("iter:IDLE-CHAT-3 a worker whose idle chat Orca stopped is idle while the chat is open; one that failed, was released or whose chat is closed has exited", async () => {
+  const p = await plugin();
+  const rowOf = (/** @type {string} */ id, /** @type {any} */ over = {}) => ({
+    dispatchId: id,
+    workerState: "ready",
+    terminalState: "retained",
+    resource: {
+      originDispatchId: id,
+      ownerDispatchId: id,
+      endpointIncarnation: `structured:chat-${id}`,
+    },
+    projection: {
+      dispatchId: id,
+      stage: { activity: "unknown" },
+      liveness: { verdict: "exited" },
+    },
+    ...over,
+  });
+  const workers = [
+    rowOf("ctx_asleep"),
+    rowOf("ctx_failed", { workerState: "failed" }),
+    rowOf("ctx_released", { terminalState: "released" }),
+    rowOf("ctx_closed"),
+  ];
+  const open = ["asleep", "failed", "released"].map((n) => ({
+    kind: "chat",
+    orcaSessionId: `chat-ctx_${n}`,
+    state: "done",
+  }));
+  const { sessions } = await p.list(
+    {},
+    fakeCtx([
+      {
+        match: "orca orchestration worker-list --json --full",
+        stdout: ok({ workers, page: { nextCursor: null } }),
+      },
+      { match: "orca agent list", stdout: ok({ agents: open }) },
+      { match: "orca terminal list", stdout: ok({ terminals: [] }) },
+    ]),
+  );
+  assert.deepEqual(
+    sessions.slice(0, 4).map((/** @type {any} */ s) => [s.ref.id, s.liveness]),
+    [
+      ["ctx_asleep", "idle"],
+      ["ctx_failed", "exited"],
+      ["ctx_released", "exited"],
+      ["ctx_closed", "exited"],
+    ],
+  );
+});

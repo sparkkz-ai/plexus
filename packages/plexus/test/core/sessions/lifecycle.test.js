@@ -260,6 +260,51 @@ test(
 );
 
 test(
+  "iter:IDLE-CHAT-1 a lost session that calls with its own token is live again at once and the call is answered",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const orch = await h.orchestrator();
+    const reconcile = reconciler(h);
+    h.host.listed = [];
+    await reconcile();
+    await reconcile();
+    assert.equal(h.row(orch.session.id).state, "lost");
+    h.w.clock.advance(HOUR);
+    await h.ok("job.list", {}, orch.token);
+    const row = h.row(orch.session.id);
+    assert.equal(row.state, "live");
+    assert.equal(row.last_seen_at, h.w.clock.nowMs());
+    const states = () =>
+      h
+        .all("SELECT * FROM events WHERE type = 'session.state' ORDER BY seq")
+        .filter((/** @type {any} */ e) => e.session === orch.session.id)
+        .map((/** @type {any} */ e) => [e.actor, JSON.parse(e.data).to]);
+    assert.deepEqual(states().at(-1), [`session:${orch.session.id}`, "live"]);
+    const n = states().length;
+    await h.ok("job.list", {}, orch.token);
+    assert.equal(states().length, n);
+  },
+);
+
+test(
+  "iter:IDLE-CHAT-2 a session that ended for being lost too long stays ended when it calls",
+  OPTS,
+  async (t) => {
+    const h = await openSessionsHarness(t);
+    const orch = await h.orchestrator();
+    const reconcile = reconciler(h);
+    h.host.listed = [];
+    await reconcile();
+    await reconcile();
+    h.w.clock.advance(25 * HOUR);
+    await reconcile();
+    refused(await h.call("job.list", {}, orch.token), "forbidden");
+    assert.equal(h.row(orch.session.id).state, "ended");
+  },
+);
+
+test(
   "a session never confirmed is ended by the reconciler after sessions.start_timeout",
   OPTS,
   async (t) => {
@@ -543,7 +588,7 @@ test(
 );
 
 test(
-  "auth:AUTH-03 a lost session's token is refused forbidden; once reconciled live, the same token works",
+  "auth:AUTH-03 a lost session's token still works: the call makes the session live, and it stays live once its host lists it",
   OPTS,
   async (t) => {
     const h = await openSessionsHarness(t);
@@ -553,11 +598,12 @@ test(
     await reconcile();
     await reconcile();
     assert.equal(h.row(session.id).state, "lost");
-    refused(await h.call("auth.whoami", {}, token), "forbidden", 403);
-    h.host.listed.push({ id: `h-${session.id}`, liveness: "idle" });
-    await reconcile();
     const who = await h.ok("auth.whoami", {}, token);
     assert.equal(who.session.id, session.id);
+    assert.equal(h.row(session.id).state, "live");
+    h.host.listed.push({ id: `h-${session.id}`, liveness: "idle" });
+    await reconcile();
+    assert.equal(h.row(session.id).state, "live");
   },
 );
 

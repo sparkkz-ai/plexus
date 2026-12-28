@@ -7,6 +7,7 @@ import { createEventStream, trackCommits } from "../../front/http/sse/index.js";
 import { writeServerJson } from "../lock/index.js";
 import { readExtFile } from "../packages/index.js";
 import { createInvoke, type loadRegistry } from "../registry/index.js";
+import { createRevive } from "../sessions/revive.ts";
 import { FORMAT_VERSION } from "../store/state/index.js";
 import { currentThemes, themeCss } from "../themes/index.ts";
 import type { Folders, InFlight } from "./folders.ts";
@@ -47,6 +48,7 @@ export async function listen(
       handlers: o.handlers,
       state,
       writePath,
+      revive: createRevive({ state, writePath, log }),
       ids: setup.nextId,
       log,
     }),

@@ -9,6 +9,7 @@ import { SETTINGS_DEFAULTS } from "../../../src/core/config/index.js";
 import { createInvoke } from "../../../src/core/registry/index.js";
 import { USER_TOKEN } from "../../../src/core/secrets/index.js";
 import { createHandlers } from "../../../src/core/server/handlers.js";
+import { createRevive } from "../../../src/core/sessions/revive.ts";
 import { createIdGenerator } from "../../helpers/index.js";
 import { countingBytes, memorySecrets } from "../auth/harness.js";
 import { fakePackages, fakeSupervisor, LOADED } from "../registry/harness.js";
@@ -307,6 +308,7 @@ export async function openSessionsHarness(t, options = {}) {
     handlers,
     state: w.state,
     writePath: w.wp,
+    revive: createRevive({ state: w.state, writePath: w.wp, log }),
     ids: () => idGen.next(),
     log,
   });
