@@ -298,7 +298,10 @@ test("plan:RG-2-5 folders: config folder and data folder order", async (t) => {
     await dataDir({ ...base, env: { ...env, PLEXUS_DATA: "/e" } }),
     path.resolve(home, "/e"),
   );
-  assert.equal(await dataDir({ ...base, env }), path.join(home, "plexus-data"));
+  assert.equal(
+    await dataDir({ ...base, env }),
+    path.join(home, "plexus", "data"),
+  );
   await fs.writeFile(
     path.join(folders.configDir, "location.json"),
     JSON.stringify({ data: folders.dataDir }),

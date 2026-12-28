@@ -3,6 +3,7 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { defaultDataDir } from "../../core/config/data-dir.js";
 
 /**
  * @typedef {object} Place
@@ -30,7 +31,8 @@ export function configDir({ env, platform, homedir }) {
 }
 
 /**
- * The data folder: `--data`, `PLEXUS_DATA`, `location.json`, `~/plexus-data`.
+ * The data folder: `--data`, `PLEXUS_DATA`, `location.json`, else the
+ * default.
  * @param {Place & { flag?: string, cwd: string }} p
  */
 export async function dataDir(p) {
@@ -46,7 +48,7 @@ export async function dataDir(p) {
   } catch {
     // No pointer file: the default.
   }
-  return path.join(p.homedir, "plexus-data");
+  return defaultDataDir(p.homedir);
 }
 
 /**

@@ -1,6 +1,6 @@
 # Plexus operations guide
 
-Layout, start at login, the tray, backup, restore, update, uninstall and troubleshooting. The data folder (default `~/plexus-data`) and the config folder are git repositories; your work is in them.
+Layout, start at login, the tray, backup, restore, update, uninstall and troubleshooting. The data folder (default `~/plexus/data`) and the config folder are git repositories; your work is in them.
 
 ## Layout
 
@@ -9,7 +9,7 @@ An install has four kinds of place. None of them needs an environment variable o
 | Place | Holds |
 |---|---|
 | The program | Either the global npm package, or a source checkout (see below). `plexus --version` shows its version. |
-| The data folder | Jobs, cards, runs, outbox, journal, `STATE.md`, `.plexus/` (database, logs, tokens, attachments). Default `~/plexus-data`. |
+| The data folder | Jobs, cards, runs, outbox, journal, `STATE.md`, `.plexus/` (database, logs, tokens, attachments). Default `~/plexus/data`; an install already in `~/plexus-data` stays there, and that is also the default when `~/plexus` is a git checkout. |
 | The config folder | `plexus.yaml`, `config/`, `custom/`, `location.json`. macOS `~/Library/Application Support/plexus`, Windows `%APPDATA%\plexus`, Linux `~/.config/plexus`. |
 | Session folders | Beside the data folder, created by Plexus: `Plexus` (the orchestrator; `orchestrator` when the data folder is not in a `plexus` folder), `workers` (workers that change no code), `workers-yolo` (yolo sessions given no placement), `job-orchestrators`, `quick` (questions about a job). Workers that change code use git worktrees instead. |
 
@@ -18,7 +18,7 @@ One tidy arrangement keeps everything under a single parent folder, with the pro
 ```text
 ~/plexus/
   app/                 a checkout of this repository (detached at a release or main), with node_modules
-  data/                the data folder        (plexus init --data ~/plexus/data)
+  data/                the data folder        (the default)
   Plexus/              the orchestrator's, created by Plexus beside data/
   workers/
   job-orchestrators/

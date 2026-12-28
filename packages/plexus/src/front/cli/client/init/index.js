@@ -332,10 +332,7 @@ export async function runInit(input, d) {
       await log(3, `data folder ${data} created`);
     }
     const location = path.join(config, "location.json");
-    if (
-      data !== path.join(d.homedir, "plexus-data") &&
-      !(await exists(location))
-    ) {
+    if (!(await exists(location))) {
       await atomicWrite(location, `${JSON.stringify({ data })}\n`);
       await log(3, `location.json points at ${data}`);
     }

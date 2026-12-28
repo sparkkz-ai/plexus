@@ -253,7 +253,7 @@ function startPrompt(deps, role, values, extra, takeover = false) {
  * The folder beside the data folder that `startOrchestrator` uses. Agent
  * hosts show it under its name, so it is `Plexus` when the data folder is in
  * a `plexus` folder (`~/plexus/data`). Elsewhere it is `orchestrator`: beside
- * the default `~/plexus-data`, `Plexus` is `~/plexus` itself on a disk that
+ * the older `~/plexus-data`, `Plexus` is `~/plexus` itself on a disk that
  * ignores case, and that may hold the app.
  * @param {string} dataDir
  */

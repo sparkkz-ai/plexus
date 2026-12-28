@@ -368,7 +368,7 @@ figcaption{font-size:14px;color:var(--muted);margin-top:8px;max-width:72ch}
 <div><code>STATE.md</code><span>Server-owned. Orchestrator handover prose only. Never affects the board.</span><em class="g">git</em></div>
 <div><code>.plexus/</code><span>Server-owned. <code>state.db</code>, <code>agent.token</code>, <code>server.json</code> (pid, port, version, API and format versions, start time; no secret), <code>server.lock</code>, <code>backups/</code>, <code>logs/</code>, <code>cache/</code>.</span><em class="n">ignored</em></div>
 </div>
-<figcaption>Config folder (own git repository) and data folder layout. The config folder is <code>~/.config/plexus</code> on Linux and the platform's equivalent on macOS and Windows; <code>PLEXUS_CONFIG_DIR</code> overrides it. The server finds the data folder from <code>PLEXUS_DATA</code>, the pointer file <code>location.json</code> in the config folder (git-ignored; written by <code>plexus init</code> and <code>plexus restore</code>), or <code>~/plexus-data</code>. One move archives a job. Agent scratch space is in the OS cache folder, outside both folders.</figcaption>
+<figcaption>Config folder (own git repository) and data folder layout. The config folder is <code>~/.config/plexus</code> on Linux and the platform's equivalent on macOS and Windows; <code>PLEXUS_CONFIG_DIR</code> overrides it. The server finds the data folder from <code>PLEXUS_DATA</code>, the pointer file <code>location.json</code> in the config folder (git-ignored; written by <code>plexus init</code> and <code>plexus restore</code>), or <code>~/plexus/data</code>. One move archives a job. Agent scratch space is in the OS cache folder, outside both folders.</figcaption>
 </figure>
 
 <h3>File formats</h3>
@@ -779,7 +779,7 @@ reason: Always link the job card in PR descriptions
 <h3>Install</h3>
 <ol>
 <li><code>npm i -g @&lt;scope&gt;/plexus</code> installs the package, published with npm provenance so its build can be traced to a source commit. The command it installs is <code>plexus</code>.</li>
-<li><code>plexus init</code>, a <code>client</code> command that the user runs, asks for the data folder (default <code>~/plexus-data</code>), host and runtime, creates the data folder and the config folder, runs <code>git init</code> in each, and writes <code>plexus.yaml</code> in the config folder.</li>
+<li><code>plexus init</code>, a <code>client</code> command that the user runs, asks for the data folder (default <code>~/plexus/data</code>), host and runtime, creates the data folder and the config folder, runs <code>git init</code> in each, and writes <code>plexus.yaml</code> in the config folder.</li>
 <li>It generates the user token into the OS secret store and the agent token file <code>.plexus/agent.token</code>, which serves only hand-started sessions and the user's shell.</li>
 <li>It installs the chosen host, runtime and integration plugins, asks the runtime plugin to write permission files for each role, and registers the core and package skills with the harness. Integration secrets are entered on the dashboard's settings page; <code>plexus secret set &lt;name&gt;</code> prints the link.</li>
 <li>It offers start at login and the tray app, and opens the dashboard with a pairing link.</li>
