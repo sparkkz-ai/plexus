@@ -85,13 +85,14 @@ test("plan:OS-6-3 the CLI exits 1 on a bad command and 0 on a good one", () => {
   });
 });
 
-test("plan:OS-6-4 the three guides exist, hold only registry commands, and name the everyday commands", () => {
+test("plan:OS-6-4 the guides exist, hold only registry commands, and name the everyday commands", () => {
   const r = checkDocs({});
   assert.deepEqual(r.errors, []);
   const read = (n) => fs.readFileSync(path.resolve("docs", n), "utf8");
   const user = read("user-guide.md");
   const ops = read("operations-guide.md");
-  const author = read("plugin-author-guide.md");
+  const quickstart = read("quickstart.md");
+  const extensions = read("extensions-guide.md");
   for (const c of [
     "plexus init",
     "plexus start",
@@ -101,6 +102,9 @@ test("plan:OS-6-4 the three guides exist, hold only registry commands, and name 
     "plexus doctor",
   ]) {
     assert.ok(user.includes(c), `user guide names ${c}`);
+  }
+  for (const c of ["plexus init", "plexus doctor", "plexus job create"]) {
+    assert.ok(quickstart.includes(c), `quickstart names ${c}`);
   }
   for (const c of [
     "plexus backup",
@@ -116,6 +120,6 @@ test("plan:OS-6-4 the three guides exist, hold only registry commands, and name 
     "plexus package add",
     "plexus-extension.yaml",
   ]) {
-    assert.ok(author.includes(c), `plugin author guide names ${c}`);
+    assert.ok(extensions.includes(c), `extensions guide names ${c}`);
   }
 });

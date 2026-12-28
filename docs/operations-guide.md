@@ -8,7 +8,7 @@ An install has four kinds of place. None of them needs an environment variable o
 
 | Place | Holds |
 |---|---|
-| The program | Either the global npm package, or a source checkout (see below). `plexus --version` shows its version. |
+| The program | A checkout of the repository (see below), or the npm package once it is published. `plexus --version` shows its version. |
 | The data folder | Jobs, cards, runs, outbox, journal, `STATE.md`, `.plexus/` (database, logs, tokens, attachments). Default `~/plexus/data`; an install already in `~/plexus-data` stays there, and that is also the default when `~/plexus` is a git checkout. |
 | The config folder | `plexus.yaml`, `config/`, `custom/`, `location.json`. macOS `~/Library/Application Support/plexus`, Windows `%APPDATA%\plexus`, Linux `~/.config/plexus`. |
 | Session folders | Beside the data folder, created by Plexus: `Plexus` (the orchestrator; `orchestrator` when the data folder is not in a `plexus` folder), `workers` (workers that change no code), `workers-yolo` (yolo sessions given no placement), `job-orchestrators`, `quick` (questions about a job). Workers that change code use git worktrees instead. |
@@ -25,11 +25,10 @@ One tidy arrangement keeps everything under a single parent folder, with the pro
   quick/
 ```
 
-A small `plexus` script on your PATH (for example `/usr/local/bin/plexus`) then runs that checkout, so the login item, the tray and your terminal all use the same code:
+The `plexus` command is linked to that checkout, so the login item, the tray and your terminal all use the same code. The [quickstart](quickstart.md) sets it up with:
 
 ```sh
-#!/bin/sh
-exec node "$HOME/plexus/app/packages/plexus/bin/plexus.js" "$@"
+npm install --global ./packages/plexus
 ```
 
 The login item runs the `plexus.js` of whichever install ran `plexus init`; after moving or replacing the program, check it (below).
@@ -47,7 +46,7 @@ The plist names the Node binary by absolute path. If Node is upgraded and that p
 
 ## The tray app
 
-The tray is an optional Electron menu bar app that shows Plexus's status and what needs you, and opens the dashboard. Its menu: the status line, Needs you, Open dashboard, Open in app window, Copy sign-in link, Start / Stop / Restart Plexus, Open log and Quit tray app. It reads the user token from the OS secret store to make dashboard links.
+The tray is an optional app for the macOS menu bar or the Windows notification area. It shows Plexus's status and what needs you, and opens the dashboard. Build it in a checkout with `npm run build -w packages/tray`; the installer is then in `packages/tray/dist` (`.dmg` for macOS, `.exe` for Windows). [`packages/tray/README.md`](../packages/tray/README.md) has the macOS steps. Its menu: the status line, Needs you, Open dashboard, Open in app window, Copy sign-in link, Start / Stop / Restart Plexus, Open log and Quit tray app. It reads the user token from the OS secret store to make dashboard links.
 
 - **Approval and proposal windows.** A Needs you entry or a notification's Review opens a small window on the display the pointer is on. While Open in app window's window is open, a config proposal opens in it instead. A small window's Open in dashboard shows the item in that app window (opening it if needed) and closes the small window; the tray cannot steer a dashboard open in a browser.
 
@@ -97,14 +96,35 @@ Add `--data <dir>` and `--config <dir>` to restore somewhere other than the defa
 
 ## Update
 
+In the checkout (`~/plexus/app`):
+
 ```sh
-npm i -g @sparkkz-ai/plexus@<version>
+npm run update-local
+```
+
+It moves the checkout to the newest `main`, installs dependencies when they changed, and restarts Plexus. On macOS it also rebuilds and reinstalls the tray app when that changed; on other systems, rebuild the tray by hand. At the end it prints one line saying what it did.
+
+It refuses to run when the checkout has local changes or is on a branch. In a clone that is still on `main`, run `git switch --detach` once.
+
+| Flag | Does |
+|---|---|
+| `--dry-run` | Prints the steps and changes nothing |
+| `--no-restart` | Leaves the restart to you |
+| `--no-tray` | Leaves the tray app alone |
+| `--app-dir <path>` | Updates another checkout |
+
+By hand:
+
+```sh
+git -C $HOME/plexus/app fetch
+git -C $HOME/plexus/app checkout --detach origin/main
+npm ci --prefix $HOME/plexus/app
 plexus restart
 ```
 
-`plexus restart` prints a dashboard link, or use the tray's Restart. Until then the old server keeps running and each command warns that the versions differ; `plexus doctor` reports `version_mismatch`. At start the server migrates old folders by itself after saving a database snapshot and a commit in each folder.
+`plexus restart` prints a dashboard link, or use the tray's Restart. Until then the old server keeps running and each command warns that the versions differ; `plexus doctor` reports `version_mismatch`. When it starts, the server brings older folders up to date by itself, after saving a snapshot of the database and a commit in each folder.
 
-From a source checkout (the layout above): run `npm run update-local` in the checkout (or `node ~/plexus/app/scripts/update-local.mjs`). It refuses to run when the app worktree has local changes or is not detached at a commit on `origin/main`. It fetches, moves the worktree to `origin/main`, runs `npm ci` when `package-lock.json` changed, rebuilds the tray and installs it over the installed `.app` (the path in `~/Library/LaunchAgents/plexus.tray.plist`, default `/Applications/Plexus.app`) only when `packages/tray` or the core it bundles changed since the installed build, restarts the tray with `launchctl kickstart -k`, runs `plexus restart`, and prints one summary line such as `app 2490d3d -> 442febc; tray rebuilt and restarted; server restarted`. Flags: `--dry-run` (prints the steps, changes nothing, does not fetch), `--app-dir <path>`, `--no-tray`, `--no-restart`. On other platforms it skips the tray. To do the steps by hand: `git -C ~/plexus/app fetch`, `git -C ~/plexus/app checkout --detach <tag or origin/main>`, `npm ci --prefix ~/plexus/app` when `package-lock.json` changed, then `plexus restart`; rebuild the tray as in `docs/development.md`.
+Once Plexus is on npm, an install from there updates with `npm i -g @sparkkz-ai/plexus@<version>` and `plexus restart`.
 
 ### Roll back
 
