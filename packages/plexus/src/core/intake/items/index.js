@@ -6,7 +6,7 @@ import { resolveShortId } from "../../ids/index.js";
 import { CommandError } from "../../registry/errors.js";
 import { paginate } from "../../registry/paging.js";
 import { isoWithOffset } from "../../time/index.js";
-import { itemEvent, upsertItem } from "./upsert.js";
+import { itemEvent, setStatus, upsertItem } from "./upsert.js";
 
 /**
  * @typedef {import("../../server/handlers.js").Handler} Handler
@@ -156,43 +156,6 @@ export function createInboxCommands(options) {
   function actorOf(ctx) {
     if (!ctx.actor) throw new Error(`${ctx.entry.name} has no event actor`);
     return ctx.actor;
-  }
-
-  /**
-   * A status change: dismiss, restore or accept.
-   * @param {WriteTransaction} tx
-   * @param {any} row
-   * @param {"new" | "accepted" | "dismissed"} to
-   * @param {string} actor
-   * @param {{ job?: string, reason?: string }} [extra]
-   * @returns {EventInput}
-   */
-  function setStatus(tx, row, to, actor, extra = {}) {
-    /** @type {Record<string, import("node:sqlite").SQLInputValue>} */
-    const updates = { status: to, status_at: tx.nowMs };
-    if (extra.job) updates.job = extra.job;
-    tx.updateRowWithRev("intake_items", row.id, updates);
-    const type =
-      to === "accepted"
-        ? "accepted"
-        : to === "dismissed"
-          ? "dismissed"
-          : "restored";
-    itemEvent(tx, row.id, type, actor, {
-      ...(extra.job ? { job: extra.job } : {}),
-      ...(extra.reason ? { reason: extra.reason } : {}),
-    });
-    return {
-      type: "inbox.status",
-      actor,
-      job: extra.job ?? null,
-      data: {
-        item_id: row.id,
-        from: row.status,
-        to,
-        ...(extra.job ? { job: extra.job } : {}),
-      },
-    };
   }
 
   /**

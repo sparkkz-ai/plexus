@@ -42,6 +42,43 @@ export function itemEvent(tx, item, type, actor, data = {}) {
 }
 
 /**
+ * A status change: dismiss, restore or accept.
+ * @param {WriteTransaction} tx
+ * @param {any} row
+ * @param {"new" | "accepted" | "dismissed"} to
+ * @param {string} actor
+ * @param {{ job?: string, reason?: string }} [extra]
+ * @returns {EventInput}
+ */
+export function setStatus(tx, row, to, actor, extra = {}) {
+  /** @type {Record<string, import("node:sqlite").SQLInputValue>} */
+  const updates = { status: to, status_at: tx.nowMs };
+  if (extra.job) updates.job = extra.job;
+  tx.updateRowWithRev("intake_items", row.id, updates);
+  const type =
+    to === "accepted"
+      ? "accepted"
+      : to === "dismissed"
+        ? "dismissed"
+        : "restored";
+  itemEvent(tx, row.id, type, actor, {
+    ...(extra.job ? { job: extra.job } : {}),
+    ...(extra.reason ? { reason: extra.reason } : {}),
+  });
+  return {
+    type: "inbox.status",
+    actor,
+    job: extra.job ?? null,
+    data: {
+      item_id: row.id,
+      from: row.status,
+      to,
+      ...(extra.job ? { job: extra.job } : {}),
+    },
+  };
+}
+
+/**
  * Inserts or updates one item, keyed `<source>|<key>`.
  * @param {WriteTransaction} tx
  * @param {object} a

@@ -280,7 +280,7 @@ Integrations (GitHub, Jira, Slack) poll on a schedule (every 15 minutes by defau
 Triage is done by the orchestrator while it runs (the core accepts nothing by itself, so raw items wait in To triage until a session is running; you can also triage by hand). For each item it decides whether you need to see it: if so, it accepts it with a plain-sentence title, a short Summary (what it is, why it matters, what happens next) and a job type; if not, it dismisses it with a reason. You can do the same on the tile or in the Inbox:
 
 - **Create job** (the New job form; the type is a select of your job types), **Link to job** (attach the item to a job you already have) and **Dismiss** (with an optional reason). A raw GitHub pull request tile also has **Start review**, which creates a `review` job and asks the orchestrator to start the review.
-- An item dismissed by mistake can be restored from the Inbox.
+- An item dismissed by mistake can be restored from the Inbox. A dismissed item also comes back by itself when one of your searches finds it for a new reason, for example when the issue is assigned to you or your review is asked for again.
 - A `review` job finishes by itself: after each GitHub check, a review whose pull request was merged moves to done as `completed`, and one whose pull request was closed without merging as `cancelled`. A review an agent is still working on waits for a later check, one you bring back stays, and jobs of other types are left alone, as your own work often goes on after a merge.
 
 ```sh

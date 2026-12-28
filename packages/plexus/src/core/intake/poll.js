@@ -5,7 +5,7 @@
 
 import { validate } from "../schemas/index.js";
 import { errorText } from "../util/index.js";
-import { itemEvent, upsertItem } from "./items/upsert.js";
+import { itemEvent, setStatus, upsertItem } from "./items/upsert.js";
 
 /**
  * @typedef {import("../scheduler/runner.js").JobRun} JobRun
@@ -88,22 +88,27 @@ function envelopeProblem(res) {
 /**
  * Applies the complete membership of each reported set to the source's
  * items: `left_set` when an item is in no reported set any more, `returned`
- * when it is back in one. A set not reported keeps its membership.
+ * when it is back in one. A set not reported keeps its membership. A
+ * dismissed item that enters a set it was not in is new again: it was
+ * dismissed for what it was then, such as an issue nobody had been given.
  * @param {WriteTransaction} tx
  * @param {string} source
  * @param {{ name: string, keys: string[] }[]} sets
  * @param {string} actor
- * @returns {EventInput[]}
+ * @returns {{ events: EventInput[], back: string[] }} `back`: the items that
+ *   came back into the inbox as new.
  */
 function applySets(tx, source, sets, actor) {
   /** @type {EventInput[]} */
   const events = [];
-  if (sets.length === 0) return events;
+  /** @type {string[]} */
+  const back = [];
+  if (sets.length === 0) return { events, back };
   const prefix = `${source}|`;
   const rows = /** @type {any[]} */ (
     tx.db
       .prepare(
-        "SELECT id, key, title, in_set, sets FROM intake_items WHERE source = ? ORDER BY rowid",
+        "SELECT id, key, title, status, in_set, sets FROM intake_items WHERE source = ? ORDER BY rowid",
       )
       .all(source)
   );
@@ -124,6 +129,12 @@ function applySets(tx, source, sets, actor) {
     else if (before.length > 0) nextInSet = 0;
     const setsChanged = JSON.stringify(after) !== JSON.stringify(before);
     if (!setsChanged && nextInSet === inSet) continue;
+    const again =
+      row.status === "dismissed" && after.some((s) => !before.includes(s));
+    if (again || (row.status === "new" && nextInSet > inSet)) {
+      back.push(String(row.id));
+    }
+    if (again) events.push(setStatus(tx, row, "new", actor));
     if (nextInSet === inSet) {
       tx.db
         .prepare("UPDATE intake_items SET sets = ? WHERE id = ?")
@@ -143,7 +154,7 @@ function applySets(tx, source, sets, actor) {
       data: { item_id: row.id, change, title: row.title },
     });
   }
-  return events;
+  return { events, back };
 }
 
 /**
@@ -232,7 +243,9 @@ export function pollJob(deps, pluginId) {
           if (up.event) events.push(up.event);
           if (up.change === "seen") added.push(up.id);
         }
-        events.push(...applySets(tx, source, sets, actor));
+        const applied = applySets(tx, source, sets, actor);
+        events.push(...applied.events);
+        added.push(...applied.back);
         tx.db
           .prepare(
             `INSERT INTO cursors (source, cursor, updated_at) VALUES (?, ?, ?)
