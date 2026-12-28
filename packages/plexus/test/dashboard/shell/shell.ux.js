@@ -216,7 +216,6 @@ test("ux:UX-README-02 the needs-you flag counts items on --px-danger when one is
 
   assert.deepEqual(await page.locator(".px-tabs a").allInnerTexts(), [
     "Board",
-    "Inbox",
     "Sessions",
   ]);
   assert.equal(await page.getByTestId("needs-you-tab").count(), 0);

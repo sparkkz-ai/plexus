@@ -76,7 +76,7 @@ export function boardArgs(f) {
 
 /**
  * The columns with the filters the page applies: Needs you and Pending on
- * every card, and text, label and type on the inbox, which `board.show`
+ * every card, and text, label and type on inbox items, which `board.show`
  * does not return.
  * @template {{ id: string, kind?: string, cards: any[] }} C
  * @param {C[]} columns
@@ -105,7 +105,10 @@ export function shownColumns(columns, f) {
       col.kind === "attention"
         ? col.cards
         : col.cards.filter(
-            (c) => keep(c) && (col.id !== "inbox" || keepInbox(c)),
+            (c) =>
+              keep(c) &&
+              ((col.id !== "inbox" && !String(c.id).startsWith("inbox:")) ||
+                keepInbox(c)),
           ),
   }));
 }
@@ -145,19 +148,47 @@ export function inboxCards(items, reminders, nowMs) {
     }));
   const fresh = [...items]
     .sort((a, b) => Date.parse(b.received) - Date.parse(a.received))
-    .map((i) => ({
-      ...baseCard(i.updated),
-      kind: `inbox:${i.source}`,
-      id: `inbox:${i.id}`,
-      title: i.title,
-      tile: i.summary ?? "",
-      status: i.status,
-      refs: i.refs ?? [],
-      url: i.url ?? null,
-      key: i.key,
-      itemKind: i.kind ?? null,
-    }));
+    .map((i) => itemCard(i, i.updated));
   return [...due, ...fresh];
+}
+
+/**
+ * @param {any} i An `inbox.list` item.
+ * @param {string} updated
+ * @returns {Card}
+ */
+const itemCard = (i, updated) => ({
+  ...baseCard(updated),
+  kind: `inbox:${i.source}`,
+  id: `inbox:${i.id}`,
+  title: i.title,
+  tile: i.summary ?? "",
+  status: i.status,
+  refs: i.refs ?? [],
+  url: i.url ?? null,
+  key: i.key,
+  itemKind: i.kind ?? null,
+});
+
+/** How long a dismissed item is shown: as long as a done job by default. */
+const DISMISSED_DAYS = 14;
+
+/**
+ * The cards of the inbox items dismissed lately, dated when they were
+ * dismissed: an item goes on changing at its source afterwards.
+ * @param {any[]} items `inbox.list` items with status `dismissed`.
+ * @param {number} nowMs
+ * @returns {Card[]}
+ */
+export function dismissedCards(items, nowMs) {
+  return items
+    .map((i) => {
+      const last = (i.events ?? []).findLast((/** @type {any} */ e) =>
+        /^dismissed\b/.test(e.text),
+      );
+      return itemCard(i, last?.at ?? i.updated);
+    })
+    .filter((c) => Date.parse(c.updated) >= nowMs - DISMISSED_DAYS * DAY_MS);
 }
 
 /** The needs-you kinds of the Outbox section. */
@@ -591,11 +622,12 @@ const isEnd = (s) =>
  * Takes the sections that only hold done or parked cards out of the rows, as
  * the bar at the bottom of the board shows those cards.
  * @param {any[]} rows
+ * @param {Card[]} dismissed Cards of `dismissedCards`.
  * @returns {{ rows: any[], ends: any[] }}
  */
-function takeEnds(rows) {
+function takeEnds(rows, dismissed) {
   /** @type {Card[]} */
-  const cards = [];
+  const cards = [...dismissed];
   const kept = rows.map((row) => {
     const taken = row.sections.filter(isEnd);
     if (taken.length === 0) return row;
@@ -611,11 +643,13 @@ function takeEnds(rows) {
   });
   /** @param {Card} c */
   const endOf = (c) =>
-    c.status === "parked"
-      ? "end:parked"
-      : ENDS.some((e) => e.id === `end:${c.outcome}`)
-        ? `end:${c.outcome}`
-        : "end:completed";
+    String(c.id).startsWith("inbox:")
+      ? "end:dismissed"
+      : c.status === "parked"
+        ? "end:parked"
+        : ENDS.some((e) => e.id === `end:${c.outcome}`)
+          ? `end:${c.outcome}`
+          : "end:completed";
   return {
     rows: kept.filter((r) => r.sections.length > 0),
     ends: ENDS.map(({ id, title, status }) => ({
@@ -628,7 +662,7 @@ function takeEnds(rows) {
       match: { status: [status] },
       cards: cards
         .filter((c) => endOf(c) === id)
-        .sort((a, b) => String(b.updated).localeCompare(String(a.updated))),
+        .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)),
     })),
   };
 }
@@ -644,6 +678,7 @@ function takeEnds(rows) {
  * @param {{ sending: number, error?: string | null }} [footer]
  *   The Outbox section's footer.
  * @param {Map<string, boolean>} [projectNeeds] See `withProjectRows`.
+ * @param {Card[]} [dismissed] Cards of `dismissedCards`.
  * @returns {(Column & { row: string, rowTitle: string, rowCollapsed: boolean, newJob?: boolean, footer?: { sending: number, error?: string | null } })[]}
  */
 export function layoutColumns(
@@ -652,12 +687,14 @@ export function layoutColumns(
   attention,
   footer,
   projectNeeds = new Map(),
+  dismissed = [],
 ) {
   const { rows, ends } = takeEnds(
     withProjectRows(
       rowsOf(result).filter((r) => r.sections.length > 0),
       projectNeeds,
     ),
+    dismissed,
   );
   /** @type {any[]} */
   const out = [];

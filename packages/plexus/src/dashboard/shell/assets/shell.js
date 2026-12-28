@@ -17,7 +17,6 @@ import { h } from "./dom.js";
 import { errorText } from "./errors.js";
 import { createHeader } from "./header.js";
 import { icon } from "./icons.js";
-import { inboxView } from "./inbox.js";
 import { globalAction, isTextField, SHORTCUTS } from "./keys.js";
 import { createLive } from "./live.js";
 import { mailboxView } from "./mailbox.js";
@@ -49,7 +48,6 @@ const views = new Map([
   ["board", boardView],
   ["card", cardView],
   ["approvals", approvalsView],
-  ["inbox", inboxView],
   ["outbox", outboxView],
   ["sessions", sessionsView],
   ["attention", attentionView],
@@ -59,7 +57,6 @@ const views = new Map([
   ["setup", setupView],
 ]);
 const TITLES = /** @type {Record<string, string>} */ ({
-  inbox: "Inbox",
   outbox: "Outbox history",
   sessions: "Sessions",
   attention: "Attention",
@@ -86,7 +83,7 @@ let offline = false;
 let pageApi = null;
 
 /**
- * Registers the view for a route name (`board`, `inbox`, `card`, ...).
+ * Registers the view for a route name (`board`, `card`, ...).
  * A later registration replaces the shell's own view.
  * @param {string} name
  * @param {View} view
@@ -186,17 +183,6 @@ const refreshBoard = throttle(() => {
   fetchBoard().catch(() => {});
 }, BOARD_EVERY_MS);
 
-async function refreshCounts() {
-  if (!header) return;
-  const h1 = header;
-  await Promise.all([
-    api
-      .read("inbox.list", { status: ["new"], limit: 500 })
-      .then((r) => h1.count("inbox", r.result.items.length))
-      .catch(() => {}),
-  ]);
-}
-
 /** @type {import("./views.js").ViewContext} */
 const context = {
   api,
@@ -236,7 +222,6 @@ function refetchOpen() {
 
 function refetchAll() {
   refreshBoard();
-  void refreshCounts();
   refetchOpen();
   chat?.refetch();
 }
@@ -524,7 +509,6 @@ function boot() {
   void maybeOpenSetup(context);
   panel.restore();
   refreshBoard();
-  void refreshCounts();
 
   const live = createLive({
     hello: (data) => seenApi(data?.api),
@@ -532,13 +516,6 @@ function boot() {
       refreshBoard();
       /** @type {{ type: string, job: string | null, id: string }[]} */
       const events = Array.isArray(data?.events) ? data.events : [];
-      if (
-        events.some(
-          (e) => e.type.startsWith("inbox.") || e.type === "action.state",
-        )
-      ) {
-        void refreshCounts();
-      }
       if (events.some((e) => e.type === "config.changed")) reloadColours();
       current?.mounted.events?.(events);
       overlay?.mounted.events?.(events);

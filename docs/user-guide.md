@@ -62,7 +62,7 @@ A job goes in the first section that matches it, so it is never shown twice. A j
 
 The Incoming bar shows when each integration you use last checked for news, or why a check failed. Integrations that are switched off are not shown.
 
-The **bar at the bottom** is where jobs end: **Completed**, **Cancelled**, **Dismissed** and **Parked**. It grows while you drag a card, and dropping the card on one finishes or parks the job with no more questions. Click one to list what is in it; **Bring back** returns a job to To do.
+The **bar at the bottom** is where jobs end: **Completed**, **Cancelled**, **Dismissed** and **Parked**. It grows while you drag a card, and dropping the card on one finishes or parks the job with no more questions. Click one to list what is in it; **Bring back** returns a job to To do. **Dismissed** also holds the inbox items that you or the orchestrator dismissed, and there Bring back returns one to To triage. The newest are first. Finished jobs are listed until they are archived (14 days, or `jobs.archive_after_days`), dismissed items for 14 days, and parked jobs until you bring them back. Drag the top border of the list to set its height, and double-click it to reset; the browser remembers it.
 
 Raw inbox items and due reminders show as a **To triage** strip across the top of the Incoming row, only while there are some.
 
@@ -290,10 +290,10 @@ send_policy:
 
 Integrations (GitHub, Jira, Slack) poll on a schedule (every 15 minutes by default) and put what they find in the **inbox** as **raw items**: a machine title, the source's own markup (Slack `:emoji:` and `<@U123>` codes, bare links) and a link. A raw item is not yet your work. On the board it sits in the **To triage** strip. A **card** is a job: a readable title, a Summary, a type and a status. Triage turns a raw item into a card, or removes it.
 
-Triage is done by the orchestrator while it runs (the core accepts nothing by itself, so raw items wait in To triage until a session is running; you can also triage by hand). For each item it decides whether you need to see it: if so, it accepts it with a plain-sentence title, a short Summary (what it is, why it matters, what happens next) and a job type; if not, it dismisses it with a reason. You can do the same on the tile or in the Inbox:
+Triage is done by the orchestrator while it runs (the core accepts nothing by itself, so raw items wait in To triage until a session is running; you can also triage by hand). For each item it decides whether you need to see it: if so, it accepts it with a plain-sentence title, a short Summary (what it is, why it matters, what happens next) and a job type; if not, it dismisses it with a reason. You can do the same on the tile, or in the popup it opens:
 
 - **Create job** (the New job form; the type is a select of your job types), **Link to job** (attach the item to a job you already have) and **Dismiss** (with an optional reason). A raw GitHub pull request tile also has **Start review**, which creates a `review` job and asks the orchestrator to start the review.
-- An item dismissed by mistake can be restored from the Inbox. A dismissed item also comes back by itself when one of your searches finds it for a new reason, for example when the issue is assigned to you or your review is asked for again.
+- To bring back an item dismissed by mistake, click **Dismissed** at the bottom of the board. `plexus inbox list --status dismissed` lists the older ones, for 90 days. A dismissed item also comes back by itself when one of your searches finds it for a new reason, for example when the issue is assigned to you or your review is asked for again.
 - A `review` job finishes by itself: after each GitHub check, a review whose pull request was merged moves to done as `completed`, and one whose pull request was closed without merging as `cancelled`. A review an agent is still working on waits for a later check, one you bring back stays, and jobs of other types are left alone, as your own work often goes on after a merge.
 
 ```sh

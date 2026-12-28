@@ -29,10 +29,11 @@ import { openAsk } from "../../../plexus/src/dashboard/shell/assets/card/convers
 import { onRenderers } from "../../../plexus/src/dashboard/shell/assets/card/renderers.js";
 import { tileAction } from "../../../plexus/src/dashboard/shell/assets/keys.js";
 import { stepTarget } from "../../../plexus/src/dashboard/shell/assets/moves.js";
+import { createResize } from "../../../plexus/src/dashboard/shell/assets/resize.js";
 import type { ViewContext } from "../types.ts";
 import { CardView, EndedCard } from "./card.tsx";
 import { Filters } from "./filters.tsx";
-import { Icon, IconButton } from "./parts.tsx";
+import { Icon, IconButton, Slot } from "./parts.tsx";
 import { BoardStore, type Column, NARROW, offline, slug } from "./store.ts";
 import "./board.css";
 
@@ -390,6 +391,22 @@ function End(props: {
   );
 }
 
+/** The top border of the list over the bar, which sets its height. */
+const endedBorder = () => {
+  const border: HTMLElement = createResize({
+    panel: () => border.closest(".px-ended") ?? border,
+    side: "height",
+    label: "List height",
+    className: "px-ended-resize",
+    key: "px.ended.height",
+    property: "--px-ended-set",
+    min: 120,
+    max: 2000,
+    usual: Math.round(window.innerHeight * 0.4),
+  });
+  return border;
+};
+
 /** The bar at the bottom: where a job is finished or parked. */
 function Ends({ columns, store }: { columns: Column[]; store: BoardStore }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -407,14 +424,17 @@ function Ends({ columns, store }: { columns: Column[]; store: BoardStore }) {
     <div className="px-ends" data-dragging={store.drops ? "" : undefined}>
       {shown && (
         <section className="px-ended" aria-label={shown.title}>
-          {shown.cards.length === 0 && (
-            <p className="px-muted">Nothing here yet.</p>
-          )}
-          <ul>
-            {shown.cards.map((card) => (
-              <EndedCard key={card.id} card={card} store={store} />
-            ))}
-          </ul>
+          <Slot of="border" make={endedBorder} />
+          <div className="px-ended-list" key={shown.id}>
+            {shown.cards.length === 0 && (
+              <p className="px-muted">Nothing here yet.</p>
+            )}
+            <ul>
+              {shown.cards.map((card) => (
+                <EndedCard key={card.id} card={card} store={store} />
+              ))}
+            </ul>
+          </div>
         </section>
       )}
       <div className="px-ends-bar">

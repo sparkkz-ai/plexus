@@ -143,7 +143,7 @@ Done, except for the move of the work Mac. Bundled plugins stay separate process
 
 ## Phase 6: The rest of the dashboard
 
-In order: board, job card, chat and sessions, inbox, settings. Each replaces its old screen in one pull request.
+In order: board, job card, chat and sessions, settings. The inbox needs no screen: the board shows its items, and its Dismissed list the ones let go. Each replaces its old screen in one pull request.
 
 - One set of spacing, type and button styles; real icons.
 - **Themes:** light, dark, follow the system, and a few other colour schemes, chosen in Settings. Every colour comes from one set of named values, and `custom/themes.yaml` adds the user's own. Each built-in theme is checked for readable contrast.

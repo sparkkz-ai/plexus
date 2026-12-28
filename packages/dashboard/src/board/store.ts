@@ -19,6 +19,7 @@ import {
   boardArgs,
   boardLabels,
   boardProjects,
+  dismissedCards,
   type Filters,
   filterHash,
   focusTargets,
@@ -137,6 +138,7 @@ export class BoardStore {
   #layout: Column[] = [];
   #rows = rowChoices();
   #inbox: ReturnType<typeof inboxCards> = [];
+  #dismissed: ReturnType<typeof dismissedCards> = [];
   // biome-ignore lint/suspicious/noExplicitAny: `outbox.list` rows
   #actions: any[] = [];
   #actionsError: string | null = null;
@@ -291,6 +293,7 @@ export class BoardStore {
         ? { sending: 0, error: this.#actionsError }
         : outboxFooter(this.#actions),
       this.#needs,
+      this.#dismissed,
     ) as Column[];
     noteIncoming(this.#layout);
     const waiting = this.#layout
@@ -334,11 +337,13 @@ export class BoardStore {
   }
 
   async #loadInbox() {
-    const [items, reminders] = await Promise.all([
+    const [items, dismissed, reminders] = await Promise.all([
       this.#list("inbox.list", { status: ["new"], limit: 500 }),
+      this.#list("inbox.list", { status: ["dismissed"], limit: 500 }),
       this.#list("reminder.list", { limit: 500 }),
     ]);
     this.#inbox = inboxCards(items, reminders, Date.now());
+    this.#dismissed = dismissedCards(dismissed, Date.now());
   }
 
   /** A failure shows in the Outbox section; its cards do not need this. */
@@ -602,8 +607,19 @@ export class BoardStore {
     return true;
   }
 
-  /** Puts a finished or parked job back in To do. */
+  /** Puts a finished or parked job back in To do, or an item in To triage. */
   async bringBack(card: Card) {
+    if (card.id.startsWith("inbox:")) {
+      const id = card.id.slice("inbox:".length);
+      if ((await this.ctx.run("inbox.restore", { id })) === undefined) return;
+      await this.refresh();
+      showToast(
+        this.#inbox.some((c) => c.id === card.id)
+          ? `${card.title} is in To triage`
+          : `${card.title} is no longer dismissed, but your searches do not find it now, so it is not on the board`,
+      );
+      return;
+    }
     const id = slug(card.id);
     const out = await this.ctx.run(
       "job.move",

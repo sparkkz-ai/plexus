@@ -90,7 +90,8 @@ test("plan:DB-1a-2 parseRoute reads the hash routes of ux/README.md section 2 an
     query: {},
     unknown: false,
   });
-  assert.equal(parseRoute("#/inbox").name, "inbox");
+  // The Inbox had a screen before its items were only on the board.
+  assert.deepEqual(parseRoute("#/inbox"), parseRoute("#/board"));
   assert.equal(parseRoute("#/outbox").name, "outbox");
   assert.equal(parseRoute("#/sessions").name, "sessions");
   assert.equal(parseRoute("#/setup").name, "setup");
