@@ -12,7 +12,7 @@ Items marked **TODO(owner)** depend on decisions that have not been made yet.
 | Worktrees | `~/hacks/px-<name>` when you make one by hand; for a worker placed with `new_worktree`, wherever the host puts it (with Orca: Orca's own workspace folder, for example `~/orca/workspaces/<project>/<name>`) | One per branch (`iter/<id>-<slug>`), created from `origin/main`, removed after the merge. All edits and checks happen here. The location does not matter; the rule is that the clone stays on `main` and every change is made in a separate worktree. |
 | App checkout | `~/plexus/app` | A detached worktree of the same repository (`git worktree add --detach ~/plexus/app origin/main`) with its own `node_modules`. The live server, the `plexus` command and the login item run **this** code, so a change reaches the live system only when this checkout moves and the server restarts. |
 | Live data and config | `~/plexus/data`, the OS config folder | The real jobs and settings. Not for experiments. |
-| Session folders | `~/plexus/orchestrator`, `workers`, `job-orchestrators`, `quick` | Where Plexus starts agent sessions (see the [operations guide](operations-guide.md)). |
+| Session folders | `~/plexus/Plexus` (the orchestrator), `workers`, `job-orchestrators`, `quick` | Where Plexus starts agent sessions (see the [operations guide](operations-guide.md)). |
 | Scratch area | `~/plexus-scratch/` | Throwaway servers and their folders for live checks. |
 | Work notes | outside the repository | Briefs, reports and hand-over notes of the build coordinator. They are not published. |
 
