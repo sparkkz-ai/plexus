@@ -16,7 +16,7 @@ const FAKE = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "fake-orca.js",
 );
-const HANDLE = "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
+const HANDLE = "structworker_4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
 const WORKER = Object.freeze({
   host: "orca",
   id: "ctx_a",

@@ -225,6 +225,8 @@ if (a === "worktree" && b === "create") {
   ok({ removed: true });
 } else if (a === "orchestration" && b === "worker-start") {
   if (!get("--from")) fail("no_coordinator", "worker-start needs --from");
+  if (get("--from")?.startsWith("orca_session_id:"))
+    fail("session_caller_chat_not_declarable", "a chat is not named by --from");
   if (mode.rejectStart) fail("start_refused", "Orca would not start the agent");
   let spec = "";
   try {

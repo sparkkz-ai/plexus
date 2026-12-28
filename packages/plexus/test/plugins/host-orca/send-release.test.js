@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createPlugin } from "../../../plugins/host-orca/src/plugin.js";
 
-const HANDLE = "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
+const HANDLE = "structworker_4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11";
 const WORKER = Object.freeze({
   host: "orca",
   id: "ctx_9f13",
@@ -127,7 +127,7 @@ function spawnParams(over = {}) {
     runtime: { name: "claude-code", agent: "claude", model: "sonnet" },
     env: { PLEXUS_TOKEN: "pxa_token_5" },
     keep_open: false,
-    parent: CHAT,
+    parent: WORKER,
     takeover_of: {
       host: "orca",
       id: "ctx_0a1b",
@@ -493,6 +493,29 @@ test("plan:HO-1b-12 bad send and release params are invalid and run nothing", as
     "invalid",
   );
   assert.equal(ctx.calls.length, 0);
+});
+
+test("iter:TAKE-2 release closes the coordinator terminal before it removes the worktree the terminal is in", async () => {
+  const p = await plugin();
+  const ctx = fakeCtx([
+    {
+      match: "orca orchestration worker-show",
+      stdout: ok({ liveness: "exited", terminalState: "released" }),
+    },
+    { match: "orca terminal close --terminal term_c00rd", stdout: ok({}) },
+    { match: "orca worktree", stdout: ok({}) },
+    { match: "orca worktree", stdout: ok({}) },
+  ]);
+  const ref = {
+    ...WORKER,
+    worktree: "/w/orca/app/node22-3",
+    data: { ...WORKER.data, from: "term_c00rd", coordinator: "term_c00rd" },
+  };
+  await p.release({ ref, children: "keep", worktree: "remove" }, ctx);
+  const lines = ctx.calls.map((c) => c.argv.join(" "));
+  const at = (/** @type {string} */ x) => lines.findIndex((l) => l.includes(x));
+  assert.ok(at("terminal close") > 0, lines.join("\n"));
+  assert.ok(at("worktree rm") > at("terminal close"), lines.join("\n"));
 });
 
 test("plan:HO-1b-13 a takeover spawn moves the old session's run to the new session", async () => {

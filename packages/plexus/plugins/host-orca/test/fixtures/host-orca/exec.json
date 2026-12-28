@@ -18,7 +18,7 @@
         "--display-name",
         "node22-3",
         "--from",
-        "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11",
+        "structworker_4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11",
         "--json"
       ],
       "exit": 0,
@@ -58,7 +58,7 @@
         "review-7f3a",
         "--keep-open",
         "--from",
-        "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11",
+        "structworker_4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11",
         "--json"
       ],
       "exit": 0,
@@ -249,7 +249,7 @@
         "--display-name",
         "node21",
         "--from",
-        "orca_session_id:4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11",
+        "structworker_4e2c9a17-6b0d-4c1e-9f3a-2b7c8d9e0f11",
         "--json"
       ],
       "exit": 0,
