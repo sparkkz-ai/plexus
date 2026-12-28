@@ -282,7 +282,14 @@ export function jobStats(deps) {
   const pending = new Map();
   for (const row of db
     .prepare(
-      "SELECT job, COUNT(*) AS n FROM messages WHERE kind = 'request' AND resolved_at IS NULL AND job IS NOT NULL GROUP BY job",
+      // A question to a session counts only while that session can answer it,
+      // and one to a quick session leaves no trace on the card.
+      `SELECT m.job, COUNT(*) AS n FROM messages m
+       LEFT JOIN sessions s ON m.mailbox = 'session:' || s.id
+       WHERE m.kind = 'request' AND m.resolved_at IS NULL AND m.job IS NOT NULL
+         AND (m.mailbox NOT LIKE 'session:%'
+              OR (s.state IN ('starting', 'live') AND s.role <> 'quick'))
+       GROUP BY m.job`,
     )
     .all()) {
     pending.set(String(row.job), Number(row.n));
