@@ -244,7 +244,8 @@ test("ux:UX-settings-03 Add package previews plugins, secrets, renderers, enviro
     .first()
     .waitFor();
   await page
-    .getByRole("cell", { name: "example-team-pack", exact: true })
+    .getByRole("listitem")
+    .getByText("example-team-pack", { exact: true })
     .waitFor();
 });
 
@@ -333,7 +334,7 @@ test("plan:DB-7b-4 the Plugins tab lists plugins with crashes and log path, Enab
   if (!ux) return;
   const { page, baseUrl } = ux;
   await page.goto(`${baseUrl}/#/settings/plugins`);
-  const plugins = page.getByRole("table", { name: "Plugins" });
+  const plugins = page.getByTestId("screen");
   await plugins.getByText("3 crashes in 10 min").waitFor();
   await plugins.getByText("spawn failed").waitFor();
   await plugins.getByText(".plexus/logs/plugins/integration-old.log").waitFor();

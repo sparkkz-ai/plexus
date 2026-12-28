@@ -283,7 +283,7 @@ test("ux:UX-settings-plugin-03 a secret the plugin declares shows set or missing
     ["set", "github_token", "ghp_secret_value"],
   ]);
   assert.equal(await state.textContent(), "set");
-  assert.equal(await value.inputValue(), "");
+  await value.waitFor({ state: "detached" });
   assert.ok(!(await page.content()).includes("ghp_secret_value"));
   await page.getByRole("button", { name: "Replace github_token" }).waitFor();
   await page.getByRole("button", { name: "Remove github_token" }).click();
@@ -312,7 +312,7 @@ test("ux:UX-settings-plugin-04 what the form cannot draw is a YAML text area; th
   const { page } = ux;
   // State and the existing controls.
   const row = page
-    .getByRole("row")
+    .getByRole("listitem")
     .filter({ hasText: "integration-github" })
     .first();
   assert.match((await row.textContent()) ?? "", /failed/);

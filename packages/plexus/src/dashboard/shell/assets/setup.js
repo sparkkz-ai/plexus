@@ -130,11 +130,6 @@ function action(row, ctx, refetch, extra) {
 export const setupView = {
   title: "Setup",
   mount(el, _route, ctx) {
-    if (!document.querySelector('link[href="/assets/settings.css"]')) {
-      document.head.append(
-        h("link", { rel: "stylesheet", href: "/assets/settings.css" }),
-      );
-    }
     const body = h("div");
     const done = /** @type {HTMLButtonElement} */ (
       h("button", { type: "button", disabled: true, onclick: leave }, "Done")

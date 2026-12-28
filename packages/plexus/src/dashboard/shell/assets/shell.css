@@ -661,3 +661,144 @@ html[data-px-offline] .px-screen {
   gap: 0.25rem;
   max-width: 24rem;
 }
+
+/* Command links, first-run setup, and forms and dialogs made outside React. */
+.px-warn-text {
+  color: var(--px-warn);
+}
+.px-cmd {
+  max-width: 720px;
+  padding: 12px 16px;
+}
+.px-cmd label {
+  display: block;
+  margin: 8px 0 2px;
+}
+.px-cmd input:not([type="checkbox"]),
+.px-cmd select,
+.px-cmd textarea {
+  width: 100%;
+}
+.px-plan {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 8px 0;
+}
+.px-plan-part h3 {
+  font-size: 14px;
+  margin: 10px 0 2px;
+}
+.px-plan-part ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.px-backup-folder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+.px-backup-folder > .px-backup-path {
+  flex: 1;
+  min-width: 0;
+}
+.px-backup-attachments {
+  display: block;
+  margin-bottom: 8px;
+}
+.px-setup-checks {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.px-setup-checks > li {
+  padding: 4px 0;
+}
+.px-setup-mark {
+  display: inline-block;
+  min-width: 5em;
+}
+.px-setup-error {
+  color: var(--px-danger);
+}
+.px-setup-warn {
+  color: var(--px-warn);
+}
+.px-setup {
+  max-width: 760px;
+  padding: 12px 16px;
+}
+.px-setup-mark {
+  min-width: 1.5em;
+}
+.px-setup-label {
+  display: inline-block;
+  min-width: 9em;
+  font-weight: 600;
+}
+.px-schema-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+}
+.px-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.px-sf-field label {
+  display: block;
+  margin-bottom: 2px;
+}
+.px-sf-field input[type="text"],
+.px-sf-field select {
+  width: 100%;
+  max-width: 480px;
+}
+.px-sf-field .px-row input,
+.px-sf-field .px-row select {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.px-sf-field .px-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.px-fieldset {
+  border: 1px solid var(--px-line);
+  border-radius: 6px;
+  padding: 6px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.px-help {
+  margin: 2px 0 0;
+  font-size: 0.9em;
+  color: var(--px-muted);
+}
+.px-field-error {
+  margin: 2px 0 0;
+  font-size: 0.9em;
+  color: var(--px-danger);
+  flex-basis: 100%;
+}
+.px-field-error[hidden] {
+  display: none;
+}
+.px-required {
+  color: var(--px-danger);
+}
+.px-yaml {
+  width: 100%;
+  max-width: 480px;
+  font-family: monospace;
+}
+.px-dialog textarea {
+  width: 100%;
+  font-family: monospace;
+}

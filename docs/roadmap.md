@@ -152,7 +152,7 @@ In order: board, job card, chat and sessions, settings. The inbox needs no scree
 - Activity between agents moves to a log you open when you want it. Notifications are only for things that need you, or a job that finished or failed.
 - Each thing appears once. A pending approval now shows in three places on the board.
 - Updates never lose focus, scroll position or typed text.
-- Settings shows only what you would change; the rest is in the config files.
+- Settings shows only what you would change; the rest is in the config files. Done, in React: its tabs are grouped by subject and leave out integrations that are turned off.
 
 From use, to build with the board:
 
