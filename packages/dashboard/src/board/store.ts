@@ -558,7 +558,8 @@ export class BoardStore {
           run: async () => {
             const { project } = undo;
             const { before: next, after: prev, ...args } = undo.args;
-            // Its old neighbour may have moved since.
+            // Its old neighbour may have moved since, or be moving now.
+            await readBoard(this.ctx);
             const near = this.columns
               .flatMap((c) => c.cards)
               .find((c) => c.id === `job:${next ?? prev}`);

@@ -230,3 +230,43 @@ test("plan:FU-24-3 a refetch that returns the same job does not redraw the popup
   await sleep(200);
   assert.equal(await input.inputValue(), "half-typed");
 });
+
+test("iter:UNDO-RACE-1 Undo reads the board first, so a read from before the neighbour's move does not put a card beside it", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const { state, handlers } = fakeBoard();
+  state.cols.todo.push("c");
+  const ux = await openPairedPage(t, { server: { handlers } });
+  if (!ux) return;
+  const { page } = ux;
+  await openBoard(ux);
+  await drag(page, tile(page, "a"), head(page, "active"));
+  const undo = page
+    .locator("[data-toast]", { hasText: "Moved to" })
+    .getByRole("button", { name: "Undo" })
+    .first();
+  await undo.waitFor();
+
+  // c's move reads the board, and b, a's neighbour, moves before the reply.
+  const early = gate();
+  state.boardHold = early.promise;
+  const shows = state.shows;
+  await drag(page, tile(page, "c"), head(page, "active"));
+  await waitFor(() => state.shows > shows, "a read from before b's move");
+  await drag(page, tile(page, "b"), head(page, "active"));
+  await waitFor(() => state.cols.active.includes("b"), "b's move to be done");
+  const late = gate();
+  state.boardHold = late.promise;
+  early.open();
+  await waitFor(
+    async () => (await shown(page, "todo")).includes("job:b"),
+    "the early reply on the page",
+  );
+
+  await undo.click();
+  await sleep(200);
+  state.boardHold = null;
+  late.open();
+  await waitFor(() => state.moves.length === 4, "a's way back");
+  assert.deepEqual(state.moves[3], { id: "a", status: "todo" });
+});
