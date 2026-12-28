@@ -155,6 +155,8 @@ Press **?** on a card, **Ask** on a project row, or use the box at the top of a 
 plexus session ask node22 "Which tests still need Node 20?"
 ```
 
+`plexus job ask node22 "Where is this up to?"` asks whoever knows the job best instead: the worker you are talking to on it (an interactive or yolo run), else its job orchestrator, else the orchestrator, else a session like the one above. `--to` picks one of them (`worker`, `job_orchestrator`, `orchestrator` or `quick`). A worker on a standard run is not asked, because a question would interrupt it. `plexus job conversation node22` shows your questions and their answers.
+
 A question adds no run, no report and nothing to the card. To keep an answer, tell the session to save it: it adds one line to the job's Log. If it turns into real work, ask the session to make it a run.
 
 The session only reads. Its file-editing tools and the usual git writes (commit, checkout, reset, push and the like) are blocked, and it is told not to change anything. A shell has other ways to write a file, so treat this as a guard rail, not a sandbox. It runs in the `quick` folder beside your data folder rather than in your checkout, so these limits do not reach your own sessions there.

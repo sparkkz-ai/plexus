@@ -3992,6 +3992,327 @@
    ]
   },
   {
+   "name": "job.ask",
+   "group": "jobs",
+   "cli": "job ask",
+   "positional": [
+    "id",
+    "question"
+   ],
+   "summary": "Ask about a job: the question goes to whoever is best placed to answer.",
+   "effect": "user",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/JobId"
+     },
+     "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     },
+     "to": {
+      "enum": [
+       "worker",
+       "job_orchestrator",
+       "orchestrator",
+       "quick"
+      ],
+      "description": "Who to ask. Default: the first target of job.conversation."
+     }
+    },
+    "required": [
+     "id",
+     "question"
+    ]
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "message": {
+      "$ref": "#/$defs/Ulid",
+      "description": "The question's message; its answer has reply_to = this id."
+     },
+     "to": {
+      "enum": [
+       "worker",
+       "job_orchestrator",
+       "orchestrator",
+       "quick"
+      ]
+     },
+     "session": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Ulid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The session asked."
+     },
+     "started": {
+      "type": "boolean",
+      "description": "A new quick session was started for it."
+     },
+     "instructions": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "With spawn: user, text the caller shows the user."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "link": {
+      "type": "string",
+      "description": "A link the dashboard opens to bring the host forward, when the host gave one."
+     }
+    },
+    "required": [
+     "message",
+     "to",
+     "session",
+     "started",
+     "instructions"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The job does not exist"
+    },
+    {
+     "code": "conflict",
+     "when": "to names a role that no live session holds for this job"
+    },
+    {
+     "code": "unsupported",
+     "when": "A quick session is needed and the host's spawn capability is none"
+    },
+    {
+     "code": "unavailable",
+     "when": "The host or runtime plugin is not enabled or timed out"
+    }
+   ],
+   "idempotent": "no",
+   "paginated": false,
+   "text_args": [
+    "question"
+   ],
+   "since": "1.0.0",
+   "notes": "The order is: the live worker of the job's latest interactive or yolo run, the live job orchestrator of the job or its open project, the live orchestrator, then a quick session. The first three get a request by mail. A live quick session of the job gets the question as its next chat message; with none, one is started (session.ask). Workers of standard runs are not asked: a question would interrupt them.",
+   "example": {
+    "input": {
+     "id": "node22",
+     "question": "Where is this up to?"
+    },
+    "output": {
+     "message": "01JQ8M2Z7V5K3N2R8T6W4Y1A9C",
+     "to": "orchestrator",
+     "session": "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D",
+     "started": false,
+     "instructions": null
+    }
+   },
+   "callers": [
+    "user"
+   ]
+  },
+  {
+   "name": "job.conversation",
+   "group": "jobs",
+   "cli": "job conversation",
+   "positional": [
+    "id"
+   ],
+   "summary": "Show the user's questions about a job, their answers, and who can be asked now.",
+   "effect": "read",
+   "transport": [
+    "cli",
+    "mcp",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/JobId"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "targets": {
+      "type": "array",
+      "description": "Who can be asked, the default first. quick is always last; its session is null when a new one would start.",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "to": {
+         "enum": [
+          "worker",
+          "job_orchestrator",
+          "orchestrator",
+          "quick"
+         ]
+        },
+        "session": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/Ulid"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "name": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "to",
+        "session",
+        "name"
+       ]
+      }
+     },
+     "items": {
+      "type": "array",
+      "description": "The last 50 questions with their answers, oldest first.",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "id": {
+         "$ref": "#/$defs/Ulid"
+        },
+        "question": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/Ulid"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "For an answer: the question it answers. Null for a question."
+        },
+        "to": {
+         "enum": [
+          "worker",
+          "job_orchestrator",
+          "orchestrator",
+          "quick"
+         ],
+         "description": "Who was asked."
+        },
+        "session": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/Ulid"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "The session asked, when it was one."
+        },
+        "body": {
+         "$ref": "#/$defs/Markdown"
+        },
+        "created": {
+         "$ref": "#/$defs/Timestamp"
+        },
+        "state": {
+         "anyOf": [
+          {
+           "enum": [
+            "waiting",
+            "answered",
+            "closed"
+           ]
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "For a question. closed: its session ended without an answer."
+        }
+       },
+       "required": [
+        "id",
+        "question",
+        "to",
+        "session",
+        "body",
+        "created",
+        "state"
+       ]
+      }
+     }
+    },
+    "required": [
+     "targets",
+     "items"
+    ]
+   },
+   "errors": [
+    {
+     "code": "not_found",
+     "when": "The job does not exist"
+    }
+   ],
+   "idempotent": "yes",
+   "paginated": false,
+   "since": "1.0.0",
+   "example": {
+    "input": {
+     "id": "node22"
+    },
+    "output": {
+     "targets": [
+      {
+       "to": "quick",
+       "session": null,
+       "name": null
+      }
+     ],
+     "items": []
+    }
+   },
+   "callers": [
+    "agent",
+    "user"
+   ]
+  },
+  {
    "name": "job.decide",
    "group": "jobs",
    "cli": "job decide",
@@ -5791,7 +6112,7 @@
     "question"
    ],
    "since": "1.0.0",
-   "notes": "Starts a session with role quick. Its first message holds the job's title, status and Summary, the job's repository folder when one is known, and the question. It creates no run and no report, sends no notices and is left out of the card. Its permission files deny file edits and the usual git writes. It runs in the folder quick beside the data folder.",
+   "notes": "Starts a session with role quick. Its first message holds the job's title, status and Summary, the job's repository folder when one is known, and the question. It creates no run and no report, sends no notices and is left out of the card. Its permission files deny file edits and the usual git writes. It runs in the folder quick beside the data folder. When the user asks it, the question is kept as a message, and the session is told how to send its answer to the user (job.conversation).",
    "example": {
     "input": {
      "job": "node22",

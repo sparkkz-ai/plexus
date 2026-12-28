@@ -39,7 +39,6 @@ import { CommandError } from "../registry/errors.js";
 import { parseDuration } from "../time/index.js";
 import { errorText } from "../util/index.js";
 import { moveLease } from "./leases/commands.js";
-import { repoFolders } from "./repo-folders.ts";
 
 /**
  * @typedef {import("../server/handlers.js").Handler} Handler
@@ -415,7 +414,7 @@ function uniqueName(d, host, name) {
  * @param {SessionsDeps} deps
  * @param {string} job
  */
-async function jobPlace(deps, job) {
+export async function jobPlace(deps, job) {
   const place = await findJob(deps.dataDir, job);
   if (!place) throw new CommandError("not_found", `Job ${job} does not exist.`);
   return place;
@@ -661,7 +660,7 @@ export function endRows(deps, tx, row, reason, actor) {
  * @param {SessionsDeps} deps
  * @returns {Handler}
  */
-function sessionStart(deps) {
+export function sessionStart(deps) {
   return async (args, ctx) => {
     const replacing = args.takeover === true;
     if (args.role === "worker" && args.run === undefined) {
@@ -938,53 +937,6 @@ function sessionStart(deps) {
       host_call: res.tool_call ?? null,
       instructions: typeof res.user_steps === "string" ? res.user_steps : null,
     };
-  };
-}
-
-/** The most of a card's Summary a quick session starts with. */
-const SUMMARY_MAX = 4000;
-
-/**
- * `session.ask`: a quick session about a job. Its first message holds what it
- * needs to answer, so it runs no Plexus command first.
- * @param {SessionsDeps} deps
- * @returns {Handler}
- */
-function sessionAsk(deps) {
-  const start = sessionStart(deps);
-  return async (args, ctx) => {
-    const place = await jobPlace(deps, args.job);
-    const job = await loadJob(/** @type {any} */ (deps), place);
-    if (!job) {
-      throw new CommandError("not_found", `Job ${args.job} does not exist.`);
-    }
-    const repos = await repoFolders(/** @type {any} */ (deps), job.id);
-    const summary = (
-      job.doc.sections.find((s) => s.name === "Summary")?.body ?? ""
-    ).trim();
-    return start(
-      {
-        role: "quick",
-        job: job.id,
-        name: `${job.id}-ask`,
-        ...(args.tier ? { tier: args.tier } : {}),
-        ...(args.options ? { options: args.options } : {}),
-        values: {
-          title: job.front.title,
-          status: job.front.status,
-          repos:
-            repos.length > 0
-              ? repos.map((r) => `\`${r}\``).join(", then ")
-              : "Plexus knows no repository folder for this job; ask the user if you need one.",
-          summary:
-            summary.length > SUMMARY_MAX
-              ? `${summary.slice(0, SUMMARY_MAX)}…`
-              : summary || "(none yet)",
-          question: args.question,
-        },
-      },
-      ctx,
-    );
   };
 }
 
@@ -1481,7 +1433,6 @@ export async function expireStarting(deps) {
 /** The commands `createSessionCommands` answers. */
 export const SESSION_COMMANDS = Object.freeze([
   "session.start",
-  "session.ask",
   "session.startOrchestrator",
   "session.confirm",
   "session.register",
@@ -1494,7 +1445,6 @@ export const SESSION_COMMANDS = Object.freeze([
 export function createSessionCommands(deps) {
   return {
     "session.start": sessionStart(deps),
-    "session.ask": sessionAsk(deps),
     "session.startOrchestrator": sessionStartOrchestrator(deps),
     "session.confirm": sessionConfirm(deps),
     "session.register": sessionRegister(deps),

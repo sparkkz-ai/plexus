@@ -73,7 +73,11 @@ test(
     // Neither the Sessions section nor the Log names it.
     const card = /** @type {string} */ (await h.w.read("jobs/node22/job.md"));
     assert.doesNotMatch(card, /node22-ask|quick/);
-    assert.deepEqual(h.all("SELECT * FROM messages"), []);
+    // Only the question itself is kept, for the job's conversation.
+    assert.deepEqual(h.all("SELECT kind, mailbox FROM messages"), [
+      { kind: "request", mailbox: `session:${session.id}` },
+    ]);
+    assert.equal((await h.ok("job.show", { id: "node22" })).pending, 0);
   },
 );
 
