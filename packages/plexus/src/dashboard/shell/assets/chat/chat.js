@@ -31,6 +31,7 @@ import {
 } from "./chat-data.js";
 import { renderMarkdown } from "./markdown.js";
 import { createReplaceOrchestrator } from "./replace-orchestrator.js";
+import { createResize } from "./resize.js";
 import { createStartOrchestrator } from "./start-orchestrator.js";
 
 /** @typedef {import("./chat-data.js").Message} Message */
@@ -171,8 +172,7 @@ export function createChat({ api, run }) {
       ),
     ),
     starter.el,
-    opener,
-    replacer.el,
+    h("div", { class: "px-chat-tools" }, opener, replacer.el),
     log,
     newer,
     h(
@@ -183,6 +183,8 @@ export function createChat({ api, run }) {
       h("div", { class: "px-chat-actions" }, counter, markRead, send),
     ),
   );
+
+  el.prepend(createResize({ panel: el, read: stored, store }));
 
   function showCounter() {
     const text = counterText(box.value.length);

@@ -120,6 +120,49 @@ test("iter:CHAT-BAR-1 the open panel narrows the bar at the bottom of the board,
   assert.equal(await right(), 820);
 });
 
+test("iter:CHAT-WIDTH-1 the panel's border sets its width by drag and by key; the board makes room, a reload keeps it, and a double-click resets it", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto(`${baseUrl}/#/board`);
+  const panel = await openChat(page);
+  const border = panel.getByRole("separator", { name: "Chat width" });
+  const width = async () => Math.round((await panel.boundingBox())?.width ?? 0);
+  const is = (/** @type {number} */ n) =>
+    waitFor(async () => (await width()) === n, `a width of ${n}`);
+  const drag = async (/** @type {number} */ by) => {
+    const at = await border.boundingBox();
+    assert.ok(at);
+    const x = at.x + at.width / 2;
+    await page.mouse.move(x, 400);
+    await page.mouse.down();
+    await page.mouse.move(x + by / 2, 400);
+    await page.mouse.move(x + by, 400);
+    await page.mouse.up();
+  };
+  await is(380);
+  await drag(-120);
+  await is(500);
+  const bar = await page.locator(".px-ends").boundingBox();
+  assert.equal(Math.round((bar?.x ?? 0) + (bar?.width ?? 0)), 900);
+  await border.focus();
+  await page.keyboard.press("ArrowLeft");
+  await is(520);
+
+  await page.reload();
+  await is(520);
+  // The board keeps 480 pixels, and the panel 300.
+  await drag(-800);
+  await is(920);
+  await drag(900);
+  await is(300);
+  await border.dblclick();
+  await is(380);
+});
+
 test("ux:UX-sessions-chat-06 a sent message shows waiting until its seq is acknowledged, then read", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {

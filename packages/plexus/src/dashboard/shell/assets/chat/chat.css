@@ -1,12 +1,17 @@
 /* The chat panel (ux/sessions-chat.md section 2; layout ux/README.md
-   section 4): a right column 380 px wide that narrows the screen on desktop,
-   overlays it on a tablet, and is full screen on a phone. */
+   section 4): a right column that narrows the screen on desktop, overlays it on
+   a tablet, and is full screen on a phone. Its width is 380 px or what the
+   user set (resize.js), as far as the window has room for it. */
+:root {
+  --px-chat-w: min(var(--px-chat-set, 380px), 100vw - 60px);
+}
 .px-chat {
   position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
-  width: 380px;
+  box-sizing: border-box;
+  width: var(--px-chat-w);
   display: flex;
   flex-direction: column;
   background: var(--px-card);
@@ -17,22 +22,67 @@
   display: none;
 }
 @media (min-width: 1024px) {
+  :root {
+    --px-chat-w: min(var(--px-chat-set, 380px), 100vw - 480px);
+  }
   html[data-px-chat] body {
-    margin-right: 380px;
+    margin-right: var(--px-chat-w);
   }
   /* Fixed to the window, so the body's margin does not narrow them. */
   html[data-px-chat] .px-ends {
-    right: 380px;
+    right: var(--px-chat-w);
   }
   html[data-px-chat] .px-toasts {
-    left: calc((100% - 380px) / 2);
-    max-width: calc(100% - 412px);
+    left: calc((100% - var(--px-chat-w)) / 2);
+    max-width: calc(100% - var(--px-chat-w) - 32px);
   }
 }
 @media (max-width: 639px) {
   .px-chat {
     width: 100%;
   }
+  .px-chat-resize {
+    display: none;
+  }
+}
+/* Over the panel's left border, and wider than it, so it is easy to take. */
+.px-chat-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  z-index: 1;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.px-chat-resize:is(:hover, :focus-visible, [data-dragging]) {
+  background: linear-gradient(var(--px-accent) 0 0) center / 3px 100% no-repeat;
+  outline: none;
+}
+/* What can be done with the orchestrator's session, in one row. */
+.px-chat-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--px-line);
+}
+.px-chat-tools:not(:has(button:not([hidden]))),
+.px-chat-tools:has(.px-chat-open:empty + [hidden]) {
+  display: none;
+}
+.px-chat-tools .px-replace-orch-box {
+  padding: 0;
+  border: 0;
+}
+.px-chat-tools
+  .px-replace-orch-box:has(
+    [role="status"]:not(:empty, [hidden]),
+    [role="alert"]:not([hidden])
+  ) {
+  flex-basis: 100%;
 }
 .px-chat-head {
   position: relative;
@@ -64,6 +114,17 @@
 .px-chat-msg,
 .px-chat-question {
   margin: 8px 0;
+}
+/* Yours are set in and tinted; an answer is plain and has the full width. */
+.px-chat-mine {
+  margin-left: 32px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--px-accent) 8%, var(--px-card));
+  border-radius: 6px;
+}
+.px-chat-mine + .px-chat-msg:not(.px-chat-mine),
+.px-chat-msg:not(.px-chat-mine) + .px-chat-mine {
+  margin-top: 16px;
 }
 .px-chat-question {
   padding: 6px 10px;
