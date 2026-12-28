@@ -237,10 +237,11 @@ test("plan:HO-1b-3 Orca's dispatch_not_found is not_found; other Orca errors are
   );
 });
 
-test("plan:HO-1b-4 send to a session the user opened goes to its Orca handle with no worker-show", async () => {
+test("plan:HO-1b-4 send to a session the user opened goes to its chat or terminal with no worker-show", async () => {
   const p = await plugin();
   const ctx = fakeCtx([
-    { match: "orca orchestration send", stdout: ok({ messageId: "m1" }) },
+    { match: "orca agent show", stdout: ok({ kind: "chat", places: [{}] }) },
+    { match: "orca agent send", stdout: ok({ status: "accepted" }) },
     { match: "orca orchestration send", stdout: ok({ messageId: "m2" }) },
   ]);
   assert.equal((await p.send({ ref: CHAT, text: TEXT }, ctx)).ok, true);
@@ -252,7 +253,8 @@ test("plan:HO-1b-4 send to a session the user opened goes to its Orca handle wit
   };
   assert.equal((await p.send({ ref: terminal, text: TEXT }, ctx)).ok, true);
   assert.deepEqual(lines(ctx.calls), [
-    `orca orchestration send --to orca_session_id:4e2c --type status --subject Plexus --body ${TEXT} --from orca_session_id:4e2c --json`,
+    "orca agent show --id orca_session_id:4e2c --json",
+    `orca agent send --id orca_session_id:4e2c --text ${TEXT} --json`,
     `orca orchestration send --to term_f7fe --type status --subject Plexus --body ${TEXT} --run run_41 --from term_f7fe --json`,
   ]);
 });

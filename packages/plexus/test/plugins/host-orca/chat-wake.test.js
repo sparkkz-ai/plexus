@@ -311,10 +311,11 @@ test("plan:CW-1-10 list and whoami fill data.chat from resource.endpointIncarnat
   assert.equal(who.ref.data.chat, CHAT_ID);
 });
 
-test("plan:CW-1-11 a session the user opened is still sent orchestration mail by its handle", async () => {
+test("plan:CW-1-11 a chat that is no worker is sent a chat message by its own handle, whatever data.chat says", async () => {
   const p = await plugin();
   const ctx = fakeCtx([
-    { match: `orca orchestration send --to ${HANDLE}`, stdout: ok({}) },
+    { match: `orca agent show --id ${HANDLE}`, stdout: ok({}) },
+    { match: `orca agent send --id ${HANDLE}`, stdout: ok({}) },
   ]);
   assert.deepEqual(
     await p.send(
@@ -326,5 +327,5 @@ test("plan:CW-1-11 a session the user opened is still sent orchestration mail by
     ),
     { ok: true },
   );
-  assert.equal(ctx.calls.length, 1);
+  assert.equal(ctx.calls.length, 2);
 });
