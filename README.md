@@ -1,47 +1,48 @@
 # Plexus
 
-Plexus is a local work assistant for developers who run coding agents. It coordinates agent sessions across hosts and harnesses, keeps work in human-readable files that survive any session, and ensures no outward action leaves your machine without your permission.
+Plexus helps one person keep track of several projects at once while coding agents do much of the work. It runs on your own computer. A board shows where each job is up to, what comes next and whether it needs you. Agents do the routine work, and nothing else leaves your machine until you approve it.
 
-## What Plexus is
+## What it does
 
-Plexus is designed for a developer working on a single machine with coding-agent hosts such as Orca or Claude Code:
+- **Shows the state of everything at a glance.** Each job is a card with its status, its next step and anything waiting for you.
+- **Collects incoming work.** Pull requests, issues, tickets and messages arrive from [GitHub, Jira, Slack and others](docs/integrations-guide.md), and an orchestrator agent sorts them by your own rules.
+- **Runs agents for you.** An orchestrator starts workers with written briefs and keeps each card up to date. You can ask about any job and get the answer in its popup.
+- **Keeps you in charge.** Agents push their own branches and open their own pull requests. Merges, comments, tickets and messages wait for your approval, unless you decide otherwise.
+- **Keeps your work in plain files.** Jobs, notes, reports and settings are text files in two local git repositories.
 
-- **Loopback server:** A single Node.js server running on `127.0.0.1` owns data writes, coordinates agent sessions, and executes approved outward actions.
-- **Git-backed persistence:** Work is stored in local git repositories across two separate directories: a data folder (for jobs, cards, briefs, run reports, outbox actions, and daily journals) and a config folder (for settings, profiles, and custom extensions).
-- **Hierarchical agent roles:** An orchestrator agent coordinates overall work; individual jobs can run their own job orchestrator and spawn short-lived worker agents to perform specific tasks from written briefs.
-- **Modular plugin architecture:** Child-process plugins provide three extension interfaces: **Host** (where agent sessions run, such as Orca or Claude Code), **Agent runtime** (the agent harness), and **Integration** (external services such as GitHub).
-- **Front ends:** A unified command registry powers the `plexus` CLI, an MCP (Model Context Protocol) server over stdio for coding agents, a web dashboard, and an optional Electron tray app.
-- **A dashboard you work in:** a board of jobs drawn as rows and sections (incoming, in progress, to do, done), a *To triage* strip for raw items from integrations, cards with Status and Next lines, linked titles and related files, an outbox of actions waiting for your approval, a chat panel to the orchestrator, and settings (including schema-driven plugin settings and browser sign-in).
-- **Integrations:** GitHub (pull requests and issues), Slack (read-only, signed in with OAuth) and a Jira skeleton bring items into an inbox; an orchestrator agent triages them into job cards by your own playbook.
+You use it through a dashboard in your browser, the `plexus` command, and an optional tray app. Agent sessions run in Orca or in Claude Code on its own, and [you can add others](docs/extensions-guide.md).
 
-## The safety model
+## Documentation
 
-1. **Loopback-only server & three file zones:** The server binds strictly to `127.0.0.1` with host and origin validation; persistent files are strictly partitioned into read-only Config (`1. Config`), server-managed Data (`2. Server-owned`), and agent workspaces (`3. Agent workspace`).
-2. **Credential separation:** Working agents hold only session-scoped tokens; the user credential remains in the OS secret store or browser cookie, and agents never hold or receive it.
-3. **Outward actions gated by policy:** Outward actions (such as PR comments, issues, or messages) are drafted in the outbox and gated by `ask` or `auto` policies, with JCS `content_sha256` hash verification before sending.
-4. **Isolated child-process plugins:** Plugins execute as separate child processes over line-delimited JSON-RPC with strictly allow-listed secrets and environment variables, and cannot write directly to config or data repositories.
-5. **Full audit trail:** Every action, state transition, and run is durably recorded in git-versioned Markdown documents, immutable action snapshot commits, and append-only SQLite events.
+| Guide | For |
+|---|---|
+| [Quickstart](docs/quickstart.md) | Installing, connecting GitHub and your first job |
+| [User guide](docs/user-guide.md) | Everyday use, and every setting |
+| [Integrations guide](docs/integrations-guide.md) | GitHub, Jira, Confluence and Slack: how they work and their settings |
+| [Theme guide](docs/theme-guide.md) | Making your own colours |
+| [Extensions guide](docs/extensions-guide.md) | Adding your own integration, skills or job types |
+| [Operations guide](docs/operations-guide.md) | Folders, start at login, the tray app, backup, updates, uninstalling |
+
+For people working on Plexus: [Contributing](CONTRIBUTING.md), [Development](docs/development.md), [Architecture](docs/architecture.md), [Releasing](docs/release.md) and the [Roadmap](docs/roadmap.md). Security reports: [SECURITY.md](SECURITY.md).
 
 ## Install
 
-### Prerequisites
-
-- **Node.js:** `>= 22.18`
-- **Git:** `>= 2.40`
-
-### Global install
-
-Install Plexus globally from npm:
+You need [Node.js](https://nodejs.org/) 22.18 or later, git 2.40 or later, and Claude Code. Plexus runs on Windows, macOS and Linux. It is not on npm yet, so install it from a clone:
 
 ```sh
-npm install -g @sparkkz-ai/plexus
+git clone https://github.com/sparkkz-ai/plexus.git $HOME/plexus/app
+cd $HOME/plexus/app
+git switch --detach
+npm ci
+npm install --global ./packages/plexus
+plexus init
 ```
 
-This installs the `plexus` command on your `PATH`. To run from a source checkout instead, see the [operations guide](docs/operations-guide.md#layout).
+The [quickstart](docs/quickstart.md) explains each step and what to do next.
 
-### Development workspace
+## Development
 
-To clone and run Plexus from source:
+Use a separate clone, not the one your own Plexus runs from:
 
 ```sh
 git clone https://github.com/sparkkz-ai/plexus.git
@@ -50,58 +51,36 @@ npm ci
 npm test
 ```
 
-Working on Plexus itself: keep the clone on `main` and make each change in a git worktree on an `iter/*` branch. The live install's app folder is a detached worktree of the same repository; it only moves to a merged `origin/main` (there is no build step) and the server is then restarted. [CONTRIBUTING.md](CONTRIBUTING.md) has the checkout table, and [docs/development.md](docs/development.md) the full loop, restarts, scratch servers and releases.
+| Task | Command |
+|---|---|
+| Unit and acceptance tests | `npm test` |
+| Dashboard tests in a real browser | `npm run test:ux` (once first: `npx playwright install chromium`) |
+| Lint and formatting | `npm run lint` |
+| Types | `npm run typecheck` |
+| Commands named in the guides | `npm run check:docs` |
+| Rebuild the dashboard after changing `packages/dashboard` | `npm run build -w packages/dashboard` |
+| Build the tray app | `npm run build -w packages/tray` |
 
-## Quick start
+| Folder | Holds |
+|---|---|
+| `packages/plexus` | The server, the command line, the bundled plugins and the instructions agents receive |
+| `packages/dashboard` | The React screens of the dashboard |
+| `packages/tray` | The tray app |
+| `packages/plugin-sdk`, `packages/plugin-testkit` | For writing and testing plugins |
 
-Follow these steps to initialize and run Plexus:
+The code runs directly in Node, with no build step except for the dashboard screens and the tray app. Make each change on its own branch in a git worktree; [Development](docs/development.md) describes the whole loop, including how to test without touching the Plexus you use.
 
-1. **Initialize configuration and data folders:**
-   ```sh
-   plexus init
-   ```
-   Interactive setup prompts for your preferred agent host and runtime plugins, initializes git repositories for both the data folder (default `~/plexus/data`; `--data <dir>` chooses another) and the config folder, generates credentials, and installs login startup (a launchd agent on macOS). Agent session folders (`Plexus` for the orchestrator, `workers`, `job-orchestrators`) are created beside the data folder when first needed. (Pass `--yes` for non-interactive setup with defaults).
+## CI and releases
 
-2. **Start the local server:**
-   ```sh
-   plexus start
-   ```
-   Starts the background Plexus daemon listening on `127.0.0.1` (default port `7420`).
+| Workflow | Runs | Does |
+|---|---|---|
+| [CI](.github/workflows/ci.yml) | Every pull request, and every push to `main` | Lint, types, guide checks, all tests on Linux and Windows, browser tests, the plugin test kit, and a trial install of the package. Pushes to `main` add macOS and the latest Node 22. A pull request that changes only Markdown or text files skips the unit tests. |
+| [DCO](.github/workflows/dco.yml) | Every pull request | Checks that each commit is signed off |
+| [Tray](.github/workflows/tray.yml) | Changes to `packages/tray`, and version tags | Builds the tray app for macOS and Windows, unsigned |
+| [Release](.github/workflows/release.yml) | Version tags (`v*`) | Publishes the npm packages and the GitHub release. It has not been used yet: see [Releasing](docs/release.md). |
 
-3. **Open the web dashboard:**
-   ```sh
-   plexus open
-   ```
-   Retrieves the user token from your OS secret store, generates an authenticated pairing link, and opens the dashboard in your default browser.
-
-4. **Create a job and view the board:**
-   ```sh
-   plexus job create --id flaky-tests --title "Investigate test flakiness" --type task
-   plexus board
-   ```
-   Creates a job card from the task template and displays the board rows and sections, cards, and items needing attention (`board.show`). The same board is in the dashboard.
-
-5. **Start the orchestrator:** in the dashboard's Chat panel, press **Start orchestrator**. It triages the inbox, creates jobs and starts job orchestrators and workers; see the [user guide](docs/user-guide.md#working-with-agents).
-
-6. **Verify system health:**
-   ```sh
-   plexus doctor
-   ```
-   Runs diagnostic health checks on Node.js, git, daemon connectivity, configuration schemas, and runtime permission files.
-
-## Documentation
-
-- **[User guide](docs/user-guide.md):** everyday use: the dashboard, jobs, agents, the inbox and triage, Slack and GitHub, troubleshooting.
-- **[Operations guide](docs/operations-guide.md):** install layout, start at login, the tray app, backup, restore, update, uninstall.
-- **[Development guide](docs/development.md):** working on Plexus through Plexus: worktrees, the live install, testing, releasing.
-- **[Plugin author guide](docs/plugin-author-guide.md):** from an empty folder to an installed plugin.
-- **[Architecture](docs/architecture.md):** the parts, where data lives and the safety rules, on one page.
-- **[Roadmap](docs/roadmap.md):** what is changing and why.
-- **[Original system design](docs/design.html):** the design the first version was built from. Kept for background; it is not updated.
-- **[Security Policy](SECURITY.md):** Threat model, trust boundaries, credential separation, and private vulnerability reporting.
+A pull request is squash-merged once every check passes. Nobody commits directly to `main`.
 
 ## Licence
 
-Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the full license text.
-
-Contributions are accepted under the Developer Certificate of Origin (DCO): sign off each commit with `git commit -s`.
+[Apache License 2.0](LICENSE). Contributions are accepted under the Developer Certificate of Origin: sign off each commit with `git commit -s`.

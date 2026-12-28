@@ -41,7 +41,7 @@ One concern per pull request, on an `iter/<id>-<slug>` or `fix/<slug>` branch in
 | `~/hacks/plexus` (any path) | The development clone of the repository | Stay on `main`. Never `git checkout` here; make a worktree. |
 | `~/hacks/px-<name>`, or the folder the host chose for a `new_worktree` placement | A worktree per branch, from `origin/main` | All edits and checks happen here; remove it after the merge. Location is the host's choice (Orca: its own workspace folder). |
 | `~/plexus/app` | A detached worktree of the **same** repository; the live server runs this code | Never edit. After a merge: `git fetch`, `git checkout --detach origin/main`, `npm ci` if the lockfile changed, restart the server. There is no build step (only the tray app is built). |
-| `~/plexus/data`, the OS config folder, `~/plexus/orchestrator`, `workers`, `job-orchestrators` | Live data, settings and agent session folders | Not for experiments. |
+| `~/plexus/data`, the OS config folder, `~/plexus/Plexus`, `workers`, `job-orchestrators` | Live data, settings and agent session folders | Not for experiments. |
 
 Agents that change Plexus are placed in a worktree of the development clone (`new_worktree`), never in the app checkout. A test server needs its own port, its own folders and an in-memory secret store, because the OS keychain entry is shared with the live server.
 

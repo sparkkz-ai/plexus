@@ -1,21 +1,24 @@
 # Plexus user guide
 
-Plexus keeps your work as jobs, runs coding agents against them, and sends nothing outward until you approve it. This guide covers everyday use: the install, the dashboard, jobs, the orchestrator and its helpers, the inbox, the integrations, and what to do when something is wrong.
+Everyday use, and every setting. New here? Start with the [quickstart](quickstart.md).
+
+- [The dashboard](#the-dashboard): the board, cards and popups
+- [Jobs](#jobs) and projects
+- [Working with agents](#working-with-agents): the orchestrator, workers, quick questions
+- [Approving outward actions](#approving-outward-actions)
+- [Inbox, cards and triage](#inbox-cards-and-triage)
+- [Settings](#settings): every tab, and [every key](#all-settings)
+- [Command line](#command-line)
+- [When something is wrong](#when-something-is-wrong)
+
+GitHub, Jira, Confluence and Slack have their own [integrations guide](integrations-guide.md).
 
 ## Install and set up
 
-You need Node 22.18 or later and git.
+The [quickstart](quickstart.md) covers installing, connecting GitHub and starting the orchestrator. `plexus init` is safe to run again at any time: it repairs what is missing.
 
 ```sh
-npm install -g @sparkkz-ai/plexus
-plexus init
-```
-
-`plexus init` asks which agent host and runtime to use, creates the data folder and the config folder, starts the server and opens the dashboard. Add `--yes` to take the defaults. It is safe to run again (it repairs what is missing).
-
-Later:
-
-```sh
+plexus init     # create or repair the folders, the tokens and the login item
 plexus start    # start the server (it also starts at login unless you ran init with --no-login-item)
 plexus open     # open the dashboard in your browser
 plexus doctor   # check that everything is healthy
@@ -26,7 +29,7 @@ plexus doctor   # check that everything is healthy
 | What | Default | Notes |
 |---|---|---|
 | Data folder | `~/plexus/data` | A git repository: jobs, cards, briefs, run reports, outbox actions, the journal. `plexus init --data <dir>` or `PLEXUS_DATA` chooses another. |
-| Config folder | `~/Library/Application Support/plexus` (macOS), `%APPDATA%\plexus` (Windows), `~/.config/plexus` (Linux) | A git repository: `plexus.yaml`, `config/settings.yaml`, `config/profile.md`, `custom/` (your skills, roles, fragments, job types), `location.json` (points at the data folder). `PLEXUS_CONFIG_DIR` chooses another. |
+| Config folder | `~/Library/Application Support/plexus` (macOS), `%APPDATA%\plexus` (Windows), `~/.config/plexus` (Linux) | A git repository: `plexus.yaml`, `config/settings.yaml`, `config/profile.md` (what agents should know about you), `custom/` (your skills, roles, fragments, job types and themes), `location.json` (points at the data folder). `PLEXUS_CONFIG_DIR` chooses another. |
 | Session folders | Beside the data folder: `Plexus` or `orchestrator` (see below), `workers`, `workers-yolo`, `job-orchestrators`, `quick` | Plain folders (not git repositories) where Plexus starts agent sessions that were given no place of their own. Plexus creates them. |
 | Login item | macOS: launchd agent `plexus.server`; Windows: a Startup shortcut; Linux: a systemd user unit `plexus.service` | Runs `plexus start --foreground` at login. |
 | Tray app | Optional; see the [operations guide](operations-guide.md) | A menu bar icon that shows status and needs-you items. |
@@ -35,15 +38,14 @@ With the default `~/plexus/data`, everything is under one parent folder: the ses
 
 ## The dashboard
 
-`plexus open` opens it. The header has three screens, and Settings behind the gear:
+`plexus open` opens it. The header has two screens, **Board** and **Sessions**, and Settings behind the sliders icon:
 
 - **Board**: what waits for you at the top, then your jobs, with the header controls described below.
-- **Inbox**: raw items brought in by integrations, waiting for you or the orchestrator.
 - **Outbox history** (`#/outbox`, linked from the board's For your attention bar, or `g o`): actions agents submitted, waiting for your approval, sent and closed. A draft an agent has not submitted is not listed; the server discards it when the drafting session ends, or after `outbox.draft_ttl_hours` (24 by default) once the session is no longer live, and it then appears under Closed. An action opens on the approval screen, with its text shown as wrapped Markdown; for a Jira action the text is the comment or description as Jira will show it, under the action, the linked issue and the fields it changes. **Details** shows the unrendered stored content.
 - **Sessions**: the orchestrator at the top, then the agents in groups: **Needs you** (one asked you something, stopped without a report, or has not read its messages), **Working** (workers sit under the job orchestrator that started them), **Open questions** and **Finished**. Each row says what the agent is doing and opens its session in your host. Click a row for its brief, model and folder, and to end the session; click a group to fold it.
-- **Settings**: send policy and agent host, plugins and credentials, appearance and board, config files and proposals, storage, backup and doctor.
+- **[Settings](#settings)**: what agents may do, plugins, appearance, config files, storage, backup and health.
 
-Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), a switch for light, dark or following the system (see [Themes](#themes)), and on the Board the **filters**: a button (or `/`) that opens a small panel to show only some cards, by text, project, label, type, needing you, or waiting for an answer. The button is filled while a filter is on; **Show everything** clears them.
+Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), a switch for light, dark or following the system (see the [theme guide](theme-guide.md)), and on the Board the **filters**: a button (or `/`) that opens a small panel to show only some cards, by text, project, label, type, needing you, or waiting for an answer. The button is filled while a filter is on; **Show everything** clears them.
 
 ### The board
 
@@ -58,7 +60,7 @@ The board is drawn as **rows**, and each row holds **sections**:
 | In progress | Tickets, Tasks | status `active`, type `ticket` (Tickets) or any other (Tasks) |
 | To do | To do, Pending | `todo` (To do) or `waiting` (Pending) |
 
-A job goes in the first section that matches it, so it is never shown twice. A job no section matches shows under **Other** in the last row, so nothing is hidden. Click anywhere on a row's bar to close or open the row (on a project's row, its title opens the project instead). A closed row still shows its sections with their counts, and you can drop cards on them. The choice is remembered in your browser (the For your attention row is the exception, below). To change the layout, set `board.rows` in `config/settings.yaml` (the Settings > Board tab still edits the older `board.columns` list, which rows do not use).
+A job goes in the first section that matches it, so it is never shown twice. A job no section matches shows under **Other** in the last row, so nothing is hidden. Click anywhere on a row's bar to close or open the row (on a project's row, its title opens the project instead). A closed row still shows its sections with their counts, and you can drop cards on them. The choice is remembered in your browser (the For your attention row is the exception, below). To change the layout, see [Board rows](#board-rows).
 
 The Incoming bar shows when each integration you use last checked for news, or why a check failed. Integrations that are switched off are not shown.
 
@@ -131,7 +133,7 @@ Drag the Chat panel's left border to change its width (or focus the border and u
 
 When the orchestrator's context is full, use **New orchestrator session** in the Chat panel (or `plexus session start-orchestrator --replace`). The current orchestrator is asked to write its hand-over (`STATE.md`), a new session starts and takes the role over, and the old one is marked `superseded` but keeps running until you close it in your host. By hand: start any session in the orchestrator folder and type "take over" (or `/takeover`). It registers and takes the role in one step (`plexus session register --role orchestrator --takeover`), reads the hand-over and replies with what is running and what waits on you. To replace a job's orchestrator, type "take over <job>" in a new session in the job orchestrators folder.
 
-Models come from the runtime plugin's settings: Settings > Plugins > `runtime-claude-code` > `models` maps the tiers `cheap`, `default`, `deep` and `orchestrator` to model names (`orchestrator` falls back to `default`).
+Models come from the runtime plugin's settings: Settings > Plugins and packages > `runtime-claude-code` > Settings: `models` maps the tiers `cheap`, `default`, `deep` and `orchestrator` to model names (`orchestrator` falls back to `default`).
 
 ### Starting work by hand
 
@@ -147,7 +149,7 @@ Leave out `--placement` for work that changes no code. For code, give `new_workt
 
 How a session you start opens is up to the host, which describes its own choices. Set them in Settings > Agent host, for every project or one, or for one start under "In <host>" in the start dialog. On Orca you choose a chat or a terminal, a tab in its workspace or its own window, and whether it comes to the front. On the command line: `plexus host set-options --options '{"surface":"terminal"}'`. Workers an orchestrator starts are not affected. On Windows your browser asks the first time whether it may open Orca; allow it, and tick the box to always allow it, or Orca stays behind your browser.
 
-With the Orca host, Orca must be running and its `orca` command on your PATH (`plugins.host-orca.orca_bin` and `worktree_root` are in Settings > Plugins). With the Claude Code host, Claude Code must be installed, logged in once with `/login`, and its background service running.
+With the Orca host, Orca must be running and its `orca` command on your PATH (`plugins.host-orca.orca_bin` and `worktree_root` are in Settings > Plugins and packages). With the Claude Code host, Claude Code must be installed, logged in once with `/login`, and its background service running.
 
 An agent finishes a run by writing a report (`plexus run report`); you read it on the card. End a worker only after its run has a report: ending it earlier marks the run abandoned (a late report is still accepted once from you or the coordinator).
 
@@ -284,13 +286,16 @@ send_policy:
         action: pr.create
         target: { base: [main] }
         require: [pushed_by_job]
+      - name: merge-green
+        action: pr.merge
+        target: { repo: ["example-org/*"], base: [main] }
 ```
 
 `*` stops at `/`; `**` does not. `require` limits a rule to branches the job owns: `plexus_worktree` holds when Plexus created the push's worktree for the action's job (a worktree made by hand does not count), and `pushed_by_job` when the same job has already pushed the branch (the PR's `head`) through the outbox or, for an action other than a push, when the branch is that of a worktree Plexus made for the job in that repository. An action with no job, or a target without those fields, fails the condition and waits for you. Only your credential can change `plexus.yaml`. The exact shape is in `packages/plexus/src/core/schemas/defs/data/plexus-yaml.schema.json`.
 
 ## Inbox, cards and triage
 
-Integrations (GitHub, Jira, Slack) poll on a schedule (every 15 minutes by default) and put what they find in the **inbox** as **raw items**: a machine title, the source's own markup (Slack `:emoji:` and `<@U123>` codes, bare links) and a link. A raw item is not yet your work. On the board it sits in the **To triage** strip. A **card** is a job: a readable title, a Summary, a type and a status. Triage turns a raw item into a card, or removes it.
+[Integrations](integrations-guide.md) poll on a schedule (every 15 minutes by default) and put what they find in the **inbox** as **raw items**: a machine title, the source's own markup (Slack `:emoji:` and `<@U123>` codes, bare links) and a link. A raw item is not yet your work. On the board it sits in the **To triage** strip. A **card** is a job: a readable title, a Summary, a type and a status. Triage turns a raw item into a card, or removes it.
 
 Triage is done by the orchestrator while it runs (the core accepts nothing by itself, so raw items wait in To triage until a session is running; you can also triage by hand). For each item it decides whether you need to see it: if so, it accepts it with a plain-sentence title, a short Summary (what it is, why it matters, what happens next) and a job type; if not, it dismisses it with a reason. You can do the same on the tile, or in the popup it opens:
 
@@ -322,7 +327,7 @@ roles: [orchestrator]
 - Everything else: leave it in To triage for me.
 ```
 
-Commit the file in the config folder and run `plexus restart` (instruction text is read when the server starts). Check it with `plexus role orchestrator`, which prints the text the orchestrator receives. Agents can also propose a fragment, or any other change to your configuration, including `plexus.yaml` and deleting files: they edit a copy, and nothing changes until you approve the proposal in Settings > Proposals. Changes to `plexus.yaml` always need your approval. Which job types exist: `plexus job-type list`.
+The easiest way to add one is Settings > Config files > **New file…**. Then run `plexus restart` (instruction text is read when the server starts). Check it with `plexus role orchestrator`, which prints the text the orchestrator receives. Agents can also propose a fragment, or any other change to your configuration, including `plexus.yaml` and deleting files: they edit a copy, and nothing changes until you approve the proposal. Changes to `plexus.yaml` always need your approval. Which job types exist: `plexus job-type list`.
 
 A fragment can be narrowed with `job_types: [review, ticket]` (the job's type) and `modes: [interactive]` (the run's mode: `standard`, `interactive` or `yolo`). It then loads only for a session whose job and run match; a session with no job or no run does not match a condition that needs one. Conditions combine with `roles` by AND.
 
@@ -336,143 +341,165 @@ Your file does not receive later built-in changes. When the built-in version cha
 
 ## Settings
 
-The dashboard's Settings screen (the gear) groups its tabs by subject: Agents (Send policy, Agent host), Connections (Plugins and packages, Credentials), Dashboard (Appearance, Board), Configuration (Config files, Config proposals) and Upkeep (Storage, Backup, Doctor). Send policy and Credentials leave out integrations that are turned off; **Show** under the send policy lists them. **Config files** opens every file in your config folder that Plexus reads, including `plexus.yaml`: saving checks the text, tells you what the change does (anything that lets agents do more without asking you is marked "Less safe") and says whether a restart is needed. Settings for one computer (`config/local.yaml`) and secrets are not shown there. The same values are readable from a terminal:
+Open Settings with the sliders icon. Most changes apply at once. A plugin's settings apply when you restart that plugin, and a few others need `plexus restart`; saving tells you which.
 
-```sh
-plexus config show <key>
-plexus secret list
-plexus host status
-plexus plugin list
-```
+| Tab | What you do there |
+|---|---|
+| **Send policy** | Decide what agents may send without asking you: for each service, each action and each project. Also turns on approving from chat, and holds the rules for [sending without approval](#approving-outward-actions). |
+| **Agent host** | See which app your sessions run in, and choose how the ones you start open: for Orca, a chat or a terminal, a tab or a window, and whether it comes to the front. For every project or for one. |
+| **Plugins and packages** | Turn integrations, hosts and runtimes on or off, change their settings and tokens, restart them, and add or remove [packages](extensions-guide.md). |
+| **Credentials** | Set, replace or remove any token. Make new Plexus tokens, or sign browsers out. |
+| **Appearance** | Light, dark or as your system, and which [themes](theme-guide.md) those are. |
+| **Board** | The older column list, which today's board does not use. See [Board rows](#board-rows). |
+| **Config files** | Edit any file in your config folder that Plexus reads. Saving checks it first and says what the change does. Anything that lets agents do more without asking you is marked "Less safe". |
+| **Config proposals** | Changes agents have proposed to your settings, skills or instructions, waiting and decided. Choose here whether changes to your own skills, instructions and job types need your approval. |
+| **Storage** | What takes up space, when to warn you, how long old files are kept, and how to shrink the git history. |
+| **Backup** | Back up now, and how soon to be reminded. |
+| **Doctor** | Check everything, and restart the server. |
 
-**Plugins.** Each installed plugin has a row with its state (ready, or failed with the reason, or disabled) and Enable, Disable and Restart buttons. **Settings** on a row opens a form built from the plugin's own settings schema: text, numbers, switches, choices, lists and key/value maps, with the schema's help text, defaults and required marks; anything the form cannot draw is a small YAML box. Save writes the values (`plugins.<id>.*` in your settings file) and shows a problem next to the field it belongs to; Restart applies them. A plugin's **secrets** (tokens) are rows marked set or missing with Set, Replace and Remove; the value is never shown again. A plugin that supports browser sign-in (Slack) also has **Sign in** and **Sign out**.
+Send policy and Credentials leave out plugins that are switched off. **Show**, at the bottom of Send policy, lists those too.
 
-Commands that change settings, secrets or plugins (`plexus config set`, `plexus secret set`, `plexus package add`) need you, not an agent. Run in the terminal, they print a link:
+**Tokens** go into your computer's own secret store. A value is never shown again, and is never in a settings file.
+
+**Changes from the terminal.** Commands that change settings, tokens or plugins need you, not an agent, so they print a link to the dashboard. Open it and press Run. The link holds no password.
 
 ```text
 Run this in the dashboard: http://127.0.0.1:7420/#/cmd/backup.create?dir=%2FVolumes%2FBackup
 ```
 
-Open it and click Run. The link holds no password.
+## All settings
 
-### Themes
+Settings live in files in your [config folder](#where-things-are), and you can edit them all in Settings > **Config files**:
 
-The switch at the top of the page shows the dashboard light, dark or as your system does, for that browser. **Settings > Appearance** picks which theme is used as light (Light or Fern) and which as dark (Dark, Blueprint or Aubergine), for every browser.
+| File | Holds |
+|---|---|
+| `config/settings.yaml` | How Plexus behaves. [Its keys](#configsettingsyaml). |
+| `plexus.yaml` | What is switched on, and what agents may do. [Its keys](#plexusyaml). |
+| `config/profile.md` | What agents should know about you, in your own words. |
+| `custom/` | Your own [instructions, skills and roles](#tell-the-orchestrator-how-you-triage-the-playbook), [job types](extensions-guide.md#job-types) and [themes](theme-guide.md). |
+| `config/local.yaml` | The same keys as `settings.yaml`, for this computer only. Not in the git history, and not shown in the dashboard. |
 
-**Edit your own themes** there opens `custom/themes.yaml` in your config folder:
+You only write what you want to change. To see a value, and which file it came from:
 
-```yaml
-ocean:
-  name: Ocean
-  parent: dark
-  colours:
-    background: "#06202b"
-    accent: "#4fd1c5"
+```sh
+plexus config show delivery
 ```
 
-- `parent` is one of the built-in themes: `light`, `dark`, `blueprint`, `aubergine` or `fern`. Your theme takes every colour it does not name from it, and is light or dark as it is.
-- The colours are `background`, `surface`, `panel`, `card`, `text`, `muted`, `line`, `control`, `accent`, `accent-text`, `ok`, `warning`, `danger`, `info`, `focus`, `attention`, `attention-text`, `error` and `error-text`. Keep the quotes: without them YAML reads `#` as a comment.
-- If you change `accent`, `attention` or `error` alone, the text on it changes when it would be hard to read.
-- A mistake or a text that is hard to read is listed when you save and under Appearance. The rest of the theme still works.
+Lengths of time are a number and a letter: `90s`, `15m`, `24h` or `7d`.
 
-A saved theme is in use at once, in every open page. If you edit the file outside Plexus, reload the page.
+### config/settings.yaml
 
-## Slack
+| Key | Default | Meaning |
+|---|---|---|
+| `timezone` | `system` | The zone times are shown in, such as `Pacific/Auckland`. |
+| `working_hours` | none | When integrations check for news. See below. |
+| `server.port` | `7420` | The port of the dashboard. Needs a restart. |
+| `jobs.archive_after_days` | `14` | How long a finished job stays on the board. |
+| `jobs.default_type` | `task` | The type of a new job when none is given. |
+| `themes.light`, `themes.dark` | `light`, `dark` | The themes used as light and as dark. |
+| `board.rows` | the built-in rows | [Your own board layout](#board-rows). |
+| `backup.warn_after_days` | `7` | When to remind you about a backup. |
+| `backup.keep` | `2` | How many backups to keep in a folder. `0` keeps them all. |
+| `storage.warn_size_gb` | `2` | The size of the data folder at which to warn you. |
+| `outbox.draft_ttl_hours` | `24` | How long a draft an agent never submitted is kept, once its session is gone. |
+| `sessions.start_timeout` | `10m` | How long a new session may take to report in before Plexus gives up on it. |
+| `sessions.lost_after` | `24h` | How long a session its host no longer has is kept as lost before it is ended. |
+| `delivery.overdue_after` | `15m` | When a message an agent has not read counts as overdue. |
+| `delivery.renotice_after` | `15m` | How often a running agent is reminded of unread messages. `0` turns it off. |
+| `delivery.renotice_max` | `8` | How many reminders it gets. |
+| `schedules.<id>` | | Change one scheduled task: `enabled`, `interval` or `cron`, and `working_hours`. [Examples](integrations-guide.md#check-more-or-less-often). |
+| `plugins.<id>` | | A plugin's own settings. For integrations, see the [integrations guide](integrations-guide.md); for hosts and runtimes, [below](#host-and-runtime-plugins). |
 
-`integration-slack` brings messages from channels you name, and messages that mention you, into the inbox. Turn it on in Settings > Plugins (Enable), or by listing it under `plugins:` in `plexus.yaml`; enabling it polls at once. There are two ways to give it access; use one.
+`git.author_name`, `git.author_email`, `logs.max_file_mb` and `board.columns` are accepted but have no effect today.
 
-**Sign in from the dashboard.** This needs a Slack app (yours, or one your workspace admin approved) that allows PKCE and a loopback redirect, `http://127.0.0.1:<port>/` with a port Plexus picks at random for each sign-in. Then:
-
-1. Settings > Plugins > `integration-slack` > Settings: set `oauth_client_id` to the app's client id and save. If the app has a client secret, store it with `plexus secret set slack_client_secret` (a link opens the dashboard). `oauth_scopes` is optional; the default asks for read access only (`channels:history groups:history im:history mpim:history channels:read groups:read im:read mpim:read users:read`).
-2. Click **Sign in**. Your browser opens the Slack sign-in page (your company's single sign-on happens there; Plexus never sees it). If it does not open, use the link shown. When you approve, the page says you can close the tab and the status line shows "Signed in as <your member id>".
-3. Plexus keeps the access token and the refresh token in the OS secret store and renews the access token before it expires (about every 12 hours); the plugin restarts when it does. **Sign out** deletes both.
-
-`member_id` is optional: left out, it is the account you signed in as. Add channel ids under `channels` to bring in every message of those channels. Without a token that can search, mentions of you are found by reading those channels plus your direct and group conversations (at most 100), so a mention in some other channel is not seen.
-
-**Or paste a token.** Store a Slack user token with `plexus secret set slack_token`; it is used as it is and Plexus never refreshes it. A token that was set by hand wins over a sign-in: setting it ends a sign-in made earlier. With `search:read` the plugin finds mentions by search across the workspace.
-
-**Reading history when you enable it.** The first poll normally starts at "now" and brings in no history. To read the last few hours once, set `backfill_hours` (0 to 168, default 0) before you enable the plugin; the first poll then returns the messages (and mentions) since that long ago. It is deliberate every time: the setting goes back to 0 after that first poll, and disabling the plugin clears its poll position and sets it to 0, so a later enable starts at "now" again. Items are never duplicated. To poll right away instead of waiting for the schedule, run `plexus schedule run poll:integration-slack`.
-
-**What the poll reads.** Slack's own search is used when the token has `search:read`. Without it, the plugin reads the channels you listed, plus your direct and group conversations: the first poll only lists them and reads nothing, then conversations that moved in the last three days are read on every poll and the full list is re-read about hourly, so a mention in a conversation that was quiet can arrive up to an hour late. Reads are paced for Slack's rate limits; a poll that runs out of time continues on the next one. A failed poll shows its reason on the board's Incoming bar. The plugin only reads: it posts nothing to Slack.
-
-## GitHub
-
-`integration-github` brings pull requests and issues into the inbox, tells you what changed on them, and sends the actions you approve. Store a token with `plexus secret set github_token`, then list the plugin under `plugins:` in `plexus.yaml`. Options (`me` or `accounts` is required, not both):
-
-| Option           | Meaning                                                                                                                                                                                                                                                                                      |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `me`             | Your GitHub login.                                                                                                                                                                                                                                                                           |
-| `accounts`       | Up to three GitHub accounts, each `{me, owners, token_secret}`, used instead of `me` when repositories need different tokens (see below).                                                                                                                                                    |
-| `repos`          | Limit searches to these `owner/name` repositories. Unset: every repository the token can see.                                                                                                                                                                                                |
-| `issue_repos`    | Repositories (`owner/name`) whose open issues all come to the inbox, whoever has them. `repos` and `watch` do not limit it. Unset: only issues assigned to you.                                                                                                                              |
-| `watch`          | Searches to run, any of `own_prs` (your pull requests, with events), `review_requested` (open PRs waiting for your review), `assigned` (open items assigned to you). Default: all three.                                                                                                     |
-| `ignore_authors` | Logins to ignore, exact or with `*`, case-insensitive: `dependabot[bot]`, `renovate*`, `*[bot]`. Applies to the author of a found pull request or issue, and to who commented or reviewed (so bot comments raise no `commented` or `reviewed` event). Refs you track on a job always report. |
-| `own_pr_events`  | Events reported on your own pull requests, any of `commented`, `reviewed`, `checks_failed`, `merged`, `closed`, `opened`, `review_requested`. Unset: all. The item still updates.                                                                                                            |
-
-Your own comments and reviews never raise an event. To hear only about your own pull requests (a comment, failed checks, merged or closed) and ignore bots:
+With `working_hours` set, integrations check for news only within them:
 
 ```yaml
-plugins:
-  integration-github:
-    me: your-login
-    watch: [own_prs]
-    ignore_authors: ["*[bot]"]
-    own_pr_events: [commented, reviewed, checks_failed, merged, closed]
+working_hours:
+  days: [mon, tue, wed, thu, fri]
+  start: "08:00"
+  end: "18:00"
 ```
 
-**Several accounts.** When some repositories need a different login and token (for example a work account that can only see its organisation), list `accounts` instead of `me`. Each account has `me` (its login), `owners` (repository owners it is for, exact or with `*`, case-insensitive) and `token_secret` (`github_token`, `github_token_2` or `github_token_3`). A repository uses the first account whose `owners` match its owner; a repository no account matches uses the first account. Refs, actions and pushes use that account's token, and its `me` decides what is yours. The poll runs its searches once per account; with `repos` set, each account searches only the repositories it covers. If one account's searches fail, the others still report and the error goes to the plugin log. Set each token with `plexus secret set <name>` or on the dashboard settings page; at start the plugin checks that each token belongs to its account's `me`.
+### Board rows
+
+`board.rows` replaces the whole layout, so list every row you want. A job goes in the first section that matches it, from the top. This one keeps the usual rows and gives urgent work a row of its own:
 
 ```yaml
-plugins:
-  integration-github:
-    accounts:
-      - { me: your-work-login, owners: [example-org], token_secret: github_token_2 }
-      - { me: your-login, owners: ["*"], token_secret: github_token }
+board:
+  rows:
+    - id: urgent
+      title: Urgent
+      sections:
+        - { id: urgent, title: Urgent, match: { status: [todo, active], labels_any: [urgent] } }
+    - id: incoming
+      title: Incoming
+      sections:
+        - { id: fyi, title: FYI, match: { status: [todo], type: [fyi] } }
+        - { id: alerts, title: Alerts, match: { status: [todo], type: [alert] } }
+        - { id: reviews, title: Reviews, match: { status: [todo], type: [review] } }
+    - id: progress
+      title: In progress
+      sections:
+        - { id: tickets, title: Tickets, match: { status: [active], type: [ticket] } }
+        - { id: tasks, title: Tasks, match: { status: [active] } }
+    - id: todo
+      title: To do
+      sections:
+        - { id: todo, title: To do, match: { status: [todo] } }
+        - { id: pending, title: Pending, match: { status: [waiting] } }
 ```
 
-A search that is switched off reports nothing, and the inbox keeps what it brought in earlier until you dismiss it. An item from a search that stays on leaves the inbox by itself when it stops matching, for example when its author is now ignored.
+A section can match on `status` (`todo`, `active`, `waiting`, `parked`, `done`), `type`, `labels_any`, `labels_all`, `ref_system` (such as `github`) and `ref_kind` (such as `pr` or `issue`). When it names several, all must match. Add `collapsed: true` to a row to start it closed.
 
-**GitHub Issues as a tracker.** List the repositories to follow in `issue_repos`. An issue leaves the inbox when it is closed. This suits repositories with fewer than 1,000 open issues: GitHub's search returns no more than that, and beyond it closed issues stay in the inbox until you dismiss them. A job's issue shows its state, who has it, and whether it is blocked (it has a label with the word "blocked"). A project can follow issues too: set its `watch` to `{"system": "github"}` for the sub-issues of its primary issue, at every level, or add a `query` in GitHub's search syntax, such as `repo:example-org/app label:bug is:open`. Agents can draft four actions on issues, and each asks you first unless your send policy says otherwise:
+### plexus.yaml
 
-| Action         | Target                      | Content                                                                             |
-| -------------- | --------------------------- | ----------------------------------------------------------------------------------- |
-| `issue.create` | `{repo}`                    | `{title, body, labels, assignees}`; only `title` is required                        |
-| `issue.edit`   | `{repo, number}`            | Any of those four; `labels` and `assignees` replace the ones the issue has          |
-| `issue.close`  | `{repo, number, reason}`    | Empty; `reason` is `completed` (the default) or `not_planned`                       |
-| `issue.reopen` | `{repo, number}`            | Empty                                                                               |
+Changes here always need you: an agent can propose one, and you approve it.
 
-A label must already exist in the repository. The token needs Issues: read and write.
+| Key | Default | Meaning |
+|---|---|---|
+| `host` | chosen at setup | The app sessions run in: `orca` or `claude-code`. `plexus host use claude-code` changes it properly. |
+| `runtime` | chosen at setup | The coding agent: `claude-code`. |
+| `plugins` | the host, the runtime and GitHub | Plugins that are switched on. |
+| `packages` | none | Packages you have installed. Plexus writes this. |
+| `send_policy.<service>` | `ask` | What agents may send. Its keys are `mode`, `actions`, `projects`, `chat_approval` and `auto_when`: see [Approving outward actions](#approving-outward-actions). |
+| `proposals.custom` | `ask` | `auto` applies agents' changes to your own skills, instructions and job types without asking. |
+| `start_options.<host>` | the host's own | How sessions you start open. Set it in Settings > **Agent host**. |
+| `agent_mcp.<role>.<server>` | none | [MCP servers](#mcp-servers-for-agents) agents may use. |
+| `git_commits` | `true` | Keep the history of both folders in git. |
+| `retention.<kind>_days` | `90` (`cache`: `30`) | How long old `attachments`, `logs`, `cache`, `mail`, `events`, `inbox` items and `sessions` are kept. Jobs and their files are never deleted. |
+| `format_version`, `migrations` | | Kept by Plexus. Leave them alone. |
 
-The other actions an agent can draft are `pr.create`, `comment`, `review`, `push`, `pr.merge` and `ci.rerun`. `pr.merge` (target `{repo, number, base, head_sha}`; the integration adds `head`, the pull request's branch, so `require: [pushed_by_job]` can match; with `method` `squash`, `merge` or `rebase`, default `squash`, and `delete_branch`, default `false`) is refused at submit and again at approval unless the pull request is open and not a draft, merges into `base`, still has head `head_sha`, has every check passed and has merge state clean on GitHub. Agents cannot merge any other way: `gh pr merge` and the GitHub MCP merge tool are denied. A rule such as `{name: merge-green, action: pr.merge, target: {repo: ["example-org/*"], base: [main]}}` under `send_policy.github.auto_when` lets those merges go without asking.
+### Host and runtime plugins
 
-`ci.rerun` (target `{repo, run_id, branch}`, content a one-line reason) reruns the failed jobs of a GitHub Actions workflow run, so that an agent can retry a flaky job. It is refused unless the run exists, is on `branch`, has finished and did not succeed. It needs the token permission Actions: read and write; a token without it makes the rerun fail with `unauthorized`. A rule such as `{name: rerun-own-branch, action: ci.rerun, target: {repo: ["example-org/*"]}, require: [pushed_by_job]}` lets an agent rerun CI on branches its job pushed.
+| Plugin | Setting | Default | Meaning |
+|---|---|---|---|
+| `host-orca` | `orca_bin` | `orca` | The Orca command, or its full path |
+| | `worktree_root` | none | A folder that worktrees Orca makes for Plexus must be in |
+| | `agents` | `{claude-code: claude}` | Which Orca agent runs each runtime |
+| `host-claude-code` | `claude_bin` | `claude` | The Claude Code command, or its full path |
+| `runtime-claude-code` | `claude_bin` | `claude` | The same, for the runtime |
+| | `models` | `{cheap: haiku, default: sonnet, deep: opus}` | The model for each tier of work. Add `orchestrator` to give the orchestrator its own; otherwise it uses `default`. |
 
-## Jira
+### Environment variables
 
-`integration-jira` is for a Jira-like tracker: it resolves issue refs (so a ticket's title links to its issue), polls for issues assigned to you and for changes to issues tracked by open jobs (assigned, status changed, commented by someone else), and sends five outbox actions once you approve them: `comment.add`, `issue.transition`, `issue.edit`, `issue.create` and `issue.link`. Comments and descriptions are Markdown or an ADF document, given as an object or as a JSON string (a string that parses as `{"type": "doc", ...}` is sent as the document, not as text); on Jira Cloud Markdown is converted to ADF, so `- [ ]` checklists stay checklists. `issue.create` and `issue.edit` take a summary, description, labels, an assignee account id and custom fields by id (for example `{"customfield_14038": {"id": "10123"}}`). It is off by default. With `auth: basic` (the default, Jira Cloud) it sends `me`, which must be your email address, and the secret `tracker_token`, your API token, as Basic authentication; a `tracker_token` already in the form `<email>:<api token>` is used unchanged. With `auth: bearer` (Jira Data Center) it sends `tracker_token`, a personal access token, as a Bearer token. Its settings are `base_url`, `me`, `auth`, `projects` and `assigned_query`. Treat it as a starting point for your own tracker plugin (see the [plugin author guide](plugin-author-guide.md)).
+Rarely needed. They count for the server when it starts, and win over the files.
 
-## Confluence
+| Variable | Does |
+|---|---|
+| `PLEXUS_DATA`, `PLEXUS_CONFIG_DIR` | Use another data or config folder |
+| `PLEXUS_CONFIG__<KEY>` | Set one key of `settings.yaml`, with two underscores for each dot: `PLEXUS_CONFIG__SERVER__PORT=7431`. Not for `plugins` or `schedules`. |
+| `PLEXUS_SECRET_<NAME>` | Give a token without the secret store: `PLEXUS_SECRET_GITHUB_TOKEN` |
 
-`integration-confluence` publishes Confluence Cloud pages once you approve them: `page.create` (target `{space, parent?}`: a space key and, optionally, the id of the parent page) and `page.update` (target `{id}`: the page id). The content of both is `{title, body, labels?}`, with the body in Markdown. Plexus converts the body to Confluence's own format, keeping headings, bold and italic, lists, checklists, links, code and tables; images and attachments are not supported. Labels are added to the page; an update never removes one. `page.update` replaces the page's title and body: it is refused if someone has changed the page since the draft, and writes the next version. `page.create` is refused when the space already has a page with that title.
+## Command line
 
-The approval card names the space, the parent page (linked), the title and, for an update, the page's current title and version, and shows the page text as Markdown. Tables, panels and other Confluence features may not look exactly as they will on the page; you can edit or delete a page in Confluence afterwards.
-
-It is off by default. It uses the same API token as `integration-jira`, the secret `tracker_token` (set it with `plexus secret set tracker_token` if Jira does not already have it). Its own settings are `base_url`, your Atlassian site without `/wiki`, and `me`, your Atlassian email. To turn it on, add it to `plugins:` in `plexus.yaml` and set the two settings in `config/settings.yaml`:
-
-```yaml
-# config/settings.yaml
-plugins:
-  integration-confluence:
-    base_url: https://example.atlassian.net
-    me: you@example.com
-```
-
-## Useful flags
+Everything in the dashboard is also a command.
 
 - `--json` prints the full result as one line of JSON.
 - `--quiet` prints nothing on success.
 - `--data <dir>` uses another data folder.
 - `plexus help` lists every command; `plexus job move --help` (any command) describes one.
+- `plexus plugin list`, `plexus secret list` and `plexus host status` show how things are set up.
 
 ## When something is wrong
 
@@ -483,8 +510,8 @@ Start with `plexus doctor`. Each finding names a fix; if the server is not runni
 | Nothing happens after a restart, or the dashboard is unreachable | The server is not running. `plexus start`; with the login item, `launchctl kickstart -k gui/$(id -u)/plexus.server` (macOS) restarts it. The log is `.plexus/logs/server-<date>.log` in the data folder (the tray's Open log opens it). |
 | `plexus` says the versions differ | An update is installed but the old server still runs. `plexus restart`. |
 | Items sit in To triage | No orchestrator is running. Open Chat > **Start orchestrator**, then ask it to triage. |
-| An integration shows no new items | Press **Refresh** (it polls every enabled integration) or run `plexus schedule run poll:<plugin-id>`. A failed poll shows its reason in the strip under the title and in `plexus schedule list` (`last_error`). Re-enabling a plugin polls at once. |
-| A plugin is `failed` with `missing_secret` | The token is not set: Settings > Plugins > the plugin > Set (or Sign in), then Restart. |
+| An integration shows no new items | Press **Refresh** (it polls every enabled integration) or run `plexus schedule run poll:<plugin-id>`. A failed poll shows its reason on the board's Incoming bar and in `plexus schedule list` (`last_error`). Re-enabling a plugin polls at once. |
+| A plugin is `failed` with `missing_secret` | The token is not set: Settings > Plugins and packages > the plugin's Settings > Set (or Sign in), then Restart. |
 | A worker cannot write its report ("forbidden") or has no session token | The worker did not register. On the Orca host a worker must run `plexus session register --role worker` first; `plexus role worker` should include a "Host: Orca" section saying so. If it does not, check `plexus host status` and restart the server, then start the worker again. |
 | `session start` is refused for the placement | A placement in another Plexus's data folder or in an orchestrator's folder is refused on purpose. Omit `--placement` or give a worktree. |
 | Two sessions look like the orchestrator | The old one shows `superseded` after a takeover; it keeps running until you close it in your host. |

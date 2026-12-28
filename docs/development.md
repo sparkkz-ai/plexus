@@ -39,7 +39,7 @@ Why two checkouts of one repository: the dev checkout and its worktrees change a
 ## Restarting things
 
 - **Server.** `plexus restart` (it prints a dashboard link when it needs you), or with the macOS login item `launchctl kickstart -k gui/$(id -u)/plexus.server`. The server loads plugins, instruction text and layers when it starts, so a change to any of them needs a restart. A running orchestrator read its role text when it started, so a changed role text reaches it in a new session (Chat > New orchestrator session).
-- **Plugins only.** Settings > Plugins > Restart, or `plexus plugin restart <id>`.
+- **Plugins only.** Settings > Plugins and packages > Restart, or `plexus plugin restart <id>`.
 - **Dashboard.** It is served by the server: restart, then reload the page.
 - **Tray.** Needs a rebuild only when `packages/tray` or the core it bundles changed. `npm run update-local` does the whole update (checkout, `npm ci`, tray rebuild and install, tray and server restart); see the operations guide. By hand:
 
@@ -79,7 +79,7 @@ Tests use an injected clock and id generator, temporary folders and an in-memory
 
 ## Releasing
 
-The mechanics are in [release.md](release.md): three npm packages published from one workflow with trusted publishing, then a GitHub Release. In short: set the versions, run `npm run changelog` and move `CHANGELOG.md`'s Unreleased entries under the new version, run `node scripts/check-release-version.mjs v<version>`, merge, dry-run the Release workflow, tag `v<version>`.
+The mechanics are in [release.md](release.md): two npm packages published from one workflow with trusted publishing, then a GitHub Release. In short: set the versions, run `npm run changelog` and move `CHANGELOG.md`'s Unreleased entries under the new version, run `node scripts/check-release-version.mjs v<version>`, merge, dry-run the Release workflow, tag `v<version>`.
 
 Not decided yet:
 
