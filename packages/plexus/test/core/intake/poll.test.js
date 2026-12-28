@@ -112,6 +112,11 @@ async function openPoll(t, o = {}) {
         "INSERT INTO cursors (source, cursor, updated_at) VALUES (?, ?, 1)",
       )
       .run(POLL, c);
+  /** @param {string} key */
+  const dismiss = (key) =>
+    w.state.db
+      .prepare("UPDATE intake_items SET status = 'dismissed' WHERE key = ?")
+      .run(`${POLL}|${key}`);
   return {
     w,
     answers,
@@ -125,6 +130,7 @@ async function openPoll(t, o = {}) {
     events,
     notices,
     setCursor,
+    dismiss,
   };
 }
 
@@ -261,6 +267,51 @@ test(
       .filter((e) => e.data.change === "returned");
     assert.equal(back.length, 1);
     assert.equal(back[0].data.item_id, r.id);
+    assert.deepEqual(p.notices().at(-1)?.data.items, [r.id]);
+  },
+);
+
+test(
+  "iter:DISMISSED-RETURNS-1 a dismissed item is new again when it enters a set it was not in",
+  OPTS,
+  async (t) => {
+    const p = await openPoll(t);
+    const repo = ["a#1", "a#2"];
+    p.answers.push(
+      result([item("a#1"), item("a#2")], "c1", {
+        sets: { repo, assigned: ["a#2"] },
+      }),
+    );
+    await p.poll();
+    p.dismiss("a#1");
+    p.dismiss("a#2");
+
+    // The same sets, one left out, and leaving a set: still dismissed.
+    for (const sets of [
+      { repo, assigned: ["a#2"] },
+      { repo },
+      { assigned: [] },
+    ]) {
+      p.answers.push(result([], "c2", { sets }));
+      await p.poll();
+      assert.equal(p.row("a#1").status, "dismissed");
+      assert.equal(p.row("a#2").status, "dismissed");
+    }
+    assert.equal(p.notices().length, 1);
+
+    // Assigned while still in the repository's set.
+    p.answers.push(result([], "c3", { sets: { repo, assigned: ["a#1"] } }));
+    await p.poll();
+    const r = p.row("a#1");
+    assert.equal(r.status, "new");
+    assert.equal(r.in_set, 1);
+    assert.equal(p.row("a#2").status, "dismissed");
+    assert.deepEqual(
+      p.events("inbox.status").map((e) => [e.data.item_id, e.data.to]),
+      [[r.id, "new"]],
+    );
+    assert.equal(p.notices().length, 2);
+    assert.deepEqual(p.notices()[1].data.items, [r.id]);
   },
 );
 
