@@ -72,8 +72,7 @@ export function viewPage(file) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>${path}</title>
-<link rel="stylesheet" href="/assets/tokens.css">
-<link rel="stylesheet" href="/custom/ui/tokens.css">
+<link rel="stylesheet" href="/themes.css">
 <link rel="stylesheet" href="/assets/view.css">
 <header>
 <span class="path">${path}</span>
@@ -96,8 +95,7 @@ export function viewMessage(message) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plexus</title>
-<link rel="stylesheet" href="/assets/tokens.css">
-<link rel="stylesheet" href="/custom/ui/tokens.css">
+<link rel="stylesheet" href="/themes.css">
 <link rel="stylesheet" href="/assets/view.css">
 <main><p>${escapeHtml(message)}</p></main>
 </html>

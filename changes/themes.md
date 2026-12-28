@@ -2,4 +2,4 @@
 section: added
 ---
 
-Five colour themes (Daylight, Graphite, Blueprint, Aubergine and Fern), chosen in the header or in Settings > Appearance, larger icons in the header, and a new Plexus mark.
+Five colour themes (Light, Dark, Blueprint, Aubergine and Fern), larger icons in the header, and a new Plexus mark.

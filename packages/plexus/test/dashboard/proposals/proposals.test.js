@@ -80,7 +80,7 @@ test("plan:DB-9-5 the tier line follows the tier and the decision", () => {
 test("plan:DB-9-6 protected files come first with their fixed text; the rest keep the server's order", () => {
   const files = [
     { path: "custom/skills/b/SKILL.md" },
-    { path: "custom/ui/tokens.css" },
+    { path: "custom/themes.yaml" },
     { path: "config/settings.yaml" },
     { path: "plexus.yaml" },
   ];
@@ -88,7 +88,7 @@ test("plan:DB-9-6 protected files come first with their fixed text; the rest kee
     orderFiles(/** @type {any} */ (files)).map((f) => f.path),
     [
       "plexus.yaml",
-      "custom/ui/tokens.css",
+      "custom/themes.yaml",
       "custom/skills/b/SKILL.md",
       "config/settings.yaml",
     ],
@@ -98,7 +98,7 @@ test("plan:DB-9-6 protected files come first with their fixed text; the rest kee
     "Send policy, plugins, packages, approval or retention settings.",
   );
   assert.equal(
-    PROTECTED_NOTES["custom/ui/tokens.css"],
+    PROTECTED_NOTES["custom/themes.yaml"],
     "Dashboard colours used in this page.",
   );
 });

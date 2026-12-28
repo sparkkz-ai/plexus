@@ -248,12 +248,16 @@ test(
 );
 
 test(
-  "behaviour:CP-07 custom/ui/tokens.css alone is tier protected; custom/ui/card.js is invalid",
+  "behaviour:CP-07 custom/themes.yaml alone is tier protected; custom/ui/card.js is invalid",
   OPTS,
   async (t) => {
     const h = await openProposalsHarness(t);
     const s = worker(h);
-    await s.put("tok", "custom/ui/tokens.css", ":root { --accent: #c00; }\n");
+    await s.put(
+      "tok",
+      "custom/themes.yaml",
+      'mine: { parent: light, colours: { accent: "#cc0000" } }\n',
+    );
     const p = await h.ok(
       "config.propose",
       { name: "tok", reason: "Red" },
@@ -269,13 +273,17 @@ test(
 );
 
 test(
-  "api:CP10 custom/ui/tokens.css with proposals.custom auto: tier protected, state proposed",
+  "api:CP10 custom/themes.yaml with proposals.custom auto: tier protected, state proposed",
   OPTS,
   async (t) => {
     const h = await openProposalsHarness(t);
     h.plexus.proposals.custom = "auto";
     const s = worker(h);
-    await s.put("tok", "custom/ui/tokens.css", ":root { --accent: #c00; }\n");
+    await s.put(
+      "tok",
+      "custom/themes.yaml",
+      'mine: { parent: light, colours: { accent: "#cc0000" } }\n',
+    );
     const p = await h.ok(
       "config.propose",
       { name: "tok", reason: "Red" },
@@ -432,7 +440,7 @@ test(
 );
 
 test(
-  "kit:L-5 a skill without its protected section is invalid under auto; tokens.css is protected and stays proposed under auto",
+  "kit:L-5 a skill without its protected section is invalid under auto; themes.yaml is protected and stays proposed under auto",
   OPTS,
   async (t) => {
     const h = await openProposalsHarness(t);
@@ -440,7 +448,11 @@ test(
     const s = worker(h);
     await s.put("rm", SEND_PATH, SEND.replace(/## Approval[\s\S]*/, ""));
     refused(await propose(h, s, "rm"), "invalid");
-    await s.put("tok", "custom/ui/tokens.css", ":root { --accent: #c00; }\n");
+    await s.put(
+      "tok",
+      "custom/themes.yaml",
+      'mine: { parent: light, colours: { accent: "#cc0000" } }\n',
+    );
     const p = await h.ok(
       "config.propose",
       { name: "tok", reason: "Red" },

@@ -31,6 +31,7 @@ import {
 import { CommandError } from "../registry/errors.js";
 import { paginate } from "../registry/paging.js";
 import { validate } from "../schemas/index.js";
+import { THEMES_FILE } from "../themes/index.ts";
 import { isoWithOffset } from "../time/index.js";
 import { unifiedDiff } from "./diff.js";
 import {
@@ -99,7 +100,7 @@ const EXACT_PATHS = new Set([
   "plexus.yaml",
   "config/settings.yaml",
   "config/profile.md",
-  "custom/ui/tokens.css",
+  THEMES_FILE,
 ]);
 const PREFIX_PATHS = [
   "custom/roles/",
@@ -108,7 +109,7 @@ const PREFIX_PATHS = [
   "custom/job-types/",
 ];
 /** A proposal holding one of these is tier `protected` (S18). */
-const PROTECTED_PATHS = new Set(["plexus.yaml", "custom/ui/tokens.css"]);
+const PROTECTED_PATHS = new Set(["plexus.yaml", THEMES_FILE]);
 /**
  * Settings keys (dotted paths under the merged settings) that a proposal may
  * not turn on without the user: a `config/settings.yaml` proposal that sets
@@ -929,6 +930,8 @@ export function createProposalCommands(deps) {
           keys: changedKeys(f.base?.toString("utf8") ?? null, text ?? ""),
         });
       }
+      // Open pages load their colours again on `config.changed`.
+      if (f.path === THEMES_FILE) changed.push({ file: f.path, keys: [] });
       const name = changeName(f.path);
       if (name !== null) {
         entries.push(

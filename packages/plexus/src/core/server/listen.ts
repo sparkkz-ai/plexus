@@ -8,6 +8,7 @@ import { writeServerJson } from "../lock/index.js";
 import { readExtFile } from "../packages/index.js";
 import { createInvoke, type loadRegistry } from "../registry/index.js";
 import { FORMAT_VERSION } from "../store/state/index.js";
+import { currentThemes, themeCss } from "../themes/index.ts";
 import type { Folders, InFlight } from "./folders.ts";
 import type { Handler } from "./handlers.js";
 import type { Setup } from "./options.ts";
@@ -59,6 +60,7 @@ export async function listen(
     events,
     pairing: auth.pairing,
     dataDir,
+    themes: async () => themeCss(await currentThemes(configDir, setup.env)),
     ext: (pkg, file) => readExtFile({ dataDir, configDir }, pkg, file),
   });
   const server = http.createServer((req, res) => {
