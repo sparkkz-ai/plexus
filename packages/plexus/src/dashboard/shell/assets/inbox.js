@@ -1,14 +1,12 @@
-// The inbox (ux/inbox-outbox.md section 1): the list at `#/inbox` with its
-// New, Accepted and Dismissed tabs, and the item detail opened as a card
-// (`#/card/inbox:<ulid>`) with Create job, Link to job, Dismiss, Ask
-// orchestrator and Restore.
+// An inbox item opened as a card (`#/card/inbox:<ulid>`), with Create job,
+// Link to job, Dismiss, Ask orchestrator and Bring back; and the form that
+// makes a job of an item. The board lists the items.
 
 import { ApiError } from "./api.js";
 import { isPullRequest, startReview } from "./board/start.js";
 import { linkNode } from "./card/links.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { tabBar } from "./tabs.js";
 import { clockText, timeText } from "./time.js";
 import { showToast } from "./toasts.js";
 
@@ -29,76 +27,10 @@ import { showToast } from "./toasts.js";
  * @property {string} received
  * @property {string} updated
  * @property {{ at: string, text: string }[]} events
- *
- * @typedef {{ id: string, last_run: string | null }} Schedule
  */
 
 /** Statuses of the jobs the Link to job picker offers. */
 const OPEN_STATUSES = ["todo", "active", "waiting", "parked"];
-
-/**
- * Newest `updated` first.
- * @template {{ updated: string }} T
- * @param {T[]} items
- */
-export function sortInbox(items) {
-  return [...items].sort(
-    (a, b) => Date.parse(b.updated) - Date.parse(a.updated),
-  );
-}
-
-/**
- * The page's text filter over the loaded items.
- * @template {Pick<InboxItem, "title" | "source" | "refs" | "job">} T
- * @param {T[]} items
- * @param {string} text
- */
-export function filterInbox(items, text) {
-  const needle = text.trim().toLowerCase();
-  if (!needle) return items;
-  return items.filter((i) =>
-    [i.title, i.source, i.refs[0]?.id, i.job]
-      .filter(Boolean)
-      .some((v) => String(v).toLowerCase().includes(needle)),
-  );
-}
-
-/**
- * `received`, or "updated …" when the item changed later.
- * @param {Pick<InboxItem, "received" | "updated">} item
- * @param {Date} [now]
- */
-export function ageText(item, now = new Date()) {
-  return Date.parse(item.updated) > Date.parse(item.received)
-    ? `updated ${timeText(item.updated, now)}`
-    : timeText(item.received, now);
-}
-
-/**
- * The most recent `last_run` of a `poll:` or `source:` schedule.
- * @param {Schedule[]} schedules
- * @returns {string | null}
- */
-export function lastPoll(schedules) {
-  let best = null;
-  for (const s of schedules) {
-    if (!/^(poll|source):/.test(s.id) || !s.last_run) continue;
-    if (!best || Date.parse(s.last_run) > Date.parse(best)) best = s.last_run;
-  }
-  return best;
-}
-
-/**
- * The empty New tab's text.
- * @param {Schedule[]} schedules
- * @param {Date} [now]
- */
-export function emptyNewText(schedules, now = new Date()) {
-  const last = lastPoll(schedules);
-  return last
-    ? `Nothing new. Polls last ran ${timeText(last, now)}.`
-    : "Nothing new.";
-}
 
 /** A job id from a title (ux/board.md section 1.7). @param {string} title */
 function slug(title) {
@@ -239,7 +171,7 @@ export function acceptForm(ctx, item, options) {
 }
 
 /**
- * The item actions shared by the list and the detail.
+ * The actions on an item.
  * @param {ViewContext} ctx
  * @param {() => void} changed Called after a change, to load again.
  */
@@ -394,168 +326,6 @@ const writeButton = (label, onclick, extra = {}) =>
   );
 
 /** @type {View} */
-export const inboxView = {
-  title: "Inbox",
-  mount(el, _route, ctx) {
-    /** @type {"new" | "accepted" | "dismissed"} */
-    let status = "new";
-    /** @type {InboxItem[]} */
-    let items = [];
-    /** @type {Schedule[]} */
-    let schedules = [];
-    const rows = h("div", { class: "px-rows" });
-    const body = h("div");
-    const actions = itemActions(ctx, () => void screen.refetch());
-    const tabs = tabBar(
-      [
-        ["new", "New"],
-        ["accepted", "Accepted"],
-        ["dismissed", "Dismissed"],
-      ],
-      (key) => {
-        status = /** @type {typeof status} */ (key);
-        void screen.refetch(true);
-      },
-    );
-    const filter = h("input", {
-      type: "search",
-      placeholder: "Filter",
-      "aria-label": "Filter",
-      "data-px-filter": "",
-      oninput: () => draw(),
-    });
-    el.append(
-      h(
-        "section",
-        { class: "px-list", "aria-label": "Inbox" },
-        h(
-          "div",
-          { class: "px-list-head" },
-          h("h1", {}, "Inbox"),
-          tabs.el,
-          filter,
-        ),
-        body,
-      ),
-    );
-
-    /** @param {InboxItem} item */
-    function row(item) {
-      const now = new Date();
-      return h(
-        "div",
-        { class: "px-row", "data-inbox-row": item.id },
-        h(
-          "div",
-          { class: "px-row-line" },
-          h("span", { class: "px-source" }, item.source),
-          h(
-            "a",
-            { href: `#/card/inbox:${item.id}`, class: "px-row-title" },
-            item.title,
-          ),
-          refEl(item),
-          timeEl(
-            Date.parse(item.updated) > Date.parse(item.received)
-              ? item.updated
-              : item.received,
-            ageText(item, now),
-          ),
-        ),
-        h(
-          "div",
-          { class: "px-row-line px-muted" },
-          item.events.length > 0 &&
-            h(
-              "span",
-              {},
-              `${item.events.length} ${item.events.length === 1 ? "event" : "events"}`,
-            ),
-          item.job &&
-            h(
-              "span",
-              {},
-              "→ linked to job ",
-              h("a", { href: `#/card/job:${item.job}` }, item.job),
-            ),
-          h(
-            "span",
-            { class: "px-row-actions" },
-            item.status === "new" && [
-              writeButton("Create job…", () => actions.accept(item)),
-              writeButton("Dismiss", () => void actions.dismiss(item)),
-              h(
-                "a",
-                {
-                  href: `#/card/inbox:${item.id}`,
-                  "aria-label": "Details",
-                },
-                "⋯",
-              ),
-            ],
-            item.status === "dismissed" &&
-              writeButton("Restore", () => void actions.restore(item)),
-          ),
-        ),
-      );
-    }
-
-    function draw() {
-      const shown = filterInbox(
-        items,
-        /** @type {HTMLInputElement} */ (filter).value,
-      );
-      if (items.length === 0) {
-        const text =
-          status === "new"
-            ? emptyNewText(schedules)
-            : status === "accepted"
-              ? "No accepted items."
-              : "No dismissed items.";
-        rows.replaceChildren(h("p", { class: "px-empty" }, text));
-      } else if (shown.length === 0) {
-        rows.replaceChildren(
-          h("p", { class: "px-empty" }, "Nothing matches the filter."),
-        );
-      } else {
-        rows.replaceChildren(...shown.map(row));
-      }
-    }
-
-    const screen = ctx.screen({
-      container: body,
-      load: async () => {
-        const reply = await ctx.api.read("inbox.list", {
-          status: [status],
-          limit: 500,
-        });
-        if (status === "new" && reply.result.items.length === 0) {
-          schedules = await ctx.api
-            .read("schedule.list")
-            .then((r) => r.result.schedules)
-            .catch(() => []);
-        }
-        return reply;
-      },
-      render(result) {
-        items = sortInbox(/** @type {InboxItem[]} */ (result.items));
-        if (status === "new") tabs.count("new", items.length);
-        draw();
-        return [rows];
-      },
-    });
-    void screen.refetch();
-    return {
-      refetch: () => void screen.refetch(),
-      events(events) {
-        if (events.some((e) => e.type.startsWith("inbox.")))
-          void screen.refetch();
-      },
-    };
-  },
-};
-
-/** @type {View} */
 export const inboxDetailView = {
   title: "Inbox item",
   overlay: true,
@@ -605,7 +375,7 @@ export const inboxDetailView = {
               writeButton("Ask orchestrator…", () => actions.ask(item)),
             ],
             item.status === "dismissed" &&
-              writeButton("Restore", () => void actions.restore(item)),
+              writeButton("Bring back", () => void actions.restore(item)),
             item.status === "accepted" &&
               item.job &&
               h("a", { href: `#/card/job:${item.job}` }, "Open job"),

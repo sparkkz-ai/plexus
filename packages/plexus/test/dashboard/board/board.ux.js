@@ -488,6 +488,171 @@ test("ux:UX-board-ends-01 a click on the bar at the bottom lists what finished t
   await list.waitFor({ state: "detached" });
 });
 
+test("iter:INBOX-TRAY-2 a dismissed item is in the Dismissed list with what it refers to, newest first; Bring back returns it to To triage", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  let now = 0;
+  let status = "new";
+  const item = () => ({
+    id: "01JQ9D0000000000000000000A",
+    source: "github",
+    key: "example-org/app#7",
+    kind: "pr",
+    title: "Bump a library",
+    url: null,
+    summary: null,
+    body: null,
+    status,
+    job: null,
+    refs: [
+      {
+        system: "github",
+        kind: "pr",
+        id: "example-org/app#7",
+        role: "primary",
+      },
+    ],
+    received: new Date(now).toISOString(),
+    updated: new Date(now + 60_000).toISOString(),
+    events: [],
+  });
+  const change = (/** @type {string} */ to) => async () => {
+    status = to;
+    return item();
+  };
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "inbox.list": async (/** @type {any} */ input) => ({
+          items: input.status.includes(status) ? [item()] : [],
+          next_cursor: null,
+        }),
+        "inbox.dismiss": change("dismissed"),
+        "inbox.restore": change("new"),
+      },
+    },
+  });
+  if (!ux) return;
+  now = ux.h.clock.nowMs();
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", { id: "old", title: "Old job" });
+  await ok(ux, "job.move", { id: "old", status: "done", outcome: "dismissed" });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  const inTriage = page.locator(
+    `[data-column="inbox"] [data-card="inbox:${item().id}"]`,
+  );
+  await inTriage.getByRole("button", { name: "Dismiss" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Dismiss" })
+    .click();
+  await inTriage.waitFor({ state: "detached" });
+
+  const zone = page.getByRole("button", { name: /^Dismissed\s*2$/ });
+  await zone.click();
+  const list = page.getByRole("region", { name: "Dismissed" });
+  await list.getByRole("link", { name: "Bump a library" }).waitFor();
+  assert.deepEqual(await list.locator(".px-ended-title").allTextContents(), [
+    "Bump a library",
+    "Old job",
+  ]);
+  const row = list.locator(`[data-card="inbox:${item().id}"]`);
+  assert.equal(await row.locator(".px-ref").textContent(), "PR app#7");
+  await row.getByRole("button", { name: "Bring back" }).click();
+  await inTriage.waitFor();
+  await page
+    .locator("[data-toast-text]", {
+      hasText: "Bump a library is in To triage",
+    })
+    .waitFor();
+  await row.waitFor({ state: "detached" });
+});
+
+test("iter:INBOX-TRAY-3 the list over the bar is as high as its cards need, then scrolls; its border sets the height by drag and by key, a reload keeps it, and a double-click resets it", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const card = (/** @type {number} */ n) => ({
+    id: `01JQ9D00000000000000000${String(n).padStart(3, "0")}`,
+    source: "github",
+    key: `k${n}`,
+    kind: "pr",
+    title: `Item ${n}`,
+    url: null,
+    summary: null,
+    body: null,
+    status: "dismissed",
+    job: null,
+    refs: [],
+    received: new Date(now).toISOString(),
+    updated: new Date(now).toISOString(),
+    events: [],
+  });
+  let now = 0;
+  let count = 2;
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        "inbox.list": async (/** @type {any} */ input) => ({
+          items: input.status?.includes("dismissed")
+            ? Array.from({ length: count }, (_, n) => card(n))
+            : [],
+          next_cursor: null,
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  now = ux.h.clock.nowMs();
+  const { page, baseUrl } = ux;
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const list = page.getByRole("region", { name: "Dismissed" });
+  const height = async () =>
+    Math.round((await list.boundingBox())?.height ?? 0);
+  const is = (/** @type {number} */ n) =>
+    waitFor(async () => (await height()) === n, `a height of ${n}`);
+  const open = async () => {
+    await page.goto(`${baseUrl}/#/board`);
+    await page.reload();
+    await page.getByRole("button", { name: /^Dismissed/ }).click();
+    await list.waitFor();
+  };
+  await open();
+  assert.ok((await height()) < 120, "two cards need little room");
+
+  count = 60;
+  await open();
+  await is(320);
+  const inner = list.locator(".px-ended-list");
+  assert.ok(await inner.evaluate((el) => el.scrollHeight > el.clientHeight));
+
+  const border = list.getByRole("separator", { name: "List height" });
+  const drag = async (/** @type {number} */ by) => {
+    const at = await border.boundingBox();
+    assert.ok(at);
+    const y = at.y + at.height / 2;
+    await page.mouse.move(600, y);
+    await page.mouse.down();
+    await page.mouse.move(600, y + by / 2);
+    await page.mouse.move(600, y + by);
+    await page.mouse.up();
+  };
+  await drag(-100);
+  await is(420);
+  await border.focus();
+  await page.keyboard.press("ArrowDown");
+  await is(400);
+  await open();
+  await is(400);
+  // Some of the board stays in view, and some of the list.
+  await drag(-390);
+  await is(600);
+  await drag(580);
+  await is(120);
+  await border.dblclick();
+  await is(320);
+});
+
 test("ux:UX-board-groups-02 a job with a live job orchestrator is tagged, and the Incoming bar shows each integration's last poll", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {

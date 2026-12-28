@@ -1,7 +1,7 @@
 // The buttons on the board's triage tiles (BD-1): Create job and Dismiss on
 // a raw inbox item, Done on a reminder, and Dismiss and Start work on a
 // triaged job in the Incoming row. Each button runs a command the page
-// already has; the item menu of the Inbox screen is unchanged.
+// already has; the item's popup has more.
 
 import { openDialog } from "../dialog.js";
 import { h } from "../dom.js";

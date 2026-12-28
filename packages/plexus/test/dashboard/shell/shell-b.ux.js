@@ -259,8 +259,8 @@ test("ux:UX-README-11 at 320 px nothing scrolls sideways, drag and drop is off, 
   const menu = page.getByRole("button", { name: "Menu" });
   await menu.click();
   await tabs.waitFor();
-  await tabs.getByRole("link", { name: "Inbox" }).click();
-  await page.waitForURL(`${baseUrl}/#/inbox`);
+  await tabs.getByRole("link", { name: "Sessions" }).click();
+  await page.waitForURL(`${baseUrl}/#/sessions`);
   await tabs.waitFor({ state: "hidden" });
 
   await page.goto(`${baseUrl}/#/board`);
@@ -476,7 +476,7 @@ test("ux:UX-README-14 with prefers-reduced-motion: reduce, no animation runs", {
   assert.deepEqual(moving, { out: [], running: 0 });
 });
 
-test("plan:DB-1b-8 shortcuts: g i goes to the Inbox, n opens the For your attention row on the Board, ? lists the keys and Esc returns focus; nothing fires in a text field", {
+test("plan:DB-1b-8 shortcuts: g o goes to the Outbox history, n opens the For your attention row on the Board, ? lists the keys and Esc returns focus; nothing fires in a text field", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const board = fakeBoard();
@@ -487,8 +487,8 @@ test("plan:DB-1b-8 shortcuts: g i goes to the Inbox, n opens the For your attent
 
   await page.locator("body").focus();
   await page.keyboard.press("g");
-  await page.keyboard.press("i");
-  await page.waitForURL(`${baseUrl}/#/inbox`);
+  await page.keyboard.press("o");
+  await page.waitForURL(`${baseUrl}/#/outbox`);
   await page.keyboard.press("g");
   await page.keyboard.press("b");
   await page.waitForURL(`${baseUrl}/#/board`);
@@ -507,7 +507,7 @@ test("plan:DB-1b-8 shortcuts: g i goes to the Inbox, n opens the For your attent
   await help.waitFor();
   assert.match(
     String(await help.textContent()),
-    /Go to Board, Inbox, Outbox, Sessions/,
+    /Go to Board, Outbox, Sessions/,
   );
   assert.equal(
     await page.evaluate(

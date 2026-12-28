@@ -12,6 +12,7 @@ import {
   boardArgs,
   boardLabels,
   boardProjects,
+  dismissedCards,
   filterHash,
   groupColumns,
   inboxCards,
@@ -621,4 +622,98 @@ test("ui:attentionRoute opens each kind's own popup or view", () => {
     "#/mailbox/role%3Aorchestrator",
   );
   assert.equal(attentionRoute(need("plugin", "jira")), "#/settings/plugins");
+});
+
+test("iter:INBOX-TRAY-1 items dismissed in the last 14 days join the Dismissed zone by when they were dismissed, among its jobs, and only text filters keep them", () => {
+  const now = Date.parse("2027-03-20T10:00:00Z");
+  const item = (
+    /** @type {string} */ id,
+    /** @type {string} */ dismissed,
+    updated = dismissed,
+  ) => ({
+    id,
+    source: "github",
+    key: id,
+    kind: "pr",
+    title: `Item ${id}`,
+    url: null,
+    summary: null,
+    status: "dismissed",
+    refs: [],
+    received: "2027-01-01T10:00:00Z",
+    updated,
+    events: [
+      { at: "2027-01-02T10:00:00Z", text: "dismissed: noise" },
+      { at: "2027-01-03T10:00:00Z", text: "returned to the set" },
+      { at: dismissed, text: "dismissed" },
+      { at: updated, text: "left the set" },
+    ],
+  });
+  const dismissed = dismissedCards(
+    [
+      // Changed at its source since; it stays where its dismissal put it.
+      item("A", "2027-03-10T10:00:00Z", "2027-03-20T09:00:00Z"),
+      item("B", "2027-03-19T10:00:00Z"),
+      item("C", "2027-03-05T10:00:00Z", "2027-03-20T09:00:00Z"),
+    ],
+    now,
+  );
+  assert.deepEqual(
+    dismissed.map((c) => [c.id, c.updated]),
+    [
+      ["inbox:A", "2027-03-10T10:00:00Z"],
+      ["inbox:B", "2027-03-19T10:00:00Z"],
+    ],
+  );
+  const done = (/** @type {string} */ id, /** @type {string} */ outcome) =>
+    card(id, { status: "done", outcome, updated: "2027-03-15T23:00:00+13:00" });
+  const cols = layoutColumns(
+    {
+      rows: [
+        {
+          id: "done",
+          title: "Done",
+          collapsed: true,
+          sections: [
+            {
+              id: "done",
+              title: "Done",
+              kind: "section",
+              match: { status: ["done"] },
+              cards: [done("x", "dismissed"), done("y", "completed")],
+            },
+          ],
+        },
+      ],
+    },
+    [],
+    NO_ATTENTION,
+    undefined,
+    undefined,
+    dismissed,
+  );
+  const ids = (/** @type {any[]} */ of, /** @type {string} */ id) =>
+    of
+      .find((c) => c.id === id)
+      .cards.map((/** @type {any} */ c) => String(c.id).replace("job:", ""));
+  assert.deepEqual(ids(cols, "end:dismissed"), ["inbox:B", "x", "inbox:A"]);
+  assert.deepEqual(ids(cols, "end:completed"), ["y"]);
+  const none = {
+    q: "",
+    label: "",
+    type: "",
+    project: "",
+    needs: false,
+    pending: false,
+  };
+  assert.deepEqual(
+    ids(shownColumns(cols, { ...none, q: "item b" }), "end:dismissed").filter(
+      (/** @type {string} */ id) => id.startsWith("inbox:"),
+    ),
+    ["inbox:B"],
+  );
+  assert.deepEqual(
+    ids(shownColumns(cols, { ...none, type: "task" }), "end:dismissed"),
+    ["x"],
+  );
 });

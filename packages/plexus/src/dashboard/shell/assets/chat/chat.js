@@ -8,6 +8,7 @@ import { openButton, openLabel } from "../board/focus.js";
 import { confirmDialog } from "../board/labels.js";
 import { openDismiss } from "../dismiss.js";
 import { h, shortId } from "../dom.js";
+import { createResize, store, stored } from "../resize.js";
 import { createScreen } from "../screen.js";
 import { clockText } from "../time.js";
 import {
@@ -31,7 +32,6 @@ import {
 } from "./chat-data.js";
 import { renderMarkdown } from "./markdown.js";
 import { createReplaceOrchestrator } from "./replace-orchestrator.js";
-import { createResize } from "./resize.js";
 import { createStartOrchestrator } from "./start-orchestrator.js";
 
 /** @typedef {import("./chat-data.js").Message} Message */
@@ -43,23 +43,6 @@ const EMPTY =
 const NOTE =
   "Words here do not approve actions unless chat approval is on for that outlet.";
 const REFETCH_ON = ["message.", "session.", "lease."];
-
-/** @param {string} key */
-function stored(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-/** @param {string} key @param {string | null} value */
-function store(key, value) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-  } catch {}
-}
 
 function addStyles() {
   if (document.querySelector('link[href="/assets/chat/chat.css"]')) return;
@@ -184,7 +167,19 @@ export function createChat({ api, run }) {
     ),
   );
 
-  el.prepend(createResize({ panel: el, read: stored, store }));
+  el.prepend(
+    createResize({
+      panel: () => el,
+      side: "width",
+      label: "Chat width",
+      className: "px-chat-resize",
+      key: "px.chat.width",
+      property: "--px-chat-set",
+      min: 300,
+      max: 1200,
+      usual: 380,
+    }),
+  );
 
   function showCounter() {
     const text = counterText(box.value.length);

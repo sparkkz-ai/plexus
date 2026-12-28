@@ -39,9 +39,6 @@ export function createHeader(container, actions) {
   /** @type {NeedsYouItem[]} */
   let items = [];
 
-  const count = (/** @type {string} */ label) =>
-    h("span", { class: "px-count", "aria-label": `${label}`, hidden: true });
-  const inboxCount = count("new inbox items");
   const flag = h("a", {
     href: "#/board?attention=1",
     class: "px-flag",
@@ -138,7 +135,6 @@ export function createHeader(container, actions) {
         onclick: () => toggleMenu(false),
       },
       h("a", { href: "#/board" }, "Board"),
-      h("a", { href: "#/inbox" }, "Inbox", inboxCount),
       h("a", { href: "#/sessions" }, "Sessions"),
     ),
     h(
@@ -248,11 +244,6 @@ export function createHeader(container, actions) {
       );
       flag.className = `px-flag px-flag-${state.severity ?? "none"}`;
       renderBanner();
-    },
-    /** @param {"inbox"} _which @param {number} n */
-    count(_which, n) {
-      inboxCount.hidden = n === 0;
-      inboxCount.textContent = n === 0 ? "" : `(${n})`;
     },
     /** @param {"live" | "reconnecting" | "offline"} state */
     connection(state) {

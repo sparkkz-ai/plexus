@@ -13,7 +13,7 @@
 
 /** The list `?` shows. */
 export const SHORTCUTS = [
-  ["g b, g i, g o, g s", "Go to Board, Inbox, Outbox, Sessions"],
+  ["g b, g o, g s", "Go to Board, Outbox, Sessions"],
   ["/", "Open the board filter"],
   ["c", "Toggle the chat panel"],
   ["n", "Go to the Needs-you page"],
@@ -33,7 +33,6 @@ export const SHORTCUTS = [
 
 const GO = /** @type {Record<string, string>} */ ({
   b: "go:board",
-  i: "go:inbox",
   o: "go:outbox",
   s: "go:sessions",
 });

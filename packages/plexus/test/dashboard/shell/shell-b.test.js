@@ -46,7 +46,6 @@ test("plan:DB-1b-3 global shortcuts: g sequences, / c n ?, and nothing in a text
   assert.equal(step.pending, "g");
   for (const [k, action] of [
     ["b", "go:board"],
-    ["i", "go:inbox"],
     ["o", "go:outbox"],
     ["s", "go:sessions"],
   ]) {

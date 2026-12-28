@@ -339,11 +339,14 @@ const triageRowOf = (props: {
   store: BoardStore;
 }) => triageRow(props.store.ctx, props.card, props.column, props.store.refresh);
 
-/** A finished or parked job in the list over the bar. */
+/** A finished or parked job, or a dismissed item, in the list over the bar. */
 export function EndedCard({ card, store }: { card: Card; store: BoardStore }) {
   return (
     <li data-card={card.id}>
-      <a href={routeOf(card)}>{card.title}</a>
+      <a className="px-ended-title" href={routeOf(card)}>
+        {card.title}
+      </a>
+      <RefPill card={card} />
       <span className="px-tile-age">{tileRows(card, Date.now()).age}</span>
       <button
         type="button"

@@ -22,6 +22,7 @@ import { openAsk as openAsk3 } from "/assets/card/conversation.js";
 import { onRenderers } from "/assets/card/renderers.js";
 import { tileAction } from "/assets/keys.js";
 import { stepTarget } from "/assets/moves.js";
+import { createResize } from "/assets/resize.js";
 
 // src/board/card.tsx
 import { useMemo } from "./react.js";
@@ -81,6 +82,7 @@ import {
   boardArgs,
   boardLabels,
   boardProjects,
+  dismissedCards,
   filterHash,
   focusTargets,
   inboxCards,
@@ -145,6 +147,7 @@ var BoardStore = class {
   #layout = [];
   #rows = rowChoices();
   #inbox = [];
+  #dismissed = [];
   // biome-ignore lint/suspicious/noExplicitAny: `outbox.list` rows
   #actions = [];
   #actionsError = null;
@@ -274,7 +277,8 @@ var BoardStore = class {
         nowIso: (/* @__PURE__ */ new Date()).toISOString()
       }),
       this.#actionsError ? { sending: 0, error: this.#actionsError } : outboxFooter(this.#actions),
-      this.#needs
+      this.#needs,
+      this.#dismissed
     );
     noteIncoming(this.#layout);
     const waiting = this.#layout.filter((c) => c.kind === "attention").flatMap((c) => c.cards.map((card) => String(card.key)));
@@ -301,11 +305,13 @@ var BoardStore = class {
     return this.ctx.api.read(name, args).then((r) => r.result[field]).catch(() => []);
   }
   async #loadInbox() {
-    const [items, reminders] = await Promise.all([
+    const [items, dismissed, reminders] = await Promise.all([
       this.#list("inbox.list", { status: ["new"], limit: 500 }),
+      this.#list("inbox.list", { status: ["dismissed"], limit: 500 }),
       this.#list("reminder.list", { limit: 500 })
     ]);
     this.#inbox = inboxCards(items, reminders, Date.now());
+    this.#dismissed = dismissedCards(dismissed, Date.now());
   }
   /** A failure shows in the Outbox section; its cards do not need this. */
   async #loadActions() {
@@ -519,8 +525,17 @@ var BoardStore = class {
     }
     return true;
   }
-  /** Puts a finished or parked job back in To do. */
+  /** Puts a finished or parked job back in To do, or an item in To triage. */
   async bringBack(card) {
+    if (card.id.startsWith("inbox:")) {
+      const id2 = card.id.slice("inbox:".length);
+      if (await this.ctx.run("inbox.restore", { id: id2 }) === void 0) return;
+      await this.refresh();
+      showToast(
+        this.#inbox.some((c) => c.id === card.id) ? `${card.title} is in To triage` : `${card.title} is no longer dismissed, but your searches do not find it now, so it is not on the board`
+      );
+      return;
+    }
     const id = slug(card.id);
     const out = await this.ctx.run(
       "job.move",
@@ -960,7 +975,8 @@ function CardView(props) {
 var triageRowOf = (props) => triageRow(props.store.ctx, props.card, props.column, props.store.refresh);
 function EndedCard({ card, store }) {
   return /* @__PURE__ */ jsxs("li", { "data-card": card.id, children: [
-    /* @__PURE__ */ jsx2("a", { href: routeOf(card), children: card.title }),
+    /* @__PURE__ */ jsx2("a", { className: "px-ended-title", href: routeOf(card), children: card.title }),
+    /* @__PURE__ */ jsx2(RefPill, { card }),
     /* @__PURE__ */ jsx2("span", { className: "px-tile-age", children: tileRows(card, Date.now()).age }),
     /* @__PURE__ */ jsx2(
       "button",
@@ -1410,6 +1426,20 @@ function End(props) {
     }
   );
 }
+var endedBorder = () => {
+  const border = createResize({
+    panel: () => border.closest(".px-ended") ?? border,
+    side: "height",
+    label: "List height",
+    className: "px-ended-resize",
+    key: "px.ended.height",
+    property: "--px-ended-set",
+    min: 120,
+    max: 2e3,
+    usual: Math.round(window.innerHeight * 0.4)
+  });
+  return border;
+};
 function Ends({ columns, store }) {
   const [open, setOpen] = useState2(null);
   const shown = columns.find((c) => c.id === open);
@@ -1423,8 +1453,11 @@ function Ends({ columns, store }) {
   }, [open]);
   return /* @__PURE__ */ jsxs3("div", { className: "px-ends", "data-dragging": store.drops ? "" : void 0, children: [
     shown && /* @__PURE__ */ jsxs3("section", { className: "px-ended", "aria-label": shown.title, children: [
-      shown.cards.length === 0 && /* @__PURE__ */ jsx4("p", { className: "px-muted", children: "Nothing here yet." }),
-      /* @__PURE__ */ jsx4("ul", { children: shown.cards.map((card) => /* @__PURE__ */ jsx4(EndedCard, { card, store }, card.id)) })
+      /* @__PURE__ */ jsx4(Slot, { of: "border", make: endedBorder }),
+      /* @__PURE__ */ jsxs3("div", { className: "px-ended-list", children: [
+        shown.cards.length === 0 && /* @__PURE__ */ jsx4("p", { className: "px-muted", children: "Nothing here yet." }),
+        /* @__PURE__ */ jsx4("ul", { children: shown.cards.map((card) => /* @__PURE__ */ jsx4(EndedCard, { card, store }, card.id)) })
+      ] }, shown.id)
     ] }),
     /* @__PURE__ */ jsx4("div", { className: "px-ends-bar", children: columns.map((c) => /* @__PURE__ */ jsx4(
       End,

@@ -18,7 +18,6 @@ export const SETTINGS_TABS = Object.freeze([
 /** Routes without a parameter. */
 const PLAIN = new Set([
   "board",
-  "inbox",
   "approvals",
   "outbox",
   "sessions",
@@ -39,7 +38,7 @@ const WITH_PARAM = new Set([
 
 /**
  * @typedef {object} Route
- * @property {string} name `board`, `card`, `inbox`, ...
+ * @property {string} name `board`, `card`, ...
  * @property {string} param The id, tab or command; "" when the route has none.
  * @property {Record<string, string>} query
  * @property {boolean} unknown True when the hash names no route; the route
@@ -68,6 +67,10 @@ export function parseRoute(hash) {
   }
   if (!path.startsWith("/")) return unknown;
   const [name, ...rest] = path.slice(1).split("/");
+  // The Inbox had a screen of its own; the board shows its items.
+  if (name === "inbox" && rest.length === 0) {
+    return { name: "board", param: "", query: {}, unknown: false };
+  }
   if (PLAIN.has(name) && rest.length === 0) {
     return { name, param: "", query, unknown: false };
   }

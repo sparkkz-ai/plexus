@@ -1,4 +1,4 @@
-// The inbox and outbox lists' acceptance scenarios (ux/inbox-outbox.md
+// The inbox item's and the outbox list's acceptance scenarios (ux/inbox-outbox.md
 // section 4, plan DB-4), run by `npm run test:ux` through the DB-0 harness.
 
 import assert from "node:assert/strict";
@@ -117,50 +117,6 @@ function recorder() {
   };
 }
 
-test("ux:UX-inbox-outbox-01 an empty New tab names the most recent poll time from schedule.list", {
-  timeout: UX_TIMEOUT_MS,
-}, async (t) => {
-  /** @type {number} */
-  let now = 0;
-  const schedule = (
-    /** @type {string} */ id,
-    /** @type {number | null} */ ago,
-  ) => ({
-    id,
-    every: "15m",
-    cron: null,
-    working_hours: false,
-    running: false,
-    last_run: ago === null ? null : new Date(now - ago).toISOString(),
-    last_exit: ago === null ? null : "ok",
-    last_reason: null,
-    last_duration_ms: null,
-    next_run: null,
-  });
-  const ux = await openPairedPage(t, {
-    server: {
-      handlers: {
-        "inbox.list": async () => ({ items: [], next_cursor: null }),
-        "schedule.list": async () => ({
-          schedules: [
-            schedule("core:backup", 1 * MIN),
-            schedule("poll:integration-fake", 12 * MIN),
-            schedule("source:pkg/feed", 120 * MIN),
-          ],
-        }),
-      },
-    },
-  });
-  if (!ux) return;
-  now = ux.h.clock.nowMs();
-  const { page, baseUrl } = ux;
-
-  await page.goto(`${baseUrl}/#/inbox`);
-  await page
-    .getByText("Nothing new. Polls last ran 12 min ago.")
-    .waitFor({ timeout: 10000 });
-});
-
 test("ux:UX-inbox-outbox-02 an item's summary and body are drawn inside the box headed External content from <source>", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
@@ -169,8 +125,8 @@ test("ux:UX-inbox-outbox-02 an item's summary and body are drawn inside the box 
   const ux = await openPairedPage(t, {
     server: {
       handlers: {
-        "inbox.list": async () => ({
-          items: [inboxItem(now)],
+        "inbox.list": async (/** @type {any} */ input) => ({
+          items: input.status.includes("new") ? [inboxItem(now)] : [],
           next_cursor: null,
         }),
         "inbox.show": async () => inboxItem(now),
@@ -181,9 +137,10 @@ test("ux:UX-inbox-outbox-02 an item's summary and body are drawn inside the box 
   now = ux.h.clock.nowMs();
   const { page, baseUrl } = ux;
 
-  await page.goto(`${baseUrl}/#/inbox`);
+  await page.goto(`${baseUrl}/#/board`);
   await page
-    .getByRole("link", { name: "Review requested: Add retry to uploader" })
+    .locator(`[data-card="inbox:${ITEM_ID}"]`)
+    .locator(".px-tile")
     .click();
   await waitFor(
     async () => page.url().endsWith(`#/card/inbox:${ITEM_ID}`),
@@ -216,6 +173,7 @@ test("ux:UX-inbox-outbox-03 Dismiss calls inbox.dismiss with no confirm, and Und
             : [],
           next_cursor: null,
         }),
+        "inbox.show": async () => inboxItem(now, { status }),
         "inbox.dismiss": dismiss.wrap(() => {
           status = "dismissed";
           return inboxItem(now, { status });
@@ -237,13 +195,18 @@ test("ux:UX-inbox-outbox-03 Dismiss calls inbox.dismiss with no confirm, and Und
     void d.dismiss();
   });
 
+  // The old address of the Inbox shows the board.
   await page.goto(`${baseUrl}/#/inbox`);
-  const row = page.locator(`[data-inbox-row="${ITEM_ID}"]`);
-  await row.waitFor({ timeout: 10000 });
-  await row.getByRole("button", { name: "Dismiss" }).click();
+  const inTriage = page.locator(
+    `[data-column="inbox"] [data-card="inbox:${ITEM_ID}"]`,
+  );
+  await inTriage.waitFor({ timeout: 10000 });
+  await page.goto(`${baseUrl}/#/card/inbox:${ITEM_ID}`);
+  const popup = page.getByTestId("popup");
+  await popup.getByRole("button", { name: "Dismiss" }).click();
   await waitFor(async () => dismiss.calls.length === 1, "inbox.dismiss");
   assert.deepEqual(dismiss.calls[0], { id: ITEM_ID });
-  assert.equal(await page.locator(".px-overlay").count(), 0);
+  assert.equal(await page.getByRole("dialog").count(), 1, "only the popup");
   assert.deepEqual(dialogs, []);
 
   const undo = page.getByTestId("toasts").getByRole("button", { name: "Undo" });
@@ -251,7 +214,7 @@ test("ux:UX-inbox-outbox-03 Dismiss calls inbox.dismiss with no confirm, and Und
   await undo.click();
   await waitFor(async () => restore.calls.length === 1, "inbox.restore");
   assert.deepEqual(restore.calls[0], { id: ITEM_ID });
-  await row.waitFor({ timeout: 10000 });
+  await popup.getByRole("button", { name: "Dismiss" }).waitFor();
 });
 
 test("ux:UX-inbox-outbox-04 Link to job calls inbox.accept with the picked job", {
@@ -429,7 +392,7 @@ test("ux:UX-inbox-outbox-21 the For your attention row reads submitted, sending 
       list.calls.some((c) => c.state?.join() === "submitted,sending,failed"),
     "the For your attention row asks for submitted, sending and failed",
   );
-  assert.equal(await page.locator(".px-tabs a").count(), 3, "no Outbox tab");
+  assert.equal(await page.locator(".px-tabs a").count(), 2, "no Outbox tab");
   await page.goto(`${baseUrl}/#/outbox`);
   assert.ok(list.calls.every((c) => !c.state?.includes("draft")));
   await page.locator("[data-action-row]").first().waitFor();
