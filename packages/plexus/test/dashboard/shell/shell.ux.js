@@ -634,6 +634,8 @@ test("ux:UX-README-05 loading after 150 ms, empty, error with Try again, and off
   const before = entered;
   await page.reload();
   await waitFor(() => entered > before, "board.show to be called");
+  // The header asks first; the 150 ms start when the board itself is there.
+  await screen.locator('[data-state="wait"]').waitFor({ state: "attached" });
   assert.equal(await screen.locator('[data-state="loading"]').count(), 0);
   await page.clock.runFor(149);
   assert.equal(await screen.locator('[data-state="loading"]').count(), 0);

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createClock } from "../../../plexus/test/helpers/clock.js";
-import { createTray } from "../../src/main/tray.js";
+import { createTray, RESTART_WAIT_MS } from "../../src/main/tray.js";
 import { startFakeServer } from "./fake-server.js";
 
 const TOKEN = `pxu_${"A".repeat(43)}`;
@@ -294,9 +294,65 @@ test("plan:TR-1a-4 during a tray restart the status line reads Restarting Plexus
   assert.equal(h.tray.snapshot().status, "Restarting Plexus…");
   await h.serve({ pid: 2 });
   await h.tray.check();
-  await waitFor(() => h.state() === "Running", "Running again");
+  await waitFor(() => {
+    h.runTimers(); // the next check, then the board read
+    return h.state() === "Running";
+  }, "Running again");
   assert.equal(h.tray.snapshot().status, "Plexus is running · v1.0.0");
+  assert.deepEqual(h.notifications, [
+    { text: "Plexus restarted · v1.0.0", buttons: [] },
+  ]);
+});
+
+test("iter:TRAY-RESTART-1 a restart that is over before the next check still shows as Starting, and is confirmed once", async (t) => {
+  const h = await setup(t);
+  const first = await h.serve({ pid: 1 });
+  await h.tray.check();
+  await waitFor(() => h.state() === "Running", "Running");
+  await h.tray.restart();
+  await first.stop();
+  await h.serve({ pid: 2 });
+  await waitFor(() => h.state() === "Starting", "Starting");
+  assert.equal(h.tray.snapshot().status, "Restarting Plexus…");
   assert.equal(h.notifications.length, 0);
+  h.runTimers();
+  await waitFor(() => h.notifications.length > 0, "the notice");
+  await waitFor(() => {
+    h.runTimers(); // the next check, then the board read
+    return h.state() === "Running";
+  }, "Running again");
+  await h.tray.check();
+  assert.deepEqual(h.notifications, [
+    { text: "Plexus restarted · v1.0.0", buttons: [] },
+  ]);
+});
+
+test("iter:TRAY-RESTART-2 a restart that does not finish in 30 seconds says so, whether the server is gone or never stopped", async (t) => {
+  for (const gone of [true, false]) {
+    const h = await setup(t);
+    const first = await h.serve({ pid: 1 });
+    await h.tray.check();
+    await waitFor(() => h.state() === "Running", "Running");
+    await h.tray.restart();
+    if (gone) {
+      await first.stop();
+      await h.tray.check();
+      assert.equal(h.state(), "Starting");
+    }
+    assert.equal(h.notifications.length, 0);
+    h.clock.advance(RESTART_WAIT_MS);
+    await h.tray.check();
+    await h.tray.check();
+    assert.equal(h.state(), gone ? "Crashed" : "Running");
+    assert.deepEqual(h.notifications, [
+      gone
+        ? {
+            text: "Plexus has not started again after the restart",
+            buttons: ["Start", "Open log"],
+          }
+        : { text: "Plexus did not restart", buttons: ["Open log"] },
+    ]);
+  }
 });
 
 test("plan:TR-1a-5 a failed Start leaves the state and shows the log's last line", async (t) => {
