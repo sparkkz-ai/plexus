@@ -26,9 +26,13 @@ export function replaceErrorText(error) {
 }
 
 /**
- * @param {{ api: typeof import("../api.js"), onDone?: () => void }} deps
+ * @param {{ api: typeof import("../api.js"), onDone?: () => void, label?: string }} deps
  */
-export function createReplaceOrchestrator({ api, onDone }) {
+export function createReplaceOrchestrator({
+  api,
+  onDone,
+  label = "New orchestrator session",
+}) {
   const button = /** @type {HTMLButtonElement} */ (
     h(
       "button",
@@ -38,7 +42,7 @@ export function createReplaceOrchestrator({ api, onDone }) {
         "data-px-write": "",
         onclick: () => confirm(),
       },
-      "New orchestrator session",
+      label,
     )
   );
   const status = h("p", { class: "px-replace-orch-status", role: "status" });

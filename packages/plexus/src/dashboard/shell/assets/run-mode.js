@@ -55,16 +55,6 @@ export function liveModes(sessions, modes) {
 export const modeTag = (mode) => (mode === "yolo" ? "Yolo" : "Interactive");
 
 /**
- * The text of the Run column: `4`, or `4 · interactive`.
- * @param {string | null} run
- * @param {string | null} mode
- */
-export function runCellText(run, mode) {
-  const base = run ?? "—";
-  return mode && run ? `${base} · ${mode}` : base;
-}
-
-/**
  * The card Sessions line parts that follow `run <n>`: the mode and the
  * quoted session name, only for a session of an interactive or yolo run.
  * @param {{ job: string | null, run: string | null, name?: string }} session

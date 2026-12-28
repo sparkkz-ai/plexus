@@ -171,7 +171,9 @@ export function createHeader(container, actions) {
 
   /** Marks the tab of the open screen. */
   function markTab() {
-    const name = location.hash.split(/[/?]/)[1] || "board";
+    const route = location.hash.split(/[/?]/)[1] || "board";
+    // The Inbox is a part of the board; old links to it still work.
+    const name = route === "inbox" ? "board" : route;
     for (const a of header.querySelectorAll(".px-tabs a")) {
       const on = a.getAttribute("href") === `#/${name}`;
       if (on) a.setAttribute("aria-current", "page");
