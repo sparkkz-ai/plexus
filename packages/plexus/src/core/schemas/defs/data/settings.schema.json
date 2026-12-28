@@ -37,6 +37,15 @@
         "default_type": { "$ref": "common.schema.json#/$defs/slug" }
       }
     },
+    "themes": {
+      "description": "The dashboard's light and dark theme, by id.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "light": { "type": "string", "default": "light" },
+        "dark": { "type": "string", "default": "dark" }
+      }
+    },
     "board": {
       "type": "object",
       "additionalProperties": false,

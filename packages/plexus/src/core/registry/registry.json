@@ -2614,7 +2614,7 @@
       "protected",
       "custom"
      ],
-     "description": "protected: always approved by the user (plexus.yaml, custom/ui/tokens.css). custom: the rest; applied at once when proposals.custom is auto."
+     "description": "protected: always approved by the user (plexus.yaml, custom/themes.yaml). custom: the rest; applied at once when proposals.custom is auto."
     },
     "files": {
      "type": "array",
@@ -10129,6 +10129,106 @@
    }
   },
   {
+   "name": "theme.list",
+   "group": "config",
+   "cli": "theme list",
+   "positional": [],
+   "summary": "The dashboard's themes, the two in use as light and dark, and what is wrong in custom/themes.yaml.",
+   "effect": "read",
+   "transport": [
+    "cli",
+    "http"
+   ],
+   "args": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {},
+    "required": []
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "light": {
+      "type": "string"
+     },
+     "dark": {
+      "type": "string"
+     },
+     "themes": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "dark": {
+         "type": "boolean"
+        },
+        "built_in": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "dark",
+        "built_in"
+       ]
+      }
+     },
+     "problems": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "light",
+     "dark",
+     "themes",
+     "problems"
+    ]
+   },
+   "errors": [],
+   "idempotent": "yes",
+   "paginated": false,
+   "since": "1.0.0",
+   "notes": "Choose the two with config.set themes.light and themes.dark. The colours are served at GET /themes.css.",
+   "example": {
+    "input": {},
+    "output": {
+     "light": "light",
+     "dark": "ocean",
+     "themes": [
+      {
+       "id": "light",
+       "name": "Light",
+       "dark": false,
+       "built_in": true
+      },
+      {
+       "id": "ocean",
+       "name": "Ocean",
+       "dark": true,
+       "built_in": false
+      }
+     ],
+     "problems": []
+    }
+   },
+   "callers": [
+    "agent",
+    "user"
+   ]
+  },
+  {
    "name": "config.files",
    "group": "config",
    "cli": "config files",
@@ -10417,7 +10517,7 @@
     },
     {
      "code": "invalid",
-     "when": "A path is not allowed (only plexus.yaml, config/settings.yaml, config/profile.md and files under custom/roles/, custom/skills/, custom/fragments/, custom/job-types/, and custom/ui/tokens.css), a file is a symbolic link, larger than 256 KiB or identical to the config file, a file fails its schema or the layer rules, a protected section would change, or nothing would change; details.errors lists them"
+     "when": "A path is not allowed (only plexus.yaml, config/settings.yaml, config/profile.md and files under custom/roles/, custom/skills/, custom/fragments/, custom/job-types/, and custom/themes.yaml), a file is a symbolic link, larger than 256 KiB or identical to the config file, a file fails its schema or the layer rules, a protected section would change, or nothing would change; details.errors lists them"
     },
     {
      "code": "conflict",
@@ -10427,7 +10527,7 @@
    "idempotent": "keyed",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "A session with a run writes the proposal into jobs/<job>/runs/<run>/work/proposals/<name>/; a coordinator without a run (the job orchestrator) writes it into jobs/<job>/notes/proposals/<name>/ and run is null. The orchestrator, which has no job, proposes through a job: it names job and uses that job's notes/proposals/ folder. Inside, each file sits at the path it would have in the config folder, for example custom/skills/<skill>/SKILL.md. A file adds a config file or replaces it whole. In a folder made by config.edit, only the files the agent changed count, a file it removed is deleted from the config folder, and a file whose config version changed since the copy is refused. job and run default to the caller session's. The server validates the files, records each file's hash and the hash of the config file it replaces, and sets the tier: protected when a file is plexus.yaml or custom/ui/tokens.css (always approved by the user; no setting changes this), else custom. With tier custom and proposals.custom set to auto in plexus.yaml, the server applies the proposal and commits at once (decision by policy, via auto) and the user reviews the commit afterwards. Otherwise the proposal waits in state proposed for config.applyProposal or config.rejectProposal and appears in needs-you. The folder stays after the decision as the record.",
+   "notes": "A session with a run writes the proposal into jobs/<job>/runs/<run>/work/proposals/<name>/; a coordinator without a run (the job orchestrator) writes it into jobs/<job>/notes/proposals/<name>/ and run is null. The orchestrator, which has no job, proposes through a job: it names job and uses that job's notes/proposals/ folder. Inside, each file sits at the path it would have in the config folder, for example custom/skills/<skill>/SKILL.md. A file adds a config file or replaces it whole. In a folder made by config.edit, only the files the agent changed count, a file it removed is deleted from the config folder, and a file whose config version changed since the copy is refused. job and run default to the caller session's. The server validates the files, records each file's hash and the hash of the config file it replaces, and sets the tier: protected when a file is plexus.yaml or custom/themes.yaml (always approved by the user; no setting changes this), else custom. With tier custom and proposals.custom set to auto in plexus.yaml, the server applies the proposal and commits at once (decision by policy, via auto) and the user reviews the commit afterwards. Otherwise the proposal waits in state proposed for config.applyProposal or config.rejectProposal and appears in needs-you. The folder stays after the decision as the record.",
    "example": {
     "input": {
      "name": "release-notes-skill",

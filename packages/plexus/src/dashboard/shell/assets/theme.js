@@ -1,45 +1,41 @@
-// Themes: the page follows the system between Daylight and Graphite; a choice
-// kept in this browser sets `data-theme` on `<html>`. The colours are in
-// `tokens.css`, one block for each theme.
+// Light, dark or as the system: a choice kept in this browser that sets
+// `data-theme` on `<html>`. Which themes are light and dark is a setting, and
+// the server puts their colours in `/themes.css`.
 
-/** The `localStorage` key of the theme choice. */
+/** The `localStorage` key of the choice. */
 export const THEME_KEY = "px.theme";
 
-/** The themes, as stored and as shown. @type {Map<string, string>} */
-export const THEMES = new Map([
-  ["light", "Daylight"],
-  ["dark", "Graphite"],
-  ["blueprint", "Blueprint"],
-  ["aubergine", "Aubergine"],
-  ["fern", "Fern"],
+/** The choices, as stored and as shown. @type {Map<string, string>} */
+export const MODES = new Map([
+  ["light", "Light"],
+  ["dark", "Dark"],
+  ["system", "Follow the system"],
 ]);
+
+/** What a browser may still hold from when it chose a theme by name. */
+const FORMER = /** @type {Record<string, string>} */ ({
+  blueprint: "dark",
+  aubergine: "dark",
+  fern: "light",
+});
 
 /** Fired on `window` after the choice changes. */
 export const THEME_EVENT = "px-theme";
 
 /**
  * The `data-theme` value for a choice, or null to follow the system.
- * @param {unknown} choice `system` or a theme's id
+ * @param {unknown} choice
  * @returns {string | null}
  */
 export function themeAttr(choice) {
-  return typeof choice === "string" && THEMES.has(choice) ? choice : null;
+  const mode = FORMER[String(choice)] ?? choice;
+  return mode === "light" || mode === "dark" ? mode : null;
 }
 
-/** The theme in use, also when it follows the system. @returns {string} */
-export function shownTheme() {
-  return (
-    themeAttr(storedTheme()) ??
-    (window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light")
-  );
-}
-
-/** The stored choice, or `system`. */
+/** The choice: `light`, `dark` or `system`. */
 export function storedTheme() {
   try {
-    return localStorage.getItem(THEME_KEY) ?? "system";
+    return themeAttr(localStorage.getItem(THEME_KEY)) ?? "system";
   } catch {
     return "system";
   }
@@ -54,7 +50,7 @@ export function applyTheme() {
 
 /**
  * Stores and applies a choice.
- * @param {string} choice `system` or a theme's id
+ * @param {string} choice `light`, `dark` or `system`
  */
 export function setTheme(choice) {
   try {
@@ -65,4 +61,25 @@ export function setTheme(choice) {
   }
   applyTheme();
   window.dispatchEvent(new Event(THEME_EVENT));
+}
+
+/** Loads the colours again; the old ones stay until the new ones are here. */
+export function reloadColours() {
+  const links = () => [
+    ...document.querySelectorAll('link[href^="/themes.css"]'),
+  ];
+  const last = links().at(-1);
+  if (!last) return;
+  const next = /** @type {HTMLLinkElement} */ (last.cloneNode());
+  next.href = `/themes.css?at=${Date.now()}`;
+  next.onload = () => {
+    // A later one is here already.
+    if (!next.isConnected) return;
+    for (const link of links()) {
+      if (link === next) break;
+      link.remove();
+    }
+  };
+  next.onerror = () => next.remove();
+  last.after(next);
 }

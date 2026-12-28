@@ -27,7 +27,7 @@ import { createScreen } from "./screen.js";
 import { sessionsView } from "./sessions.js";
 import { settingsView } from "./settings.js";
 import { maybeOpenSetup, setupView } from "./setup.js";
-import { applyTheme } from "./theme.js";
+import { applyTheme, reloadColours } from "./theme.js";
 import { throttle } from "./timing.js";
 import { mountToasts, showToast } from "./toasts.js";
 import { boardView, cardView, placeholderView } from "./views.js";
@@ -539,6 +539,7 @@ function boot() {
       ) {
         void refreshCounts();
       }
+      if (events.some((e) => e.type === "config.changed")) reloadColours();
       current?.mounted.events?.(events);
       overlay?.mounted.events?.(events);
       panel.events(events);

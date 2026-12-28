@@ -11,7 +11,7 @@ import {
   itemRoute,
   today,
 } from "./needs-you.js";
-import { setTheme, shownTheme, THEME_EVENT, THEMES } from "./theme.js";
+import { MODES, setTheme, storedTheme, THEME_EVENT } from "./theme.js";
 
 /** @typedef {import("./needs-you.js").NeedsYouItem} NeedsYouItem */
 
@@ -76,36 +76,35 @@ export function createHeader(container, actions) {
     "data-testid": "connection",
     role: "status",
   });
-  const swatches = [...THEMES].map(([value, label]) =>
-    h(
-      "button",
-      {
-        type: "button",
-        class: "px-theme-button",
-        "aria-label": label,
-        title: label,
-        "data-theme-choice": value,
-        onclick: () => setTheme(value),
-      },
-      h("span", { class: "px-swatch", "data-swatch": value }),
-    ),
+  const modes = /** @type {const} */ (["light", "dark", "system"]).map(
+    (mode) => {
+      const label = MODES.get(mode) ?? mode;
+      return h(
+        "button",
+        {
+          type: "button",
+          "aria-label": label,
+          title: label,
+          "data-theme-choice": mode,
+          onclick: () => setTheme(mode),
+        },
+        icon(mode, 18),
+      );
+    },
   );
   const theme = h(
     "div",
     { class: "px-themes", role: "group", "aria-label": "Theme" },
-    swatches,
+    modes,
   );
   function markTheme() {
-    const now = shownTheme();
-    for (const b of swatches) {
+    const now = storedTheme();
+    for (const b of modes) {
       b.setAttribute("aria-pressed", String(b.dataset.themeChoice === now));
     }
   }
   markTheme();
   window.addEventListener(THEME_EVENT, markTheme);
-  window
-    .matchMedia("(prefers-color-scheme: dark)")
-    .addEventListener("change", markTheme);
   /** The Board puts its filters here. */
   const tools = h("div", { class: "px-header-tools", id: "px-board-tools" });
   const banners = h("div", { class: "px-banners" });

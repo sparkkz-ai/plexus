@@ -44,6 +44,11 @@ import {
 } from "../storage/index.js";
 import { createPluginCommands } from "../supervisor/commands.js";
 import { createSchemaReader } from "../supervisor/config-schema.js";
+import {
+  createThemeCommands,
+  currentThemes,
+  THEME_COMMANDS,
+} from "../themes/index.ts";
 import { createServerCommands, SERVER_COMMANDS } from "./commands/index.js";
 
 /**
@@ -100,6 +105,7 @@ export const IMPLEMENTED = Object.freeze([
   ...SESSION_COMMANDS,
   ...SERVER_COMMANDS,
   ...CONFIG_COMMANDS,
+  ...THEME_COMMANDS,
   ...LEASE_COMMANDS,
   ...STORAGE_COMMANDS,
   ...MAIL_COMMANDS,
@@ -331,6 +337,13 @@ export function createHandlers(options) {
   } else {
     for (const name of CONFIG_COMMANDS) table[name] = notImplemented(name);
   }
+  const { configDir, env } = options.config ?? {};
+  if (configDir) {
+    Object.assign(
+      table,
+      createThemeCommands(() => currentThemes(configDir, env)),
+    );
+  } else for (const name of THEME_COMMANDS) table[name] = notImplemented(name);
   if (options.jobs) Object.assign(table, createStorageHandlers(options.jobs));
   else for (const name of STORAGE_COMMANDS) table[name] = notImplemented(name);
   if (options.jobs) Object.assign(table, createMailCommands(options.jobs));

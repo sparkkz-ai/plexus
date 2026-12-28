@@ -13,6 +13,25 @@ import { showToast } from "./toasts.js";
 
 const NEW_FILE = "+new";
 
+/** What a file that is not there yet starts with, by its path. */
+const STARTS = /** @type {Record<string, string>} */ ({
+  "custom/themes.yaml": `# Your own dashboard themes. Choose them in Settings > Appearance.
+# A theme takes the colours it does not name from its parent: light, dark,
+# blueprint, aubergine or fern. Keep the quotes around a colour.
+#
+# Colours: background, surface, panel, card, text, muted, line, control,
+# accent, accent-text, ok, warning, danger, info, focus, attention,
+# attention-text, error, error-text
+
+ocean:
+  name: Ocean
+  parent: dark
+  colours:
+    background: "#06202b"
+    accent: "#4fd1c5"
+`,
+});
+
 /** @param {Effect[]} effects */
 export function effectList(effects) {
   return h(
@@ -40,7 +59,7 @@ const problem = (err) =>
 /** @type {{ title: string, mount: (el: HTMLElement, ctx: import("./views.js").ViewContext) => import("./views.js").Mounted }} */
 export const configFilesTab = {
   title: "Config files",
-  mount(el, ctx) {
+  mount(el, ctx, query) {
     /** @type {OpenFile | null} */
     let open = null;
     const select = /** @type {HTMLSelectElement} */ (
@@ -258,11 +277,22 @@ export const configFilesTab = {
         h("option", { value: NEW_FILE }, "New file…"),
       );
       select.value = current;
-      if (!open) await load(path);
+      if (open) return;
+      if (select.value === path) await load(path);
+      else start(path);
+    }
+
+    /** A new file at `path`, which the user has still to save. @param {string} path */
+    function start(path) {
+      select.value = NEW_FILE;
+      open = { path: "", sha256: null, text: "" };
+      pathInput.value = path;
+      editor.value = STARTS[path] ?? "";
+      update();
     }
 
     const refetch = () =>
-      void list("plexus.yaml").catch((err) => {
+      void list(query?.path ?? "plexus.yaml").catch((err) => {
         status.textContent = problem(err);
       });
     update();

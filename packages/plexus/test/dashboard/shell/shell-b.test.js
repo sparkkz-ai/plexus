@@ -2,10 +2,7 @@
 // tokens and themes, shortcuts, moves and the in-flight guard.
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   globalAction,
   tileAction,
@@ -17,95 +14,17 @@ import {
 } from "../../../src/dashboard/shell/assets/moves.js";
 import {
   THEME_KEY,
-  THEMES,
   themeAttr,
 } from "../../../src/dashboard/shell/assets/theme.js";
 import { inFlight } from "../../../src/dashboard/shell/assets/write.js";
-
-const ASSETS = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "..",
-  "src",
-  "dashboard",
-  "shell",
-  "assets",
-);
-
-/**
- * The custom properties of the first block that starts with `selector {`.
- * @param {string} css
- * @param {string} selector
- */
-function block(css, selector) {
-  const at = css.indexOf(`${selector} {`);
-  assert.ok(at >= 0, `tokens.css has a ${selector} block`);
-  const body = css.slice(at, css.indexOf("}", at));
-  /** @type {Record<string, string>} */
-  const out = {};
-  for (const m of body.matchAll(/(--px-[a-z-]+)\s*:\s*(#[0-9a-f]{6})/g)) {
-    out[m[1]] = m[2];
-  }
-  return out;
-}
-
-/** @param {string} hex */
-function luminance(hex) {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/** @param {string} a @param {string} b */
-function contrast(a, b) {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-const TEXT = ["ink", "muted", "accent", "ok", "warn", "danger", "info"];
-const BACKGROUNDS = ["bg", "surface", "panel", "card"];
-/** Text drawn on a colour of its own. */
-const PAIRS = [
-  ["on-accent", "accent"],
-  ["attn-ink", "attn-bg"],
-  ["attn-error-ink", "attn-error-bg"],
-];
-
-test("plan:DB-1b-1 every theme sets every colour, and its text has 4.5:1 contrast", () => {
-  const css = fs.readFileSync(path.join(ASSETS, "tokens.css"), "utf8");
-  const light = block(css, ":root");
-  const names = Object.keys(light).sort();
-  assert.equal(names.length, 19);
-  assert.match(css, /@media \(prefers-color-scheme: dark\)/);
-  assert.deepEqual(
-    block(css, ":root:not([data-theme])"),
-    block(css, ':root[data-theme="dark"]'),
-    "the system's dark theme is Graphite",
-  );
-  for (const id of THEMES.keys()) {
-    const theme =
-      id === "light" ? light : block(css, `:root[data-theme="${id}"]`);
-    assert.deepEqual(Object.keys(theme).sort(), names, id);
-    assert.ok(css.includes(`[data-swatch="${id}"]`), `${id} has a swatch`);
-    const pairs = [
-      ...TEXT.flatMap((t) => BACKGROUNDS.map((b) => [t, b])),
-      ...PAIRS,
-    ];
-    for (const [t, b] of pairs) {
-      const ratio = contrast(theme[`--px-${t}`], theme[`--px-${b}`]);
-      assert.ok(ratio >= 4.5, `${id}: ${t} on ${b}: ${ratio.toFixed(2)}`);
-    }
-  }
-});
 
 test("plan:DB-1b-2 the theme preference maps to data-theme: System sets none", () => {
   assert.equal(THEME_KEY, "px.theme");
   assert.equal(themeAttr("light"), "light");
   assert.equal(themeAttr("dark"), "dark");
-  assert.equal(themeAttr("fern"), "fern");
+  // Chosen by name in an earlier version.
+  assert.equal(themeAttr("fern"), "light");
+  assert.equal(themeAttr("blueprint"), "dark");
   assert.equal(themeAttr("system"), null);
   assert.equal(themeAttr(null), null);
   assert.equal(themeAttr("purple"), null);

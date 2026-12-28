@@ -51,7 +51,7 @@ export const PROTECTED_NOTES = Object.freeze(
   /** @type {Record<string, string>} */ ({
     "plexus.yaml":
       "Send policy, plugins, packages, approval or retention settings.",
-    "custom/ui/tokens.css": "Dashboard colours used in this page.",
+    "custom/themes.yaml": "Dashboard colours used in this page.",
   }),
 );
 

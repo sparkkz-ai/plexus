@@ -43,7 +43,7 @@ With the default `~/plexus/data`, everything is under one parent folder: the ses
 - **Sessions**: every agent session and who holds the orchestrator role.
 - **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Config files, Proposals and Appearance tabs.
 
-Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), five themes (Daylight, Graphite, Blueprint, Aubergine and Fern; **Settings > Appearance** also has **Follow the system**), and on the Board the **filters**: a button (or `/`) that opens a small panel to show only some cards, by text, project, label, type, needing you, or waiting for an answer. The button is filled while a filter is on; **Show everything** clears them.
+Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), a switch for light, dark or following the system (see [Themes](#themes)), and on the Board the **filters**: a button (or `/`) that opens a small panel to show only some cards, by text, project, label, type, needing you, or waiting for an answer. The button is filled while a filter is on; **Show everything** clears them.
 
 ### The board
 
@@ -352,6 +352,28 @@ Run this in the dashboard: http://127.0.0.1:7420/#/cmd/backup.create?dir=%2FVolu
 ```
 
 Open it and click Run. The link holds no password.
+
+### Themes
+
+The switch at the top of the page shows the dashboard light, dark or as your system does, for that browser. **Settings > Appearance** picks which theme is used as light (Light or Fern) and which as dark (Dark, Blueprint or Aubergine), for every browser.
+
+**Edit your own themes** there opens `custom/themes.yaml` in your config folder:
+
+```yaml
+ocean:
+  name: Ocean
+  parent: dark
+  colours:
+    background: "#06202b"
+    accent: "#4fd1c5"
+```
+
+- `parent` is one of the built-in themes: `light`, `dark`, `blueprint`, `aubergine` or `fern`. Your theme takes every colour it does not name from it, and is light or dark as it is.
+- The colours are `background`, `surface`, `panel`, `card`, `text`, `muted`, `line`, `control`, `accent`, `accent-text`, `ok`, `warning`, `danger`, `info`, `focus`, `attention`, `attention-text`, `error` and `error-text`. Keep the quotes: without them YAML reads `#` as a comment.
+- If you change `accent`, `attention` or `error` alone, the text on it changes when it would be hard to read.
+- A mistake or a text that is hard to read is listed when you save and under Appearance. The rest of the theme still works.
+
+A saved theme is in use at once, in every open page. If you edit the file outside Plexus, reload the page.
 
 ## Slack
 

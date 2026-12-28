@@ -20,7 +20,7 @@ import { storageTab } from "./storage.js";
 /**
  * @typedef {import("./views.js").ViewContext} ViewContext
  * @typedef {import("./views.js").Mounted} Mounted
- * @typedef {{ title: string, mount: (el: HTMLElement, ctx: ViewContext) => Mounted }} SettingsTab
+ * @typedef {{ title: string, mount: (el: HTMLElement, ctx: ViewContext, query?: Record<string, string>) => Mounted }} SettingsTab
  */
 
 const TITLES = /** @type {Record<string, string>} */ ({
@@ -134,6 +134,6 @@ export const settingsView = {
       ),
     );
     if (current === "plugins") body.append(loadErrorList());
-    return (tabs.get(current) ?? notBuilt).mount(body, ctx);
+    return (tabs.get(current) ?? notBuilt).mount(body, ctx, route.query);
   },
 };

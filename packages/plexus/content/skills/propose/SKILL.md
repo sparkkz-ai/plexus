@@ -21,7 +21,7 @@ The config folder is read only to agents. To change it, edit a copy in your work
 | `custom/job-types/<name>.yaml` | A job type | custom |
 | `config/settings.yaml`, `config/profile.md` | Settings; the user's profile, which holds their lasting preferences about how they work | custom |
 | `plexus.yaml` | Send policy, plugins, packages, proposal approval, retention | protected: always the user |
-| `custom/ui/tokens.css` | Dashboard colours | protected: always the user |
+| `custom/themes.yaml` | The user's dashboard themes: by id, `name`, `parent` (`light`, `dark`, `blueprint`, `aubergine`, `fern`) and `colours`, quoted, that differ from it. Saving says what is wrong | protected: always the user |
 
 5. To add instructions, prefer a fragment: it stays small and keeps getting built-in updates.
 

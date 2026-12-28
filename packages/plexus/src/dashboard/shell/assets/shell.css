@@ -1,4 +1,4 @@
-/* The page shell's layout. Colours come from tokens.css
+/* The page shell's layout. Colours come from /themes.css
    (ux/README.md section 13). */
 * {
   box-sizing: border-box;
@@ -157,8 +157,7 @@ select {
 .px-header-end .px-chat-button:hover {
   border-color: var(--px-ink);
 }
-.px-icon-button,
-.px-theme-button {
+.px-icon-button {
   display: grid;
   flex: none;
   place-items: center;
@@ -188,13 +187,28 @@ select {
 }
 .px-themes {
   display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--px-line);
+  border-radius: 8px;
 }
-.px-theme-button {
+.px-themes button {
+  display: grid;
+  place-items: center;
   width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--px-muted);
+  background: none;
+  border: 0;
+  border-radius: 6px;
 }
-.px-theme-button[aria-pressed="true"] .px-swatch {
-  border-color: var(--px-ink);
-  transform: scale(1.2);
+.px-themes button:hover {
+  color: var(--px-ink);
+}
+.px-themes button[aria-pressed="true"] {
+  color: var(--px-bg);
+  background: var(--px-ink);
 }
 .px-flag {
   padding: 4px 10px;

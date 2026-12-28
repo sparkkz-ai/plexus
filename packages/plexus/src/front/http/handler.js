@@ -54,6 +54,8 @@ import {
  *   cookie value, or null.
  * @property {string} [dataDir] The data folder; serves `GET /view` and
  *   `POST /view/edit` (files of the data folder as pages) when given.
+ * @property {() => Promise<string>} [themes] Serves `GET /themes.css`: the
+ *   colours of the page.
  * @property {(pkg: string, file: string) => Promise<{ body: Buffer, type: string } | null>} [ext]
  *   Serves `GET /ext/<package>/<file>` (section 1): the file, or null.
  */
@@ -668,6 +670,13 @@ export function createHttpHandler(options) {
     }
     if (req.method === "GET" && pathname === "/health") {
       await health(req, res, requestId);
+      return;
+    }
+    if (req.method === "GET" && pathname === "/themes.css" && options.themes) {
+      const css = await options.themes();
+      send(res, 200, requestId, "text/css; charset=utf-8", css, {
+        "Cache-Control": "no-cache",
+      });
       return;
     }
     if (req.method === "GET" && pathname.startsWith("/ext/") && options.ext) {

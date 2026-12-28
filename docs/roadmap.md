@@ -146,7 +146,7 @@ Done, except for the move of the work Mac. Bundled plugins stay separate process
 In order: board, job card, chat and sessions, inbox, settings. Each replaces its old screen in one pull request.
 
 - One set of spacing, type and button styles; real icons.
-- **Themes:** light, dark, follow the system, and a few other colour schemes, chosen in Settings. Every colour comes from one set of named values, so a custom theme is one small file. Each built-in theme is checked for readable contrast.
+- **Themes:** light, dark, follow the system, and a few other colour schemes, chosen in Settings. Every colour comes from one set of named values, and `custom/themes.yaml` adds the user's own. Each built-in theme is checked for readable contrast.
 - Each card answers three questions in a line each: where it is, what is next, what it needs from you.
 - **The summary is kept current as work happens**, by the agent doing it, and shows its age. The orchestrator reads it instead of working it out again.
 - Activity between agents moves to a log you open when you want it. Notifications are only for things that need you, or a job that finished or failed.

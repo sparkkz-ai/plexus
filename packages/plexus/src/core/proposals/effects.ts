@@ -8,6 +8,7 @@ import {
   sendModeFor,
   sendPolicyFor,
 } from "../config/index.js";
+import { readThemes, THEMES_FILE } from "../themes/index.ts";
 
 export type Effect = {
   text: string;
@@ -237,7 +238,7 @@ function valueEffects(
 function fileName(path: string): string {
   const kinds: [RegExp, (m: RegExpExecArray) => string][] = [
     [/^config\/profile\.md$/, () => "your profile"],
-    [/^custom\/ui\/tokens\.css$/, () => "the dashboard colours"],
+    [/^custom\/themes\.yaml$/, () => "your themes"],
     [/^custom\/skills\/([^/]+)\/SKILL\.md$/, (m) => `the skill ${m[1]}`],
     [/^custom\/skills\/([^/]+)\/(.+)$/, (m) => `${m[2]} of the skill ${m[1]}`],
     [/^custom\/fragments\/([^/]+)\.md$/, (m) => `the instructions ${m[1]}`],
@@ -267,6 +268,11 @@ export function configEffects(changes: TextChange[]): Effect[] {
       const verb =
         after === null ? "Deletes" : before === null ? "Adds" : "Changes";
       out.push({ text: `${verb} ${fileName(path)}.`, loosens: false });
+      if (path === THEMES_FILE && after !== null) {
+        for (const text of readThemes(after).problems) {
+          out.push({ text: `Check: ${text}`, loosens: false });
+        }
+      }
     }
   }
   return [...out.filter((e) => e.loosens), ...out.filter((e) => !e.loosens)];

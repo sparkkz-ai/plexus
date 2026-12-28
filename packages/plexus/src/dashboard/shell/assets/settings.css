@@ -127,6 +127,16 @@
   font-size: 14px;
   margin: 4px 0;
 }
+.px-theme {
+  margin: 0 0 16px;
+  padding: 8px 16px;
+  border: 1px solid var(--px-line);
+  border-radius: 8px;
+}
+.px-theme legend {
+  padding: 0 6px;
+  font-weight: 650;
+}
 .px-theme label {
   display: flex;
   gap: 10px;
@@ -150,7 +160,7 @@
   margin: 0 0 12px;
   padding: 0;
 }
-.px-swatch {
+.px-storage-legend .px-swatch {
   display: inline-block;
   width: 10px;
   height: 10px;

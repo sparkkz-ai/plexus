@@ -376,7 +376,7 @@ test("plan:DB-7b-5 a package.add command link shows the plan first and Run sends
   assert.deepEqual(fake.calls.add[0], { source: SOURCE, confirm: HASH_2 });
 });
 
-test("plan:DB-7b-6 Appearance sets the theme for this browser: a theme sets data-theme, Follow the system sets none", {
+test("plan:DB-7b-6 Appearance sets light or dark for this browser: a choice sets data-theme, Follow the system sets none", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
@@ -392,17 +392,92 @@ test("plan:DB-7b-6 Appearance sets the theme for this browser: a theme sets data
   await system.waitFor();
   assert.equal(await system.isChecked(), true);
 
-  await page.getByRole("radio", { name: "Graphite" }).check();
+  await page
+    .getByRole("group", { name: "Show" })
+    .getByRole("radio", { name: "Dark" })
+    .check();
   assert.deepEqual(await theme(), { attr: "dark", stored: "dark" });
   await page.reload();
   assert.equal(
-    await page.getByRole("radio", { name: "Graphite" }).isChecked(),
+    await page
+      .getByRole("group", { name: "Show" })
+      .getByRole("radio", { name: "Dark" })
+      .isChecked(),
     true,
   );
   assert.deepEqual(await theme(), { attr: "dark", stored: "dark" });
 
-  await page.getByRole("radio", { name: "Daylight" }).check();
+  await page
+    .getByRole("group", { name: "Show" })
+    .getByRole("radio", { name: "Light" })
+    .check();
   assert.deepEqual(await theme(), { attr: "light", stored: "light" });
   await page.getByRole("radio", { name: "Follow the system" }).check();
   assert.deepEqual(await theme(), { attr: null, stored: null });
+});
+
+test("iter:THEMES-5 a theme of the user's is written in Settings, chosen, and applied to an open page without a reload or restart", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  const bg = (/** @type {import("@playwright/test").Page} */ p) =>
+    p.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--px-bg"),
+    );
+  // Another tab, on the Board.
+  const other = await ux.context.newPage();
+  await other.goto(`${baseUrl}/#/board`);
+  await other.getByTestId("connection").getByText("Live").waitFor();
+  await other.getByRole("button", { name: "Dark", exact: true }).click();
+  assert.equal(await bg(other), "#0f1114");
+
+  await page.goto(`${baseUrl}/#/settings/appearance`);
+  await page.getByRole("link", { name: "Edit your own themes" }).click();
+  const text = page.getByRole("textbox", { name: "Text" });
+  await waitFor(
+    async () => (await text.inputValue()).includes("parent: dark"),
+    "the starting text",
+  );
+  assert.equal(
+    await page
+      .getByRole("textbox", { name: "Path of the new file" })
+      .inputValue(),
+    "custom/themes.yaml",
+  );
+  await text.fill(`${await text.inputValue()}    muted: "#06303b"\n`);
+  await page.getByRole("button", { name: "Review and save" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(/Check: Ocean: "muted" is hard to read/).waitFor();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("In effect now.").waitFor();
+
+  await page.goto(`${baseUrl}/#/settings/appearance`);
+  await page.getByText(/^Ocean: "muted" is hard to read/).waitFor();
+  const dark = page.getByRole("group", { name: "Dark theme" });
+  assert.equal(
+    await dark.getByRole("radio", { name: "Dark" }).isChecked(),
+    true,
+  );
+  await dark.getByRole("radio", { name: "Ocean" }).check();
+  await waitFor(
+    async () => (await bg(other)) === "#06202b",
+    "the other tab to have the new colours",
+  );
+  assert.equal(await other.locator('link[href^="/themes.css"]').count(), 1);
+
+  // A changed colour reaches it too.
+  const file = (await ux.call("config.files", { path: "custom/themes.yaml" }))
+    .body.result.files[0];
+  const saved = await ux.call("config.saveFile", {
+    path: file.path,
+    base_sha256: file.sha256,
+    text: file.text.replace("#06202b", "#102030"),
+  });
+  assert.deepEqual(saved.body.result.restart, []);
+  await waitFor(
+    async () => (await bg(other)) === "#102030",
+    "the edited colour",
+  );
 });
