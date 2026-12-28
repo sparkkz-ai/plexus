@@ -99,6 +99,27 @@ export function createInboxCommands(options) {
     return s.startsWith(AGENT_RUN) ? s.slice(AGENT_RUN.length) : s;
   }
 
+  /**
+   * The refs of an item. One with a link but no ref of its own is itself
+   * the thing it links to, such as an issue: its job links to it, and its
+   * card names it.
+   * @param {any} row
+   * @returns {Ref[]}
+   */
+  function refsOf(row) {
+    const refs = JSON.parse(row.refs);
+    if (refs.length > 0 || !row.url) return refs;
+    const key = String(row.key);
+    return [
+      {
+        system: apiSource(row),
+        kind: row.kind === "" ? "item" : row.kind,
+        id: key.slice(key.indexOf("|") + 1),
+        role: "related",
+      },
+    ];
+  }
+
   /** @param {any} e */
   function eventLine(e) {
     const data = JSON.parse(e.data);
@@ -141,7 +162,7 @@ export function createInboxCommands(options) {
       body: row.body === "" ? null : row.body,
       status: row.status,
       job: row.job ?? null,
-      refs: JSON.parse(row.refs),
+      refs: refsOf(row),
       received: iso(Number(row.first_seen_at)),
       updated: iso(updatedMs(row)),
       events,
@@ -314,17 +335,7 @@ export function createInboxCommands(options) {
       if (row.status !== "new") {
         throw new CommandError("conflict", `Inbox item ${row.id} is not new.`);
       }
-      /** @type {Ref[]} */
-      const refs = JSON.parse(row.refs);
-      // An item with a link but no ref still gives its job a ref to link to.
-      if (refs.length === 0 && row.url) {
-        refs.push({
-          system: apiSource(row),
-          kind: row.kind === "" ? "item" : row.kind,
-          id: String(row.key).slice(String(row.key).indexOf("|") + 1),
-          role: "related",
-        });
-      }
+      const refs = refsOf(row);
       /** @type {string} */
       const jobId = args.job ?? args.create.id;
       const jobWrite = args.create

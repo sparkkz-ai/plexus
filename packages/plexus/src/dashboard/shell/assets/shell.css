@@ -337,6 +337,47 @@ html[data-px-offline] .px-screen {
   background: var(--px-card);
   border: 1px solid var(--px-line);
 }
+/* Forms in a dialog: each name over a field as wide as the dialog. */
+.px-dialog:not(.px-popup) {
+  border-radius: 12px;
+}
+.px-dialog:not(.px-popup):has(.px-field, > input) {
+  width: min(560px, 100vw);
+}
+.px-dialog:not(.px-popup) .px-field {
+  display: flex;
+  flex-flow: column nowrap;
+  gap: 5px;
+  align-items: stretch;
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.px-dialog:not(.px-popup) .px-field > :is(input, select, textarea),
+.px-dialog:not(.px-popup) > :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  font-size: 15px;
+  font-weight: 400;
+  text-align: left;
+  border-color: var(--px-control);
+}
+.px-dialog:not(.px-popup) .px-actions {
+  margin-top: 16px;
+}
+.px-dialog:not(.px-popup) .px-actions > button {
+  min-width: 96px;
+  min-height: 38px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.px-dialog .px-actions > .px-primary {
+  color: var(--px-on-accent);
+  background: var(--px-accent);
+  border-color: var(--px-accent);
+}
 .px-conflict-texts {
   display: flex;
   gap: 12px;

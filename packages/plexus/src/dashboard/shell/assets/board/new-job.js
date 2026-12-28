@@ -183,7 +183,11 @@ export function openNewJob(ctx) {
       "div",
       { class: "px-actions" },
       h("button", { type: "button", onclick: () => dialog.close() }, "Cancel"),
-      h("button", { type: "submit", "data-px-write": "" }, "Create"),
+      h(
+        "button",
+        { type: "submit", class: "px-primary", "data-px-write": "" },
+        "Create",
+      ),
     ),
   );
   const dialog = openDialog({ title: "New job", content: [form] });

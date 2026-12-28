@@ -445,6 +445,22 @@ test(
   },
 );
 
+test(
+  "iter:TRIAGE-REF-1 an item with a link and no refs is shown with the ref its job would get; one without a link has none",
+  OPTS,
+  async (t) => {
+    const { add, ok } = await open(t);
+    const key = "example-org/app#214";
+    const { item } = await add({ key, url: "https://x.test/214" });
+    const [ref] = item.refs;
+    assert.equal(ref.id, key);
+    assert.equal(ref.system, item.source);
+    assert.equal(ref.kind, item.kind ?? "item");
+    assert.deepEqual((await ok("inbox.show", { id: item.id })).refs, item.refs);
+    assert.deepEqual((await add({ key: "example-org/app#215" })).item.refs, []);
+  },
+);
+
 test("plan:RG-7-6 inbox.accept rules and one transaction", OPTS, async (t) => {
   const { add, ok, fails, all, events, fj } = await open(t);
   const { item } = await add({ refs: [{ ...REF, role: "related" }] });

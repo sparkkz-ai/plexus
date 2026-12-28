@@ -188,6 +188,7 @@ export function acceptForm(ctx, item, options) {
     "button",
     {
       type: "button",
+      class: "px-primary",
       "data-px-write": "",
       onclick: async () => {
         create.toggleAttribute("disabled", true);
@@ -216,7 +217,7 @@ export function acceptForm(ctx, item, options) {
     "Create",
   );
   const dialog = openDialog({
-    title: "Accept as a new job",
+    title: "Create job",
     content: [
       field("Title", title),
       field("Id", id),
@@ -225,7 +226,7 @@ export function acceptForm(ctx, item, options) {
       problem,
       h(
         "div",
-        { class: "px-dialog-actions" },
+        { class: "px-actions" },
         h(
           "button",
           { type: "button", onclick: () => dialog.close() },
