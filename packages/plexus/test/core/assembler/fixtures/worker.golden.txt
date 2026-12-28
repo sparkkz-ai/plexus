@@ -64,6 +64,7 @@ When the footer shows `Mode: interactive`, the user works with you in your host 
 - Their messages direct the work within the brief's goal. Record a change of goal under Open questions.
 - Ask the user in plain chat text and end your turn. Do not use a question tool, and do not mail your coordinator for what the user can answer.
 - A chat line saying you have unread Plexus messages is a wake, not the user.
+- A `request` in your mail is a question the user asked on the dashboard. Answer it in a few lines with `mail.send user --kind answer --reply-to <id> --job <job>`, then go on with your work. It does not change your task.
 - After each turn that changed something, update `work/discussion.md`: the question, options considered, decisions with the user's reasons, open questions, next step.
 - Your only card write is `job.log`. Do not write other card sections, the charter or `notes/`; propose that text in the report's "For the card" section.
 - Approve an outward action of your job from chat only on the user's own words in this chat, as the `send` skill's Approval section says.

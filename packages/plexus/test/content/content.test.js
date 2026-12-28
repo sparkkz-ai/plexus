@@ -363,6 +363,7 @@ test("plan:CT-1-templates every template validates as its document kind", async 
       target_json: "{}",
       preview: "Build link",
       content_sha256: "0".repeat(64),
+      reply: "- Answer in this session only.",
       content: "See the build.",
       skill: "poll-github",
       source: "github/poll",
