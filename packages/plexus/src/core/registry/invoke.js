@@ -66,11 +66,14 @@ export function actorOf(caller) {
  * @param {{ storeRev: () => number }} options.state
  * @param {{ run: (cmd: import("../write/index.js").WriteCommand) => Promise<import("../write/index.js").WriteReply> }} [options.writePath]
  *   Needed by handlers that write.
+ * @param {(session: string) => Promise<void>} [options.revive] Marks the
+ *   calling session live if it is lost: its call proves it is running.
  * @param {() => string} options.ids ULID generator for request ids.
  * @param {(message: string, error: unknown) => void} [options.log]
  */
 export function createInvoke(options) {
-  const { registry, credentials, handlers, state, writePath, ids } = options;
+  const { registry, credentials, handlers, state, writePath, revive, ids } =
+    options;
   const log =
     options.log ??
     ((message) => {
@@ -178,6 +181,7 @@ export function createInvoke(options) {
     // Step 4: caller restrictions.
     let refused;
     try {
+      if (caller.session !== undefined) await revive?.(caller.session);
       refused = await checkRestrictions(entry, input, caller, credentials);
     } catch (err) {
       log(`caller check failed: ${errorText(err)}`, err);

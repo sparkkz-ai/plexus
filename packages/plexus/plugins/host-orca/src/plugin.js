@@ -165,13 +165,25 @@ export function sessionEnv(env, own, platform = process.platform) {
 }
 
 /**
- * Liveness of one `worker-list --full` row (host.md 6).
+ * Liveness of one `worker-list --full` row (host.md 6). Orca stops the
+ * process of a chat left idle for about 30 minutes and starts it again on
+ * the next message. Its worker then reads `exited` though it has not settled
+ * and its chat is still open: that is an idle session, not a gone one.
  * @param {Record<string, any>} row
+ * @param {Set<string>} [openChats] Orca session ids of the open chats.
  * @returns {Liveness}
  */
-export function rowLiveness(row) {
+export function rowLiveness(row, openChats = new Set()) {
   const p = isObject(row.projection) ? row.projection : {};
-  if (p.liveness?.verdict === "exited") return "exited";
+  if (p.liveness?.verdict === "exited") {
+    const chat = chatOf(row.resource?.endpointIncarnation);
+    const asleep =
+      row.workerState === "ready" &&
+      row.terminalState !== "released" &&
+      chat !== null &&
+      openChats.has(chat);
+    return asleep ? "idle" : "exited";
+  }
   return p.stage?.activity === "working" ? "running" : "idle";
 }
 
@@ -1432,6 +1444,10 @@ export function createPlugin({ env, platform }) {
     async list(_params, ctx) {
       const listed = await workerRows(ctx);
       if (!("rows" in listed)) return listed;
+      const agents = await agentRows(ctx);
+      const openChats = new Set(
+        agents.filter((a) => a.ref.data?.kind === "chat").map((a) => a.ref.id),
+      );
       /** @type {{ref: SessionRef, liveness: Liveness}[]} */
       const sessions = [];
       const seen = new Set();
@@ -1440,10 +1456,10 @@ export function createPlugin({ env, platform }) {
         const ref = rowRef(row);
         if (ref && !seen.has(ref.id)) {
           seen.add(ref.id);
-          sessions.push({ ref, liveness: rowLiveness(row) });
+          sessions.push({ ref, liveness: rowLiveness(row, openChats) });
         }
       }
-      for (const s of await agentRows(ctx)) {
+      for (const s of agents) {
         if (seen.has(s.ref.id)) continue;
         seen.add(s.ref.id);
         sessions.push(s);
