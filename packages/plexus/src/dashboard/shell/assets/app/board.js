@@ -18,7 +18,7 @@ import {
   groupColumns
 } from "/assets/board/model.js";
 import { openNewJob } from "/assets/board/new-job.js";
-import { openQuestion as openQuestion3 } from "/assets/board/question.js";
+import { openAsk as openAsk3 } from "/assets/card/conversation.js";
 import { onRenderers } from "/assets/card/renderers.js";
 import { tileAction } from "/assets/keys.js";
 import { stepTarget } from "/assets/moves.js";
@@ -32,13 +32,16 @@ import {
 } from "/assets/board/focus.js";
 import { showMenu as showMenu2 } from "/assets/board/menu.js";
 import { attentionRoute } from "/assets/board/model.js";
-import { openQuestion as openQuestion2 } from "/assets/board/question.js";
 import {
   INCOMING_ROW,
   triageRow
 } from "/assets/board/triage.js";
-import { cardUrl } from "/assets/card/links.js";
+import { openAsk as openAsk2 } from "/assets/card/conversation.js";
 import { tileRows } from "/assets/card/model.js";
+import {
+  cardRef,
+  moreTitle
+} from "/assets/card/refs.js";
 import {
   callRenderer,
   rendererFor
@@ -53,8 +56,8 @@ import {
   closeMenu,
   showMenu
 } from "/assets/board/menu.js";
-import { openQuestion } from "/assets/board/question.js";
 import { openStartRun } from "/assets/board/start-run.js";
+import { openAsk } from "/assets/card/conversation.js";
 import { actionButtons } from "/assets/contributions.js";
 import { openDialog } from "/assets/dialog.js";
 import { h } from "/assets/dom.js";
@@ -626,7 +629,7 @@ function openCardMenu(store, card, at) {
     [
       {
         label: "Ask a question\u2026",
-        run: () => openQuestion(ctx, id, card.title)
+        run: () => openAsk(id)
       },
       ...focusMenuItems(ctx, store.host, store.sessionsOf(id), id),
       {
@@ -727,36 +730,45 @@ function stateOf(card, column, store) {
   return { text: isNew ? "New" : "Not started", tone: "quiet" };
 }
 var Failed = ({ error }) => /* @__PURE__ */ jsx2("span", { className: "px-tile-error", title: `Renderer error: ${error}`, children: "\u26A0" });
-function RefChip({ card, text }) {
-  const ref = card.refs.find((r) => String(r.id) === text);
+function RefPill({ card }) {
+  const { icon, text, title, url, ref, more } = cardRef(card);
   const draw = ref && rendererFor(`ref:${ref.system}/${ref.kind}`)?.chip;
+  const content = contentOf(card);
   const out = useMemo(
     () => draw ? callRenderer(draw, { ...card, refs: [ref] }) : null,
-    [draw, card, ref]
+    [draw, content]
   );
-  if (out && "node" in out) return /* @__PURE__ */ jsx2(Slot, { make: () => out.node, of: out });
-  return /* @__PURE__ */ jsxs(Fragment, { children: [
-    /* @__PURE__ */ jsx2("span", { className: "px-chip", children: text }),
-    out && /* @__PURE__ */ jsx2(Failed, { error: out.error })
+  const inside = /* @__PURE__ */ jsxs(Fragment, { children: [
+    /* @__PURE__ */ jsx2(Icon, { name: icon, size: 16 }),
+    /* @__PURE__ */ jsx2("span", { children: text })
   ] });
-}
-function Title({ card }) {
-  const url = cardUrl(card);
-  return /* @__PURE__ */ jsx2("span", { className: "px-tile-title", children: url ? (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: only keeps the click from the card
-    /* @__PURE__ */ jsx2(
+  return /* @__PURE__ */ jsxs(Fragment, { children: [
+    out && "node" in out ? /* @__PURE__ */ jsx2(Slot, { make: () => out.node, of: out }) : url ? /* @__PURE__ */ jsx2(
       "a",
       {
-        className: "px-title-link",
+        className: "px-ref",
         href: url,
+        title,
         target: "_blank",
         rel: "noopener noreferrer",
         draggable: false,
-        onClick: (e) => e.stopPropagation(),
-        children: card.title
+        children: inside
       }
-    )
-  ) : card.title });
+    ) : /* @__PURE__ */ jsx2(
+      "span",
+      {
+        className: "px-ref",
+        title,
+        "data-plain": ref ? void 0 : "",
+        children: inside
+      }
+    ),
+    out && "error" in out && /* @__PURE__ */ jsx2(Failed, { error: out.error }),
+    more.length > 0 && /* @__PURE__ */ jsxs("span", { title: moreTitle(more), children: [
+      "+",
+      more.length
+    ] })
+  ] });
 }
 function CoreTile(props) {
   const { card, column, store, extra } = props;
@@ -788,7 +800,7 @@ function CoreTile(props) {
       /* @__PURE__ */ jsx2("span", { className: "px-tile-age", children: rows.age }),
       extra
     ] }),
-    /* @__PURE__ */ jsx2(Title, { card }),
+    /* @__PURE__ */ jsx2("span", { className: "px-tile-title", children: card.title }),
     line("status", rows.statusLine),
     line("next", rows.nextLine, "Next: "),
     rows.text && card.status !== "waiting" && /* @__PURE__ */ jsx2(
@@ -848,96 +860,100 @@ function CardView(props) {
   const { ctx } = store;
   const job = card.id.startsWith("job:");
   const id = slug(card.id);
-  const { chips } = tileRows(card, Date.now());
-  const shown = chips.filter(
-    (c) => c !== card.project && `job:${c}` !== card.kind
-  );
   const content = contentOf(card);
   const buttons = card.item || triageRowOf(props) !== null;
-  return /* @__PURE__ */ jsxs(
-    "li",
-    {
-      "data-card": card.id,
-      "data-status": job ? card.status : void 0,
-      "data-orchestrated": store.orchestrated.has(id) ? "" : void 0,
-      "data-mode": job ? store.modes.get(id) : void 0,
-      "data-pending": card.pending ? "" : void 0,
-      "data-attention": card.attention ? "" : void 0,
-      "data-severity": card.severity,
-      "data-held": store.drops && store.dragging === card.id ? "" : void 0,
-      "data-testid": card.item ? `attention-${card.item.kind}` : void 0,
-      draggable: !still() && /^(job|inbox):/.test(card.id),
-      onContextMenu: (e) => {
-        if (!job || offline() || e.shiftKey) return;
-        e.preventDefault();
-        openCardMenu(store, card, { x: e.clientX, y: e.clientY });
-      },
-      onDragStart: (e) => {
-        if (still()) return e.preventDefault();
-        e.dataTransfer.setData("text/plain", card.id);
-        store.startDrag(card.id);
-      },
-      onDragEnd: () => store.endDrag(),
-      children: [
-        /* @__PURE__ */ jsx2(
-          "button",
-          {
-            type: "button",
-            className: "px-tile",
-            onKeyDown: (e) => onKey(e, card.id),
-            onClick: () => {
-              location.hash = routeOf(card);
-            },
-            children: /* @__PURE__ */ jsx2(Tile, { card, column, store })
-          }
-        ),
-        buttons && /* @__PURE__ */ jsx2(
-          Slot,
-          {
-            of: content,
-            make: () => card.item ? attentionControls(
-              card.item,
-              ctx,
-              () => void ctx.board().catch(() => {
-              })
-            ) : triageRowOf(props) ?? [],
-            className: card.item ? "px-tile-actions" : void 0
-          }
-        ),
-        (job || shown.length > 0) && /* @__PURE__ */ jsxs("div", { className: "px-tile-foot", children: [
-          /* @__PURE__ */ jsx2("span", { className: "px-tile-refs", title: id, children: shown.length > 0 ? shown.map((c) => /* @__PURE__ */ jsx2(RefChip, { card, text: c }, c)) : id }),
-          job && /* @__PURE__ */ jsxs(Fragment, { children: [
-            /* @__PURE__ */ jsx2(
-              IconButton,
-              {
-                icon: "ask",
-                label: `Ask about ${id}`,
-                title: "Ask a question about this",
-                className: "px-tile-ask",
-                write: true,
-                onClick: () => openQuestion2(ctx, id, card.title)
-              }
-            ),
-            /* @__PURE__ */ jsx2(OpenButton, { store, job: id }),
-            /* @__PURE__ */ jsx2(
-              IconButton,
-              {
-                icon: "more",
-                label: `Actions for ${id}`,
-                title: "Actions (or right-click the card)",
-                className: "px-tile-menu",
-                write: true,
-                menu: true,
-                onClick: (e) => {
-                  const box = e.currentTarget.getBoundingClientRect();
-                  openCardMenu(store, card, { x: box.left, y: box.bottom + 2 });
+  const open = () => {
+    location.hash = routeOf(card);
+  };
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the tile inside is the button
+    /* @__PURE__ */ jsxs(
+      "li",
+      {
+        "data-card": card.id,
+        "data-status": job ? card.status : void 0,
+        "data-orchestrated": store.orchestrated.has(id) ? "" : void 0,
+        "data-mode": job ? store.modes.get(id) : void 0,
+        "data-pending": card.pending ? "" : void 0,
+        "data-attention": card.attention ? "" : void 0,
+        "data-severity": card.severity,
+        "data-held": store.drops && store.dragging === card.id ? "" : void 0,
+        "data-testid": card.item ? `attention-${card.item.kind}` : void 0,
+        draggable: !still() && /^(job|inbox):/.test(card.id),
+        onClick: (e) => {
+          const on = e.target;
+          if (!on.closest("a, button, input, select, textarea, label")) open();
+        },
+        onContextMenu: (e) => {
+          if (!job || offline() || e.shiftKey) return;
+          e.preventDefault();
+          openCardMenu(store, card, { x: e.clientX, y: e.clientY });
+        },
+        onDragStart: (e) => {
+          if (still()) return e.preventDefault();
+          e.dataTransfer.setData("text/plain", card.id);
+          store.startDrag(card.id);
+        },
+        onDragEnd: () => store.endDrag(),
+        children: [
+          /* @__PURE__ */ jsx2(
+            "button",
+            {
+              type: "button",
+              className: "px-tile",
+              onKeyDown: (e) => onKey(e, card.id),
+              onClick: open,
+              children: /* @__PURE__ */ jsx2(Tile, { card, column, store })
+            }
+          ),
+          buttons && /* @__PURE__ */ jsx2(
+            Slot,
+            {
+              of: content,
+              make: () => card.item ? attentionControls(
+                card.item,
+                ctx,
+                () => void ctx.board().catch(() => {
+                })
+              ) : triageRowOf(props) ?? [],
+              className: card.item ? "px-tile-actions" : void 0
+            }
+          ),
+          (!card.item || card.refs.length > 0) && /* @__PURE__ */ jsxs("div", { className: "px-tile-foot", children: [
+            /* @__PURE__ */ jsx2("span", { className: "px-tile-refs", children: /* @__PURE__ */ jsx2(RefPill, { card }) }),
+            job && /* @__PURE__ */ jsxs(Fragment, { children: [
+              /* @__PURE__ */ jsx2(
+                IconButton,
+                {
+                  icon: "ask",
+                  label: `Ask about ${id}`,
+                  title: "Ask a question about this",
+                  className: "px-tile-ask",
+                  write: true,
+                  onClick: () => openAsk2(id)
                 }
-              }
-            )
+              ),
+              /* @__PURE__ */ jsx2(OpenButton, { store, job: id }),
+              /* @__PURE__ */ jsx2(
+                IconButton,
+                {
+                  icon: "more",
+                  label: `Actions for ${id}`,
+                  title: "Actions (or right-click the card)",
+                  className: "px-tile-menu",
+                  write: true,
+                  menu: true,
+                  onClick: (e) => {
+                    const box = e.currentTarget.getBoundingClientRect();
+                    openCardMenu(store, card, { x: box.left, y: box.bottom + 2 });
+                  }
+                }
+              )
+            ] })
           ] })
-        ] })
-      ]
-    }
+        ]
+      }
+    )
   );
 }
 var triageRowOf = (props) => triageRow(props.store.ctx, props.card, props.column, props.store.refresh);
@@ -1336,7 +1352,7 @@ function ProjectRow({ row, store, onKey, narrow }) {
             title: "Ask a question about this project",
             className: "px-project-ask",
             write: true,
-            onClick: () => openQuestion3(ctx, id, row.title)
+            onClick: () => openAsk3(id)
           }
         ),
         /* @__PURE__ */ jsx4(

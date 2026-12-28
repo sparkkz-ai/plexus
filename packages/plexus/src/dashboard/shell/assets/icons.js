@@ -3,22 +3,41 @@
 // draw the same `PATHS`.
 
 export const PATHS = {
+  active: "M7 4.500l12 7.500-12 7.500z",
   add: "M12 5v14M5 12h14",
-  ask: "M4 4h16v12h-9l-5 4v-4H4zM10 8.5a2 2 0 1 1 2.5 2v.8M12.5 13.5v.1",
+  ask: "M4 4h16v12h-8l-5 4.500V16H4zM10 8.600a2 2 0 1 1 2.600 1.900c-.4.2-.6.5-.6 1M12 13.400v.1",
   cancel: "M6 6l12 12M18 6L6 18",
   chat: "M4 4h16v12h-9l-5 4v-4H4zM8 9h8M8 12h5",
   closed: "M9 5l7 7-7 7",
   complete: "M4 12.5l5.5 5.5L20 6.5",
   dismiss: "M4 12h16",
+  edit: "M4 20l1-4L16.500 4.500l3 3L8 19z",
   filter: "M4 6h16M7 12h10M10 18h4",
+  full: "M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5",
+  issue:
+    "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11.500a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1z",
+  link: "M10 14l4-4M8 11l-3 3a3.500 3.500 0 0 0 5 5l3-3M16 13l3-3a3.500 3.500 0 0 0-5-5l-3 3",
   menu: "M4 7h16M4 12h16M4 17h16",
+  message: "M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12h5",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   open: "M5 9l7 7 7-7",
+  page: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6",
   park: "M8 5v14M16 5v14",
-  session: "M10 4H4v16h16v-6M14 4h6v6M20 4l-9 9",
+  pr: "M6 8.500v7M6 3.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM6 15.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM18 15.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM18 15.500V9a3 3 0 0 0-3-3h-3M14.500 3.500L12 6l2.500 2.500",
+  project: "M3 6h7l2 2.500h9V19H3z",
+  send: "M21 3L3 10.500l7 3.500 3.500 7zM21 3L10 14",
+  session: "M3 5h18v14H3zM7 10l3 2.500L7 15M13 15h4",
   settings:
     "M3 7h9M18 7h3M3 17h3M12 17h9M18 7a3 3 0 1 1-6 0a3 3 0 1 1 6 0M12 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
+  shrink: "M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5",
   sync: "M20 11a8 8 0 0 0-14.5-3.500L3 10M3 4v6h6M4 13a8 8 0 0 0 14.5 3.500L21 14M21 20v-6h-6",
+  task: "M4 4h16v16H4zM8 12l3 3 5-6",
+  ticket: "M12 3l9 9-9 9-9-9zM12 9l3 3-3 3-3-3z",
+  todo: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z",
+  up: "M5 15l7-7 7 7",
+  view: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  waiting:
+    "M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM12 7.500V12l3 2",
 };
 
 /** The mark: a hub, its arms with a fork on two of them, and the end dots. */

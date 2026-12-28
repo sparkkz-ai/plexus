@@ -641,9 +641,7 @@ test("plan:DB-10-7 a popup renderer replaces the body below the header and actio
     await tile.locator(".pkg-chip").textContent(),
     "PR 1 example-org/app#418",
   );
-  assert.ok(
-    (await tile.locator(".px-chip").allTextContents()).includes("BF-1"),
-  );
+  assert.equal(await tile.getByTitle("Jira issue: BF-1").textContent(), "+1");
 
   await page.goto(`${baseUrl}/#/card/job:pr-418`);
   const popup = page.getByTestId("popup");
@@ -652,7 +650,7 @@ test("plan:DB-10-7 a popup renderer replaces the body below the header and actio
     await popup.locator(".pkg-popup").textContent(),
     "PKG Job pr-418",
   );
-  await popup.getByRole("button", { name: "Done" }).waitFor();
+  await popup.getByRole("button", { name: "Completed" }).waitFor();
   assert.equal(await popup.getByText("Core summary text.").count(), 0);
   await popup.getByRole("heading", { name: /^Runs/ }).waitFor();
 });

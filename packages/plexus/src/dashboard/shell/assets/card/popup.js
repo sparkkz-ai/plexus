@@ -4,22 +4,24 @@
 // Sessions and Reminders. Files open through `file.open` (`files.js`).
 
 import { ApiError } from "../api.js";
-import { askOutcome, askWaiting } from "../board/ask.js";
-import { focusButtons, loadFocusTargets } from "../board/focus.js";
+import { askWaiting } from "../board/ask.js";
+import { openLabel, openSession, readHost } from "../board/focus.js";
 import { labelEditor } from "../board/labels.js";
-import { questionBox } from "../board/question.js";
+import { showMenu } from "../board/menu.js";
+import { openStartRun } from "../board/start-run.js";
 import { buttonText, jobButtons, runTriage } from "../board/triage.js";
 import { renderMarkdown } from "../chat/markdown.js";
 import { reportFields, saveEdit, saveFields } from "../conflict.js";
 import { actionButtons, cardModel } from "../contributions.js";
-import { openDialog } from "../dialog.js";
 import { h, shortId } from "../dom.js";
 import { errorText } from "../errors.js";
+import { icon } from "../icons.js";
 import { modeParts, runModes } from "../run-mode.js";
 import { clockText, timeText } from "../time.js";
 import { showToast } from "../toasts.js";
+import { conversation } from "./conversation.js";
 import { fileLink, ZONE_HELP } from "./files.js";
-import { linkRef, rememberUrls, titleContent } from "./links.js";
+import { rememberUrls } from "./links.js";
 import {
   filesInOrder,
   glanceLines,
@@ -36,33 +38,53 @@ import {
   viewUrl,
   wholeSeconds,
 } from "./model.js";
+import { refPill } from "./refs.js";
 import { callRenderer, onRenderers, rendererFor } from "./renderers.js";
 
 /** A job's Markdown: hard-wrapped lines join into one paragraph. @param {string} text */
 const markdown = (text) => renderMarkdown(text, { softBreaks: true });
 
-const STATUSES = ["todo", "active", "waiting", "parked", "done"];
-/** @type {Record<string, string>} */
-const STATUS_LABELS = {
-  todo: "To do",
-  active: "Active",
-  waiting: "Waiting",
-  parked: "Parked",
-  done: "Done",
-};
-/** @type {Record<string, string>} */
-const STATUS_ICONS = {
-  todo: "○",
-  active: "▶",
-  waiting: "⧗",
-  parked: "⏸",
-  done: "✓",
-};
+/**
+ * Where a job can go from its popup: at work, then finished or set aside as
+ * on the bar under the board.
+ * @type {{ label: string, places: { icon: keyof typeof import("../icons.js").PATHS, label: string, status: string, outcome?: string }[] }[]}
+ */
+const MOVES = [
+  {
+    label: "Status",
+    places: [
+      { icon: "todo", label: "To do", status: "todo" },
+      { icon: "active", label: "Active", status: "active" },
+      { icon: "waiting", label: "Waiting", status: "waiting" },
+    ],
+  },
+  {
+    label: "Finish or park",
+    places: [
+      {
+        icon: "complete",
+        label: "Completed",
+        status: "done",
+        outcome: "completed",
+      },
+      {
+        icon: "cancel",
+        label: "Cancelled",
+        status: "done",
+        outcome: "cancelled",
+      },
+      {
+        icon: "dismiss",
+        label: "Dismissed",
+        status: "done",
+        outcome: "dismissed",
+      },
+      { icon: "park", label: "Parked", status: "parked" },
+    ],
+  },
+];
 // Drafts are not listed: the server discards one nobody submitted.
 const OPEN_ACTIONS = ["submitted", "sending", "failed"];
-const NOT_RUNNING =
-  "The orchestrator is not running. The request will wait in its mailbox.";
-
 /**
  * @typedef {import("../views.js").ViewContext} ViewContext
  * @typedef {import("../views.js").Mounted} Mounted
@@ -142,7 +164,7 @@ function widthControl(el) {
     full_.setAttribute("aria-pressed", String(on));
     full_.setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
     full_.title = on ? "Exit full screen" : "Full screen";
-    full_.textContent = on ? "⤡" : "⤢";
+    full_.replaceChildren(icon(on ? "shrink" : "full", 20));
     handle.hidden = on;
     handle.setAttribute("aria-valuenow", String(Math.round(current())));
   };
@@ -158,7 +180,7 @@ function widthControl(el) {
   };
   const full_ = h("button", {
     type: "button",
-    class: "px-popup-full",
+    class: "px-popup-full px-icon-button",
     "data-testid": "popup-full",
     onclick: () => {
       store(WIDTH_KEY, {
@@ -209,32 +231,6 @@ function widthControl(el) {
   apply();
 }
 
-/** The external-window icon: a box with an arrow leaving it. */
-function externalIcon() {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  for (const [k, v] of Object.entries({
-    viewBox: "0 0 16 16",
-    width: "12",
-    height: "12",
-    "aria-hidden": "true",
-    fill: "none",
-    stroke: "currentColor",
-    "stroke-width": "1.6",
-    "stroke-linecap": "round",
-    "stroke-linejoin": "round",
-  })) {
-    svg.setAttribute(k, v);
-  }
-  const path = document.createElementNS(ns, "path");
-  path.setAttribute(
-    "d",
-    "M9 2h5v5M14 2 7.5 8.5M12 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3.5",
-  );
-  svg.append(path);
-  return svg;
-}
-
 /** @param {unknown} err */
 function report(err) {
   if (!(err instanceof ApiError) || err.status === 401) return;
@@ -261,20 +257,32 @@ const soft = (p, pick, fallback) =>
  * @returns {Mounted}
  */
 export function jobPopup(el, slug, ctx, failed) {
+  const about = h("div", { class: "px-card-about" });
   const title = h("h2", { id: "px-popup-title" }, `job:${slug}`);
   const body = h("div", { class: "px-card" });
-  el.append(title, body);
+  el.append(about, title, body);
+  const talk = conversation(ctx, slug);
+  const frame = el.closest(".px-popup");
+  // Under the scrolling part, so it is always in view.
+  (frame ?? el).append(talk.el);
+  frame?.addEventListener("click", (e) => {
+    // A menu item or a redrawn button is gone from the page by now.
+    const at = /** @type {Node} */ (e.target);
+    if (at.isConnected && !talk.el.contains(at)) talk.collapse();
+  });
   /** Whether an edit is open or a label is half typed: no redraw then. */
   const editing = () =>
-    body.querySelector("[data-px-edit]") !== null || unsaved();
+    body.querySelector("[data-px-edit]") !== null || typed();
   /** Whether closing the popup would lose typed text. */
-  const unsaved = () =>
+  const typed = () =>
     [...body.querySelectorAll("[data-px-edit], [data-px-draft]")].some((el) => {
       const field = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (el);
       return field.value !== field.defaultValue;
     });
+  const unsaved = () => typed() || talk.unsaved();
   /** @type {string[]} */
   let knownTypes = [];
+  let host = { name: "the agent host", focus: "none" };
   /** A project's popup refreshes its tracker items once, when it opens. */
   let openRefresh = false;
   let refreshing = false;
@@ -382,7 +390,7 @@ export function jobPopup(el, slug, ctx, failed) {
           refetch();
         });
     }
-    const [refs, outbox, reminders, pending, types] = await Promise.all([
+    const [refs, outbox, reminders, types, live] = await Promise.all([
       job.refs.length > 0
         ? soft(
             ctx.api.read("ref.get", { refs: job.refs }),
@@ -401,49 +409,34 @@ export function jobPopup(el, slug, ctx, failed) {
         [],
       ),
       soft(
-        ctx.api.read("mail.read", {
-          box: "role:orchestrator",
-          include_acked: true,
-        }),
-        (r) =>
-          (r.items ?? []).filter(
-            (/** @type {any} */ m) =>
-              m.kind === "request" && m.job === slug && !m.resolved_at,
-          ),
-        [],
-      ),
-      soft(
         ctx.api.read("jobType.list"),
         (r) => (r.types ?? []).map((/** @type {any} */ t) => t.name),
         [],
       ),
+      readHost(ctx.api),
     ]);
     knownTypes = types;
-    return { ...reply, result: { job, refs, outbox, reminders, pending } };
+    host = live;
+    return { ...reply, result: { job, refs, outbox, reminders } };
   }
 
   const refetch = () => void screen.refetch();
 
   /**
-   * Moves the job; done and waiting ask first. False when cancelled.
+   * Moves the job; waiting asks first.
    * @param {any} job
-   * @param {string} status
+   * @param {{ status: string, outcome?: string }} to
    */
-  async function move(job, status) {
+  async function move(job, { status, outcome }) {
     /** @type {Record<string, unknown>} */
-    const args = { id: job.id, status };
+    const args = { id: job.id, status, ...(outcome ? { outcome } : {}) };
     if (status === "waiting") {
       const on = await askWaiting();
-      if (on === null) return false;
+      if (on === null) return;
       args.waiting_on = on;
-    } else if (status === "done") {
-      const outcome = await askOutcome(job.id);
-      if (outcome === null) return false;
-      args.outcome = outcome;
     }
     await ctx.run("job.move", args, { thing: `Job ${job.id}` });
     refetch();
-    return true;
   }
 
   /**
@@ -487,40 +480,46 @@ export function jobPopup(el, slug, ctx, failed) {
 
   /** @param {any} job */
   function header(job) {
-    const statuses = h(
-      "span",
-      { class: "px-status-row", role: "group", "aria-label": "Status" },
-      STATUSES.map((s) =>
-        h(
-          "button",
-          {
-            type: "button",
-            class: "px-status-button",
-            "data-status": s,
-            "aria-label": STATUS_LABELS[s],
-            "aria-pressed": String(s === job.status),
-            title: STATUS_LABELS[s],
-            "data-px-write": "",
-            onclick: () => {
-              if (s !== job.status) void move(job, s);
-            },
-          },
-          h("span", { "aria-hidden": "true" }, STATUS_ICONS[s]),
-        ),
-      ),
-    );
+    const here = (/** @type {{ status: string, outcome?: string }} */ to) =>
+      to.status === job.status && (!to.outcome || to.outcome === job.outcome);
     return h(
       "div",
       { class: "px-card-head" },
       h(
         "div",
+        { class: "px-moves" },
+        MOVES.map((group) =>
+          h(
+            "div",
+            {
+              class: "px-move-group",
+              role: "group",
+              "aria-label": group.label,
+            },
+            group.places.map((to) =>
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: "px-move",
+                  "data-status": to.outcome ?? to.status,
+                  "aria-pressed": String(here(to)),
+                  "data-px-write": "",
+                  onclick: () => {
+                    if (!here(to)) void move(job, to);
+                  },
+                },
+                icon(to.icon, 18),
+                to.label,
+              ),
+            ),
+          ),
+        ),
+      ),
+      h(
+        "div",
         { class: "px-card-meta" },
-        statuses,
         typeSelect(job),
-        h("span", { class: "px-muted px-card-id" }, job.id),
-        job.outcome
-          ? h("span", { class: "px-muted" }, `· ${job.outcome}`)
-          : null,
         labelEditor(job, ctx, refetch),
       ),
     );
@@ -575,8 +574,8 @@ export function jobPopup(el, slug, ctx, failed) {
             rel: "noopener noreferrer",
             title: "Open the review report in a new tab",
           },
-          "Review ",
-          externalIcon(),
+          icon("view", 16),
+          "Review",
         )
       : h(
           "span",
@@ -608,11 +607,15 @@ export function jobPopup(el, slug, ctx, failed) {
                 rel: "noopener noreferrer",
                 "aria-label": `View ${f.label}`,
               },
-              "View ",
-              externalIcon(),
+              icon("view", 16),
+              "View",
             )
           : null,
-        fileLink(f.path, { label: "Edit", missing: "Not written yet" }),
+        fileLink(f.path, {
+          label: "Edit",
+          icon: "edit",
+          missing: "Not written yet",
+        }),
       );
     const list = h("ul", { class: "px-files" }, shown.map(row));
     return part(
@@ -639,42 +642,34 @@ export function jobPopup(el, slug, ctx, failed) {
 
   /** @param {any} job */
   function actionRow(job) {
-    const row = h(
-      "div",
-      { class: "px-card-actions" },
+    const items = [
       job.type === "review" ? reviewPill(job) : null,
-      ...jobButtons(job).map((button) => {
-        const card = {
-          id: `job:${job.id}`,
-          title: job.title,
-          kind: `job:${job.type}`,
-        };
-        return h(
-          "button",
-          {
-            type: "button",
-            class: button === "start" ? "px-primary" : "",
-            "data-action": button,
-            "data-px-write": "",
-            onclick: () => void runTriage(ctx, button, card, () => refetch()),
-          },
-          buttonText(button, card),
-        );
-      }),
-      h(
-        "button",
-        { type: "button", onclick: () => void ask(job) },
-        "Ask orchestrator…",
-      ),
+      // Dismissed is one of the places above.
+      ...jobButtons(job)
+        .filter((button) => button !== "dismiss-job")
+        .map((button) => {
+          const card = {
+            id: `job:${job.id}`,
+            title: job.title,
+            kind: `job:${job.type}`,
+          };
+          return h(
+            "button",
+            {
+              type: "button",
+              class: button === "start" ? "px-primary" : "",
+              "data-action": button,
+              "data-px-write": "",
+              onclick: () => void runTriage(ctx, button, card, () => refetch()),
+            },
+            buttonText(button, card),
+          );
+        }),
       ...actionButtons(model(job)),
-    );
-    // Each live session of the job can be opened in its host.
-    void loadFocusTargets(ctx.api, job.id)
-      .then(({ host, targets }) =>
-        row.append(...focusButtons(ctx, host, targets, job.id)),
-      )
-      .catch(() => {});
-    return row;
+    ].filter((x) => x !== null);
+    return items.length > 0
+      ? h("div", { class: "px-card-actions" }, ...items)
+      : null;
   }
 
   /**
@@ -703,108 +698,20 @@ export function jobPopup(el, slug, ctx, failed) {
     return popup ? callRenderer(popup, card) : null;
   }
 
-  /**
-   * The mailbox of the orchestrator that covers a job: the job orchestrator
-   * of its open project, else the orchestrator (board.md 3.2.1).
-   * @param {any} job
-   * @returns {Promise<{ to: string, lease: string }>}
-   */
-  async function orchestratorBox(job) {
-    const project = typeof job.project === "string" ? job.project : "";
-    if (project) {
-      const open = await soft(
-        ctx.api.read("job.show", { id: project }),
-        (r) => r.type === "project" && r.status !== "done",
-        false,
-      );
-      if (open) {
-        return {
-          to: `role:job_orchestrator:${project}`,
-          lease: `job_orchestrator:${project}`,
-        };
-      }
-    }
-    return { to: "role:orchestrator", lease: "orchestrator" };
-  }
-
-  /** Ask orchestrator (section 3.2.1). @param {any} job */
-  async function ask(job) {
-    const box = await orchestratorBox(job);
-    const note = h("p", { class: "px-muted", "aria-live": "polite" });
-    const text = /** @type {HTMLTextAreaElement} */ (
-      h("textarea", {
-        rows: "4",
-        "aria-label": "What should the orchestrator do with this card?",
-      })
-    );
-    const send = async () => {
-      if (!text.value.trim()) return;
-      const sent = await ctx.run("mail.send", {
-        to: box.to,
-        kind: "request",
-        subject: `job:${job.id}`,
-        body: text.value,
-        job: job.id,
-      });
-      if (sent === undefined) return;
-      dialog.close();
-      refetch();
-    };
-    const dialog = openDialog({
-      title: "Ask orchestrator",
-      content: [
-        h("label", {}, "What should the orchestrator do with this card?"),
-        text,
-        note,
-        h(
-          "div",
-          { class: "px-actions" },
-          h(
-            "button",
-            { type: "button", "data-px-write": "", onclick: () => void send() },
-            "Send",
-          ),
-          h(
-            "button",
-            { type: "button", onclick: () => dialog.close() },
-            "Cancel",
-          ),
-        ),
-      ],
-    });
-    text.focus();
-    const holders = await soft(
-      ctx.api.read("session.list", { lease: true }),
-      (r) => r.items ?? [],
-      [],
-    );
-    if (!holders.some((/** @type {any} */ s) => s.lease === box.lease)) {
-      note.textContent = NOT_RUNNING;
-    }
-  }
-
-  /** @param {any[]} outbox @param {any[]} pending */
-  function flags(outbox, pending) {
+  /** @param {any[]} outbox */
+  function flags(outbox) {
     const approve = outbox
       .filter((a) => a.state === "submitted")
       .sort((a, b) => String(a.created).localeCompare(String(b.created)))[0];
-    const now = new Date();
-    return [
-      approve
-        ? h(
+    return approve
+      ? [
+          h(
             "p",
             { class: "px-card-attention" },
             `⚑ Approve: ${approve.summary}`,
-          )
-        : null,
-      ...pending.map((m) =>
-        h(
-          "p",
-          { class: "px-card-pending" },
-          `⧗ Pending: "${m.body}" (${timeText(m.created, now)})`,
-        ),
-      ),
-    ];
+          ),
+        ]
+      : [];
   }
 
   /**
@@ -952,7 +859,13 @@ export function jobPopup(el, slug, ctx, failed) {
       tools.push(
         h(
           "button",
-          { type: "button", "data-px-write": "", onclick: edit },
+          {
+            type: "button",
+            class: "px-part-button",
+            "data-px-write": "",
+            onclick: edit,
+          },
+          icon("edit", 16),
           "Edit",
         ),
       );
@@ -960,14 +873,20 @@ export function jobPopup(el, slug, ctx, failed) {
       tools.push(
         h(
           "button",
-          { type: "button", "data-px-write": "", onclick: decide },
-          "+ Add",
+          {
+            type: "button",
+            class: "px-part-button",
+            "data-px-write": "",
+            onclick: decide,
+          },
+          icon("add", 16),
+          "Add",
         ),
       );
     } else if (s.name === "Log") {
       tools.push(
         fileLink(`jobs/${job.id}/history.md`, {
-          label: "History ↗",
+          label: "History",
           missing:
             "No older history yet: entries move here once the card Log is long.",
         }),
@@ -983,10 +902,13 @@ export function jobPopup(el, slug, ctx, failed) {
     }
     if (s.name === "Sessions") {
       const rows = /** @type {any[]} */ (job.sessions ?? []);
-      if (rows.length > 0) {
-        const live = rows.filter((x) => x.state !== "ended").length;
-        return part(s.name, sessions(job, rows), tools, `${live} live`);
-      }
+      const live = rows.filter((x) => x.state !== "ended");
+      return part(
+        s.name,
+        sessions(job, rows),
+        [live.length > 0 ? goButton(job, live) : startButton(job, "Start")],
+        live.length > 0 ? `${live.length} live` : null,
+      );
     }
     return part(s.name, [content], tools, sectionCount(s));
   }
@@ -1003,6 +925,63 @@ export function jobPopup(el, slug, ctx, failed) {
   }
 
   /**
+   * Starts a worker the user talks to.
+   * @param {any} job
+   * @param {string} label
+   */
+  function startButton(job, label) {
+    return h(
+      "button",
+      {
+        type: "button",
+        class: "px-part-button",
+        title: "Start a session you talk to",
+        "data-px-write": "",
+        onclick: () => openStartRun(ctx, job.id, "interactive"),
+      },
+      icon("add", 16),
+      label,
+    );
+  }
+
+  /**
+   * Opens a live session in its host, or offers the choice of several.
+   * @param {any} job
+   * @param {any[]} live
+   */
+  function goButton(job, live) {
+    const go = (/** @type {any} */ s) =>
+      void openSession(ctx, s.id, `Session ${s.name ?? s.role} of ${job.id}`);
+    const button = h(
+      "button",
+      {
+        type: "button",
+        class: "px-part-button",
+        "data-testid": "go-to-session",
+        title: openLabel(host),
+        onclick: () => {
+          if (live.length === 1) return go(live[0]);
+          const at = button.getBoundingClientRect();
+          showMenu({
+            x: at.left,
+            y: at.bottom + 2,
+            label: `Sessions of ${job.id}`,
+            returnFocus: () => button,
+            items: live.map((s) => ({
+              label: s.name ?? s.role,
+              write: false,
+              run: () => go(s),
+            })),
+          });
+        },
+      },
+      icon("session", 16),
+      "Go to",
+    );
+    return button;
+  }
+
+  /**
    * The Sessions part's rows and link: the sessions that have not ended,
    * then the ended ones behind "Show ended (n)".
    * @param {any} job
@@ -1010,25 +989,32 @@ export function jobPopup(el, slug, ctx, failed) {
    */
   function sessions(job, rows) {
     const modes = runModes(/** @type {any[]} */ (job.runs ?? []), job.id);
-    const row = (/** @type {any} */ s) =>
-      h(
+    const row = (/** @type {any} */ s) => {
+      const text = [
+        s.role,
+        s.run ? `run ${s.run}` : null,
+        ...modeParts(s, modes),
+        s.state,
+        s.host,
+        s.started ? `since ${clockText(s.started)}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return h(
         "li",
-        {},
-        [
-          s.role,
-          s.run ? `run ${s.run}` : null,
-          ...modeParts(s, modes),
-          s.state,
-          s.host,
-          s.started ? `since ${clockText(s.started)}` : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        { class: "px-part-row" },
+        h("span", {}, text),
+        s.state === "ended" ? null : goButton(job, [s]),
       );
+    };
     const ended = rows.filter((s) => s.state === "ended");
     const open = rows.filter((s) => s.state !== "ended");
     const all = showAll.has("Sessions");
-    const list = h("ul", {}, (all ? [...open, ...ended] : open).map(row));
+    const list = h(
+      "ul",
+      { class: "px-files" },
+      (all ? [...open, ...ended] : open).map(row),
+    );
     /** @type {HTMLElement | null} */
     const more =
       !all && ended.length > 0
@@ -1051,6 +1037,14 @@ export function jobPopup(el, slug, ctx, failed) {
         ? h("p", { class: "px-muted" }, "No live sessions")
         : null,
       list,
+      open.length > 0
+        ? h(
+            "p",
+            { class: "px-part-row" },
+            h("span", { class: "px-muted" }, "Need a second session?"),
+            startButton(job, "Another"),
+          )
+        : null,
       h(
         "p",
         { class: "px-part-foot" },
@@ -1122,7 +1116,13 @@ export function jobPopup(el, slug, ctx, failed) {
       [
         h(
           "button",
-          { type: "button", "data-px-write": "", onclick: edit },
+          {
+            type: "button",
+            class: "px-part-button",
+            "data-px-write": "",
+            onclick: edit,
+          },
+          icon("edit", 16),
           "Edit",
         ),
         fileLink(`jobs/${job.id}/charter.md`),
@@ -1433,8 +1433,14 @@ export function jobPopup(el, slug, ctx, failed) {
       [
         h(
           "button",
-          { type: "button", "data-px-write": "", onclick: add },
-          "+ Add",
+          {
+            type: "button",
+            class: "px-part-button",
+            "data-px-write": "",
+            onclick: add,
+          },
+          icon("add", 16),
+          "Add",
         ),
       ],
       reminders.length || null,
@@ -1547,21 +1553,16 @@ export function jobPopup(el, slug, ctx, failed) {
     });
   }
 
-  // One box for the popup's life, so a redraw keeps what is typed in it.
-  const question = questionBox(ctx, slug, () => refetch());
-
   /**
-   * The header, the action row, the attention and pending rows and the
+   * The header, the action row, the attention row and the
    * at-a-glance part.
    * @param {any} job
    * @param {any[]} outbox
-   * @param {any[]} pending
    */
-  const top = (job, outbox, pending) => [
+  const top = (job, outbox) => [
     header(job),
     actionRow(job),
-    question,
-    ...flags(outbox, pending),
+    ...flags(outbox),
     glance(job),
   ];
 
@@ -1570,14 +1571,18 @@ export function jobPopup(el, slug, ctx, failed) {
     load,
     failed,
     hold: editing,
-    render: ({ job, refs, outbox, reminders, pending }) => {
+    render: ({ job, refs, outbox, reminders }) => {
       rememberUrls(refs);
       jobType = String(job.type);
-      title.replaceChildren(titleContent(job.title, linkRef(job)));
+      title.textContent = job.title;
+      about.replaceChildren(
+        ...refPill({ ...job, kind: `job:${job.type}` }),
+        h("span", { class: "px-muted px-card-id" }, job.id),
+      );
       const pkg = job.type === "project" ? null : contributed(job);
       if (pkg && "node" in pkg) {
         return [
-          ...top(job, outbox, pending),
+          ...top(job, outbox),
           pkg.node,
           ...popupSections(job)
             .filter((s) => s.name === "Sessions")
@@ -1595,7 +1600,7 @@ export function jobPopup(el, slug, ctx, failed) {
               "⚠",
             )
           : null,
-        ...top(job, outbox, pending),
+        ...top(job, outbox),
         ...parts(job, { refs, outbox, reminders }),
       ].filter((x) => x !== null);
     },
@@ -1608,6 +1613,10 @@ export function jobPopup(el, slug, ctx, failed) {
     unsaved,
     refetch,
     events(events) {
+      // An answer may come without the job's name.
+      if (events.some((e) => /^(message|session)\./.test(e.type))) {
+        void talk.refetch();
+      }
       if (
         events.some(
           (e) =>

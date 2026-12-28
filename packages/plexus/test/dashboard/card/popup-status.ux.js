@@ -16,7 +16,7 @@ async function ok(ux, name, args = {}) {
   return body.result;
 }
 
-test("ux:UX-board-popup-02 one icon button per status changes it, Waiting and Done still ask, a click on the backdrop closes", {
+test("ux:UX-board-popup-02 one button per place moves the job; only Waiting asks; a click on the backdrop closes", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
@@ -32,17 +32,12 @@ test("ux:UX-board-popup-02 one icon button per status changes it, Waiting and Do
     await row
       .getByRole("button")
       .evaluateAll((els) =>
-        els.map((el) => [
-          el.getAttribute("aria-label"),
-          el.getAttribute("aria-pressed"),
-        ]),
+        els.map((el) => [el.textContent, el.getAttribute("aria-pressed")]),
       ),
     [
       ["To do", "true"],
       ["Active", "false"],
       ["Waiting", "false"],
-      ["Parked", "false"],
-      ["Done", "false"],
     ],
   );
   assert.equal(
@@ -66,17 +61,19 @@ test("ux:UX-board-popup-02 one icon button per status changes it, Waiting and Do
     "a waiting",
   );
 
-  await row.getByRole("button", { name: "Parked" }).click();
-  await waitFor(
-    async () => (await ok(ux, "job.show", { id: "a" })).status === "parked",
-    "a parked",
-  );
-
-  await row.getByRole("button", { name: "Done" }).click();
-  const outcome = page.getByRole("dialog", { name: "Move a to Done" });
-  await outcome.getByRole("button", { name: "Cancel" }).click();
-  await outcome.waitFor({ state: "detached" });
-  assert.equal((await ok(ux, "job.show", { id: "a" })).status, "parked");
+  const ends = popup.getByRole("group", { name: "Finish or park" });
+  for (const [name, status, outcome] of [
+    ["Parked", "parked", null],
+    ["Cancelled", "done", "cancelled"],
+    ["Completed", "done", "completed"],
+  ]) {
+    await ends.getByRole("button", { name: String(name) }).click();
+    await ends
+      .getByRole("button", { name: String(name), pressed: true })
+      .waitFor();
+    const job = await ok(ux, "job.show", { id: "a" });
+    assert.deepEqual([job.status, job.outcome ?? null], [status, outcome]);
+  }
 
   // The backdrop, not the dialog, closes the popup.
   await popup.click({ position: { x: 20, y: 20 } });

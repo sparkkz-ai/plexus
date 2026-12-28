@@ -20,7 +20,6 @@
 .px-count,
 .px-group-count,
 .px-tile-age,
-.px-tile-refs,
 .px-tile-mono {
   font-family: "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace;
   font-size: 13px;
@@ -330,13 +329,6 @@
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-}
-.px-tile-refs .px-chip {
-  flex: 0 1 auto;
-  padding: 0;
-  font-size: 13px;
-  background: none;
-  border: 0;
 }
 .px-column .px-tile-actions {
   padding: 0 12px 10px;

@@ -25,7 +25,7 @@ import {
   groupColumns,
 } from "../../../plexus/src/dashboard/shell/assets/board/model.js";
 import { openNewJob } from "../../../plexus/src/dashboard/shell/assets/board/new-job.js";
-import { openQuestion } from "../../../plexus/src/dashboard/shell/assets/board/question.js";
+import { openAsk } from "../../../plexus/src/dashboard/shell/assets/card/conversation.js";
 import { onRenderers } from "../../../plexus/src/dashboard/shell/assets/card/renderers.js";
 import { tileAction } from "../../../plexus/src/dashboard/shell/assets/keys.js";
 import { stepTarget } from "../../../plexus/src/dashboard/shell/assets/moves.js";
@@ -335,7 +335,7 @@ function ProjectRow({ row, store, onKey, narrow }: RowProps) {
         title="Ask a question about this project"
         className="px-project-ask"
         write
-        onClick={() => openQuestion(ctx, id, row.title)}
+        onClick={() => openAsk(id)}
       />
       <IconButton
         icon="chat"

@@ -130,8 +130,7 @@ export function popupSections(job) {
   const sections = job.sections ?? {};
   const names = Object.keys(sections);
   for (const name of ALWAYS) if (!names.includes(name)) names.push(name);
-  const listed = (job.sessions ?? []).length > 0;
-  if (listed && !names.includes("Sessions")) {
+  if (!names.includes("Sessions")) {
     const log = names.indexOf("Log");
     names.splice(log === -1 ? names.length : log, 0, "Sessions");
   }
@@ -140,7 +139,7 @@ export function popupSections(job) {
   for (const name of names) {
     if (name === "Files") continue;
     let text = String(sections[name] ?? "").trim();
-    const shown = ALWAYS.includes(name) || (name === "Sessions" && listed);
+    const shown = ALWAYS.includes(name) || name === "Sessions";
     if (!text && !shown) continue;
     if (name === "Log") {
       text = text
