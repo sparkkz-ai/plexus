@@ -77,6 +77,8 @@ const RAISE_LINK = "orca://";
 const TERMINAL_HANDLE = "term_";
 // `agent send` refuses a worker that runs as a terminal (host.md 6).
 const TERMINAL_AGENT = "agent_terminal_unsupported";
+// What the handle of a chat starts with; the rest is its Orca session id.
+const CHAT_PREFIX = "orca_session_id:";
 
 /**
  * @typedef {"running" | "idle" | "exited"} Liveness
@@ -932,18 +934,17 @@ export function createPlugin({ env, platform }) {
   }
 
   /**
-   * Wakes a worker that runs as a chat with `agent send`, which opens no
-   * follow-up dispatch and does not re-arm Orca's idle-turn escalation
-   * (host.md 6). Returns `{fallback: true}` when the dispatch path must be
-   * used instead: `agent show` failed, or Orca refused the chat as a
-   * terminal agent.
+   * Sends a chat a message with `agent send`, which opens no follow-up
+   * dispatch and does not re-arm Orca's idle-turn escalation (host.md 6).
+   * A failure has `fallback` when a worker's dispatch may still take the
+   * text: `agent show` failed, or Orca refused the chat as a terminal agent.
    * @param {Ctx} ctx @param {string} chat @param {string} text
-   * @returns {Promise<{ok: true} | {fallback: true} | Failure>}
+   * @returns {Promise<{ok: true} | (Failure & {fallback?: true})>}
    */
   async function sendToChat(ctx, chat, text) {
     const id = `orca_session_id:${chat}`;
     const shown = await orca(ctx, ["agent", "show", "--id", id, "--json"]);
-    if (!("result" in shown)) return { fallback: true };
+    if (!("result" in shown)) return { ...notFoundOr(shown), fallback: true };
     const places = shown.result?.places;
     if (Array.isArray(places) && places.length === 0)
       return failure("not_found", `Orca chat ${id} is closed`);
@@ -957,8 +958,10 @@ export function createPlugin({ env, platform }) {
       "--json",
     ]);
     if ("result" in sent) return { ok: true };
-    if (sent.orca === TERMINAL_AGENT) return { fallback: true };
-    return failure(sent.code, sent.reason);
+    const failed = failure(sent.code, sent.reason);
+    return sent.orca === TERMINAL_AGENT
+      ? { ...failed, fallback: true }
+      : failed;
   }
 
   /**
@@ -1204,11 +1207,12 @@ export function createPlugin({ env, platform }) {
     },
 
     /**
-     * Wakes a session with one status message (host.md 2.2, 6). A worker
-     * that runs as a chat is sent the text as a chat message. Otherwise an
-     * Orca worker is checked first: `send` to an exited dispatch would reopen it.
-     * A session the user opened is addressed by its Orca handle, and named
-     * as the sender too, so Orca does not guess a pane (SCR-065).
+     * Wakes a session with one status message (host.md 2.2, 6). A chat is
+     * sent the text as a chat message: Orca refuses mail that names a chat
+     * as its sender. Otherwise an Orca worker is checked first: `send` to an
+     * exited dispatch would reopen it. A terminal the user opened is
+     * addressed by its Orca handle, and named as the sender too, so Orca
+     * does not guess a pane (SCR-065).
      * @param {any} params @param {Ctx} ctx
      * @returns {Promise<any>}
      */
@@ -1227,6 +1231,16 @@ export function createPlugin({ env, platform }) {
       if (isUserSession(ref)) {
         if (!isText(data.handle))
           return invalid("ref.data.handle must be an Orca handle", "/ref/data");
+        if (data.kind === "chat") {
+          const { fallback: _, ...sent } = /** @type {any} */ (
+            await sendToChat(
+              ctx,
+              data.handle.replace(CHAT_PREFIX, ""),
+              params.text,
+            )
+          );
+          return sent;
+        }
         to = data.handle;
         from = data.handle;
       } else {

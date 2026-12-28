@@ -103,7 +103,7 @@ test("ux:UX-board-triage-01 a To triage tile has Create job and Dismiss: Create 
 
   // Create job: the form is prefilled and offers the core types.
   await tile.getByRole("button", { name: /^Create job/ }).click();
-  const form = page.getByRole("dialog", { name: "Accept as a new job" });
+  const form = page.getByRole("dialog", { name: "Create job" });
   await form.waitFor();
   assert.equal(
     await form.getByRole("textbox").first().inputValue(),

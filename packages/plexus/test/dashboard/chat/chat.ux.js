@@ -96,6 +96,30 @@ test("ux:UX-sessions-chat-05 Ctrl+Enter sends to, kind chat and body without fro
   assert.equal(await box.inputValue(), "");
 });
 
+test("iter:CHAT-BAR-1 the open panel narrows the bar at the bottom of the board, so Parked stays in view", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto(`${baseUrl}/#/board`);
+  const parked = page.locator('[data-column="end:parked"]');
+  await parked.waitFor();
+  const right = async () => {
+    const box = await parked.boundingBox();
+    return Math.round((box?.x ?? 0) + (box?.width ?? 0));
+  };
+  assert.equal(await right(), 1200);
+  const panel = await openChat(page);
+  // Its stylesheet loads with the first open.
+  await waitFor(
+    async () => (await panel.boundingBox())?.x === 820,
+    "the panel at the right",
+  );
+  assert.equal(await right(), 820);
+});
+
 test("ux:UX-sessions-chat-06 a sent message shows waiting until its seq is acknowledged, then read", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {

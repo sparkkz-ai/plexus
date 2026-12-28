@@ -443,7 +443,7 @@ test("ux:UX-board-06 an inbox tile dropped on Tasks opens the Accept form; nothi
   await inboxTile.waitFor();
 
   await drag(page, inboxTile, head(page, "tasks"));
-  let form = page.getByRole("dialog", { name: "Accept as a new job" });
+  let form = page.getByRole("dialog", { name: "Create job" });
   await form.waitFor();
   await sleep(200);
   assert.equal(sent.length, 0, "nothing until the form is submitted");
@@ -454,7 +454,7 @@ test("ux:UX-board-06 an inbox tile dropped on Tasks opens the Accept form; nothi
   assert.deepEqual(await shown(page, "tasks"), []);
 
   await drag(page, inboxTile, head(page, "tasks"));
-  form = page.getByRole("dialog", { name: "Accept as a new job" });
+  form = page.getByRole("dialog", { name: "Create job" });
   await form.getByRole("button", { name: "Create" }).click();
   await waitFor(
     () => sent.filter((s) => s.name === "job.move").length === 1,

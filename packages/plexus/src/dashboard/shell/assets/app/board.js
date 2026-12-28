@@ -486,6 +486,7 @@ var BoardStore = class {
           run: async () => {
             const { project } = undo;
             const { before: next, after: prev, ...args } = undo.args;
+            await readBoard(this.ctx);
             const near = this.columns.flatMap((c) => c.cards).find((c) => c.id === `job:${next ?? prev}`);
             const beside = near?.status === card.status;
             await this.#send(

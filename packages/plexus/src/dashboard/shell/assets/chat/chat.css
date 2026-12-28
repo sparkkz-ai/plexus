@@ -20,6 +20,14 @@
   html[data-px-chat] body {
     margin-right: 380px;
   }
+  /* Fixed to the window, so the body's margin does not narrow them. */
+  html[data-px-chat] .px-ends {
+    right: 380px;
+  }
+  html[data-px-chat] .px-toasts {
+    left: calc((100% - 380px) / 2);
+    max-width: calc(100% - 412px);
+  }
 }
 @media (max-width: 639px) {
   .px-chat {

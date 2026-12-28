@@ -39,7 +39,7 @@ export function refName(ref) {
   }
   if (ref.kind === "issue") return { icon: "ticket", text: id, title };
   // Ids such as a Slack message's say nothing to a reader.
-  const known = KINDS[ref.kind];
+  const known = KINDS[ref.system === "slack" ? "message" : ref.kind];
   if (known) {
     return {
       icon: known.icon,
