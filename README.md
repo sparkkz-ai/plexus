@@ -60,7 +60,7 @@ Follow these steps to initialize and run Plexus:
    ```sh
    plexus init
    ```
-   Interactive setup prompts for your preferred agent host and runtime plugins, initializes git repositories for both the data folder (default `~/plexus-data`; `--data <dir>` chooses another) and the config folder, generates credentials, and installs login startup (a launchd agent on macOS). Agent session folders (`orchestrator`, `workers`, `job-orchestrators`) are created beside the data folder when first needed. (Pass `--yes` for non-interactive setup with defaults).
+   Interactive setup prompts for your preferred agent host and runtime plugins, initializes git repositories for both the data folder (default `~/plexus/data`; `--data <dir>` chooses another) and the config folder, generates credentials, and installs login startup (a launchd agent on macOS). Agent session folders (`Plexus` for the orchestrator, `workers`, `job-orchestrators`) are created beside the data folder when first needed. (Pass `--yes` for non-interactive setup with defaults).
 
 2. **Start the local server:**
    ```sh

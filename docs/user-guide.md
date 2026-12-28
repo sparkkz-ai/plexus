@@ -25,13 +25,13 @@ plexus doctor   # check that everything is healthy
 
 | What | Default | Notes |
 |---|---|---|
-| Data folder | `~/plexus-data` | A git repository: jobs, cards, briefs, run reports, outbox actions, the journal. `plexus init --data <dir>` or `PLEXUS_DATA` chooses another. |
+| Data folder | `~/plexus/data` | A git repository: jobs, cards, briefs, run reports, outbox actions, the journal. `plexus init --data <dir>` or `PLEXUS_DATA` chooses another. |
 | Config folder | `~/Library/Application Support/plexus` (macOS), `%APPDATA%\plexus` (Windows), `~/.config/plexus` (Linux) | A git repository: `plexus.yaml`, `config/settings.yaml`, `config/profile.md`, `custom/` (your skills, roles, fragments, job types), `location.json` (points at the data folder). `PLEXUS_CONFIG_DIR` chooses another. |
 | Session folders | Beside the data folder: `Plexus` or `orchestrator` (see below), `workers`, `workers-yolo`, `job-orchestrators`, `quick` | Plain folders (not git repositories) where Plexus starts agent sessions that were given no place of their own. Plexus creates them. |
 | Login item | macOS: launchd agent `plexus.server`; Windows: a Startup shortcut; Linux: a systemd user unit `plexus.service` | Runs `plexus start --foreground` at login. |
 | Tray app | Optional; see the [operations guide](operations-guide.md) | A menu bar icon that shows status and needs-you items. |
 
-If you keep everything under one parent folder, for example `~/plexus/data`, the session folders land next to it (`~/plexus/Plexus`, `~/plexus/workers`, `~/plexus/job-orchestrators`). The orchestrator's folder is called `Plexus` only in a parent called `plexus`, so that Orca lists it as a project of that name; elsewhere it is `orchestrator`. The operations guide shows a full layout including a source checkout.
+With the default `~/plexus/data`, everything is under one parent folder: the session folders land next to it (`~/plexus/Plexus`, `~/plexus/workers`, `~/plexus/job-orchestrators`). The orchestrator's folder is called `Plexus` so that Orca lists it as a project of that name. In a parent with any other name it is `orchestrator`. An install in `~/plexus-data`, the default until December 2026, stays there. The operations guide shows a full layout including a source checkout.
 
 ## The dashboard
 

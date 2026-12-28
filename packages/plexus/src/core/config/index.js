@@ -6,6 +6,7 @@ import path from "node:path";
 import YAML from "yaml";
 import { validate } from "../schemas/index.js";
 import { isObject } from "../util/index.js";
+import { defaultDataDir } from "./data-dir.js";
 import { withoutReviewer } from "./reviewer-mode.ts";
 
 /**
@@ -204,7 +205,7 @@ export async function resolveDataDir({ env, platform, home, configDir }) {
     return { path: p.normalize(data), source: "location.json" };
   }
 
-  return { path: p.join(home, "plexus-data"), source: "default" };
+  return { path: defaultDataDir(home, p), source: "default" };
 }
 
 /**

@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { defaultDataDir } from "../../../src/core/config/data-dir.js";
 import {
   ConfigError,
   directActions,
@@ -672,7 +673,7 @@ test("data:config-discovery-order", async (t) => {
   const base = { platform: LOCAL_PLATFORM, home, configDir };
 
   assert.deepEqual(await resolveDataDir({ ...base, env: {} }), {
-    path: path.join(home, "plexus-data"),
+    path: path.join(home, "plexus", "data"),
     source: "default",
   });
 
@@ -756,7 +757,7 @@ test("data:config-data-dir-default-per-os", async (t) => {
         configDir: absent,
       })
     ).path,
-    "C:\\Users\\u\\plexus-data",
+    "C:\\Users\\u\\plexus\\data",
   );
   assert.equal(
     (
@@ -767,8 +768,24 @@ test("data:config-data-dir-default-per-os", async (t) => {
         configDir: absent,
       })
     ).path,
-    "/Users/u/plexus-data",
+    "/Users/u/plexus/data",
   );
+});
+
+test("iter:DATA-DEFAULT-1 an install in ~/plexus-data stays there, and data is not put inside a checkout at ~/plexus", async (t) => {
+  const { rootDir } = await configFolder(t, {});
+  const home = path.join(rootDir, "home");
+  const old = path.join(home, "plexus-data");
+  const now = path.join(home, "plexus", "data");
+  assert.equal(defaultDataDir(home), now);
+  // An empty folder of that name is no data folder.
+  await fs.mkdir(old, { recursive: true });
+  assert.equal(defaultDataDir(home), now);
+  await fs.mkdir(path.join(old, ".git"));
+  assert.equal(defaultDataDir(home), old);
+  await fs.rm(old, { recursive: true });
+  await fs.mkdir(path.join(home, "plexus", ".git"), { recursive: true });
+  assert.equal(defaultDataDir(home), old);
 });
 
 // Example config folder

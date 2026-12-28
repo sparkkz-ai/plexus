@@ -172,12 +172,10 @@ async function restoreInto(d, backup, data, config) {
     await fs.mkdir(path.join(config, "config"), { recursive: true });
     await fs.copyFile(local, path.join(config, "config", "local.yaml"));
   }
-  if (data !== path.join(d.homedir, "plexus-data")) {
-    await fs.writeFile(
-      path.join(config, "location.json"),
-      `${JSON.stringify({ data })}\n`,
-    );
-  }
+  await fs.writeFile(
+    path.join(config, "location.json"),
+    `${JSON.stringify({ data })}\n`,
+  );
 
   // A revoked token's hash is replaced by one no token has; dashboard
   // cookies issued before the backup end too.

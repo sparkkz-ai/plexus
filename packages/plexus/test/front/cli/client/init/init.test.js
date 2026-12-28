@@ -272,7 +272,7 @@ test("plan:PK-1a-1 an unattended run from an answers file", async (t) => {
   ]);
   assert.ok(await exists(path.join(s.dataDir, ".git")));
 
-  // The data folder is not ~/plexus-data, so location.json points at it.
+  // location.json points at the data folder.
   const location = JSON.parse(
     await fs.readFile(path.join(s.configDir, "location.json"), "utf8"),
   );
@@ -347,7 +347,7 @@ test("plan:PK-1a-4 with a terminal init asks for the host and runtime only", asy
 
 test("plan:PK-1a-5 each step is logged to .plexus/logs/init-<ts>.log", async (t) => {
   const s = await setup(t);
-  const data = path.join(s.home, "plexus-data");
+  const data = path.join(s.home, "plexus", "data");
   const r = await s.run([
     "init",
     "--yes",
@@ -375,8 +375,39 @@ test("plan:PK-1a-5 each step is logged to .plexus/logs/init-<ts>.log", async (t)
     [...new Set(lines.map((l) => l.step))],
     [1, 2, 3, 4, 5, 6, 7, 8],
   );
-  // The data folder is ~/plexus-data: no location.json.
-  assert.equal(await exists(path.join(s.configDir, "location.json")), false);
+  // location.json names the default folder too, so a new default moves no one.
+  assert.deepEqual(
+    JSON.parse(
+      await fs.readFile(path.join(s.configDir, "location.json"), "utf8"),
+    ),
+    { data },
+  );
+});
+
+test("iter:DATA-DEFAULT-2 init without --data uses ~/plexus/data, or the data folder already in ~/plexus-data, and a re-run keeps it", async (t) => {
+  for (const existing of [false, true]) {
+    const s = await setup(t);
+    const old = path.join(s.home, "plexus-data");
+    const want = existing ? old : path.join(s.home, "plexus", "data");
+    if (existing) {
+      await fs.mkdir(old, { recursive: true });
+      await runGit(s.home, ["init", "--quiet", old]);
+    }
+    const argv = ["init", "--yes", "--config", s.configDir];
+    const location = async () =>
+      JSON.parse(
+        await fs.readFile(path.join(s.configDir, "location.json"), "utf8"),
+      );
+    let r = await s.run(argv);
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(await location(), { data: want });
+    assert.ok(await exists(path.join(want, ".git")));
+    assert.equal(await exists(old), existing);
+    s.clock.advance(1000);
+    r = await s.run(argv);
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(await location(), { data: want });
+  }
 });
 
 test("plan:PK-1a-6 a re-run repairs a partial install and keeps plexus.yaml", async (t) => {

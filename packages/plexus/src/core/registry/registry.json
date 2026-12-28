@@ -12895,7 +12895,7 @@
     "properties": {
      "data": {
       "type": "string",
-      "description": "Default ~/plexus-data."
+      "description": "Default ~/plexus/data; ~/plexus-data when that is a data folder already, or ~/plexus is a git checkout."
      },
      "host": {
       "type": "string"
