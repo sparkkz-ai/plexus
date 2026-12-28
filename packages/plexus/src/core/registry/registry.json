@@ -10137,6 +10137,7 @@
    "effect": "read",
    "transport": [
     "cli",
+    "mcp",
     "http"
    ],
    "args": {
