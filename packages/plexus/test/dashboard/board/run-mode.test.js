@@ -8,7 +8,6 @@ import {
   liveModes,
   modeParts,
   placementOf,
-  runCellText,
   runModes,
   sessionMode,
   startModeRun,
@@ -55,10 +54,7 @@ test("ui:liveModes shows yolo over interactive and skips ended and non-worker se
   assert.deepEqual([...out], [["a", "yolo"]]);
 });
 
-test("ui:runCellText and modeParts add the mode and name for a marked run", () => {
-  assert.equal(runCellText("4", "interactive"), "4 · interactive");
-  assert.equal(runCellText("4", null), "4");
-  assert.equal(runCellText(null, null), "—");
+test("ui:modeParts adds the mode and name for a marked run", () => {
   assert.deepEqual(modeParts({ ...worker("a", "1"), name: "extra" }, modes), [
     "interactive",
     '"extra"',

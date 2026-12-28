@@ -1,7 +1,5 @@
-// The Sessions view's rules (ux/sessions-chat.md section 1), kept free of
-// the DOM so they can be unit tested.
-
-import { shortId } from "./dom.js";
+// Rules about sessions that the chat panel and the Sessions screen share, kept
+// free of the DOM so they can be unit tested.
 
 /**
  * @typedef {object} Session The fields of a `session.list` item used here.
@@ -24,30 +22,6 @@ export function canRelease(s) {
     (s.state === "live" || s.state === "lost") &&
     ["worker", "poll", "quick"].includes(s.role)
   );
-}
-
-/** @param {Session} s */
-export function releaseText(s) {
-  let what = s.role;
-  if (s.job) what += `, ${s.job}${s.run ? ` run ${s.run}` : ""}`;
-  return `End session ${shortId(s.id)} (${what})? Its worktree is kept.`;
-}
-
-/**
- * The Roles rows: one per lease, the orchestrator first and always shown.
- * `holder` is the live session holding it, else null ("no live holder").
- * @param {Session[]} leaseHolders `session.list {lease: true}`
- * @returns {{ lease: string, holder: Session | null }[]}
- */
-export function roleRows(leaseHolders) {
-  /** @type {Map<string, Session | null>} */
-  const rows = new Map([["orchestrator", null]]);
-  for (const s of leaseHolders) {
-    if (!s.lease) continue;
-    const live = s.state === "live" ? s : null;
-    rows.set(s.lease, rows.get(s.lease) ?? live);
-  }
-  return [...rows].map(([lease, holder]) => ({ lease, holder }));
 }
 
 const UNITS = /** @type {Record<string, string>} */ ({

@@ -40,7 +40,7 @@ With the default `~/plexus/data`, everything is under one parent folder: the ses
 - **Board**: what waits for you at the top, then your jobs, with the header controls described below.
 - **Inbox**: raw items brought in by integrations, waiting for you or the orchestrator.
 - **Outbox history** (`#/outbox`, linked from the board's For your attention bar, or `g o`): actions agents submitted, waiting for your approval, sent and closed. A draft an agent has not submitted is not listed; the server discards it when the drafting session ends, or after `outbox.draft_ttl_hours` (24 by default) once the session is no longer live, and it then appears under Closed. An action opens on the approval screen, with its text shown as wrapped Markdown; for a Jira action the text is the comment or description as Jira will show it, under the action, the linked issue and the fields it changes. **Details** shows the unrendered stored content.
-- **Sessions**: every agent session and who holds the orchestrator role.
+- **Sessions**: the orchestrator at the top, then the agents in groups: **Needs you** (one asked you something, stopped without a report, or has not read its messages), **Working** (workers sit under the job orchestrator that started them), **Open questions** and **Finished**. Each row says what the agent is doing and opens its session in your host. Click a row for its brief, model and folder, and to end the session; click a group to fold it.
 - **Settings**: Policy, Plugins, Credentials, Storage, Backup, Doctor, Board, Config files, Proposals and Appearance tabs.
 
 Header controls: **Refresh** (reloads the board and also runs every enabled integration's poll, showing "Polling…" until they finish, then a message for any poll that failed), **Chat** (talk to the orchestrator), a switch for light, dark or following the system (see [Themes](#themes)), and on the Board the **filters**: a button (or `/`) that opens a small panel to show only some cards, by text, project, label, type, needing you, or waiting for an answer. The button is filled while a filter is on; **Show everything** clears them.
@@ -147,7 +147,7 @@ How a session you start opens is up to the host, which describes its own choices
 
 With the Orca host, Orca must be running and its `orca` command on your PATH (`plugins.host-orca.orca_bin` and `worktree_root` are in Settings > Plugins). With the Claude Code host, Claude Code must be installed, logged in once with `/login`, and its background service running.
 
-An agent finishes a run by writing a report (`plexus run report`); you read it on the card. Release a worker only after its run has a report: releasing it earlier marks the run abandoned (a late report is still accepted once from you or the coordinator).
+An agent finishes a run by writing a report (`plexus run report`); you read it on the card. End a worker only after its run has a report: ending it earlier marks the run abandoned (a late report is still accepted once from you or the coordinator).
 
 ### Asking a quick question
 

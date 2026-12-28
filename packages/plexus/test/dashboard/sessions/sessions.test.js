@@ -1,5 +1,4 @@
-// Unit tests for the Sessions view's pure rules (ux/sessions-chat.md
-// section 1, plan DB-6a).
+// Unit tests for the rules the chat panel and the Sessions screen share.
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -8,12 +7,8 @@ import {
   disabledHosts,
   durationText,
   overdueText,
-  releaseText,
-  roleRows,
 } from "../../../src/dashboard/shell/assets/sessions-data.js";
 
-const ORCH = "01JQ7Y00000000000000000000";
-const JOBO = "01JQ8A00000000000000000000";
 const WORKER = "01JQ8M4RXT2M8B5K7Q3W1Z6Y0D";
 
 /**
@@ -38,32 +33,6 @@ test("plan:DB-6a-1 Release is offered for live or lost workers and polls only", 
   for (const role of ["orchestrator", "job_orchestrator"]) {
     assert.equal(canRelease(s({ role, state: "live" })), false, role);
   }
-});
-
-test("plan:DB-6a-2 the Release confirm names the session, its job and run, and says the worktree is kept", () => {
-  assert.equal(
-    releaseText(s({ job: "node22", run: "4" })),
-    "End session 3W1Z6Y0D (worker, node22 run 4)? Its worktree is kept.",
-  );
-  assert.equal(
-    releaseText(s({ role: "poll" })),
-    "End session 3W1Z6Y0D (poll)? Its worktree is kept.",
-  );
-});
-
-test("plan:DB-6a-3 role rows: the orchestrator always shows; a lease with no live holder says so", () => {
-  assert.deepEqual(roleRows([]), [{ lease: "orchestrator", holder: null }]);
-  const live = s({ id: ORCH, role: "orchestrator", lease: "orchestrator" });
-  const lost = s({
-    id: JOBO,
-    role: "job_orchestrator",
-    lease: "job_orchestrator:node22",
-    state: "lost",
-  });
-  assert.deepEqual(roleRows([lost, live]), [
-    { lease: "orchestrator", holder: live },
-    { lease: "job_orchestrator:node22", holder: null },
-  ]);
 });
 
 test("plan:DB-6a-4 the overdue text uses delivery.overdue_after", () => {

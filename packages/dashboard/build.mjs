@@ -79,6 +79,7 @@ export async function buildDashboard() {
       entryPoints: {
         approvals: "src/approvals.tsx",
         board: "src/board/board.tsx",
+        sessions: "src/sessions/sessions.tsx",
       },
       jsx: "automatic",
       outdir: OUT,
