@@ -89,6 +89,47 @@ export function openDialog(options) {
   return { el: dialog, close };
 }
 
+/**
+ * Asks before something is done; true when the user agrees.
+ * @param {{ title: string, content: (Node | string)[], label: string }} options
+ *   A string is a paragraph; `label` is the button that agrees.
+ * @returns {Promise<boolean>}
+ */
+export function confirmDialog({ title, content, label }) {
+  return new Promise((resolve) => {
+    let agreed = false;
+    const dialog = openDialog({
+      title,
+      content: [
+        ...content.map((c) => (typeof c === "string" ? h("p", {}, c) : c)),
+        h(
+          "div",
+          { class: "px-dialog-actions" },
+          h(
+            "button",
+            {
+              type: "button",
+              class: "px-primary",
+              "data-px-write": true,
+              onclick: () => {
+                agreed = true;
+                dialog.close();
+              },
+            },
+            label,
+          ),
+          h(
+            "button",
+            { type: "button", onclick: () => dialog.close() },
+            "Cancel",
+          ),
+        ),
+      ],
+      onClose: () => resolve(agreed),
+    });
+  });
+}
+
 /** Closes the top dialog; false when none is open. */
 export function closeTop() {
   const top = stack[stack.length - 1];

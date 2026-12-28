@@ -16,6 +16,14 @@ const KINDS = {
 const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 
 /**
+ * A system's or a plugin's name as people write it: `github` is GitHub,
+ * `claude-code` Claude Code.
+ * @param {string} id
+ */
+export const refSystem = (id) =>
+  id === "github" ? "GitHub" : id.split("-").map(capital).join(" ");
+
+/**
  * How a ref is named: a tracker's own key, a GitHub issue as `repo#12`, a
  * pull request as `PR repo#12`. The owner is left to the tooltip.
  * @param {Ref} ref
@@ -23,7 +31,7 @@ const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
  */
 export function refName(ref) {
   const id = String(ref.id);
-  const system = ref.system === "github" ? "GitHub" : capital(ref.system);
+  const system = refSystem(ref.system);
   const kind = ref.kind === "pr" ? "pull request" : ref.kind;
   const title = `${system} ${kind}: ${id}`;
   if (ref.system === "github") {

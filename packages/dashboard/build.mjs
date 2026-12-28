@@ -80,6 +80,7 @@ export async function buildDashboard() {
         approvals: "src/approvals.tsx",
         board: "src/board/board.tsx",
         popup: "src/popup/popup.tsx",
+        settings: "src/settings/settings.tsx",
         sessions: "src/sessions/sessions.tsx",
       },
       jsx: "automatic",

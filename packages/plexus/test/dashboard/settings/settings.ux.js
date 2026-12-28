@@ -135,6 +135,41 @@ test("ux:UX-settings-01 moving an outlet from ask to auto confirms with the trus
   assert.equal(await page.getByRole("dialog").count(), 0);
 });
 
+test("iter:SETTINGS-UI-1 the send policy leaves out an integration that is turned off until Show is pressed", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const fake = policyServer();
+  const outlet = { mode: "ask", actions: {}, chat_approval: false };
+  const ux = await openPairedPage(t, {
+    server: {
+      handlers: {
+        ...fake.handlers,
+        "policy.show": async () => ({
+          outlets: [
+            { ...outlet, outlet: "github" },
+            { ...outlet, outlet: "jira" },
+          ],
+        }),
+        "plugin.list": async () => ({
+          plugins: [
+            { id: "integration-github", state: "ready" },
+            { id: "integration-jira", state: "disabled" },
+          ],
+        }),
+      },
+    },
+  });
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await page.goto(`${baseUrl}/#/settings/policy`);
+  await page.getByRole("heading", { name: "GitHub" }).waitFor();
+  const jira = page.getByRole("region", { name: "Outlet jira" });
+  assert.equal(await jira.count(), 0);
+  await page.getByText("Turned off: Jira").waitFor();
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await jira.waitFor();
+});
+
 test("ux:UX-settings-04 the Credentials tab shows no token and offers no copy; a secret value is cleared after secret.set returns", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
@@ -153,19 +188,17 @@ test("ux:UX-settings-04 the Credentials tab shows no token and offers no copy; a
   }
   assert.equal(await tab.getByRole("button", { name: /copy/i }).count(), 0);
 
+  await tab.getByRole("button", { name: "Set github_token" }).click();
   const field = tab.getByLabel("Value for github_token");
   assert.equal(await field.getAttribute("type"), "password");
   await field.fill("s3cret-value");
-  await tab.getByRole("button", { name: "Set github_token" }).click();
+  await tab.getByRole("button", { name: "Save github_token" }).click();
   await waitFor(() => fake.calls.length === 1, "secret.set");
   assert.deepEqual(fake.calls[0], {
     name: "github_token",
     value: "s3cret-value",
   });
-  await waitFor(
-    async () => (await field.inputValue()) === "",
-    "the value cleared",
-  );
+  await field.waitFor({ state: "detached" });
   const values = await page.evaluate(() =>
     [...document.querySelectorAll("input")].map((i) => i.value),
   );
