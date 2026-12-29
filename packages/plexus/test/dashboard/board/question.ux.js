@@ -207,6 +207,59 @@ test("ux:UX-question-03 the conversation folds away when the user clicks elsewhe
   assert.equal(await popup.getByText("New answer").isVisible(), false);
 });
 
+test("ux:UX-question-04 dragging the box's top edge makes it taller, with room left in the popup, and it stays so after asking", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await askPage(t);
+  if (!ux) return;
+  const { page, baseUrl, calls, popup } = ux;
+  // The popup fills a narrow window, so the box is at the window's bottom.
+  await page.setViewportSize({ width: 600, height: 800 });
+  await page.goto(`${baseUrl}/#/card/job:a`);
+  const box = popup.getByRole("textbox", { name: "Question about a" });
+  const ask = popup.getByRole("button", { name: "Ask", exact: true });
+  const edge = popup.getByRole("separator", { name: "Question height" });
+  const rect = async (/** @type {import("@playwright/test").Locator} */ of) => {
+    const at = await of.boundingBox();
+    assert.ok(at);
+    return at;
+  };
+  const is = (/** @type {number} */ n) =>
+    waitFor(
+      async () => Math.round((await rect(box)).height) === n,
+      `a height of ${n}`,
+    );
+  const drag = async (/** @type {number} */ by) => {
+    const at = await rect(edge);
+    const y = at.y + at.height / 2;
+    await page.mouse.move(200, y);
+    await page.mouse.down();
+    await page.mouse.move(200, y + by / 2);
+    await page.mouse.move(200, y + by);
+    await page.mouse.up();
+  };
+  await box.click();
+  await is(44);
+  await drag(-100);
+  await is(144);
+  const [boxAt, askAt] = [await rect(box), await rect(ask)];
+  assert.equal(askAt.y + askAt.height, boxAt.y + boxAt.height);
+
+  await box.fill("What is left?");
+  await ask.click();
+  await popup
+    .locator(".px-ask-message[data-mine]", { hasText: "What is left?" })
+    .waitFor();
+  assert.equal(calls.length, 1);
+  await is(144);
+
+  await drag(-500);
+  await is(320);
+  assert.ok((await rect(popup.locator(".px-popup-body"))).height >= 180);
+  await drag(600);
+  await is(44);
+});
+
 test("ux:UX-card-open-01 a click anywhere on a card opens it, its foot included", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {

@@ -9,8 +9,9 @@ import {
 } from "../../../plexus/src/dashboard/shell/assets/board/focus.js";
 import { showMenu } from "../../../plexus/src/dashboard/shell/assets/board/menu.js";
 import { takeAsk } from "../../../plexus/src/dashboard/shell/assets/card/ask.js";
+import { createResize } from "../../../plexus/src/dashboard/shell/assets/resize.js";
 import { showToast } from "../../../plexus/src/dashboard/shell/assets/toasts.js";
-import { Icon } from "../board/parts.tsx";
+import { Icon, Slot } from "../board/parts.tsx";
 import { type Loader, useLoader } from "../loader.tsx";
 import type { ViewContext } from "../types.ts";
 import type { Host } from "./lists.tsx";
@@ -56,6 +57,24 @@ const targetName = (target: Target) =>
 
 const inSentence = (to: To) =>
   WHO[to].name.toLowerCase().replace("plexus", "Plexus");
+
+/** The top edge of the box, which sets its height. The popup's bottom edge can
+    be the window's, with no room to drag a corner down. */
+const boxBorder = () => {
+  const border: HTMLElement = createResize({
+    panel: () =>
+      border.closest(".px-ask-box")?.querySelector("textarea") ?? border,
+    side: "height",
+    label: "Question height",
+    className: "px-ask-resize",
+    key: "px.ask.height",
+    property: "--px-ask-set",
+    min: 44,
+    max: 1000,
+    usual: 44,
+  });
+  return border;
+};
 
 function Message({ item }: { item: Item }) {
   if (item.question) {
@@ -238,6 +257,7 @@ export function Conversation(props: {
         </button>
       </div>
       <div className="px-ask-box">
+        <Slot of="border" make={boxBorder} className="px-inline-slot" />
         <textarea
           ref={box}
           rows={1}
