@@ -396,7 +396,7 @@ export function createOutboxHandlers(deps) {
         content: args.content,
       };
       if (args.job !== undefined) draft.job = args.job;
-      const { target, preview } = await checkDraft(
+      const { target, content, preview } = await checkDraft(
         deps.plugins,
         args.integration,
         draft,
@@ -411,7 +411,7 @@ export function createOutboxHandlers(deps) {
         integration: args.integration,
         action: args.action,
         target,
-        content: args.content,
+        content,
       });
       const actor = actorOf(ctx);
       return ctx.write({
@@ -432,7 +432,7 @@ export function createOutboxHandlers(deps) {
               args.integration,
               args.action,
               JSON.stringify(target),
-              JSON.stringify(args.content),
+              JSON.stringify(content),
               args.summary,
               sha,
               actor,
@@ -476,12 +476,7 @@ export function createOutboxHandlers(deps) {
           const draft = draftOf(row);
           if (args.target !== undefined) draft.target = args.target;
           if (args.content !== undefined) draft.content = args.content;
-          const { target, preview } = await checkDraft(
-            deps.plugins,
-            row.integration,
-            draft,
-          );
-          return { target, content: draft.content, preview };
+          return checkDraft(deps.plugins, row.integration, draft);
         },
         rows(tx, c) {
           /** @type {ActionRow} */

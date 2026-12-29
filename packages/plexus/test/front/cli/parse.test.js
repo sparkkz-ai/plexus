@@ -249,6 +249,13 @@ test("plan:RG-2-4 text args read a file or stdin; both forms is usage", async (t
     parseArgv(["job", "log", "node22", "--text-file", "missing.md"], opts),
     { code: "usage" },
   );
+  // The server reads it as an object where the action's content is one.
+  await fs.writeFile(path.join(folders.rootDir, "issue.json"), '{"a": 1}\n');
+  r = await parseArgv(
+    ["outbox", "edit", "9f2c41aa", "--content-file", "issue.json"],
+    opts,
+  );
+  assert.equal(r.input.content, '{"a": 1}\n');
   // Only text args have a -file form.
   await assert.rejects(
     parseArgv(["job", "show", "node22", "--note-file", "notes.md"], opts),
