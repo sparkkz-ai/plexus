@@ -1,4 +1,4 @@
-// The fresh start of docs/move-to-this-version.md: job folders copied into a
+// A fresh start: job folders copied into a
 // new data folder are all a job needs; the database holds none of it.
 
 import assert from "node:assert/strict";

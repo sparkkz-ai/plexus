@@ -137,9 +137,9 @@ Done when: agents stop asking you to edit config by hand, and a routine approval
 - Bundled plugins stay separate processes until this phase, then move in process behind the same interface if that proves simpler.
 - Packages: install from a folder or git address, check the manifest, load. Drop semver ranges and the published contract kit.
 
-**Migration.** Only the work Mac needs one: [a checklist an agent can follow](move-to-this-version.md). The new version upgrades an existing install by itself, so archiving the old data folder and carrying over only the work in progress is a choice, not a need.
+**Migration.** The new version upgrades an existing install by itself.
 
-Done, except for the move of the work Mac. Bundled plugins stay separate processes: that keeps a plugin that hangs or crashes away from the server, and the supervisor is needed for installed plugins anyway.
+Done. Bundled plugins stay separate processes: that keeps a plugin that hangs or crashes away from the server, and the supervisor is needed for installed plugins anyway.
 
 ## Phase 6: The rest of the dashboard
 
