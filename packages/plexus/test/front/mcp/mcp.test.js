@@ -608,7 +608,9 @@ describe("MCP credential", () => {
       role: "orchestrator",
     });
     assert.equal(result.isError, false);
-    assert.equal(payload(result).token, token);
+    // The token is cached, never shown to the agent.
+    assert.equal(payload(result).session.host, "host-orca");
+    assert.ok(!JSON.stringify(result).includes(token));
     const reg = srv.requests.find((r) => r.url === "/api/cmd/session.register");
     assert.deepEqual(reg?.body, {
       role: "orchestrator",

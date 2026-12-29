@@ -350,6 +350,9 @@ export async function runCli(argv, overrides = {}) {
       pid: result.pid,
       token: result.token,
     });
+    // The output reaches the agent's chat, so it leaves out the token.
+    const { token: _token, environment: _environment, ...shown } = result;
+    result = shown;
   }
   if (entry.name === "session.done" && result?.host_ref?.id) {
     const key = cacheKey(data, result.host, result.host_ref.id);
@@ -357,9 +360,6 @@ export async function runCli(argv, overrides = {}) {
   }
 
   printOk(result, rev);
-  if (register && !globals.json && !globals.quiet) {
-    for (const l of result.environment ?? []) d.stdout.write(`${l}\n`);
-  }
   if (entry.name === "doctor.run") {
     const bad = (result.findings ?? []).some(
       (/** @type {any} */ f) =>
