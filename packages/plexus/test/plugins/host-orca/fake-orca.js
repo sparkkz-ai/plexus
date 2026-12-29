@@ -26,7 +26,6 @@ import path from "node:path";
 
 const OWN = path.join(os.homedir(), "fake-orca");
 const STATE = path.join(OWN, "state.json");
-const WORK_MS = 700;
 const PAGE = 2;
 const FOREIGN = "ctx_foreign000001";
 
@@ -118,13 +117,12 @@ function failing(state, name) {
   return left > 0;
 }
 
-/** @param {any} w */
-function activity(w) {
-  const now = Date.now();
-  if (w.startedAt && now < w.startedAt + WORK_MS) return "working";
-  if (w.wakeAt && now < w.wakeAt + WORK_MS) return "working";
-  return "idle";
-}
+/**
+ * A start or a wake begins a turn, which ends once a `worker-list` has shown
+ * it. A turn of a fixed time could end before a slow computer listed it.
+ * @param {any} w
+ */
+const activity = (w) => (w.inTurn ? "working" : "idle");
 
 /** @param {any} w */
 const live = (w) =>
@@ -246,6 +244,7 @@ if (a === "worktree" && b === "create") {
     workspace: `941e7e62::${folder}`,
     name: get("--display-name"),
     startedAt: Date.now(),
+    inTurn: true,
     state: "ready",
     released: false,
     exited: false,
@@ -287,7 +286,7 @@ if (a === "worktree" && b === "create") {
   if (mode.terminalAgent)
     fail("agent_terminal_unsupported", "message it with orchestration send");
   append("received.jsonl", { to: get("--id"), body: get("--text") });
-  w.wakeAt = Date.now();
+  w.inTurn = true;
   save(state);
   ok({
     status: "accepted",
@@ -304,14 +303,18 @@ if (a === "worktree" && b === "create") {
     setTimeout(() => {}, 60000);
   } else {
     const run = get("--run");
-    const rows = Object.values(state.workers)
-      .filter((w) => !run || w.runId === run)
-      .map(row);
+    const found = Object.values(state.workers).filter(
+      (w) => !run || w.runId === run,
+    );
     const from = Number(get("--cursor") ?? 0);
     const next = from + PAGE;
+    const shown = found.slice(from, next);
+    const workers = shown.map(row);
+    for (const w of shown) if (live(w)) w.inTurn = false;
+    save(state);
     ok({
-      workers: rows.slice(from, next),
-      page: { nextCursor: next < rows.length ? String(next) : null },
+      workers,
+      page: { nextCursor: next < found.length ? String(next) : null },
     });
   }
 } else if (a === "orchestration" && b === "send") {
@@ -334,12 +337,12 @@ if (a === "worktree" && b === "create") {
       dispatchId: id,
       taskId: `task_smoke${state.n}`,
       startedAt: 0,
-      wakeAt: Date.now(),
+      inTurn: true,
     };
     w.terminal = null;
     w.handedOnTo = id;
     append("followups.jsonl", { id, of: w.dispatchId });
-  } else if (!mode.ignoreSend) w.wakeAt = Date.now();
+  } else if (!mode.ignoreSend) w.inTurn = true;
   save(state);
   ok({ delivery: settled ? "follow_up" : "queued" });
 } else if (a === "orchestration" && b === "worker-stop") {

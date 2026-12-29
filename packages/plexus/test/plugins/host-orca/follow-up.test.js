@@ -381,3 +381,42 @@ test("plan:HO-3-7 the fake orca forks a settled dispatch, delivers in place to a
   assert.equal((await shown(b)).result.terminalState, "released");
   assert.equal((await shown(a)).result.liveness, "exited");
 });
+
+test("plan:HO-3-8 the fake orca shows a turn as working in one worker-list, however late, then as done", async (t) => {
+  const { rootDir } = await createTempFolders({ t, prefix: "px-ho3-" });
+  const home = fs.realpathSync(rootDir);
+  const start = await orca(home, [
+    "orchestration",
+    "worker-start",
+    "--from",
+    HANDLE,
+    "--json",
+  ]);
+  const { dispatchId, runId } = start.result;
+  const listed = async () => {
+    const page = await orca(home, [
+      "orchestration",
+      "worker-list",
+      "--run",
+      runId,
+      "--json",
+      "--full",
+    ]);
+    return page.result.workers.map(
+      (/** @type {any} */ w) => w.projection.stage.activity,
+    );
+  };
+  assert.deepEqual(await listed(), ["working"]);
+  assert.deepEqual(await listed(), ["done"]);
+  await orca(home, [
+    "orchestration",
+    "send",
+    "--to",
+    `dispatch:${dispatchId}`,
+    "--body",
+    "x",
+    "--json",
+  ]);
+  assert.deepEqual(await listed(), ["working"]);
+  assert.deepEqual(await listed(), ["done"]);
+});
