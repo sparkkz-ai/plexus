@@ -314,13 +314,19 @@
 }
 /* The questions, under the scrolling part. */
 .px-ask {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  max-height: 75vh;
   padding: 12px 20px 14px;
   background: var(--px-panel);
   border-top: 1px solid var(--px-line);
 }
 .px-ask:not([data-open]) :is(.px-ask-thread, .px-ask-to) {
   display: none;
+}
+.px-ask > :not(.px-ask-thread) {
+  flex: none;
 }
 .px-ask-last {
   display: flex;
@@ -427,13 +433,32 @@
   display: none;
 }
 .px-ask-box {
+  position: relative;
   display: flex;
   gap: 10px;
+  align-items: flex-end;
+}
+/* Over the box's top edge, and wider than it, so it is easy to take. */
+.px-ask-resize {
+  position: absolute;
+  top: -5px;
+  right: 114px;
+  left: 0;
+  height: 9px;
+  cursor: row-resize;
+  touch-action: none;
+  background:
+    linear-gradient(var(--px-control) 0 0) center / 36px 3px no-repeat;
+}
+.px-ask-resize:is(:hover, :focus-visible, [data-dragging]) {
+  background: linear-gradient(var(--px-accent) 0 0) center / 100% 3px no-repeat;
+  outline: none;
 }
 .px-ask-box textarea {
   flex: 1;
   min-width: 0;
-  height: 44px;
+  height: var(--px-ask-set, 44px);
+  max-height: 40vh;
   box-sizing: border-box;
   padding: 10px 12px;
   font: inherit;

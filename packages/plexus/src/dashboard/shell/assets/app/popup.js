@@ -331,6 +331,7 @@ import {
 } from "/assets/board/focus.js";
 import { showMenu } from "/assets/board/menu.js";
 import { takeAsk } from "/assets/card/ask.js";
+import { createResize } from "/assets/resize.js";
 import { showToast as showToast2 } from "/assets/toasts.js";
 
 // src/popup/parts.tsx
@@ -540,6 +541,20 @@ var WHO = {
 };
 var targetName = (target) => target.to === "quick" && !target.session ? "New read-only session" : WHO[target.to].name;
 var inSentence = (to) => WHO[to].name.toLowerCase().replace("plexus", "Plexus");
+var boxBorder = () => {
+  const border = createResize({
+    panel: () => border.closest(".px-ask-box")?.querySelector("textarea") ?? border,
+    side: "height",
+    label: "Question height",
+    className: "px-ask-resize",
+    key: "px.ask.height",
+    property: "--px-ask-set",
+    min: 44,
+    max: 1e3,
+    usual: 44
+  });
+  return border;
+};
 function Message({ item }) {
   if (item.question) {
     return /* @__PURE__ */ jsxs4("div", { className: "px-ask-message", children: [
@@ -695,6 +710,7 @@ function Conversation(props) {
             )
           ] }),
           /* @__PURE__ */ jsxs4("div", { className: "px-ask-box", children: [
+            /* @__PURE__ */ jsx5(Slot, { of: "border", make: boxBorder, className: "px-inline-slot" }),
             /* @__PURE__ */ jsx5(
               "textarea",
               {
