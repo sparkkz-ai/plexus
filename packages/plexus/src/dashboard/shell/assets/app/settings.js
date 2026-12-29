@@ -1,5 +1,5 @@
 // src/settings/settings.tsx
-import { createRoot } from "./react.js";
+import { createRoot as createRoot2 } from "./react.js";
 
 // src/board/parts.tsx
 import { useLayoutEffect, useRef } from "./react.js";
@@ -1372,12 +1372,8 @@ function Plugins(props) {
 }
 
 // src/settings/policy.tsx
-import { useId as useId2, useState as useState9 } from "./react.js";
+import { useId as useId2, useState as useState10 } from "./react.js";
 import { refSystem as refSystem2 } from "/assets/card/refs.js";
-import {
-  askLoosening,
-  openRule
-} from "/assets/policy-rule.js";
 import {
   actionModes,
   confirmLines,
@@ -1388,10 +1384,319 @@ import {
   policyArgs,
   ruleExpired,
   TRUST,
+  withRule as withRule2
+} from "/assets/settings-data.js";
+
+// src/settings/rule-form.tsx
+import { useState as useState9 } from "./react.js";
+import { createRoot } from "./react.js";
+import {
+  confirmDialog as confirmDialog6,
+  openDialog
+} from "/assets/dialog.js";
+import {
+  ruleConfirmLine,
+  ruleLoosens,
   withRule
 } from "/assets/settings-data.js";
-import { Fragment as Fragment8, jsx as jsx12, jsxs as jsxs11 } from "./react.js";
-var ModeSelect = (props) => /* @__PURE__ */ jsxs11(
+
+// src/settings/rule.ts
+var ACTIONS = {
+  "ci.rerun": ["Rerun CI", "CI runs", "rerun"],
+  comment: ["Comment", "Comments", "posted"],
+  "comment.add": ["Comment on an issue", "Comments", "posted"],
+  "issue.close": ["Close an issue", "Issues", "closed"],
+  "issue.create": ["Create an issue", "Issues", "created"],
+  "issue.edit": ["Edit an issue", "Issue edits", "made"],
+  "issue.link": ["Link two issues", "Issue links", "made"],
+  "issue.reopen": ["Reopen an issue", "Issues", "reopened"],
+  "issue.transition": ["Move an issue", "Status changes", "made"],
+  "message.post": ["Post a message", "Messages", "posted"],
+  "message.reply": ["Reply in a thread", "Replies", "posted"],
+  "page.create": ["Create a page", "Pages", "created"],
+  "page.update": ["Update a page", "Edits", "made"],
+  "pr.create": ["Open a pull request", "Pull requests", "opened"],
+  "pr.merge": ["Merge a pull request", "Pull requests", "merged"],
+  push: ["Push a branch", "Commits", "pushed"],
+  review: ["Review a pull request", "Reviews", "posted"]
+};
+var FIELDS = {
+  repo: ["Repository", "in", "repository"],
+  head: ["From branch", "from", "branch"],
+  base: ["Into branch", "into", "branch"],
+  branch: ["Branch", "on", "branch"],
+  event: ["Verdict", "with", "verdict"],
+  key: ["Issue key", "on", "issue"],
+  project: ["Project", "in", "project"],
+  type: ["Type", "of", "type"],
+  to: ["New status", "to", "status"],
+  channel: ["Channel", "in", "channel"],
+  space: ["Space", "in", "space"],
+  id: ["Page id", "on", "page"]
+};
+var CONDITIONS = {
+  plexus_worktree: "Plexus made the branch's worktree for the same job",
+  pushed_by_job: "the same job pushed the branch before"
+};
+var REQUIRE = {
+  push: ["plexus_worktree", "pushed_by_job"],
+  "pr.create": ["pushed_by_job"]
+};
+var actionLabel = (action) => ACTIONS[action] ? `${ACTIONS[action][0]} (${action})` : action;
+var fieldLabel = (field) => FIELDS[field]?.[0] ?? field;
+var textOf = (list) => (list ?? []).join(", ");
+function dayOf(time) {
+  const at = new Date(time ?? "");
+  if (Number.isNaN(at.getTime())) return "";
+  const two = (n) => String(n).padStart(2, "0");
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}
+var draftOf = (rule, action) => ({
+  action: rule?.action ?? action,
+  target: Object.fromEntries(
+    Object.entries(rule?.target ?? {}).map(([k, globs]) => [k, textOf(globs)])
+  ),
+  jobs: textOf(rule?.jobs),
+  until: dayOf(rule?.until),
+  name: rule?.name ?? null,
+  require: rule?.require ?? []
+});
+function targetFields(action, before, schemas) {
+  const { required = [], properties = {} } = schemas[action] ?? {};
+  const held = Object.keys(before?.target ?? {}).filter(
+    (k) => action === before?.action || k in properties
+  );
+  return [.../* @__PURE__ */ new Set([...required.filter((k) => k in FIELDS), ...held])];
+}
+var conditions = (action, before) => [
+  .../* @__PURE__ */ new Set([
+    ...REQUIRE[action] ?? [],
+    ...action === before?.action && before.require || []
+  ])
+];
+function listOf(text = "", was) {
+  if (was && text === textOf(was)) return was;
+  const list = text.split(",").map((s) => s.trim()).filter(Boolean);
+  return list.length > 0 ? list : void 0;
+}
+function defaultName(rule, others) {
+  const about = Object.values(rule.target ?? {})[0]?.[0] ?? "";
+  const word = about.split(/[^\w-]+/).filter(Boolean);
+  const name = [...rule.action.split("."), ...word.slice(-1)].join("-");
+  let free = name;
+  for (let n = 2; others.includes(free); n++) free = `${name}-${n}`;
+  return free;
+}
+function ruleOf(draft, before, schemas, others) {
+  const { action } = draft;
+  const fields = targetFields(action, before, schemas);
+  const names = /* @__PURE__ */ new Set([...Object.keys(before?.target ?? {}), ...fields]);
+  const target = {};
+  for (const name of names) {
+    const globs = listOf(draft.target[name], before?.target?.[name]);
+    if (globs && fields.includes(name)) target[name] = globs;
+  }
+  const jobs = listOf(draft.jobs, before?.jobs);
+  let until = before?.until;
+  if (draft.until !== dayOf(until)) {
+    until = draft.until ? `${(/* @__PURE__ */ new Date(`${draft.until}T23:59:59`)).toISOString().slice(0, 19)}Z` : void 0;
+  }
+  const require2 = conditions(action, before).filter(
+    (c) => draft.require.includes(c)
+  );
+  const rest = {
+    action,
+    ...(before?.target || Object.keys(target).length > 0) && { target },
+    ...jobs && { jobs },
+    ...until !== void 0 && { until },
+    ...(before?.require || require2.length > 0) && { require: require2 }
+  };
+  return { name: draft.name?.trim() ?? defaultName(rest, others), ...rest };
+}
+function ruleProblem(rule, others) {
+  if (rule.name === "") return "The rule needs a name";
+  if (others.includes(rule.name)) {
+    return `Another rule is already named ${rule.name}`;
+  }
+  return null;
+}
+var either = (list, noun) => list ? list.join(" or ") || `no ${noun}` : `any ${noun}`;
+function sayRule(rule, fields) {
+  const [, what, done] = ACTIONS[rule.action] ?? [
+    "",
+    `${rule.action} actions`,
+    "sent"
+  ];
+  const where = fields.map((k) => {
+    const [, word, noun] = FIELDS[k] ?? ["", `with ${k}`, k];
+    return ` ${word} ${either(rule.target?.[k], noun)}`;
+  });
+  const only = (rule.require ?? []).map((c) => CONDITIONS[c] ?? c);
+  return [
+    `${what}${where.join("")} will be ${done} without asking you`,
+    `for ${rule.jobs?.length ? "job " : ""}${either(rule.jobs, "job")}`,
+    ...only.length > 0 ? [`only if ${only.join(" and ")}`] : [],
+    ...rule.until ? [`until ${dayOf(rule.until)}`] : []
+  ].join(", ");
+}
+
+// src/settings/rule-form.tsx
+import { jsx as jsx12, jsxs as jsxs11 } from "./react.js";
+var askLoosening = (lines) => confirmDialog6({
+  title: "Loosen send policy?",
+  content: lines,
+  label: "Confirm"
+});
+function openRule(props) {
+  const { outlet, index } = props;
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const dialog = openDialog({
+    title: index === null ? "Send without approval" : `Edit rule ${outlet.auto_when?.[index]?.name}`,
+    content: [el],
+    onClose: () => root.unmount()
+  });
+  root.render(/* @__PURE__ */ jsx12(RuleForm, { ...props, close: dialog.close }));
+}
+var Field = (props) => {
+  const { label, ...input } = props;
+  return /* @__PURE__ */ jsxs11("label", { className: "px-field", children: [
+    /* @__PURE__ */ jsx12("span", { children: label }),
+    /* @__PURE__ */ jsx12("input", { spellCheck: false, ...input })
+  ] });
+};
+function RuleForm(props) {
+  const { ctx, outlet, actions, index, saved, close } = props;
+  const { schemas } = outlet;
+  const rules = outlet.auto_when ?? [];
+  const before = index === null ? null : rules[index] ?? null;
+  const others = rules.filter((_, i) => i !== index).map((r) => r.name);
+  const [draft, setDraft] = useState9(() => draftOf(before, actions[0] ?? ""));
+  const [error, setError] = useState9("");
+  const set = (change) => setDraft({ ...draft, ...change });
+  const { action } = draft;
+  const fields = targetFields(action, before, schemas);
+  const rule = ruleOf(draft, before, schemas, others);
+  const save = async (form) => {
+    const problem = form.checkValidity() ? ruleProblem(rule, others) : "Until is not a full date";
+    setError(problem ?? "");
+    if (problem) return;
+    const line = ruleConfirmLine(outlet.outlet, rule);
+    if (ruleLoosens(before, rule) && !await askLoosening([line])) return;
+    const args = {
+      outlet: outlet.outlet,
+      auto_when: withRule(rules, index, rule)
+    };
+    if (await ctx.run("policy.set", args) === void 0) return;
+    close();
+    saved();
+  };
+  return /* @__PURE__ */ jsxs11(
+    "form",
+    {
+      noValidate: true,
+      onSubmit: (e) => {
+        e.preventDefault();
+        void save(e.currentTarget);
+      },
+      children: [
+        /* @__PURE__ */ jsxs11("label", { className: "px-field", children: [
+          /* @__PURE__ */ jsx12("span", { children: "Action" }),
+          /* @__PURE__ */ jsx12(
+            "select",
+            {
+              value: action,
+              onChange: (e) => set({ action: e.target.value }),
+              children: [.../* @__PURE__ */ new Set([...actions, action])].map((a) => /* @__PURE__ */ jsx12("option", { value: a, children: actionLabel(a) }, a))
+            }
+          )
+        ] }),
+        fields.length > 0 && /* @__PURE__ */ jsx12("div", { className: "pt-rule-row", children: fields.map((k) => /* @__PURE__ */ jsx12(
+          Field,
+          {
+            label: fieldLabel(k),
+            value: draft.target[k] ?? "",
+            onChange: (e) => set({ target: { ...draft.target, [k]: e.target.value } })
+          },
+          k
+        )) }),
+        /* @__PURE__ */ jsxs11("p", { className: "pt-rule-hint px-muted", children: [
+          "Empty means any. ",
+          /* @__PURE__ */ jsx12("code", { children: "*" }),
+          " stands for one part of a name, as in",
+          " ",
+          /* @__PURE__ */ jsx12("code", { children: "my-org/*" }),
+          "; ",
+          /* @__PURE__ */ jsx12("code", { children: "**" }),
+          " also crosses a ",
+          /* @__PURE__ */ jsx12("code", { children: "/" }),
+          ". Put a comma between several."
+        ] }),
+        conditions(action, before).map((c) => /* @__PURE__ */ jsxs11("label", { className: "pt-check", children: [
+          /* @__PURE__ */ jsx12(
+            "input",
+            {
+              type: "checkbox",
+              checked: draft.require.includes(c),
+              onChange: (e) => set({
+                require: e.target.checked ? [...draft.require, c] : draft.require.filter((r) => r !== c)
+              })
+            }
+          ),
+          "Only if ",
+          CONDITIONS[c] ?? c
+        ] }, c)),
+        /* @__PURE__ */ jsxs11("details", { className: "pt-rule-more", children: [
+          /* @__PURE__ */ jsxs11("summary", { children: [
+            "More limits ",
+            /* @__PURE__ */ jsx12("small", { className: "px-muted", children: "(jobs, end date, name)" })
+          ] }),
+          /* @__PURE__ */ jsx12(
+            Field,
+            {
+              label: "Only for these jobs",
+              placeholder: "any job",
+              value: draft.jobs,
+              onChange: (e) => set({ jobs: e.target.value })
+            }
+          ),
+          /* @__PURE__ */ jsxs11("div", { className: "pt-rule-row", children: [
+            /* @__PURE__ */ jsx12(
+              Field,
+              {
+                label: "Until",
+                type: "date",
+                value: draft.until,
+                onChange: (e) => set({ until: e.target.value })
+              }
+            ),
+            /* @__PURE__ */ jsx12(
+              Field,
+              {
+                label: "Rule name",
+                value: draft.name ?? rule.name,
+                onChange: (e) => set({ name: e.target.value })
+              }
+            )
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs11("p", { className: "pt-rule-say", "aria-live": "polite", children: [
+          sayRule(rule, fields),
+          "."
+        ] }),
+        /* @__PURE__ */ jsx12("p", { className: "px-warn-text", role: "alert", children: error }),
+        /* @__PURE__ */ jsxs11("div", { className: "px-actions", children: [
+          /* @__PURE__ */ jsx12("button", { type: "submit", className: "px-primary", "data-px-write": "", children: before ? "Save" : "Add rule" }),
+          /* @__PURE__ */ jsx12("button", { type: "button", onClick: close, children: "Cancel" })
+        ] })
+      ]
+    }
+  );
+}
+
+// src/settings/policy.tsx
+import { Fragment as Fragment8, jsx as jsx13, jsxs as jsxs12 } from "./react.js";
+var ModeSelect = (props) => /* @__PURE__ */ jsxs12(
   "select",
   {
     id: props.id,
@@ -1400,22 +1705,22 @@ var ModeSelect = (props) => /* @__PURE__ */ jsxs11(
     value: props.value,
     onChange: (e) => props.onChange(e.target.value),
     children: [
-      props.inherit && /* @__PURE__ */ jsxs11("option", { value: "", children: [
+      props.inherit && /* @__PURE__ */ jsxs12("option", { value: "", children: [
         "inherit (",
         props.inherit,
         ")"
       ] }),
-      props.modes.map((m) => /* @__PURE__ */ jsx12("option", { children: m }, m))
+      props.modes.map((m) => /* @__PURE__ */ jsx13("option", { children: m }, m))
     ]
   }
 );
-var Heads = ({ names }) => /* @__PURE__ */ jsx12("thead", { children: /* @__PURE__ */ jsx12("tr", { children: names.map((n) => /* @__PURE__ */ jsx12("th", { children: n }, n)) }) });
+var Heads = ({ names }) => /* @__PURE__ */ jsx13("thead", { children: /* @__PURE__ */ jsx13("tr", { children: names.map((n) => /* @__PURE__ */ jsx13("th", { children: n }, n)) }) });
 var Group = (props) => (
   // biome-ignore lint/a11y/useSemanticElements: a fieldset draws a frame
-  /* @__PURE__ */ jsxs11("div", { className: "pt-group", role: "group", "aria-label": props.name, children: [
-    /* @__PURE__ */ jsxs11("header", { children: [
-      /* @__PURE__ */ jsx12("h3", { children: props.title }),
-      props.empty && /* @__PURE__ */ jsx12("p", { className: "px-muted", children: props.empty }),
+  /* @__PURE__ */ jsxs12("div", { className: "pt-group", role: "group", "aria-label": props.name, children: [
+    /* @__PURE__ */ jsxs12("header", { children: [
+      /* @__PURE__ */ jsx13("h3", { children: props.title }),
+      props.empty && /* @__PURE__ */ jsx13("p", { className: "px-muted", children: props.empty }),
       props.tools
     ] }),
     props.children
@@ -1423,7 +1728,7 @@ var Group = (props) => (
 );
 function Projects(props) {
   const { outlet, actions, projects, ctx, refetch } = props;
-  const [picked, setPicked] = useState9({ project: "", action: "", mode: "" });
+  const [picked, setPicked] = useState10({ project: "", action: "", mode: "" });
   const project = picked.project || (projects[0]?.id ?? "");
   const action = picked.action || (actions[0] ?? "");
   const modes = actionModes(outlet, action);
@@ -1448,20 +1753,20 @@ function Projects(props) {
     ([id, set]) => Object.entries(set).map(([name, m]) => ({ id, name, m }))
   );
   const title = (id) => projects.find((p) => p.id === id)?.title ?? id;
-  return /* @__PURE__ */ jsxs11(
+  return /* @__PURE__ */ jsxs12(
     Group,
     {
       name: `Projects ${outlet.outlet}`,
       title: "Different for a project",
       empty: rows.length === 0 && "Every project uses the modes above.",
       children: [
-        rows.length > 0 && /* @__PURE__ */ jsxs11("table", { children: [
-          /* @__PURE__ */ jsx12(Heads, { names: ["Project", "Action", "Mode", ""] }),
-          /* @__PURE__ */ jsx12("tbody", { children: rows.map(({ id, name, m }) => /* @__PURE__ */ jsxs11("tr", { children: [
-            /* @__PURE__ */ jsx12("td", { children: title(id) }),
-            /* @__PURE__ */ jsx12("td", { children: /* @__PURE__ */ jsx12("code", { children: name }) }),
-            /* @__PURE__ */ jsx12("td", { children: m }),
-            /* @__PURE__ */ jsx12("td", { children: /* @__PURE__ */ jsx12(
+        rows.length > 0 && /* @__PURE__ */ jsxs12("table", { children: [
+          /* @__PURE__ */ jsx13(Heads, { names: ["Project", "Action", "Mode", ""] }),
+          /* @__PURE__ */ jsx13("tbody", { children: rows.map(({ id, name, m }) => /* @__PURE__ */ jsxs12("tr", { children: [
+            /* @__PURE__ */ jsx13("td", { children: title(id) }),
+            /* @__PURE__ */ jsx13("td", { children: /* @__PURE__ */ jsx13("code", { children: name }) }),
+            /* @__PURE__ */ jsx13("td", { children: m }),
+            /* @__PURE__ */ jsx13("td", { children: /* @__PURE__ */ jsx13(
               Write,
               {
                 label: `Remove ${name} for ${title(id)}`,
@@ -1471,26 +1776,26 @@ function Projects(props) {
             ) })
           ] }, `${id} ${name}`)) })
         ] }),
-        projects.length > 0 && actions.length > 0 && /* @__PURE__ */ jsxs11("div", { className: "pt-tools", children: [
-          /* @__PURE__ */ jsx12(
+        projects.length > 0 && actions.length > 0 && /* @__PURE__ */ jsxs12("div", { className: "pt-tools", children: [
+          /* @__PURE__ */ jsx13(
             "select",
             {
               "aria-label": `Project for ${outlet.outlet}`,
               value: project,
               onChange: (e) => setPicked({ ...picked, project: e.target.value }),
-              children: projects.map((p) => /* @__PURE__ */ jsx12("option", { value: p.id, children: p.title }, p.id))
+              children: projects.map((p) => /* @__PURE__ */ jsx13("option", { value: p.id, children: p.title }, p.id))
             }
           ),
-          /* @__PURE__ */ jsx12(
+          /* @__PURE__ */ jsx13(
             "select",
             {
               "aria-label": `Project action for ${outlet.outlet}`,
               value: action,
               onChange: (e) => setPicked({ ...picked, action: e.target.value }),
-              children: actions.map((a) => /* @__PURE__ */ jsx12("option", { children: a }, a))
+              children: actions.map((a) => /* @__PURE__ */ jsx13("option", { children: a }, a))
             }
           ),
-          /* @__PURE__ */ jsx12(
+          /* @__PURE__ */ jsx13(
             ModeSelect,
             {
               label: `Project mode for ${outlet.outlet}`,
@@ -1499,7 +1804,7 @@ function Projects(props) {
               onChange: (m) => setPicked({ ...picked, mode: m })
             }
           ),
-          /* @__PURE__ */ jsx12(Write, { onClick: () => change(project, action, mode), children: "+ Add for project" })
+          /* @__PURE__ */ jsx13(Write, { onClick: () => change(project, action, mode), children: "+ Add for project" })
         ] })
       ]
     }
@@ -1509,40 +1814,40 @@ var orAny = (list) => list?.length ? list.join(", ") : "any";
 function Rules({ outlet, actions, ctx, refetch }) {
   const rules = outlet.auto_when ?? [];
   const now = /* @__PURE__ */ new Date();
-  const edit = (index) => openRule(ctx, outlet, actions, index, () => void refetch());
+  const edit = (index) => openRule({ ctx, outlet, actions, index, saved: () => void refetch() });
   const remove = async (index) => {
     await ctx.run("policy.set", {
       outlet: outlet.outlet,
-      auto_when: withRule(rules, index, null)
+      auto_when: withRule2(rules, index, null)
     });
     await refetch();
   };
-  return /* @__PURE__ */ jsx12(
+  return /* @__PURE__ */ jsx13(
     Group,
     {
       name: `Rules ${outlet.outlet}`,
       title: "Send without approval when",
       empty: rules.length === 0 && "No rules.",
-      tools: /* @__PURE__ */ jsx12(Write, { onClick: () => edit(null), children: "+ Add rule" }),
-      children: rules.length > 0 && /* @__PURE__ */ jsxs11("table", { children: [
-        /* @__PURE__ */ jsx12(
+      tools: /* @__PURE__ */ jsx13(Write, { disabled: actions.length === 0, onClick: () => edit(null), children: "+ Add rule" }),
+      children: rules.length > 0 && /* @__PURE__ */ jsxs12("table", { children: [
+        /* @__PURE__ */ jsx13(
           Heads,
           {
             names: ["Name", "Action", "Target", "Jobs", "Until", "Require", ""]
           }
         ),
-        /* @__PURE__ */ jsx12("tbody", { children: rules.map((rule, i) => /* @__PURE__ */ jsxs11("tr", { children: [
-          /* @__PURE__ */ jsx12("td", { children: rule.name }),
-          /* @__PURE__ */ jsx12("td", { children: /* @__PURE__ */ jsx12("code", { children: rule.action }) }),
-          /* @__PURE__ */ jsx12("td", { children: Object.entries(rule.target ?? {}).map(([field, globs]) => `${field}: ${orAny(globs)}`).join("; ") || "any" }),
-          /* @__PURE__ */ jsx12("td", { children: orAny(rule.jobs) }),
-          /* @__PURE__ */ jsxs11("td", { children: [
+        /* @__PURE__ */ jsx13("tbody", { children: rules.map((rule, i) => /* @__PURE__ */ jsxs12("tr", { children: [
+          /* @__PURE__ */ jsx13("td", { children: rule.name }),
+          /* @__PURE__ */ jsx13("td", { children: /* @__PURE__ */ jsx13("code", { children: rule.action }) }),
+          /* @__PURE__ */ jsx13("td", { children: Object.entries(rule.target ?? {}).map(([field, globs]) => `${field}: ${orAny(globs)}`).join("; ") || "any" }),
+          /* @__PURE__ */ jsx13("td", { children: orAny(rule.jobs) }),
+          /* @__PURE__ */ jsxs12("td", { children: [
             rule.until ?? "none",
-            ruleExpired(rule, now) && /* @__PURE__ */ jsx12("span", { className: "px-warn-text", children: " expired" })
+            ruleExpired(rule, now) && /* @__PURE__ */ jsx13("span", { className: "px-warn-text", children: " expired" })
           ] }),
-          /* @__PURE__ */ jsx12("td", { children: rule.require?.length ? orAny(rule.require) : "none" }),
-          /* @__PURE__ */ jsx12("td", { children: /* @__PURE__ */ jsxs11("div", { className: "pt-tools", children: [
-            /* @__PURE__ */ jsx12(
+          /* @__PURE__ */ jsx13("td", { children: rule.require?.length ? orAny(rule.require) : "none" }),
+          /* @__PURE__ */ jsx13("td", { children: /* @__PURE__ */ jsxs12("div", { className: "pt-tools", children: [
+            /* @__PURE__ */ jsx13(
               Write,
               {
                 label: `Edit rule ${rule.name}`,
@@ -1550,7 +1855,7 @@ function Rules({ outlet, actions, ctx, refetch }) {
                 children: "Edit"
               }
             ),
-            /* @__PURE__ */ jsx12(
+            /* @__PURE__ */ jsx13(
               Write,
               {
                 label: `Remove rule ${rule.name}`,
@@ -1567,7 +1872,7 @@ function Rules({ outlet, actions, ctx, refetch }) {
 var NO_EDITS = { actions: {} };
 function OutletPanel(props) {
   const { outlet, actions, ctx, refetch } = props;
-  const [edits, setEdits] = useState9(NO_EDITS);
+  const [edits, setEdits] = useState10(NO_EDITS);
   const id = useId2();
   const modes = { ...outlet.actions, ...edits.actions };
   const draft = {
@@ -1589,15 +1894,15 @@ function OutletPanel(props) {
     await refetch();
     setEdits((now) => now === edits ? NO_EDITS : now);
   };
-  return /* @__PURE__ */ jsxs11(
+  return /* @__PURE__ */ jsxs12(
     Panel,
     {
       name: `Outlet ${outlet.outlet}`,
       title: refSystem2(outlet.outlet),
       note: TRUST[draft.mode],
-      tools: /* @__PURE__ */ jsxs11(Fragment8, { children: [
-        /* @__PURE__ */ jsx12("label", { htmlFor: `${id}-mode`, children: "Mode" }),
-        /* @__PURE__ */ jsx12(
+      tools: /* @__PURE__ */ jsxs12(Fragment8, { children: [
+        /* @__PURE__ */ jsx13("label", { htmlFor: `${id}-mode`, children: "Mode" }),
+        /* @__PURE__ */ jsx13(
           ModeSelect,
           {
             id: `${id}-mode`,
@@ -1607,16 +1912,16 @@ function OutletPanel(props) {
             onChange: (mode) => setEdits({ ...edits, mode })
           }
         ),
-        /* @__PURE__ */ jsx12(Write, { primary: true, disabled: !changed, onClick: save, children: "Save" })
+        /* @__PURE__ */ jsx13(Write, { primary: true, disabled: !changed, onClick: save, children: "Save" })
       ] }),
       children: [
-        actions.length > 0 && /* @__PURE__ */ jsx12("ul", { className: "pt-actions", children: actions.map((name) => {
+        actions.length > 0 && /* @__PURE__ */ jsx13("ul", { className: "pt-actions", children: actions.map((name) => {
           const own = draft.actions[name];
           const inherit = inheritedMode(draft, name);
           const now = own ?? inherit;
-          return /* @__PURE__ */ jsxs11("li", { children: [
-            /* @__PURE__ */ jsx12("code", { children: name }),
-            /* @__PURE__ */ jsx12(
+          return /* @__PURE__ */ jsxs12("li", { children: [
+            /* @__PURE__ */ jsx13("code", { children: name }),
+            /* @__PURE__ */ jsx13(
               ModeSelect,
               {
                 label: `Mode for ${name}`,
@@ -1629,11 +1934,11 @@ function OutletPanel(props) {
                 })
               }
             ),
-            (own || now !== draft.mode) && /* @__PURE__ */ jsx12("small", { className: "px-muted", children: TRUST[now] })
+            (own || now !== draft.mode) && /* @__PURE__ */ jsx13("small", { className: "px-muted", children: TRUST[now] })
           ] }, name);
         }) }),
-        /* @__PURE__ */ jsxs11("label", { className: "pt-check", children: [
-          /* @__PURE__ */ jsx12(
+        /* @__PURE__ */ jsxs12("label", { className: "pt-check", children: [
+          /* @__PURE__ */ jsx13(
             "input",
             {
               type: "checkbox",
@@ -1642,17 +1947,17 @@ function OutletPanel(props) {
             }
           ),
           "Chat approval",
-          /* @__PURE__ */ jsx12("span", { className: draft.chat_approval ? "px-warn-text" : "px-muted", children: draft.chat_approval ? "\u26A0 an agent's report of your words approves sends" : "Off: you approve in the dashboard" })
+          /* @__PURE__ */ jsx13("span", { className: draft.chat_approval ? "px-warn-text" : "px-muted", children: draft.chat_approval ? "\u26A0 an agent's report of your words approves sends" : "Off: you approve in the dashboard" })
         ] }),
-        /* @__PURE__ */ jsx12(Projects, { ...props }),
-        /* @__PURE__ */ jsx12(Rules, { ...props })
+        /* @__PURE__ */ jsx13(Projects, { ...props }),
+        /* @__PURE__ */ jsx13(Rules, { ...props })
       ]
     }
   );
 }
 function Policy(props) {
   const { ctx } = props;
-  const [all, setAll] = useState9(false);
+  const [all, setAll] = useState10(false);
   const loader = useTabLoader(
     props,
     async () => {
@@ -1669,29 +1974,41 @@ function Policy(props) {
         policy.result.outlets.map(async (o) => ({
           ...o,
           off: off.has(`integration-${o.outlet}`),
-          catalog: (await items("outbox.catalog", { integration: o.outlet }, "actions")).map((a) => a.action)
+          schemas: Object.fromEntries(
+            (await items(
+              "outbox.catalog",
+              { integration: o.outlet },
+              "actions"
+            )).map((a) => [
+              a.action,
+              a.target_schema
+            ])
+          )
         }))
       );
       return { rev: policy.rev, result: { outlets, projects } };
     },
     /^(config\.changed|plugin\.state)$/
   );
-  return /* @__PURE__ */ jsx12(Loaded, { loader, children: ({ outlets, projects }) => {
+  return /* @__PURE__ */ jsx13(Loaded, { loader, children: ({ outlets, projects }) => {
     const off = outlets.filter((o) => o.off);
     const auto = outlets.filter((o) => o.mode === "auto" && !o.off);
     const shown = all ? outlets : outlets.filter((o) => !o.off);
-    return /* @__PURE__ */ jsxs11(Fragment8, { children: [
-      auto.length > 0 && /* @__PURE__ */ jsxs11("div", { className: "pt-warning", role: "alert", children: [
+    return /* @__PURE__ */ jsxs12(Fragment8, { children: [
+      auto.length > 0 && /* @__PURE__ */ jsxs12("div", { className: "pt-warning", role: "alert", children: [
         "\u26A0 Actions on ",
         auto.map((o) => o.outlet).join(", "),
         " are sent without approval: the outlet's mode is auto."
       ] }),
-      shown.map((o) => /* @__PURE__ */ jsx12(
+      shown.map((o) => /* @__PURE__ */ jsx13(
         OutletPanel,
         {
           outlet: o,
           actions: [
-            .../* @__PURE__ */ new Set([...o.catalog, ...Object.keys(o.actions)])
+            .../* @__PURE__ */ new Set([
+              ...Object.keys(o.schemas),
+              ...Object.keys(o.actions)
+            ])
           ].sort(),
           projects,
           ctx,
@@ -1699,21 +2016,21 @@ function Policy(props) {
         },
         o.outlet
       )),
-      shown.length === 0 && /* @__PURE__ */ jsx12("p", { className: "px-muted", children: "No integration that sends is on." }),
-      off.length > 0 && !all && /* @__PURE__ */ jsxs11("p", { className: "pt-more px-muted", children: [
+      shown.length === 0 && /* @__PURE__ */ jsx13("p", { className: "px-muted", children: "No integration that sends is on." }),
+      off.length > 0 && !all && /* @__PURE__ */ jsxs12("p", { className: "pt-more px-muted", children: [
         "Turned off: ",
         off.map((o) => refSystem2(o.outlet)).join(", "),
         " ",
-        /* @__PURE__ */ jsx12("button", { type: "button", onClick: () => setAll(true), children: "Show" })
+        /* @__PURE__ */ jsx13("button", { type: "button", onClick: () => setAll(true), children: "Show" })
       ] }),
-      /* @__PURE__ */ jsx12("p", { className: "px-muted", children: "Send policy is stored in plexus.yaml in the config folder. Agents cannot change it; an agent's proposal to change it needs your approval." })
+      /* @__PURE__ */ jsx13("p", { className: "px-muted", children: "Send policy is stored in plexus.yaml in the config folder. Agents cannot change it; an agent's proposal to change it needs your approval." })
     ] });
   } });
 }
 
 // src/settings/proposals.tsx
-import { useEffect as useEffect6, useState as useState10 } from "./react.js";
-import { confirmDialog as confirmDialog6 } from "/assets/dialog.js";
+import { useEffect as useEffect6, useState as useState11 } from "./react.js";
+import { confirmDialog as confirmDialog7 } from "/assets/dialog.js";
 import { shortId } from "/assets/dom.js";
 import {
   AUTO_TEXT,
@@ -1722,50 +2039,50 @@ import {
   tierBadge
 } from "/assets/proposals-data.js";
 import { timeText } from "/assets/time.js";
-import { Fragment as Fragment9, jsx as jsx13, jsxs as jsxs12 } from "./react.js";
+import { Fragment as Fragment9, jsx as jsx14, jsxs as jsxs13 } from "./react.js";
 var STATES = ["proposed", "applied", "rejected"];
 var KEY = "proposals.custom";
 function Row({ proposal: p }) {
   const { session, credential } = p.proposed_by;
   const tier = tierBadge(p);
-  return /* @__PURE__ */ jsx13("li", { className: "pt-item", "data-proposal-row": p.id, children: /* @__PURE__ */ jsxs12("div", { className: "pt-line", children: [
-    /* @__PURE__ */ jsxs12("div", { className: "pt-what", children: [
-      /* @__PURE__ */ jsxs12("span", { children: [
-        /* @__PURE__ */ jsx13("b", { children: p.reason }),
+  return /* @__PURE__ */ jsx14("li", { className: "pt-item", "data-proposal-row": p.id, children: /* @__PURE__ */ jsxs13("div", { className: "pt-line", children: [
+    /* @__PURE__ */ jsxs13("div", { className: "pt-what", children: [
+      /* @__PURE__ */ jsxs13("span", { children: [
+        /* @__PURE__ */ jsx14("b", { children: p.reason }),
         " ",
-        /* @__PURE__ */ jsx13("span", { className: `px-badge px-tier-${tier.toLowerCase()}`, children: tier })
+        /* @__PURE__ */ jsx14("span", { className: `px-badge px-tier-${tier.toLowerCase()}`, children: tier })
       ] }),
-      /* @__PURE__ */ jsxs12("span", { className: "px-muted pt-facts", children: [
-        /* @__PURE__ */ jsx13("code", { children: p.name }),
-        /* @__PURE__ */ jsx13("span", { children: plural(p.files.length, "file") }),
-        /* @__PURE__ */ jsxs12("span", { children: [
+      /* @__PURE__ */ jsxs13("span", { className: "px-muted pt-facts", children: [
+        /* @__PURE__ */ jsx14("code", { children: p.name }),
+        /* @__PURE__ */ jsx14("span", { children: plural(p.files.length, "file") }),
+        /* @__PURE__ */ jsxs13("span", { children: [
           "job ",
           p.job
         ] }),
-        p.run !== null && /* @__PURE__ */ jsxs12("span", { children: [
+        p.run !== null && /* @__PURE__ */ jsxs13("span", { children: [
           "run ",
           p.run
         ] }),
-        p.decision ? /* @__PURE__ */ jsxs12("span", { children: [
+        p.decision ? /* @__PURE__ */ jsxs13("span", { children: [
           p.state,
           " by ",
           p.decision.by === "policy" ? "policy" : "you"
-        ] }) : /* @__PURE__ */ jsxs12("span", { children: [
+        ] }) : /* @__PURE__ */ jsxs13("span", { children: [
           "proposed by",
           " ",
-          session ? /* @__PURE__ */ jsxs12(Fragment9, { children: [
+          session ? /* @__PURE__ */ jsxs13(Fragment9, { children: [
             "session ",
-            /* @__PURE__ */ jsx13("a", { href: "#/sessions", children: shortId(session) })
+            /* @__PURE__ */ jsx14("a", { href: "#/sessions", children: shortId(session) })
           ] }) : credential
         ] }),
-        p.commit && /* @__PURE__ */ jsxs12("span", { children: [
+        p.commit && /* @__PURE__ */ jsxs13("span", { children: [
           "commit ",
-          /* @__PURE__ */ jsx13("code", { children: p.commit.slice(0, 7) })
+          /* @__PURE__ */ jsx14("code", { children: p.commit.slice(0, 7) })
         ] }),
-        /* @__PURE__ */ jsx13("time", { dateTime: p.created, title: p.created, children: timeText(p.created) })
+        /* @__PURE__ */ jsx14("time", { dateTime: p.created, title: p.created, children: timeText(p.created) })
       ] })
     ] }),
-    /* @__PURE__ */ jsx13("a", { className: "px-button", href: `#/approvals/proposal:${p.id}`, children: p.state === "proposed" ? "Review" : "View" })
+    /* @__PURE__ */ jsx14("a", { className: "px-button", href: `#/approvals/proposal:${p.id}`, children: p.state === "proposed" ? "Review" : "View" })
   ] }) });
 }
 function List(props) {
@@ -1775,19 +2092,19 @@ function List(props) {
     () => ctx.api.read("config.listProposals", { state: [state], limit: 500 }),
     /^proposal\.state$/
   );
-  return /* @__PURE__ */ jsx13(Loaded, { loader, children: ({ items }) => items.length > 0 ? /* @__PURE__ */ jsx13("ul", { className: "pt-list", children: sortProposals(items, state).map((p) => /* @__PURE__ */ jsx13(Row, { proposal: p }, p.id)) }) : /* @__PURE__ */ jsx13("p", { className: "px-muted", children: state === "proposed" ? EMPTY_PROPOSED : `No ${state} proposals.` }) });
+  return /* @__PURE__ */ jsx14(Loaded, { loader, children: ({ items }) => items.length > 0 ? /* @__PURE__ */ jsx14("ul", { className: "pt-list", children: sortProposals(items, state).map((p) => /* @__PURE__ */ jsx14(Row, { proposal: p }, p.id)) }) : /* @__PURE__ */ jsx14("p", { className: "px-muted", children: state === "proposed" ? EMPTY_PROPOSED : `No ${state} proposals.` }) });
 }
 function Proposals(props) {
   const { ctx } = props;
-  const [state, setState] = useState10("proposed");
-  const [mode, setMode] = useState10("ask");
+  const [state, setState] = useState11("proposed");
+  const [mode, setMode] = useState11("ask");
   useEffect6(() => {
     void ctx.api.read("config.show", { key: KEY }).then((r) => setMode(r.result.values[KEY]?.value ?? "ask")).catch(() => {
     });
   }, [ctx]);
   const choose = async (value) => {
     if (value === "auto") {
-      const sure = await confirmDialog6({
+      const sure = await confirmDialog7({
         title: "Apply custom proposals automatically?",
         content: [AUTO_TEXT],
         label: "Confirm"
@@ -1797,15 +2114,15 @@ function Proposals(props) {
     const done = await ctx.run("config.set", { key: KEY, value });
     if (done !== void 0) setMode(value);
   };
-  return /* @__PURE__ */ jsxs12(Fragment9, { children: [
-    /* @__PURE__ */ jsxs12(Panel, { children: [
-      /* @__PURE__ */ jsx13(
+  return /* @__PURE__ */ jsxs13(Fragment9, { children: [
+    /* @__PURE__ */ jsxs13(Panel, { children: [
+      /* @__PURE__ */ jsx14(
         Setting,
         {
           id: "px-proposals-custom",
           label: "Custom proposals",
           help: "Changes to your own skills, instructions and job types.",
-          children: /* @__PURE__ */ jsxs12(
+          children: /* @__PURE__ */ jsxs13(
             "select",
             {
               id: "px-proposals-custom",
@@ -1813,17 +2130,17 @@ function Proposals(props) {
               value: mode,
               onChange: (e) => void choose(e.target.value),
               children: [
-                /* @__PURE__ */ jsx13("option", { children: "ask" }),
-                /* @__PURE__ */ jsx13("option", { children: "auto" })
+                /* @__PURE__ */ jsx14("option", { children: "ask" }),
+                /* @__PURE__ */ jsx14("option", { children: "auto" })
               ]
             }
           )
         }
       ),
-      mode === "auto" && /* @__PURE__ */ jsx13("p", { className: "px-warn-text", children: AUTO_TEXT })
+      mode === "auto" && /* @__PURE__ */ jsx14("p", { className: "px-warn-text", children: AUTO_TEXT })
     ] }),
-    /* @__PURE__ */ jsxs12(Panel, { name: "Proposals", children: [
-      /* @__PURE__ */ jsx13("div", { className: "pt-tabs", role: "tablist", children: STATES.map((s) => /* @__PURE__ */ jsx13(
+    /* @__PURE__ */ jsxs13(Panel, { name: "Proposals", children: [
+      /* @__PURE__ */ jsx14("div", { className: "pt-tabs", role: "tablist", children: STATES.map((s) => /* @__PURE__ */ jsx14(
         "button",
         {
           type: "button",
@@ -1834,15 +2151,15 @@ function Proposals(props) {
         },
         s
       )) }),
-      /* @__PURE__ */ jsx13(List, { ...props, state }, state)
+      /* @__PURE__ */ jsx14(List, { ...props, state }, state)
     ] })
   ] });
 }
 
 // src/settings/upkeep.tsx
-import { useRef as useRef5, useState as useState11 } from "./react.js";
+import { useRef as useRef5, useState as useState12 } from "./react.js";
 import { openBackup } from "/assets/backup.js";
-import { confirmDialog as confirmDialog7 } from "/assets/dialog.js";
+import { confirmDialog as confirmDialog8 } from "/assets/dialog.js";
 import { timeText as timeText2 } from "/assets/time.js";
 import { showToast as showToast6 } from "/assets/toasts.js";
 import {
@@ -1850,9 +2167,9 @@ import {
   sortFindings,
   storageParts
 } from "/assets/upkeep-data.js";
-import { Fragment as Fragment10, jsx as jsx14, jsxs as jsxs13 } from "./react.js";
-var NumberInput = (props) => /* @__PURE__ */ jsxs13("span", { className: "pt-number", children: [
-  /* @__PURE__ */ jsx14(
+import { Fragment as Fragment10, jsx as jsx15, jsxs as jsxs14 } from "./react.js";
+var NumberInput = (props) => /* @__PURE__ */ jsxs14("span", { className: "pt-number", children: [
+  /* @__PURE__ */ jsx15(
     "input",
     {
       id: props.id,
@@ -1864,7 +2181,7 @@ var NumberInput = (props) => /* @__PURE__ */ jsxs13("span", { className: "pt-num
       defaultValue: props.value
     }
   ),
-  /* @__PURE__ */ jsx14("span", { className: "px-muted", children: props.unit })
+  /* @__PURE__ */ jsx15("span", { className: "px-muted", children: props.unit })
 ] });
 var numberIn = (form, name) => Number(form?.elements.namedItem(name)?.value);
 var capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -1904,12 +2221,12 @@ function Storage(props) {
     if (saved > 0) showToast6("Retention saved.");
     await loader.refetch();
   };
-  return /* @__PURE__ */ jsx14("section", { "aria-label": "Storage", children: /* @__PURE__ */ jsx14(Loaded, { loader, children: ({ report, values }) => {
+  return /* @__PURE__ */ jsx15("section", { "aria-label": "Storage", children: /* @__PURE__ */ jsx15(Loaded, { loader, children: ({ report, values }) => {
     const parts = storageParts(report);
     const kept = Object.entries(values).filter(([key]) => RETENTION.test(key)).map(([key, v]) => [key, Number(v.value)]);
-    return /* @__PURE__ */ jsxs13("form", { ref: form, onSubmit: (e) => e.preventDefault(), children: [
-      /* @__PURE__ */ jsxs13(Panel, { title: "Data folder", children: [
-        /* @__PURE__ */ jsxs13("p", { className: report.warn ? "px-warn-text" : void 0, children: [
+    return /* @__PURE__ */ jsxs14("form", { ref: form, onSubmit: (e) => e.preventDefault(), children: [
+      /* @__PURE__ */ jsxs14(Panel, { title: "Data folder", children: [
+        /* @__PURE__ */ jsxs14("p", { className: report.warn ? "px-warn-text" : void 0, children: [
           "Data folder ",
           sizeText(report.total),
           " of",
@@ -1917,7 +2234,7 @@ function Storage(props) {
           sizeText(report.threshold),
           " warning threshold"
         ] }),
-        /* @__PURE__ */ jsx14("div", { className: "px-storage-bar", "aria-hidden": "true", children: parts.map((p) => /* @__PURE__ */ jsx14(
+        /* @__PURE__ */ jsx15("div", { className: "px-storage-bar", "aria-hidden": "true", children: parts.map((p) => /* @__PURE__ */ jsx15(
           "span",
           {
             className: `px-storage-${p.label}`,
@@ -1925,20 +2242,20 @@ function Storage(props) {
           },
           p.label
         )) }),
-        /* @__PURE__ */ jsx14("ul", { className: "px-storage-legend", children: parts.map((p) => /* @__PURE__ */ jsxs13("li", { children: [
-          /* @__PURE__ */ jsx14("span", { className: `px-swatch px-storage-${p.label}` }),
+        /* @__PURE__ */ jsx15("ul", { className: "px-storage-legend", children: parts.map((p) => /* @__PURE__ */ jsxs14("li", { children: [
+          /* @__PURE__ */ jsx15("span", { className: `px-swatch px-storage-${p.label}` }),
           p.label,
           " ",
           p.text
         ] }, p.label)) }),
-        /* @__PURE__ */ jsxs13(
+        /* @__PURE__ */ jsxs14(
           Setting,
           {
             id: "px-storage-threshold",
             label: "Warning threshold",
             help: "Plexus warns once the data folder is larger than this.",
             children: [
-              /* @__PURE__ */ jsx14(
+              /* @__PURE__ */ jsx15(
                 NumberInput,
                 {
                   id: "px-storage-threshold",
@@ -1949,21 +2266,21 @@ function Storage(props) {
                   unit: "GB"
                 }
               ),
-              /* @__PURE__ */ jsx14(Write, { onClick: saveThreshold, children: "Save threshold" })
+              /* @__PURE__ */ jsx15(Write, { onClick: saveThreshold, children: "Save threshold" })
             ]
           }
         )
       ] }),
-      /* @__PURE__ */ jsx14(
+      /* @__PURE__ */ jsx15(
         Panel,
         {
           title: "Retention",
           note: "How long old files are kept before Plexus deletes them.",
-          tools: /* @__PURE__ */ jsx14(Write, { onClick: () => saveRetention(kept), children: "Save retention" }),
+          tools: /* @__PURE__ */ jsx15(Write, { onClick: () => saveRetention(kept), children: "Save retention" }),
           children: kept.map(([key, days]) => {
             const name = RETENTION.exec(key)?.[1] ?? key;
             const id = `px-retention-${name}`;
-            return /* @__PURE__ */ jsx14(Setting, { id, label: capital(name), children: /* @__PURE__ */ jsx14(
+            return /* @__PURE__ */ jsx15(Setting, { id, label: capital(name), children: /* @__PURE__ */ jsx15(
               NumberInput,
               {
                 id,
@@ -1976,9 +2293,9 @@ function Storage(props) {
           })
         }
       ),
-      /* @__PURE__ */ jsx14(Panel, { title: "Reclaim git space", children: /* @__PURE__ */ jsxs13("p", { children: [
+      /* @__PURE__ */ jsx15(Panel, { title: "Reclaim git space", children: /* @__PURE__ */ jsxs14("p", { children: [
         "Run ",
-        /* @__PURE__ */ jsx14("code", { children: "plexus compact --history" }),
+        /* @__PURE__ */ jsx15("code", { children: "plexus compact --history" }),
         " in a terminal. It prints a link to the dashboard that shows a dry run first."
       ] }) })
     ] });
@@ -2012,13 +2329,13 @@ function Backup(props) {
     const saved = await ctx.run("config.set", args);
     if (saved !== void 0) showToast6("Backup warning saved.");
   };
-  return /* @__PURE__ */ jsx14("section", { "aria-label": "Backup", children: /* @__PURE__ */ jsx14(Loaded, { loader, children: ({ backup, days }) => /* @__PURE__ */ jsxs13("form", { ref: form, onSubmit: (e) => e.preventDefault(), children: [
-    /* @__PURE__ */ jsx14(
+  return /* @__PURE__ */ jsx15("section", { "aria-label": "Backup", children: /* @__PURE__ */ jsx15(Loaded, { loader, children: ({ backup, days }) => /* @__PURE__ */ jsxs14("form", { ref: form, onSubmit: (e) => e.preventDefault(), children: [
+    /* @__PURE__ */ jsx15(
       Panel,
       {
         title: backup?.last ? `Last backup ${timeText2(backup.last)}` : "No backup yet",
         note: backup?.last && !backup.warn ? "Covers the data and the config folders." : "A backup is due. It covers the data and the config folders.",
-        tools: /* @__PURE__ */ jsx14(
+        tools: /* @__PURE__ */ jsx15(
           Write,
           {
             primary: true,
@@ -2026,14 +2343,14 @@ function Backup(props) {
             children: "Back up now"
           }
         ),
-        children: /* @__PURE__ */ jsxs13(
+        children: /* @__PURE__ */ jsxs14(
           Setting,
           {
             id: "px-backup-days",
             label: "Warn after",
             help: "Plexus reminds you when the last backup is older.",
             children: [
-              /* @__PURE__ */ jsx14(
+              /* @__PURE__ */ jsx15(
                 NumberInput,
                 {
                   id: "px-backup-days",
@@ -2043,35 +2360,35 @@ function Backup(props) {
                   unit: "days"
                 }
               ),
-              /* @__PURE__ */ jsx14(Write, { onClick: save, children: "Save" })
+              /* @__PURE__ */ jsx15(Write, { onClick: save, children: "Save" })
             ]
           }
         )
       }
     ),
-    /* @__PURE__ */ jsx14(Panel, { title: "Restore", children: /* @__PURE__ */ jsxs13("p", { children: [
+    /* @__PURE__ */ jsx15(Panel, { title: "Restore", children: /* @__PURE__ */ jsxs14("p", { children: [
       "Restore is not offered here. To restore into empty data and config folders, run ",
-      /* @__PURE__ */ jsx14("code", { children: "plexus restore <dir>" }),
+      /* @__PURE__ */ jsx15("code", { children: "plexus restore <dir>" }),
       " in a terminal."
     ] }) })
   ] }) }) });
 }
 var MARK = { error: "Error", warn: "Warning", info: "Info" };
-var FindingRow = ({ finding: f }) => /* @__PURE__ */ jsxs13(
+var FindingRow = ({ finding: f }) => /* @__PURE__ */ jsxs14(
   "li",
   {
     className: "pt-item pt-finding",
     "data-finding": f.severity === "info" ? void 0 : f.severity,
     "data-severity": f.severity,
     children: [
-      /* @__PURE__ */ jsx14("b", { children: MARK[f.severity] }),
-      /* @__PURE__ */ jsxs13("div", { children: [
-        /* @__PURE__ */ jsx14("p", { children: f.message }),
-        f.fix && /* @__PURE__ */ jsxs13("p", { className: "pt-fix", children: [
+      /* @__PURE__ */ jsx15("b", { children: MARK[f.severity] }),
+      /* @__PURE__ */ jsxs14("div", { children: [
+        /* @__PURE__ */ jsx15("p", { children: f.message }),
+        f.fix && /* @__PURE__ */ jsxs14("p", { className: "pt-fix", children: [
           "Fix: ",
-          /* @__PURE__ */ jsx14("code", { children: f.fix }),
+          /* @__PURE__ */ jsx15("code", { children: f.fix }),
           " ",
-          /* @__PURE__ */ jsx14(Copy, { text: f.fix })
+          /* @__PURE__ */ jsx15(Copy, { text: f.fix })
         ] })
       ] })
     ]
@@ -2079,34 +2396,34 @@ var FindingRow = ({ finding: f }) => /* @__PURE__ */ jsxs13(
 );
 function Doctor(props) {
   const { ctx } = props;
-  const [all, setAll] = useState11(false);
+  const [all, setAll] = useState12(false);
   const loader = useTabLoader(
     props,
     () => ctx.api.read("doctor.run")
   );
   const restart = async () => {
-    const sure = await confirmDialog7({
+    const sure = await confirmDialog8({
       title: "Restart server?",
       content: ["The page reconnects when the server is back."],
       label: "Restart"
     });
     if (sure) void ctx.run("server.restart");
   };
-  return /* @__PURE__ */ jsxs13("section", { "aria-label": "Doctor", children: [
-    /* @__PURE__ */ jsx14(
+  return /* @__PURE__ */ jsxs14("section", { "aria-label": "Doctor", children: [
+    /* @__PURE__ */ jsx15(
       Panel,
       {
         title: "Checks",
-        tools: /* @__PURE__ */ jsx14("button", { type: "button", onClick: () => void loader.refetch(), children: "Run now" }),
-        children: /* @__PURE__ */ jsx14(Loaded, { loader, children: ({ findings }) => {
+        tools: /* @__PURE__ */ jsx15("button", { type: "button", onClick: () => void loader.refetch(), children: "Run now" }),
+        children: /* @__PURE__ */ jsx15(Loaded, { loader, children: ({ findings }) => {
           const { shown, info } = sortFindings(findings);
-          const list = (items) => /* @__PURE__ */ jsx14("ul", { className: "pt-list", children: items.map((f) => /* @__PURE__ */ jsx14(FindingRow, { finding: f }, `${f.check} ${f.message}`)) });
-          return /* @__PURE__ */ jsxs13(Fragment10, { children: [
-            shown.length > 0 ? list(shown) : /* @__PURE__ */ jsx14("p", { children: "No errors or warnings." }),
-            info.length > 0 && /* @__PURE__ */ jsxs13("p", { className: "pt-more", children: [
-              /* @__PURE__ */ jsx14("span", { className: "px-muted", children: plural(info.length, "info finding") }),
+          const list = (items) => /* @__PURE__ */ jsx15("ul", { className: "pt-list", children: items.map((f) => /* @__PURE__ */ jsx15(FindingRow, { finding: f }, `${f.check} ${f.message}`)) });
+          return /* @__PURE__ */ jsxs14(Fragment10, { children: [
+            shown.length > 0 ? list(shown) : /* @__PURE__ */ jsx15("p", { children: "No errors or warnings." }),
+            info.length > 0 && /* @__PURE__ */ jsxs14("p", { className: "pt-more", children: [
+              /* @__PURE__ */ jsx15("span", { className: "px-muted", children: plural(info.length, "info finding") }),
               " ",
-              /* @__PURE__ */ jsx14(
+              /* @__PURE__ */ jsx15(
                 "button",
                 {
                   type: "button",
@@ -2121,13 +2438,13 @@ function Doctor(props) {
         } })
       }
     ),
-    /* @__PURE__ */ jsx14(
+    /* @__PURE__ */ jsx15(
       Panel,
       {
         title: "Server",
-        tools: /* @__PURE__ */ jsxs13(Fragment10, { children: [
-          /* @__PURE__ */ jsx14("a", { className: "px-button", href: "#/setup", children: "Setup checklist" }),
-          /* @__PURE__ */ jsx14(Write, { onClick: restart, children: "Restart server" })
+        tools: /* @__PURE__ */ jsxs14(Fragment10, { children: [
+          /* @__PURE__ */ jsx15("a", { className: "px-button", href: "#/setup", children: "Setup checklist" }),
+          /* @__PURE__ */ jsx15(Write, { onClick: restart, children: "Restart server" })
         ] })
       }
     )
@@ -2135,7 +2452,7 @@ function Doctor(props) {
 }
 
 // src/settings/settings.tsx
-import { jsx as jsx15, jsxs as jsxs14 } from "./react.js";
+import { jsx as jsx16, jsxs as jsxs15 } from "./react.js";
 var GROUPS = [
   {
     title: "Agents",
@@ -2198,23 +2515,23 @@ function Settings(props) {
   const { current, ...rest } = props;
   const tab = GROUPS.flatMap((g) => g.tabs).find((t) => t.id === current);
   if (!tab) return null;
-  return /* @__PURE__ */ jsxs14("section", { className: "pt", "aria-label": "Settings", children: [
-    /* @__PURE__ */ jsx15("nav", { className: "pt-nav", "aria-label": "Settings", children: GROUPS.map((g) => /* @__PURE__ */ jsxs14("div", { children: [
-      /* @__PURE__ */ jsx15("h2", { children: g.title }),
-      /* @__PURE__ */ jsx15("ul", { children: g.tabs.map((t) => /* @__PURE__ */ jsx15("li", { children: /* @__PURE__ */ jsxs14(
+  return /* @__PURE__ */ jsxs15("section", { className: "pt", "aria-label": "Settings", children: [
+    /* @__PURE__ */ jsx16("nav", { className: "pt-nav", "aria-label": "Settings", children: GROUPS.map((g) => /* @__PURE__ */ jsxs15("div", { children: [
+      /* @__PURE__ */ jsx16("h2", { children: g.title }),
+      /* @__PURE__ */ jsx16("ul", { children: g.tabs.map((t) => /* @__PURE__ */ jsx16("li", { children: /* @__PURE__ */ jsxs15(
         "a",
         {
           href: `#/settings/${t.id}`,
           "aria-current": t === tab ? "page" : void 0,
           children: [
-            /* @__PURE__ */ jsx15(Icon, { name: t.icon, size: 18 }),
+            /* @__PURE__ */ jsx16(Icon, { name: t.icon, size: 18 }),
             t.title
           ]
         }
       ) }, t.id)) })
     ] }, g.title)) }),
-    /* @__PURE__ */ jsxs14("div", { className: "pt-main", children: [
-      /* @__PURE__ */ jsx15(
+    /* @__PURE__ */ jsxs15("div", { className: "pt-main", children: [
+      /* @__PURE__ */ jsx16(
         "select",
         {
           className: "pt-pick",
@@ -2223,11 +2540,11 @@ function Settings(props) {
           onChange: (e) => {
             location.hash = `#/settings/${e.target.value}`;
           },
-          children: GROUPS.map((g) => /* @__PURE__ */ jsx15("optgroup", { label: g.title, children: g.tabs.map((t) => /* @__PURE__ */ jsx15("option", { value: t.id, children: t.title }, t.id)) }, g.title))
+          children: GROUPS.map((g) => /* @__PURE__ */ jsx16("optgroup", { label: g.title, children: g.tabs.map((t) => /* @__PURE__ */ jsx16("option", { value: t.id, children: t.title }, t.id)) }, g.title))
         }
       ),
-      /* @__PURE__ */ jsx15("h1", { children: tab.title }),
-      /* @__PURE__ */ jsx15(tab.Body, { ...rest })
+      /* @__PURE__ */ jsx16("h1", { children: tab.title }),
+      /* @__PURE__ */ jsx16(tab.Body, { ...rest })
     ] })
   ] });
 }
@@ -2238,9 +2555,9 @@ function mount(el, current, query, ctx) {
     watching.add(entry);
     return () => watching.delete(entry);
   };
-  const root = createRoot(el);
+  const root = createRoot2(el);
   root.render(
-    /* @__PURE__ */ jsx15(Settings, { current, query, ctx, watch })
+    /* @__PURE__ */ jsx16(Settings, { current, query, ctx, watch })
   );
   return {
     refetch() {

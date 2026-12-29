@@ -5,10 +5,6 @@
 import { type ReactNode, useId, useState } from "react";
 import { refSystem } from "../../../plexus/src/dashboard/shell/assets/card/refs.js";
 import {
-  askLoosening,
-  openRule,
-} from "../../../plexus/src/dashboard/shell/assets/policy-rule.js";
-import {
   actionModes,
   confirmLines,
   inheritedMode,
@@ -25,9 +21,11 @@ import {
 import { Loaded } from "../loader.tsx";
 import type { ViewContext } from "../types.ts";
 import { Panel, type TabProps, useTabLoader, Write } from "./parts.tsx";
+import type { Schemas } from "./rule.ts";
+import { askLoosening, openRule } from "./rule-form.tsx";
 
 type Project = { id: string; title: string };
-type Outlet = OutletPolicy & { catalog: string[]; off: boolean };
+type Outlet = OutletPolicy & { schemas: Schemas; off: boolean };
 type Data = { outlets: Outlet[]; projects: Project[] };
 type Props = {
   outlet: Outlet;
@@ -191,7 +189,7 @@ function Rules({ outlet, actions, ctx, refetch }: Props) {
   const rules = outlet.auto_when ?? [];
   const now = new Date();
   const edit = (index: number | null) =>
-    openRule(ctx, outlet, actions, index, () => void refetch());
+    openRule({ ctx, outlet, actions, index, saved: () => void refetch() });
   const remove = async (index: number) => {
     await ctx.run("policy.set", {
       outlet: outlet.outlet,
@@ -204,7 +202,11 @@ function Rules({ outlet, actions, ctx, refetch }: Props) {
       name={`Rules ${outlet.outlet}`}
       title="Send without approval when"
       empty={rules.length === 0 && "No rules."}
-      tools={<Write onClick={() => edit(null)}>+ Add rule</Write>}
+      tools={
+        <Write disabled={actions.length === 0} onClick={() => edit(null)}>
+          + Add rule
+        </Write>
+      }
     >
       {rules.length > 0 && (
         <table>
@@ -390,9 +392,18 @@ export function Policy(props: TabProps) {
         policy.result.outlets.map(async (o: OutletPolicy) => ({
           ...o,
           off: off.has(`integration-${o.outlet}`),
-          catalog: (
-            await items("outbox.catalog", { integration: o.outlet }, "actions")
-          ).map((a: { action: string }) => a.action),
+          schemas: Object.fromEntries(
+            (
+              await items(
+                "outbox.catalog",
+                { integration: o.outlet },
+                "actions",
+              )
+            ).map((a: { action: string; target_schema: Schemas[string] }) => [
+              a.action,
+              a.target_schema,
+            ]),
+          ),
         })),
       );
       return { rev: policy.rev, result: { outlets, projects } };
@@ -418,7 +429,10 @@ export function Policy(props: TabProps) {
                 key={o.outlet}
                 outlet={o}
                 actions={[
-                  ...new Set([...o.catalog, ...Object.keys(o.actions)]),
+                  ...new Set([
+                    ...Object.keys(o.schemas),
+                    ...Object.keys(o.actions),
+                  ]),
                 ].sort()}
                 projects={projects}
                 ctx={ctx}

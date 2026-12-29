@@ -11,7 +11,6 @@ import {
   linkArgs,
   linkRefusal,
   loosening,
-  parseRule,
   policyArgs,
   ruleConfirmLine,
   ruleExpired,
@@ -297,36 +296,6 @@ test("behaviour:AUTO-WHEN-ui-1 a rule is expired only when until is before now",
   assert.equal(
     ruleExpired({ ...rule, until: "2026-12-06T00:00:00Z" }, now),
     true,
-  );
-});
-
-test("behaviour:AUTO-WHEN-ui-2 parseRule checks JSON, name, uniqueness and action, and keeps other fields as typed", () => {
-  const actions = ["push", "pr.create"];
-  const text = JSON.stringify({
-    name: "a",
-    action: "push",
-    require: ["plexus_worktree"],
-  });
-  assert.deepEqual(parseRule(text, actions, ["b"]), {
-    rule: { name: "a", action: "push", require: ["plexus_worktree"] },
-  });
-  assert.match(/** @type {any} */ (parseRule("{", actions, [])).error, /JSON/);
-  assert.match(
-    /** @type {any} */ (parseRule("[]", actions, [])).error,
-    /object/,
-  );
-  assert.match(
-    /** @type {any} */ (parseRule('{"action":"push"}', actions, [])).error,
-    /name/,
-  );
-  assert.match(
-    /** @type {any} */ (parseRule(text, actions, ["a"])).error,
-    /already/,
-  );
-  assert.match(
-    /** @type {any} */ (parseRule('{"name":"a","action":"merge"}', actions, []))
-      .error,
-    /action must be one of: push, pr.create/,
   );
 });
 
