@@ -6431,7 +6431,7 @@
      },
      "token": {
       "type": "string",
-      "description": "Session token (pxa_…) bound to the session and its role."
+      "description": "Session token (pxa_…) bound to the session and its role. The CLI and MCP server cache it and leave it out of their output."
      },
      "environment": {
       "type": "array",
@@ -6439,7 +6439,7 @@
        "type": "string",
        "pattern": "^[A-Z][A-Z0-9_]*=.*$"
       },
-      "description": "PLEXUS_TOKEN=<token>. Optional override: the user may export it in the session's shell, and PLEXUS_TOKEN then takes precedence over the token cache (cli.md section 2)."
+      "description": "PLEXUS_TOKEN=<token>, for an HTTP caller; the CLI and MCP server leave it out of their output. PLEXUS_TOKEN in a session's environment takes precedence over the token cache."
      },
      "pid": {
       "anyOf": [
@@ -6486,7 +6486,7 @@
    "idempotent": "no",
    "paginated": false,
    "since": "1.0.0",
-   "notes": "Called with the agent file token (.plexus/agent.token), which identifies no session. The returned token is the session's credential from then on. A hand-started session cannot change its own environment, so the CLI (or the MCP server, for plexus_session_register) writes the token to an owner-only cache file in the OS cache folder, keyed by the host session id from whoami (cli.md section 2); later CLI and MCP calls from that host session read it there, with no restart. The environment lines are an optional override. Registering orchestrator or job_orchestrator takes the free lease. With takeover it also takes a held lease, as session.takeover does: the previous holder gets the takeover notice, is shown superseded and stays live until the user closes it; an adopted coordinator session takes its lease the same way. A repeat call for the same host ref returns the same session with a new token and revokes the old one. When the whoami ref's host and id match a session the core started that has not ended, the call adopts that session (whatever its role) and returns its token, minted again; this is how a session whose host cannot set PLEXUS_TOKEN joins (plugin host.md section 6).",
+   "notes": "Called with the agent file token (.plexus/agent.token), which identifies no session. The returned token is the session's credential from then on. A hand-started session cannot change its own environment, so the CLI (or the MCP server, for plexus_session_register) writes the token to an owner-only cache file in the OS cache folder, keyed by the host session id from whoami, and leaves token and environment out of its output; later CLI and MCP calls from that host session read it there, with no restart. Registering orchestrator or job_orchestrator takes the free lease. With takeover it also takes a held lease, as session.takeover does: the previous holder gets the takeover notice, is shown superseded and stays live until the user closes it; an adopted coordinator session takes its lease the same way. A repeat call for the same host ref returns the same session with a new token and revokes the old one. When the whoami ref's host and id match a session the core started that has not ended, the call adopts that session (whatever its role) and returns its token, minted again; this is how a session whose host cannot set PLEXUS_TOKEN joins (plugin host.md section 6).",
    "example": {
     "input": {
      "role": "orchestrator",

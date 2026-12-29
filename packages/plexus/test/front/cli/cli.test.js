@@ -287,7 +287,9 @@ test("api:SM8 session register sends only whoami_env and caches the token", asyn
     env: { ORCA_TERMINAL: "t-1" },
     pids: [4242, 4241, 1],
   });
-  assert.match(r.stdout, new RegExp(`PLEXUS_TOKEN=${SESSION_TOKEN}\\n$`));
+  // The token is cached, never printed.
+  assert.match(r.stdout, /^session: /m);
+  assert.ok(!(r.stdout + r.stderr).includes(SESSION_TOKEN));
 
   const file = path.join(
     s.cache,
@@ -303,6 +305,17 @@ test("api:SM8 session register sends only whoami_env and caches the token", asyn
     pid: 4241,
     token: SESSION_TOKEN,
   });
+
+  const json = await s.run([
+    "session",
+    "register",
+    "--role",
+    "orchestrator",
+    "--json",
+  ]);
+  assert.equal(json.code, 0, json.stderr);
+  assert.equal(JSON.parse(json.stdout).result.session.host, "host-fake");
+  assert.ok(!(json.stdout + json.stderr).includes(SESSION_TOKEN));
 });
 
 onlyOn(

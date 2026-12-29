@@ -229,6 +229,9 @@ export async function runMcp(options = {}) {
         });
         send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
       }
+      // The result reaches the agent's chat, so it leaves out the token.
+      const { token: _token, environment: _environment, ...shown } = r;
+      return { ...outcome, result: shown };
     }
     if (entry.name === "session.done" && cred.cacheFile && !input.session) {
       await deleteCacheFile(cred.cacheFile);
