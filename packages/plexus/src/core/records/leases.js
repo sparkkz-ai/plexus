@@ -89,6 +89,22 @@ export function takeLease(db, key, session, at, actor) {
 }
 
 /**
+ * Whether `sender` is the starter of a worker: the session that started it
+ * or, when that session was a coordinator, the holder of its role now.
+ * @param {Db} db
+ * @param {string} sender
+ * @param {{ role: string, parent: string | null }} worker
+ */
+export function isStarter(db, sender, worker) {
+  if (worker.role !== "worker" || !worker.parent) return false;
+  const parent = /** @type {any} */ (
+    db.prepare("SELECT role, job FROM sessions WHERE id = ?").get(worker.parent)
+  );
+  const key = parent ? leaseKey(parent.role, parent.job) : null;
+  return sender === (key ? holderOf(db, key) : worker.parent);
+}
+
+/**
  * Whether a session may read a mailbox: its own `session:` box, or a role
  * box while it holds that lease.
  * @param {Db} db

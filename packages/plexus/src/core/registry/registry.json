@@ -7242,7 +7242,7 @@
     "body"
    ],
    "since": "1.0.0",
-   "notes": "from is set by the server. A message to a role box waits there when no session holds the lease. An answer whose reply_to is a request sets that request's resolved_at, which clears its job's pending count. Only the user sends chat. The orchestrator replies to the user with answer (reply_to the chat or question) or notice. about on a question to user makes it a permission item in needs-you; it is kept in data.about.",
+   "notes": "from is set by the server. A message to a role box waits there when no session holds the lease. An answer whose reply_to is a request sets that request's resolved_at, which clears its job's pending count. Only the user sends chat. The orchestrator replies to the user with answer (reply_to the chat or question) or notice. about on a question to user makes it a permission item in needs-you; it is kept in data.about. A message to a worker from its starter (the session that started it, or the holder of that session's role now) gets data.starter true, set by the server.",
    "example": {
     "input": {
      "to": "role:orchestrator",
@@ -7326,7 +7326,7 @@
    "idempotent": "yes",
    "paginated": true,
    "since": "1.0.0",
-   "notes": "Default box: the caller's session box for agents, user for the user. Reading does not acknowledge; mail.ack moves the box's acknowledged position.",
+   "notes": "Default box: the caller's session box for agents, user for the user. Reading does not acknowledge; mail.ack moves the box's acknowledged position. For an agent, the body of another session's message is inside <external source=\"mail\" id=\"…\">…</external>, or <starter source=\"mail\" id=\"…\">…</starter> when data.starter is true.",
    "example": {
     "input": {
      "box": "role:orchestrator"
