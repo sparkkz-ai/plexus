@@ -81,6 +81,8 @@ By default GitHub's `push`, `pr.create` and `ci.rerun` are `direct`, and everyth
 
 Use a fine-grained personal access token for the repositories you work in, with Contents, Pull requests, Issues and Actions set to read and write, and Checks and Commit statuses set to read. Store it as `github_token`.
 
+A fine-grained token only covers repositories of its **Resource owner**. For an organisation's repositories, that must be the organisation: a token owned by your personal account cannot write to them, even with **All repositories**, although it can read the public ones. To work in both, make a second token and list [several accounts](#several-accounts).
+
 For `direct` actions, agents use your own `git` and `gh` sign-in and not this token, so `gh auth login` must have been run too.
 
 ### Settings
@@ -134,7 +136,7 @@ A card for an issue shows its state, who has it, and whether it is blocked (it h
 
 ### Several accounts
 
-When some repositories need a different login, list `accounts` in place of `me`:
+When some repositories need a different login or token, such as an organisation's, list `accounts` in place of `me`:
 
 ```yaml
 plugins:
@@ -146,6 +148,7 @@ plugins:
 
 - `owners` are the repository owners an account is for, exact or with `*`. A repository uses the first account that matches, or the first in the list when none does.
 - `token_secret` is `github_token`, `github_token_2` or `github_token_3`. Set each one on the plugin's form.
+- `me` can be the same login in both, when only the token differs.
 
 Each account runs its own searches. If one fails, the others still report.
 

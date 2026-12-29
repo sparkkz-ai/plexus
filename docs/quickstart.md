@@ -57,6 +57,8 @@ plexus doctor
 | Checks | Read |
 | Commit statuses | Read |
 
+A token only covers repositories of its **Resource owner**. For an organisation's repositories, choose the organisation there: a token owned by your personal account cannot write to them, even with **All repositories**. If you need both, make a token for each and set up [several accounts](integrations-guide.md#several-accounts).
+
 **Give it to Plexus.** In the dashboard, open Settings (the sliders icon) > **Plugins and packages**, and press **Settings** on GitHub:
 
 1. Set `me` to your GitHub login and save.
