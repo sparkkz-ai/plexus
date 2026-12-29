@@ -353,6 +353,29 @@
 .pt td .pt-tools {
   flex-wrap: nowrap;
 }
+.pt-rule-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0 12px;
+}
+.pt-rule-hint {
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+.pt-rule-more {
+  margin-top: 14px;
+}
+.pt-rule-more summary {
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.pt-rule-say {
+  padding: 10px 12px;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+  background: var(--px-surface);
+  border-radius: 8px;
+}
 .pt-trouble {
   margin-top: 6px;
   font-size: 14px;
