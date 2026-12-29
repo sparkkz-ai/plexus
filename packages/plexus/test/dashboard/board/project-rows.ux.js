@@ -166,7 +166,65 @@ test("ux:UX-project-01 an open project is a row below In progress with Active, W
   await toggle.click();
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
   assert.equal(await row.locator(".px-group-body").count(), 0);
-  assert.equal(await row.locator(".px-column-closed").count(), 3);
+  assert.deepEqual(await bar.locator(".px-column-closed").allTextContents(), [
+    "Active 1",
+    "Waiting 1",
+    "To do 0",
+  ]);
+  assert.doesNotMatch(String(await bar.textContent()), /2 cards/);
+  assert.equal(await row.getByTestId("project-needs").count(), 1);
+});
+
+test("ux:UX-project-05 a card dropped on a pill of a closed project row goes to that section, and the row stays closed", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const ux = await openPairedPage(t);
+  if (!ux) return;
+  const { page, baseUrl } = ux;
+  await ok(ux, "job.create", {
+    id: "gateway",
+    title: "Gateway",
+    type: "project",
+    status: "active",
+  });
+  await ok(ux, "job.create", {
+    id: "build",
+    title: "Build",
+    status: "todo",
+    project: "gateway",
+  });
+  await ok(ux, "job.create", { id: "loose", title: "Loose", status: "todo" });
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto(`${baseUrl}/#/board`);
+  await page.reload();
+  const row = page.locator('[data-group="project:gateway"]');
+  const loose = page.locator('[data-card="job:loose"]');
+  await loose.waitFor();
+  await row.locator(".px-group-toggle").click();
+  const pill = row.locator('[data-column="project:gateway:active"]');
+  assert.equal(await pill.textContent(), "Active 0");
+
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await loose.dispatchEvent("dragstart", { dataTransfer });
+  await row
+    .locator('[data-column="project:gateway:active"][data-drop="ok"]')
+    .waitFor();
+  await pill.dispatchEvent("dragover", { dataTransfer });
+  await row
+    .locator('[data-column="project:gateway:active"][data-over]')
+    .waitFor();
+  assert.equal(await row.locator("[data-over]").count(), 1);
+  await pill.dispatchEvent("drop", { dataTransfer });
+
+  await pill.getByText("Active 1").waitFor();
+  await waitFor(async () => {
+    const job = await ok(ux, "job.show", { id: "loose" });
+    return job.status === "active" && job.project === "gateway";
+  }, "the move to be saved");
+  assert.equal(
+    await row.locator(".px-group-toggle").getAttribute("aria-expanded"),
+    "false",
+  );
 });
 
 test("ux:UX-project-02 Refresh calls project.refresh and the popup calls it with ask false when it opens", {

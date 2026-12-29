@@ -60,7 +60,7 @@ The board is drawn as **rows**, and each row holds **sections**:
 | In progress | Tickets, Tasks | status `active`, type `ticket` (Tickets) or any other (Tasks) |
 | To do | To do, Pending | `todo` (To do) or `waiting` (Pending) |
 
-A job goes in the first section that matches it, so it is never shown twice. A job no section matches shows under **Other** in the last row, so nothing is hidden. Click anywhere on a row's bar to close or open the row (on a project's row, its title opens the project instead). A closed row still shows its sections with their counts, and you can drop cards on them. The choice is remembered in your browser (the For your attention row is the exception, below). To change the layout, see [Board rows](#board-rows).
+A job goes in the first section that matches it, so it is never shown twice. A job no section matches shows under **Other** in the last row, so nothing is hidden. Click anywhere on a row's bar to close or open the row (on a project's row, its title opens the project instead). A closed row is only its bar, with a pill for each section that shows its count and stands out when there are cards in it; you can drop cards on the pills. The choice is remembered in your browser (the For your attention row is the exception, below). To change the layout, see [Board rows](#board-rows).
 
 The Incoming bar shows when each integration you use last checked for news, or why a check failed. Integrations that are switched off are not shown.
 
