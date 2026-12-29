@@ -655,6 +655,29 @@ export function createActions({ request, failure, fromOutcome, settings }) {
     return name.toLowerCase() === t.repo.toLowerCase();
   }
 
+  /** What to check when the token may not write. @param {string} owner */
+  const tokenHint = (owner) =>
+    `check the token's permissions, and that its resource owner is ${owner}`;
+
+  /**
+   * Why GitHub refused a write: its own message, without credentials and cut
+   * short, and what to check when the token is the likely cause.
+   * @param {HttpResponse} res @param {string} owner
+   */
+  async function refusal(res, owner) {
+    const body = await res.json().catch(() => null);
+    const said = (typeof body?.message === "string" ? body.message : "")
+      .replaceAll(settings(`${owner}/`).token, "[redacted]")
+      .replace(/\/\/[^\s/@]+@/g, "//")
+      .replace(/[\s\p{Cc}]+/gu, " ")
+      .trim()
+      .slice(0, 300);
+    const reason = `GitHub answered ${res.status}${said && `: ${said}`}`;
+    return res.status === 403 && (said === "" || /not accessible/i.test(said))
+      ? `${reason} (${tokenHint(owner)})`
+      : reason;
+  }
+
   /**
    * POSTs a JSON body; the parsed response or the send failure.
    * @param {Ctx} ctx @param {string} p @param {unknown} body
@@ -685,7 +708,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
     }
     const o = failure(res);
     if ("retryAfter" in o) return { failed: fromOutcome(o) };
-    const reason = `GitHub answered ${res.status}`;
+    const reason = await refusal(res, p.split("/")[2]);
     if (res.status === 404 || res.status === 422)
       return { failed: fail("invalid", reason) };
     if (res.status === 405 || res.status === 409)
@@ -784,7 +807,10 @@ export function createActions({ request, failure, fromOutcome, settings }) {
           r.stderr,
         )
       ) {
-        return fail("unauthorized", "GitHub refused the push credentials");
+        return fail(
+          "unauthorized",
+          `GitHub refused the push credentials (${tokenHint(t.repo.split("/")[0])})`,
+        );
       }
       return fail("unavailable", "git push failed");
     },

@@ -818,6 +818,10 @@ describe("IG-2 send", () => {
       const r = await plugin.actions.send(draft, ctx);
       failed(r, code);
       assert.ok(!r.reason.includes(TOKEN) && !r.reason.includes(BASIC));
+      assert.equal(
+        r.reason.includes("resource owner is example-org"),
+        code === "unauthorized",
+      );
     }
   });
 
@@ -857,6 +861,58 @@ describe("IG-2 send", () => {
       const r = await plugin.actions.send(draft, ctx);
       failed(r, /** @type {string} */ (code));
       if (code === "rate_limited") assert.equal(r.retry_after_s, 60);
+    }
+  });
+
+  test("behaviour:GH-REFUSED-01 a refused send gives GitHub's message, bounded and without credentials, and what to check for a 403", async () => {
+    const hint =
+      "(check the token's permissions, and that its resource owner is example-org)";
+    const cases = [
+      [
+        403,
+        { message: "Resource not accessible by personal access token" },
+        `GitHub answered 403: Resource not accessible by personal access token ${hint}`,
+      ],
+      [403, {}, `GitHub answered 403 ${hint}`],
+      [
+        403,
+        { message: "Repository was archived so is read-only." },
+        "GitHub answered 403: Repository was archived so is read-only.",
+      ],
+      [
+        422,
+        { message: "Validation\n Failed" },
+        "GitHub answered 422: Validation Failed",
+      ],
+      [
+        422,
+        { message: `Bad ${TOKEN} at https://me:pw@example.com/x` },
+        "GitHub answered 422: Bad [redacted] at https://example.com/x",
+      ],
+      [
+        422,
+        { message: "x".repeat(5000) },
+        `GitHub answered 422: ${"x".repeat(300)}`,
+      ],
+      [502, null, "GitHub answered 502"],
+    ];
+    for (const [status, body, reason] of /** @type {any[][]} */ (cases)) {
+      const { plugin, ctx } = await started({
+        [`POST ${API}/repos/example-org/app/issues/412/comments`]: {
+          status,
+          body,
+        },
+      });
+      const r = await plugin.actions.send(
+        {
+          id: "a7",
+          action: "comment",
+          target: { repo: "example-org/app", number: 412 },
+          content: "x",
+        },
+        ctx,
+      );
+      assert.equal(r.reason, reason);
     }
   });
 });
