@@ -156,37 +156,6 @@ export function ruleExpired(rule, now) {
 }
 
 /**
- * Parses the JSON an auto-send rule editor holds. `others` are the names of
- * the outlet's other rules.
- * @param {string} text
- * @param {string[]} actions The outlet's action names.
- * @param {string[]} others
- * @returns {{ rule: AutoRule } | { error: string }}
- */
-export function parseRule(text, actions, others) {
-  /** @type {any} */
-  let rule;
-  try {
-    rule = JSON.parse(text);
-  } catch {
-    return { error: "The rule is not valid JSON" };
-  }
-  if (rule === null || typeof rule !== "object" || Array.isArray(rule)) {
-    return { error: "The rule must be a JSON object" };
-  }
-  if (typeof rule.name !== "string" || rule.name === "") {
-    return { error: "The rule needs a name" };
-  }
-  if (others.includes(rule.name)) {
-    return { error: `Another rule is already named ${rule.name}` };
-  }
-  if (typeof rule.action !== "string" || !actions.includes(rule.action)) {
-    return { error: `action must be one of: ${actions.join(", ")}` };
-  }
-  return { rule };
-}
-
-/**
  * True when saving `rule` in place of `before` (null for a new rule) lets
  * more actions go without approval, so it needs the loosening confirm. A new
  * rule always does. An edit does when it changes the action, target or jobs

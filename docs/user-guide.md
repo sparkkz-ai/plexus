@@ -273,7 +273,18 @@ plexus outbox show <id>
 
 After each decision the next item opens. Approve works only once the page has checked that what it shows is what will be sent. The send policy for each outlet is shown by `plexus policy show` and changed in the dashboard.
 
-An outlet can also send some actions without asking, by rule. An action that a rule names is no longer `direct` by default. Each rule in `send_policy.<outlet>.auto_when` in `plexus.yaml` names an action and, optionally, target globs, job globs and an `until` time; an action that matches one is sent at submit and shown as "Sent without approval (auto: <rule>)". For example, to push without asking to `iter/` branches of your own repositories:
+An outlet can also send some actions without asking, by rule. An action that a rule names is no longer `direct` by default. Each rule in `send_policy.<outlet>.auto_when` in `plexus.yaml` names an action and, optionally, target globs, job globs and an `until` time; an action that matches one is sent at submit and shown as "Sent without approval (auto: <rule>)". 
+Add one in Settings > Send policy, under **Send without approval when**. **+ Add rule** asks for:
+
+- **Action**, and the limits that fit it: for a merge, the repository and the branch it goes into. Empty means any. Put a comma between several.
+- For a push or a new pull request, tick boxes that limit the rule to the job's own branches (`require`, below).
+- **More limits**: the jobs, by id; the last day the rule holds; and its name, which is filled in for you.
+
+A sentence at the bottom says what the rule will let through. **Edit** opens the same form. Plexus asks you to confirm a rule that may let more go without approval.
+
+In limits, upper and lower case differ, and a pattern must match the whole value: `my-org/*` is every repository of `my-org`, `iter/*` matches `iter/fix` but not `iter/fix/two`, and `iter/**` matches both.
+
+The same rules in `plexus.yaml`, to push without asking to `iter/` branches of your own repositories, open their pull requests and merge into `main`:
 
 ```yaml
 send_policy:
