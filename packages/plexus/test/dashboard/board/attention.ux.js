@@ -216,7 +216,7 @@ test("ux:UX-board-attention-01 the For your attention row is the first row, with
   await page.waitForURL(`${baseUrl}/#/approvals/action:${ACTION_A}`);
 });
 
-test("ux:UX-board-attention-02 with nothing waiting the bar is plain, reads Nothing needs you, and the row is collapsed with no sections", {
+test("ux:UX-board-attention-02 with nothing waiting the bar is plain, its pills read 0, and the row is collapsed with no sections", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t, {
@@ -234,7 +234,7 @@ test("ux:UX-board-attention-02 with nothing waiting the bar is plain, reads Noth
   await bar(page).waitFor();
   assert.match(
     String(await bar(page).textContent()),
-    /^For your attention\s*Nothing needs you\s*Outbox history$/,
+    /^For your attention\s*Outbox 0\s*Needs you 0\s*Outbox history$/,
   );
   assert.equal(await bar(page).getAttribute("data-state"), "idle");
   assert.equal(await hasBackground(bar(page), "--px-surface"), true);
@@ -280,6 +280,24 @@ test("ux:UX-board-attention-03 the whole bar is filled while anything waits, in 
     state: "hidden",
   });
   assert.equal(await bar(page).isVisible(), true);
+  // Its pills replace the total, in the ink of the highlighted bar.
+  assert.match(
+    String(await bar(page).textContent()),
+    /^For your attention\s*Outbox 0\s*Needs you 1\s*Outbox history$/,
+  );
+  assert.equal(
+    await bar(page)
+      .locator(".px-column-closed")
+      .evaluateAll((els) =>
+        els.every(
+          (el) =>
+            getComputedStyle(el).color ===
+            getComputedStyle(/** @type {Element} */ (el.closest("header")))
+              .color,
+        ),
+      ),
+    true,
+  );
   assert.equal(await hasBackground(bar(page), "--px-attn-bg"), true);
 
   // An error item changes the variant.
@@ -368,7 +386,7 @@ test("ux:UX-board-attention-04 a new item opens a row the user collapsed, an ite
       (await bar(page).getAttribute("data-state")) === "idle",
     "the last item collapses the row",
   );
-  assert.match(String(await bar(page).textContent()), /Nothing needs you/);
+  assert.match(String(await bar(page).textContent()), /Outbox 0\s*Needs you 0/);
 });
 
 test("ux:UX-board-attention-05 neither section takes a drop, and the tooltip says why", {

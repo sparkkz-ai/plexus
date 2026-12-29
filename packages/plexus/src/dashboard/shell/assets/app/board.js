@@ -1226,10 +1226,19 @@ var OutboxFoot = (props) => {
 };
 function ClosedSection(props) {
   const { column, store } = props;
-  return /* @__PURE__ */ jsxs3("div", { ...useDrop(store, column), className: "px-column-closed", children: [
-    /* @__PURE__ */ jsx4("span", { children: column.title }),
-    /* @__PURE__ */ jsx4("span", { className: "px-count", children: column.cards.length })
-  ] });
+  const n = column.cards.length;
+  return /* @__PURE__ */ jsxs3(
+    "span",
+    {
+      ...useDrop(store, column),
+      className: n > 0 ? "px-column-closed px-filled" : "px-column-closed",
+      children: [
+        column.title,
+        " ",
+        /* @__PURE__ */ jsx4("span", { className: "px-count", children: n })
+      ]
+    }
+  );
 }
 function RowFrame(props) {
   const { row, store, onKey, open, onToggle, title, children } = props;
@@ -1237,7 +1246,6 @@ function RowFrame(props) {
   const shown = row.columns.filter(
     (c) => c.kind !== "inbox" || c.cards.length > 0
   );
-  const quiet = row.id === ATTENTION_ROW;
   return /* @__PURE__ */ jsxs3(
     "section",
     {
@@ -1261,22 +1269,23 @@ function RowFrame(props) {
                   type: "button",
                   className: "px-group-toggle",
                   "aria-expanded": open,
-                  "aria-controls": id,
+                  "aria-controls": open ? id : void 0,
                   "aria-label": props.label,
                   onClick: onToggle,
                   children: [
                     /* @__PURE__ */ jsx4(Icon, { name: open ? "open" : "closed", size: 20 }),
                     !title && /* @__PURE__ */ jsx4("span", { className: "px-group-title", children: row.title }),
-                    !title && /* @__PURE__ */ jsx4("span", { className: "px-group-count", children: props.count ?? cards(row.cards) })
+                    !title && open && /* @__PURE__ */ jsx4("span", { className: "px-group-count", children: props.count ?? cards(row.cards) })
                   ]
                 }
               ),
               title,
+              !open && /* @__PURE__ */ jsx4("div", { className: "px-group-closed", children: shown.map((c) => /* @__PURE__ */ jsx4(ClosedSection, { column: c, store }, c.id)) }),
               children
             ]
           }
         ),
-        open ? /* @__PURE__ */ jsx4("div", { className: "px-group-body", id, children: shown.map((c) => /* @__PURE__ */ jsx4(Section, { column: c, store, onKey }, c.id)) }) : /* @__PURE__ */ jsx4("div", { className: "px-group-closed", id, children: !quiet && shown.map((c) => /* @__PURE__ */ jsx4(ClosedSection, { column: c, store }, c.id)) })
+        open && /* @__PURE__ */ jsx4("div", { className: "px-group-body", id, children: shown.map((c) => /* @__PURE__ */ jsx4(Section, { column: c, store, onKey }, c.id)) })
       ]
     }
   );
@@ -1294,7 +1303,7 @@ function AttentionRow({ row, store, onKey }) {
       onToggle: () => waiting && store.toggleAttention(),
       className: "px-attention",
       bar: { "data-state": state, "data-testid": "attention-bar" },
-      count: waiting ? String(row.cards) : "Nothing needs you",
+      count: String(row.cards),
       children: /* @__PURE__ */ jsx4("a", { className: "px-group-link", href: "#/outbox", children: "Outbox history" })
     }
   );
@@ -1326,6 +1335,7 @@ function PlainRow(props) {
 function ProjectRow({ row, store, onKey, narrow }) {
   const { ctx, host } = store;
   const [busy, setBusy] = useState2(false);
+  const open = narrow || store.isOpen(row);
   const { id, topLine, needsYou } = row.project;
   const sessions = store.sessionsOf(id).filter((t) => !t.question);
   return /* @__PURE__ */ jsxs3(
@@ -1334,7 +1344,7 @@ function ProjectRow({ row, store, onKey, narrow }) {
       row,
       store,
       onKey,
-      open: narrow || store.isOpen(row),
+      open,
       onToggle: () => store.toggle(row),
       className: "px-project-row",
       label: `${row.title}, project row`,
@@ -1347,7 +1357,7 @@ function ProjectRow({ row, store, onKey, narrow }) {
         }
       ),
       children: [
-        /* @__PURE__ */ jsx4("span", { className: "px-group-count", children: cards(row.cards) }),
+        open && /* @__PURE__ */ jsx4("span", { className: "px-group-count", children: cards(row.cards) }),
         needsYou && /* @__PURE__ */ jsx4("span", { className: "px-project-needs", "data-testid": "project-needs", children: "Needs you" }),
         /* @__PURE__ */ jsx4("span", { className: "px-project-line", title: topLine, children: topLine }),
         sessions.map((t) => /* @__PURE__ */ jsx4(

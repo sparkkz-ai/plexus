@@ -49,7 +49,7 @@ Header controls: **Refresh** (reloads the board and also runs every enabled inte
 
 ### The board
 
-The first row, **For your attention**, is always there. Its **Outbox** section has a tile for each action waiting for your approval and each failed send; under it, a footer counts the actions being sent, and links to the Outbox history. Its **Needs you** section has a tile for each permission prompt, question, config proposal, overdue mailbox, failed plugin, and backup or storage warning. Reply, Dismiss… and Deny… are on the tile; a question or permission also opens a popup with the full text. While anything waits, the whole bar is highlighted (red when something failed), also when you have collapsed the row, so you see it at a glance. It opens by itself when a new item arrives and collapses when the last one is gone. The `⚑` flag in the header and the `n` key jump to it.
+The first row, **For your attention**, is always there. Its **Outbox** section has a tile for each action waiting for your approval and each failed send; under it, a footer counts the actions being sent, and links to the Outbox history. Its **Needs you** section has a tile for each permission prompt, question, config proposal, overdue mailbox, failed plugin, and backup or storage warning. Reply, Dismiss… and Deny… are on the tile; a question or permission also opens a popup with the full text. While anything waits, the whole bar is highlighted (red when something failed), also when you have collapsed the row, so you see it at a glance; its pills then count each section. It opens by itself when a new item arrives and collapses when the last one is gone. The `⚑` flag in the header and the `n` key jump to it.
 
 The board is drawn as **rows**, and each row holds **sections**:
 
@@ -60,7 +60,7 @@ The board is drawn as **rows**, and each row holds **sections**:
 | In progress | Tickets, Tasks | status `active`, type `ticket` (Tickets) or any other (Tasks) |
 | To do | To do, Pending | `todo` (To do) or `waiting` (Pending) |
 
-A job goes in the first section that matches it, so it is never shown twice. A job no section matches shows under **Other** in the last row, so nothing is hidden. Click anywhere on a row's bar to close or open the row (on a project's row, its title opens the project instead). A closed row still shows its sections with their counts, and you can drop cards on them. The choice is remembered in your browser (the For your attention row is the exception, below). To change the layout, see [Board rows](#board-rows).
+A job goes in the first section that matches it, so it is never shown twice. A job no section matches shows under **Other** in the last row, so nothing is hidden. Click anywhere on a row's bar to close or open the row (on a project's row, its title opens the project instead). A closed row is only its bar, with a pill for each section that shows its count and stands out when there are cards in it; you can drop cards on the pills. The choice is remembered in your browser (the For your attention row is the exception, below). To change the layout, see [Board rows](#board-rows).
 
 The Incoming bar shows when each integration you use last checked for news, or why a check failed. Integrations that are switched off are not shown.
 
