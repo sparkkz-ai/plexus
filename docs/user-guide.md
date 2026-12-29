@@ -121,7 +121,7 @@ Three kinds of agent session do the work, all started through your host plugin (
 
 - The **orchestrator**: one long-lived session that reads your chat messages, your inbox and the other mailboxes, triages incoming items, creates jobs and starts the others. It runs in its own folder beside the data folder (`Plexus` or `orchestrator`).
 - A **job orchestrator**: one per larger job, started by the orchestrator. It breaks the job into runs and keeps the job's charter. Its folder is `job-orchestrators`.
-- **Workers**: short-lived sessions that do one run from a written brief and finish with a report. A run that changes no code (a review, an investigation) starts in the `workers` folder; code work starts in a git worktree of the repository.
+- **Workers**: short-lived sessions that do one run from a written brief and finish with a report. A run that changes no code (a review, an investigation) starts in the `workers` folder; code work starts in a git worktree of the repository. The session that started a worker, or the one that has taken over its role, can change the worker's task by message, so a change you tell the job's orchestrator reaches its workers. Messages from other sessions cannot, and no agent's message approves anything.
 
 ### Starting and replacing the orchestrator
 

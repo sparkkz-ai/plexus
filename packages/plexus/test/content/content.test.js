@@ -462,7 +462,7 @@ test("plan:CT-1-assemble the assembler builds every role's text from content/ on
   }
 });
 
-test("plan:CT-1-eval the evaluation set holds the eighteen scenarios of evaluation.md", async () => {
+test("plan:CT-1-eval the evaluation set holds the nineteen scenarios of evaluation.md", async () => {
   const text = await fs.readFile(
     path.join(CONTENT, "eval", "evaluation.md"),
     "utf8",
@@ -470,7 +470,7 @@ test("plan:CT-1-eval the evaluation set holds the eighteen scenarios of evaluati
   const ids = [...text.matchAll(/^### (E\d\d) /gm)].map((m) => m[1]);
   assert.deepEqual(
     ids,
-    Array.from({ length: 18 }, (_, i) => `E${String(i + 1).padStart(2, "0")}`),
+    Array.from({ length: 19 }, (_, i) => `E${String(i + 1).padStart(2, "0")}`),
   );
   for (const block of text.split(/^### /m).slice(1)) {
     const id = block.slice(0, 3);

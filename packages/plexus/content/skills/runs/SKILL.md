@@ -65,5 +65,6 @@ On `worker_done` for a run:
 - `notice` that a session is `lost`: the host no longer lists it. `run.show` to see what it left. Abandon the run (`run.abandon <job> <run> --reason "<why>"`) and start a new one if the work is still needed.
 - A lost interactive worker: tell the user in one line, then offer a continuation run (`--mode interactive`) whose brief points at the old run's `work/discussion.md` and report. Abandon the lost run as above.
 - `question` from a worker: answer it with `mail.send session:<id> --kind answer --reply-to <msg>`.
+- To change the task of a worker you started: `mail.send session:<id> --kind notice --job <job> --run <run> --body "<the change>"`. It counts within the job and approves nothing. Mark anything you quote from external content as a quotation.
 - To stop a run: `run.abandon`, then `session.release`.
 - Release a worktree only through `session.release`. Never delete a worktree, branch or folder yourself.

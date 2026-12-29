@@ -5,7 +5,12 @@
 
 import { resolveShortId } from "../ids/index.js";
 import { findJob } from "../records/jobs.js";
-import { canReadBox, holderOf, leaseKey } from "../records/leases.js";
+import {
+  canReadBox,
+  holderOf,
+  isStarter,
+  leaseKey,
+} from "../records/leases.js";
 import {
   insertWithdrawal,
   isOpen,
@@ -58,14 +63,22 @@ function oneLine(v) {
 }
 
 /**
- * Wraps a message body so it cannot close its envelope (API README 4.4).
+ * A session's text with every tag that could close an envelope, or pass for
+ * the starter's, broken.
+ * @param {string} text
+ */
+const defuse = (text) =>
+  text.replace(/<(?=\s*(?:\/\s*external|\/?\s*starter))/gi, "<\\");
+
+/**
+ * Wraps a message body in its envelope: `starter` for a worker's starter,
+ * whose messages may change its task, else `external`.
+ * @param {"starter" | "external"} tag
  * @param {string} id
  * @param {string} text
  */
-function wrap(id, text) {
-  const safe = text.replaceAll("</external", "<\\/external");
-  return `<external source="mail" id="${id}">${safe}</external>`;
-}
+const wrap = (tag, id, text) =>
+  `<${tag} source="mail" id="${id}">${defuse(text)}</${tag}>`;
 
 /**
  * The registry `Message` of a row.
@@ -75,16 +88,20 @@ function wrap(id, text) {
  */
 function toMessage(db, row, o) {
   const from = String(row.from_actor);
-  const external = o.wrapped && from !== "user" && from !== "server";
+  const wrapped = o.wrapped && from !== "user" && from !== "server";
+  const data = JSON.parse(row.data);
   return {
     id: row.id,
     box: row.mailbox,
     seq: Number(row.seq),
     from,
     kind: row.kind,
-    subject: row.subject ?? null,
-    body: external ? wrap(row.id, row.body) : row.body,
-    data: JSON.parse(row.data),
+    subject:
+      wrapped && row.subject ? defuse(row.subject) : (row.subject ?? null),
+    body: wrapped
+      ? wrap(data.starter ? "starter" : "external", row.id, row.body)
+      : row.body,
+    data,
     job: row.job ?? null,
     run: row.run ?? null,
     action: row.action_id ?? null,
@@ -180,10 +197,14 @@ function mailSend(deps) {
       job: args.job,
       rows(tx) {
         const db = tx.db;
+        /** @type {Record<string, unknown>} */
+        const data = args.about ? { about: args.about } : {};
         if (to.startsWith("session:")) {
           const id = to.slice("session:".length);
           const s = /** @type {any} */ (
-            db.prepare("SELECT state FROM sessions WHERE id = ?").get(id)
+            db
+              .prepare("SELECT state, role, parent FROM sessions WHERE id = ?")
+              .get(id)
           );
           if (!s) {
             throw new CommandError(
@@ -198,6 +219,9 @@ function mailSend(deps) {
               { state: s.state },
             );
           }
+          // Decided when it is sent: a later takeover does not change it.
+          if (ctx.caller.session && isStarter(db, ctx.caller.session, s))
+            data.starter = true;
         }
         /** @type {string | null} */
         let replyTo = null;
@@ -240,7 +264,7 @@ function mailSend(deps) {
             action,
             args.subject ?? null,
             args.body,
-            JSON.stringify(args.about ? { about: args.about } : {}),
+            JSON.stringify(data),
             replyTo,
             tx.nowMs,
           ).lastInsertRowid;
