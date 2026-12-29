@@ -431,7 +431,7 @@ test("ux:UX-board-10 New job: the id follows the title until edited, a taken id 
   assert.equal(job.status, "todo");
 });
 
-test("ux:UX-board-groups-01 sections are drawn in collapsible rows with card counts; a closed row shows its sections as counts and the choice survives a reload", {
+test("ux:UX-board-groups-01 sections are drawn in collapsible rows with card counts; a closed row is its bar with a pill per section and the choice survives a reload", {
   timeout: UX_TIMEOUT_MS,
 }, async (t) => {
   const ux = await openPairedPage(t);
@@ -453,7 +453,25 @@ test("ux:UX-board-groups-01 sections are drawn in collapsible rows with card cou
   const closed = page.locator('[data-group="progress"] .px-column-closed');
   await toggle("progress").click();
   assert.equal(await page.locator('[data-card="job:act"]').isVisible(), false);
-  assert.deepEqual(await closed.allTextContents(), ["Tickets0", "Tasks1"]);
+  assert.deepEqual(await closed.allTextContents(), ["Tickets 0", "Tasks 1"]);
+  assert.deepEqual(
+    await closed.evaluateAll((els) =>
+      els.map((el) => [
+        el.classList.contains("px-filled"),
+        el.closest(".px-group-head") !== null,
+      ]),
+    ),
+    [
+      [false, true],
+      [true, true],
+    ],
+    "pills are on the bar, and one with cards stands out",
+  );
+  assert.equal(
+    (await toggle("progress").textContent())?.trim(),
+    "In progress",
+    "no card total",
+  );
 
   await page.reload();
   await closed.first().waitFor();

@@ -238,7 +238,7 @@ test("ux:UX-README-02 the needs-you flag counts items on --px-danger when one is
 
   items = [];
   await page.reload();
-  await bar.getByText("Nothing needs you").waitFor();
+  await bar.getByText("Needs you 0").waitFor();
   assert.equal(await flag.isVisible(), false);
 });
 

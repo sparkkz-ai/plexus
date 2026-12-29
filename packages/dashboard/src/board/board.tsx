@@ -143,14 +143,17 @@ const OutboxFoot = (props: { sending: number; error?: string | null }) => {
   );
 };
 
-/** A section of a closed row: its name and count, and a place to drop on. */
+/** A section of a closed row: a pill on its bar, and a place to drop on. */
 function ClosedSection(props: { column: Column; store: BoardStore }) {
   const { column, store } = props;
+  const n = column.cards.length;
   return (
-    <div {...useDrop(store, column)} className="px-column-closed">
-      <span>{column.title}</span>
-      <span className="px-count">{column.cards.length}</span>
-    </div>
+    <span
+      {...useDrop(store, column)}
+      className={n > 0 ? "px-column-closed px-filled" : "px-column-closed"}
+    >
+      {column.title} <span className="px-count">{n}</span>
+    </span>
   );
 }
 
@@ -174,7 +177,6 @@ function RowFrame(props: {
   const shown = row.columns.filter(
     (c) => c.kind !== "inbox" || c.cards.length > 0,
   );
-  const quiet = row.id === ATTENTION_ROW;
   return (
     <section
       className={`px-group ${props.className ?? ""}`}
@@ -195,33 +197,33 @@ function RowFrame(props: {
           type="button"
           className="px-group-toggle"
           aria-expanded={open}
-          aria-controls={id}
+          aria-controls={open ? id : undefined}
           aria-label={props.label}
           onClick={onToggle}
         >
           <Icon name={open ? "open" : "closed"} size={20} />
           {!title && <span className="px-group-title">{row.title}</span>}
-          {!title && (
+          {!title && open && (
             <span className="px-group-count">
               {props.count ?? cards(row.cards)}
             </span>
           )}
         </button>
         {title}
+        {!open && (
+          <div className="px-group-closed">
+            {shown.map((c) => (
+              <ClosedSection key={c.id} column={c} store={store} />
+            ))}
+          </div>
+        )}
         {children}
       </header>
-      {open ? (
+      {open && (
         <div className="px-group-body" id={id}>
           {shown.map((c) => (
             <Section key={c.id} column={c} store={store} onKey={onKey} />
           ))}
-        </div>
-      ) : (
-        <div className="px-group-closed" id={id}>
-          {!quiet &&
-            shown.map((c) => (
-              <ClosedSection key={c.id} column={c} store={store} />
-            ))}
         </div>
       )}
     </section>
@@ -242,7 +244,7 @@ function AttentionRow({ row, store, onKey }: RowProps) {
       onToggle={() => waiting && store.toggleAttention()}
       className="px-attention"
       bar={{ "data-state": state, "data-testid": "attention-bar" }}
-      count={waiting ? String(row.cards) : "Nothing needs you"}
+      count={String(row.cards)}
     >
       <a className="px-group-link" href="#/outbox">
         Outbox history
@@ -286,6 +288,7 @@ function PlainRow(props: RowProps & { first: boolean }) {
 function ProjectRow({ row, store, onKey, narrow }: RowProps) {
   const { ctx, host } = store;
   const [busy, setBusy] = useState(false);
+  const open = narrow || store.isOpen(row);
   const { id, topLine, needsYou } = row.project as NonNullable<Row["project"]>;
   // Open questions are in the project's popup, not on its bar.
   const sessions = store.sessionsOf(id).filter((t) => !t.question);
@@ -294,7 +297,7 @@ function ProjectRow({ row, store, onKey, narrow }: RowProps) {
       row={row}
       store={store}
       onKey={onKey}
-      open={narrow || store.isOpen(row)}
+      open={open}
       onToggle={() => store.toggle(row)}
       className="px-project-row"
       label={`${row.title}, project row`}
@@ -307,7 +310,7 @@ function ProjectRow({ row, store, onKey, narrow }: RowProps) {
         </a>
       }
     >
-      <span className="px-group-count">{cards(row.cards)}</span>
+      {open && <span className="px-group-count">{cards(row.cards)}</span>}
       {needsYou && (
         <span className="px-project-needs" data-testid="project-needs">
           Needs you
