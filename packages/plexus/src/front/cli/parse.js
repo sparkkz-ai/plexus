@@ -261,7 +261,8 @@ async function parse(argv, opts, globals) {
   };
   /** @param {string} arg @param {string} raw */
   const setText = (arg, raw) => {
-    const kind = kindOf(props[arg]);
+    // A text arg is sent as typed: the server knows whether it means JSON.
+    const kind = entry.text_args?.includes(arg) ? "string" : kindOf(props[arg]);
     if (kind === "array") {
       // cli.md section 1: a value that is a JSON array is the whole array.
       const list = jsonArray(raw);
