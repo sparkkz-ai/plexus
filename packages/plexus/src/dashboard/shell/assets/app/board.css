@@ -204,6 +204,14 @@
 .px-column-closed[data-drop=ok] {
   padding: 7px 16px;
 }
+.px-attention [data-state]:not([data-state=idle]) .px-column-closed {
+  color: inherit;
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+}
+.px-attention [data-state]:not([data-state=idle]) .px-filled {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  border-color: transparent;
+}
 [data-drop=ok] {
   box-shadow: inset 0 0 0 1px var(--px-accent);
 }

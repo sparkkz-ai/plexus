@@ -1246,7 +1246,6 @@ function RowFrame(props) {
   const shown = row.columns.filter(
     (c) => c.kind !== "inbox" || c.cards.length > 0
   );
-  const pills = !open && row.id !== ATTENTION_ROW;
   return /* @__PURE__ */ jsxs3(
     "section",
     {
@@ -1276,12 +1275,12 @@ function RowFrame(props) {
                   children: [
                     /* @__PURE__ */ jsx4(Icon, { name: open ? "open" : "closed", size: 20 }),
                     !title && /* @__PURE__ */ jsx4("span", { className: "px-group-title", children: row.title }),
-                    !title && !pills && /* @__PURE__ */ jsx4("span", { className: "px-group-count", children: props.count ?? cards(row.cards) })
+                    !title && open && /* @__PURE__ */ jsx4("span", { className: "px-group-count", children: props.count ?? cards(row.cards) })
                   ]
                 }
               ),
               title,
-              pills && /* @__PURE__ */ jsx4("div", { className: "px-group-closed", children: shown.map((c) => /* @__PURE__ */ jsx4(ClosedSection, { column: c, store }, c.id)) }),
+              !open && /* @__PURE__ */ jsx4("div", { className: "px-group-closed", children: shown.map((c) => /* @__PURE__ */ jsx4(ClosedSection, { column: c, store }, c.id)) }),
               children
             ]
           }
@@ -1304,7 +1303,7 @@ function AttentionRow({ row, store, onKey }) {
       onToggle: () => waiting && store.toggleAttention(),
       className: "px-attention",
       bar: { "data-state": state, "data-testid": "attention-bar" },
-      count: waiting ? String(row.cards) : "Nothing needs you",
+      count: String(row.cards),
       children: /* @__PURE__ */ jsx4("a", { className: "px-group-link", href: "#/outbox", children: "Outbox history" })
     }
   );

@@ -203,6 +203,15 @@
 .px-column-closed[data-drop="ok"] {
   padding: 7px 16px;
 }
+/* On the highlighted bar the pills take its ink. */
+.px-attention [data-state]:not([data-state="idle"]) .px-column-closed {
+  color: inherit;
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+}
+.px-attention [data-state]:not([data-state="idle"]) .px-filled {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  border-color: transparent;
+}
 
 /* While a card is dragged: where it may go, and where it would land. */
 [data-drop="ok"] {

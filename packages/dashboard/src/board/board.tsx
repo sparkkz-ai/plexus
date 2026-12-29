@@ -177,7 +177,6 @@ function RowFrame(props: {
   const shown = row.columns.filter(
     (c) => c.kind !== "inbox" || c.cards.length > 0,
   );
-  const pills = !open && row.id !== ATTENTION_ROW;
   return (
     <section
       className={`px-group ${props.className ?? ""}`}
@@ -204,14 +203,14 @@ function RowFrame(props: {
         >
           <Icon name={open ? "open" : "closed"} size={20} />
           {!title && <span className="px-group-title">{row.title}</span>}
-          {!title && !pills && (
+          {!title && open && (
             <span className="px-group-count">
               {props.count ?? cards(row.cards)}
             </span>
           )}
         </button>
         {title}
-        {pills && (
+        {!open && (
           <div className="px-group-closed">
             {shown.map((c) => (
               <ClosedSection key={c.id} column={c} store={store} />
@@ -245,7 +244,7 @@ function AttentionRow({ row, store, onKey }: RowProps) {
       onToggle={() => waiting && store.toggleAttention()}
       className="px-attention"
       bar={{ "data-state": state, "data-testid": "attention-bar" }}
-      count={waiting ? String(row.cards) : "Nothing needs you"}
+      count={String(row.cards)}
     >
       <a className="px-group-link" href="#/outbox">
         Outbox history
