@@ -788,7 +788,7 @@ test("plan:FU-13-2 the step's folders, schema and migration.applied event are in
   ]);
 });
 
-test("init makes a new data folder beside a kept config folder (docs/move-to-this-version.md)", async (t) => {
+test("init makes a new data folder beside a kept config folder", async (t) => {
   const s = await setup(t);
   const argv = ["init", "--yes", "--data", s.dataDir, "--config", s.configDir];
   assert.equal((await s.run(argv)).code, 0);
