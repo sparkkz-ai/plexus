@@ -255,6 +255,8 @@ plexus outbox draft --integration github --action comment \
   --content "Rebased on main; CI is green." --summary "Tell reviewers the PR is rebased"
 ```
 
+`--content-file <path>` reads the content from a file: the text itself, or JSON for an action whose content is an object, such as GitHub's `issue.create`.
+
 You list and read drafts with:
 
 ```sh

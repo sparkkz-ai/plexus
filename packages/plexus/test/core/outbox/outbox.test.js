@@ -535,6 +535,41 @@ test("plan:OB-1-5 edit checks expect_rev and revalidates", OPTS, async (t) => {
   );
 });
 
+test(
+  "issue:391 JSON text is read as an object only where the content is one",
+  OPTS,
+  async (t) => {
+    const h = await openOutboxHarness(t);
+    const label = (/** @type {unknown} */ content) => ({
+      action: "label",
+      content,
+    });
+    const object = await h.draft(label({ labels: ["bug"] }));
+    const text = await h.draft(label('{ "labels": ["bug"] }\n'));
+    assert.deepEqual(text.content, { labels: ["bug"] });
+    assert.equal(text.content_sha256, object.content_sha256);
+    for (const method of ["actions.validate", "actions.preview"]) {
+      const call = h.plugins.calls.filter((c) => c.method === method).at(-1);
+      assert.deepEqual(call?.params.content, { labels: ["bug"] });
+    }
+    const edited = await h.ok("outbox.edit", {
+      id: text.id,
+      content: '{"labels":["docs"]}',
+    });
+    assert.deepEqual(edited.content, { labels: ["docs"] });
+    for (const content of ["not json", '["bug"]', "{}"]) {
+      const res = await h.call("outbox.edit", { id: text.id, content });
+      refused(res, "invalid");
+    }
+
+    const json = '{ "labels": ["bug"] }\n';
+    const comment = await h.draft({ content: json });
+    assert.equal(comment.content, json);
+    const again = await h.ok("outbox.edit", { id: comment.id, content: "412" });
+    assert.equal(again.content, "412");
+  },
+);
+
 test("plan:OB-1-6 submit revalidates the draft", OPTS, async (t) => {
   const h = await openOutboxHarness(t);
   const a = await h.draft();

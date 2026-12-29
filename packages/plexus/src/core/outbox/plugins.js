@@ -203,6 +203,24 @@ export async function previewDraft(plugins, integration, draft) {
 }
 
 /**
+ * The content to check and store. JSON text for an action whose content is an
+ * object is read as that object, because `--content-file` sends the file's
+ * text. All other content stays as written, text that looks like JSON included.
+ * @param {ActionDef} def
+ * @param {unknown} content
+ */
+function readContent(def, content) {
+  if (typeof content !== "string" || def.content_schema?.type !== "object") {
+    return content;
+  }
+  try {
+    return JSON.parse(content);
+  } catch {
+    return content;
+  }
+}
+
+/**
  * V1 to V3 and the preview, as `outbox.draft` and `outbox.edit` run them.
  * @param {PluginCaller | undefined} plugins
  * @param {string} integration
@@ -210,14 +228,19 @@ export async function previewDraft(plugins, integration, draft) {
  */
 export async function checkDraft(plugins, integration, draft) {
   const def = await actionDef(plugins, integration, draft.action);
-  checkSchemas(def, draft.target, draft.content);
+  const content = readContent(def, draft.content);
+  checkSchemas(def, draft.target, content);
   const caller = /** @type {PluginCaller} */ (plugins);
-  const target = await validateDraft(caller, integration, draft);
+  const target = await validateDraft(caller, integration, {
+    ...draft,
+    content,
+  });
   const preview = await previewDraft(caller, integration, {
     ...draft,
     target,
+    content,
   });
-  return { target, preview };
+  return { target, content, preview };
 }
 
 /**
