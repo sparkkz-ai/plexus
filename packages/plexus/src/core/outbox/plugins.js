@@ -204,8 +204,8 @@ export async function previewDraft(plugins, integration, draft) {
 
 /**
  * The content to check and store. JSON text for an action whose content is an
- * object is read as that object, because `--content-file` sends the file's
- * text. All other content stays as written, text that looks like JSON included.
+ * object is read as that object, because the CLI sends all content as text.
+ * All other content stays as written, text that looks like JSON included.
  * @param {ActionDef} def
  * @param {unknown} content
  */

@@ -263,6 +263,19 @@ test("plan:RG-2-4 text args read a file or stdin; both forms is usage", async (t
   );
 });
 
+test("issue:396 --content is sent as typed, text that looks like JSON included", async () => {
+  const draft = ["outbox", "draft", "--integration", "github"];
+  for (const content of ["412", '{"a":1}', '"quoted"', "null", "[1]"]) {
+    for (const argv of [
+      [...draft, "--content", content],
+      ["outbox", "edit", "9f2c41aa", `--content=${content}`],
+    ]) {
+      const r = await parseArgv(argv, { cwd: "." });
+      assert.equal(r.input.content, content, argv.join(" "));
+    }
+  }
+});
+
 test("plan:RG-2-5 folders: config folder and data folder order", async (t) => {
   const folders = await createTempFolders(t);
   const home = folders.rootDir;
