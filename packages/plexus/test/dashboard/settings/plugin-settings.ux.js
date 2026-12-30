@@ -370,7 +370,7 @@ test("ux:UX-settings-plugin-09 a YAML text area with examples and no default sho
   await area.waitFor();
   const placeholder = (await area.getAttribute("placeholder")) ?? "";
   assert.match(placeholder, /me: example-user/);
-  assert.match(placeholder, /token_secret: github_token_2/);
+  assert.match(placeholder, /token: gh\b/);
   const block = page.getByTestId("example-accounts");
   assert.match((await block.textContent()) ?? "", /^Example:/);
   assert.match((await block.locator("pre").textContent()) ?? "", /me: octocat/);
