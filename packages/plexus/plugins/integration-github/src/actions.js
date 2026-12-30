@@ -123,11 +123,15 @@ const ACTIONS = Object.freeze([
 const DEFAULT_CONTENT = { type: "string", maxLength: 65536 };
 
 /**
- * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
+ * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>, problem?: string}} HttpResponse
  * @typedef {import("./plugin.js").Ctx} Ctx
  * @typedef {{found: any} | {code: string} | {retryAfter: number}} Outcome
  * @typedef {{name: string, target: Record<string, any>, content: any}} Checked
  */
+
+/** What git says when GitHub refuses the credentials of a push. */
+const PUSH_REFUSED =
+  /authentication failed|could not read username|permission|\b40[13]\b/i;
 
 /**
  * Builds the actions group.
@@ -135,10 +139,19 @@ const DEFAULT_CONTENT = { type: "string", maxLength: 65536 };
  *   request: (ctx: Ctx, path: string, method?: string, body?: unknown) => Promise<HttpResponse>,
  *   failure: (res: HttpResponse) => Outcome,
  *   fromOutcome: (o: Outcome) => Record<string, any>,
- *   settings: (repo: string) => {token: string, allowDefaultBranchPush: boolean},
+ *   settings: (repo: string) => {me: string, token: string, ghHost: string | null, allowDefaultBranchPush: boolean},
+ *   signIn: (ctx: Ctx, repo: string, refused?: string) => Promise<import("./gh-sign-in.ts").SignIn>,
+ *   ssoProblem: (repo: string) => string,
  * }} deps
  */
-export function createActions({ request, failure, fromOutcome, settings }) {
+export function createActions({
+  request,
+  failure,
+  fromOutcome,
+  settings,
+  signIn,
+  ssoProblem,
+}) {
   /**
    * GitHub answers 404 both for a missing item and for a repository the
    * token cannot see, so the message names both causes.
@@ -656,8 +669,12 @@ export function createActions({ request, failure, fromOutcome, settings }) {
   }
 
   /** What to check when the token may not write. @param {string} owner */
-  const tokenHint = (owner) =>
-    `check the token's permissions, and that its resource owner is ${owner}`;
+  const tokenHint = (owner) => {
+    const { me, ghHost } = settings(`${owner}/`);
+    return ghHost
+      ? `check that ${me} may write to repositories of ${owner}`
+      : `check the token's permissions, and that its resource owner is ${owner}`;
+  };
 
   /**
    * Why GitHub refused a write: its own message, without credentials and cut
@@ -665,6 +682,7 @@ export function createActions({ request, failure, fromOutcome, settings }) {
    * @param {HttpResponse} res @param {string} owner
    */
   async function refusal(res, owner) {
+    if (res.problem) return res.problem;
     const body = await res.json().catch(() => null);
     const said = (typeof body?.message === "string" ? body.message : "")
       .replaceAll(settings(`${owner}/`).token, "[redacted]")
@@ -778,20 +796,28 @@ export function createActions({ request, failure, fromOutcome, settings }) {
     async push(ctx, t) {
       if (t.head === undefined)
         return invalid("head is required", "/target/head");
-      const basic = Buffer.from(
-        `x-access-token:${settings(t.repo).token}`,
-      ).toString("base64");
-      const r = await git(
-        ctx,
-        t.worktree,
-        ["push", `${WEB}/${t.repo}.git`, `${t.head}:refs/heads/${t.branch}`],
-        {
-          GIT_TERMINAL_PROMPT: "0",
-          GIT_CONFIG_COUNT: "1",
-          GIT_CONFIG_KEY_0: "http.extraheader",
-          GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
-        },
-      );
+      const pushWith = (/** @type {string} */ token) =>
+        git(
+          ctx,
+          t.worktree,
+          ["push", `${WEB}/${t.repo}.git`, `${t.head}:refs/heads/${t.branch}`],
+          {
+            GIT_TERMINAL_PROMPT: "0",
+            GIT_CONFIG_COUNT: "1",
+            GIT_CONFIG_KEY_0: "http.extraheader",
+            GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(
+              `x-access-token:${token}`,
+            ).toString("base64")}`,
+          },
+        );
+      const first = await signIn(ctx, t.repo);
+      if ("problem" in first) return fail("unauthorized", first.problem);
+      let r = await pushWith(first.token);
+      if (r.exit !== 0 && PUSH_REFUSED.test(r.stderr)) {
+        const again = await signIn(ctx, t.repo, first.token);
+        if ("problem" in again) return fail("unauthorized", again.problem);
+        if (again.token !== first.token) r = await pushWith(again.token);
+      }
       if (r.exit === 0) {
         return {
           ok: true,
@@ -799,14 +825,24 @@ export function createActions({ request, failure, fromOutcome, settings }) {
           external_id: t.head,
         };
       }
+      const { ghHost } = settings(t.repo);
+      if (/without `?workflows?`? (scope|permission)/i.test(r.stderr)) {
+        return fail(
+          "unauthorized",
+          `the push changes a file in .github/workflows/, which the token may not do; ${
+            ghHost
+              ? `run gh auth refresh --hostname ${ghHost} --scopes workflow`
+              : "give it the workflow scope, or Workflows write if it is fine-grained"
+          }`,
+        );
+      }
+      if (/SAML SSO/i.test(r.stderr)) {
+        return fail("unauthorized", ssoProblem(t.repo));
+      }
       if (/\[rejected\]|non-fast-forward|fetch first/i.test(r.stderr)) {
         return fail("conflict", `git push to ${t.branch} was rejected`);
       }
-      if (
-        /authentication failed|could not read username|permission|\b40[13]\b/i.test(
-          r.stderr,
-        )
-      ) {
+      if (PUSH_REFUSED.test(r.stderr)) {
         return fail(
           "unauthorized",
           `GitHub refused the push credentials (${tokenHint(t.repo.split("/")[0])})`,

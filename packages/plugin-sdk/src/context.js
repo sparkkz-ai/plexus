@@ -45,6 +45,9 @@ export function contextForCall(ctx, params) {
  */
 export function createContext(initParams = {}, options = {}) {
   const stderr = options.stderr ?? process.stderr;
+  // One object with the caller's, so that a secret a command prints is hidden
+  // in the plugin's error replies too.
+  if (initParams && !initParams.secrets) initParams.secrets = {};
   const secrets = initParams?.secrets ?? {};
   const testConfig = initParams?.test ?? {};
   const replayDir = testConfig.replay_dir;
@@ -217,20 +220,30 @@ export function createContext(initParams = {}, options = {}) {
 
   /**
    * Spawns a command without a shell, resolving { exit, stdout, stderr }.
+   * `secretOutput` names the secret the command prints: logs, error replies and
+   * recordings then show `[secret:<name>]` in its place. `timeoutMs` stops the
+   * command after that long; the result then has `timedOut: true`.
    *
    * @param {string[]} argv
    * @param {any} [execOptions]
-   * @returns {Promise<{ exit: number, stdout: string, stderr: string }>}
+   * @returns {Promise<{ exit: number, stdout: string, stderr: string, timedOut?: boolean }>}
    */
   async function exec(argv, execOptions = {}) {
     return execIn(initPaths, argv, execOptions);
+  }
+
+  /** @param {unknown} name @param {string} output */
+  function hide(name, output) {
+    if (typeof name === "string" && output.trim() !== "") {
+      secrets[name] = output.trim();
+    }
   }
 
   /**
    * @param {import("./replay.js").RunPaths} paths
    * @param {string[]} argv
    * @param {any} [execOptions]
-   * @returns {Promise<{ exit: number, stdout: string, stderr: string }>}
+   * @returns {Promise<{ exit: number, stdout: string, stderr: string, timedOut?: boolean }>}
    */
   async function execIn(paths, argv, execOptions = {}) {
     if (!Array.isArray(argv) || argv.length < 1) {
@@ -250,6 +263,7 @@ export function createContext(initParams = {}, options = {}) {
       if (!matched) {
         throw new Error(`Unmatched exec fixture: ${argv.join(" ")}`);
       }
+      hide(execOptions.secretOutput, matched.stdout ?? "");
       return {
         exit: matched.exit ?? 0,
         stdout: matched.stdout ?? "",
@@ -271,6 +285,7 @@ export function createContext(initParams = {}, options = {}) {
       shell: false,
       windowsHide: true,
       windowsVerbatimArguments,
+      timeout: execOptions.timeoutMs,
     });
 
     // EPIPE when the command is missing or exits before reading stdin.
@@ -290,8 +305,10 @@ export function createContext(initParams = {}, options = {}) {
       stderrOut += chunk;
     });
 
+    let timedOut = false;
     const exitCode = await new Promise((resolve) => {
       child.on("close", (code) => {
+        timedOut = child.killed;
         resolve(code ?? 1);
       });
       child.on("error", (err) => {
@@ -304,7 +321,9 @@ export function createContext(initParams = {}, options = {}) {
       exit: exitCode,
       stdout,
       stderr: stderrOut,
+      ...(timedOut ? { timedOut } : {}),
     };
+    hide(execOptions.secretOutput, stdout);
 
     if (recordDir) {
       await recordExecCall(

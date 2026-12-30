@@ -11,7 +11,7 @@
     {
       "required": ["accounts"],
       "not": {
-        "required": ["me"]
+        "anyOf": [{ "required": ["me"] }, { "required": ["token"] }]
       }
     }
   ],
@@ -21,17 +21,22 @@
       "type": "string",
       "description": "The user's GitHub login. Not used with accounts."
     },
+    "token": {
+      "type": "string",
+      "enum": ["gh"],
+      "description": "gh takes the token from the GitHub CLI's sign-in for me, which suits an organisation that requires single sign-on. Leave unset to use the secret github_token. Not used with accounts."
+    },
     "accounts": {
       "type": "array",
       "minItems": 1,
       "maxItems": 3,
-      "description": "GitHub accounts, each with its own login and token. A repository uses the first account whose owners match its owner; one no account matches uses the first account. Replaces me. Each entry has me (the account's login), owners (repository owners, exact or *, case-insensitive) and token_secret (one of github_token, github_token_2, github_token_3).",
+      "description": "GitHub accounts, each with its own login and token. A repository uses the first account whose owners match its owner; one no account matches uses the first account. Replaces me. Each entry has me (the account's login), owners (repository owners, exact or *, case-insensitive) and either token: gh (the GitHub CLI's sign-in for me) or token_secret (one of github_token, github_token_2, github_token_3).",
       "examples": [
         [
           {
             "me": "example-user",
             "owners": ["example-org"],
-            "token_secret": "github_token_2"
+            "token": "gh"
           },
           {
             "me": "octocat",
@@ -42,7 +47,8 @@
       ],
       "items": {
         "type": "object",
-        "required": ["me", "token_secret"],
+        "required": ["me"],
+        "oneOf": [{ "required": ["token"] }, { "required": ["token_secret"] }],
         "additionalProperties": false,
         "properties": {
           "me": {
@@ -58,6 +64,11 @@
             },
             "minItems": 1,
             "description": "Repository owners this account is for, exact or with * (case-insensitive)"
+          },
+          "token": {
+            "type": "string",
+            "enum": ["gh"],
+            "description": "gh takes the token from the GitHub CLI's sign-in for me"
           },
           "token_secret": {
             "type": "string",
