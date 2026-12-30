@@ -78,7 +78,13 @@
       "oneOf": [
         {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
         {"type": "object", "required": ["name"], "additionalProperties": false,
-         "properties": {"name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"}, "description": {"type": "string", "maxLength": 300}, "required": {"type": "boolean", "default": true}}}
+         "properties": {"name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"}, "description": {"type": "string", "maxLength": 300}, "required": {"type": "boolean", "default": true},
+           "named": {"type": "object", "required": ["settings"], "additionalProperties": false,
+             "description": "The user may add more of this secret, each with a name; <secret>_<name> is stored and given to the plugin",
+             "properties": {
+               "settings": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[a-z*][a-z0-9_]*(\\.([a-z][a-z0-9_]*|\\*))*$"}, "description": "Settings that hold a name, as dotted paths; * stands for every entry of a list"},
+               "reserved": {"type": "array", "items": {"type": "string"}, "description": "Names with a meaning of their own in those settings"}
+             }}}}
       ]
     },
     "schedule": {

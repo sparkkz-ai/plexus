@@ -357,13 +357,14 @@ export function fieldErrors(id, error) {
 /**
  * The plugin's secrets as rows: name, whether the store has a value, and
  * whether the plugin needs it.
- * @param {{ name: string, required: boolean }[]} declared
+ * @param {{ name: string, required: boolean, label?: string }[]} declared
  * @param {{ name: string, present: boolean }[]} listed `secret.list`
  */
 export function secretRows(declared, listed) {
   const present = new Map(listed.map((s) => [s.name, s.present]));
   return declared.map((d) => ({
     name: d.name,
+    ...(d.label ? { label: d.label } : {}),
     required: d.required,
     present: present.get(d.name) === true,
   }));

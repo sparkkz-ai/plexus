@@ -18,7 +18,7 @@ import {
   pollEntry,
   sourceEntry,
 } from "../scheduler/index.js";
-import { secretAccount } from "../secrets/index.js";
+import { createNamedSecrets, secretAccount } from "../secrets/index.js";
 import {
   createSessionReconciler,
   createWorktreeSweep,
@@ -63,6 +63,12 @@ export async function createServices(
   });
 
   const defs = setup.plugins ?? (await pluginDefs(now.packages, log));
+  const namedSecrets = createNamedSecrets({
+    defs,
+    db: state.db,
+    clock,
+    configFor: (id) => now.settings.plugins?.[id],
+  });
   const starting = new Map<string, number>();
   const supervisor = createSupervisor({
     plugins: defs,
@@ -82,6 +88,7 @@ export async function createServices(
         await oauth.fresh(name);
         return setup.secrets.get(secretAccount(name));
       }),
+    namedSecrets: (id) => namedSecrets.of(id).map((s) => s.name),
     configFor: (id) => oauth.configFor(id, now.settings.plugins?.[id]),
     onState: ({ plugin, state }) => {
       const began = starting.get(plugin);
@@ -254,6 +261,7 @@ export async function createServices(
     relay,
     defs,
     supervisor,
+    namedSecrets,
     oauth,
     jobs,
     reconciler,

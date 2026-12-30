@@ -71,7 +71,7 @@ const MAX_PROBLEM = 500;
 
 /**
  * @typedef {"stopped" | "starting" | "ready" | "failed" | "disabled"} PluginStateName
- * @typedef {string | {name: string, required?: boolean}} SecretDecl
+ * @typedef {string | {name: string, required?: boolean, named?: {settings: string[], reserved?: string[]}}} SecretDecl
  * @typedef {{
  *   id: string,
  *   interface: "host" | "runtime" | "integration",
@@ -141,7 +141,9 @@ const MAX_PROBLEM = 500;
  *   onLateResponse?: (e: {plugin: string, id: number, method: string}) => void,
  *   emit?: (e: PluginStateEvent) => void,
  *   enabled?: (pluginId: string) => boolean,
+ *   namedSecrets?: (pluginId: string) => string[],
  * }} SupervisorOptions
+ *   `namedSecrets`: secrets the plugin gets besides those it declares.
  *   `enabled`: whether `startAll` starts the plugin; one it does not is held
  *   `disabled` until `plugin.enable` (SCR-044: not in `plugins:`).
  */
@@ -231,6 +233,15 @@ export function createSupervisor(options) {
     if (!rec) throw new Error(`unknown plugin ${id}`);
     return rec;
   };
+
+  /** @param {PluginDef} def */
+  const secretsOf = (def) => [
+    ...secretDecls(def.secrets),
+    ...(options.namedSecrets?.(def.id) ?? []).map((name) => ({
+      name,
+      required: false,
+    })),
+  ];
 
   /**
    * @param {PluginRecord} rec @param {PluginStateName} state
@@ -452,7 +463,7 @@ export function createSupervisor(options) {
     }
     /** @type {Record<string, string>} */
     const secrets = {};
-    for (const { name, required } of secretDecls(def.secrets)) {
+    for (const { name, required } of secretsOf(def)) {
       const value = await options.resolveSecret(name);
       if (typeof value === "string" && value.length > 0) {
         secrets[name] = value;
@@ -752,7 +763,7 @@ export function createSupervisor(options) {
     async secretChanged(name) {
       const affected = [...records.values()].filter(
         (rec) =>
-          secretDecls(rec.def.secrets).some((d) => d.name === name) &&
+          secretsOf(rec.def).some((d) => d.name === name) &&
           (rec.state === "ready" ||
             rec.state === "starting" ||
             rec.reason === `missing_secret:${name}` ||

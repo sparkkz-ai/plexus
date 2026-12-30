@@ -142,6 +142,8 @@ export function SecretRow(props: {
   required: boolean;
   /** Who uses it. */
   usedBy: string[];
+  /** The user's own name for it. */
+  label?: string;
   showUse?: boolean;
   onChanged: () => unknown;
 }) {
@@ -162,6 +164,7 @@ export function SecretRow(props: {
     <li className="pt-item" data-testid={`secret-${name}`}>
       <div className="pt-line">
         <div className="pt-what">
+          {props.label && <b>{props.label}</b>}
           <code>{name}</code>
           {props.showUse && (
             <span className="px-muted">{usedBy.join(", ")}</span>

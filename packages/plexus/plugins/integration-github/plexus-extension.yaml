@@ -8,21 +8,12 @@ plugins:
     env_passthrough: [GH_CONFIG_DIR]
 config_schema: config.schema.json
 secrets:
-  - {
-      name: github_token,
-      description: "Fine-grained token: contents read/write, pull requests read/write, issues read/write, checks read, commit statuses read, Actions read/write (ci.rerun)",
-      required: false,
-    }
-  - {
-      name: github_token_2,
-      description: "Token for a second account in accounts (token_secret: github_token_2). Fine-grained token: contents read/write, pull requests read/write, issues read/write, checks read, commit statuses read, Actions read/write (ci.rerun)",
-      required: false,
-    }
-  - {
-      name: github_token_3,
-      description: "Token for a third account in accounts (token_secret: github_token_3). Fine-grained token: contents read/write, pull requests read/write, issues read/write, checks read, commit statuses read, Actions read/write (ci.rerun)",
-      required: false,
-    }
+  - name: github_token
+    description: "Fine-grained token: contents read/write, pull requests read/write, issues read/write, checks read, commit statuses read, Actions read/write (ci.rerun)"
+    required: false
+    named:
+      settings: [token, accounts.*.token, accounts.*.token_secret]
+      reserved: [gh]
 agent_policy:
   # unless_direct: denied until the send policy makes that action direct.
   - { action: { shell: [git, push] }, effect: deny, unless_direct: push }

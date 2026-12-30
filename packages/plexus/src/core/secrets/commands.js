@@ -2,6 +2,7 @@
 // Values are never returned, logged or put in an event; `secret.changed`
 // carries the name only (API README 4.3).
 
+import { CommandError } from "../registry/errors.js";
 import { secretAccount } from "./store.js";
 
 export const SECRET_COMMANDS = Object.freeze([
@@ -20,6 +21,8 @@ export const SECRET_COMMANDS = Object.freeze([
  * @property {() => { package: string, secrets: string[] }[]} [pluginSecrets]
  *   The secrets each running plugin declares, so those of the first-party
  *   plugins (which are no installed package) are listed too.
+ * @property {import("./named.ts").NamedSecrets} [named] The secrets the user
+ *   named.
  * @property {(name: string) => unknown} [secretChanged] Restarts the plugins
  *   that receive the secret (plugin README 3.7).
  */
@@ -82,14 +85,24 @@ export function createSecretCommands(deps) {
 
     /** @param {{name: string, value: string}} args @param {HandlerContext} ctx */
     async "secret.set"(args, ctx) {
+      deps.named?.check(args.name);
       await deps.store.set(secretAccount(args.name), args.value);
+      deps.named?.add(args.name);
       return changed(ctx, args.name, "set", { name: args.name, present: true });
     },
 
     /** @param {{name: string}} args @param {HandlerContext} ctx */
     async "secret.delete"(args, ctx) {
+      const usedBy = deps.named?.usedBy(args.name) ?? [];
+      if (usedBy.length > 0) {
+        throw new CommandError(
+          "conflict",
+          `The settings of ${usedBy.join(", ")} use ${args.name}. Change them first.`,
+        );
+      }
       const account = secretAccount(args.name);
       await deps.store.delete(account);
+      deps.named?.remove(args.name);
       // A value in PLEXUS_SECRET_<NAME> is still there after the delete.
       const { present } = await deps.store.status(account);
       return changed(ctx, args.name, "deleted", { name: args.name, present });

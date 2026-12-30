@@ -2292,7 +2292,7 @@
     },
     "secrets": {
      "type": "array",
-     "description": "The secrets the plugin's manifest declares. Present from plugin.list.",
+     "description": "The secrets the plugin's manifest declares, then those the user named. Present from plugin.list.",
      "items": {
       "type": "object",
       "additionalProperties": false,
@@ -2302,6 +2302,14 @@
        },
        "required": {
         "type": "boolean"
+       },
+       "named": {
+        "type": "boolean",
+        "description": "The user may add more of this secret, stored as <name>_<their name>."
+       },
+       "label": {
+        "type": "string",
+        "description": "The user's name for a secret they added."
        }
       },
       "required": [
@@ -9472,6 +9480,10 @@
    },
    "errors": [
     {
+     "code": "invalid",
+     "when": "The name is reserved by the plugin's settings"
+    },
+    {
      "code": "unavailable",
      "when": "The OS secret store refused or is locked"
     }
@@ -9537,7 +9549,12 @@
      "present"
     ]
    },
-   "errors": [],
+   "errors": [
+    {
+     "code": "conflict",
+     "when": "A plugin's settings use the secret, which the user named"
+    }
+   ],
    "idempotent": "yes",
    "paginated": false,
    "since": "1.0.0",

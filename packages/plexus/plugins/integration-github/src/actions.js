@@ -668,9 +668,10 @@ export function createActions({
     return name.toLowerCase() === t.repo.toLowerCase();
   }
 
-  /** What to check when the token may not write. @param {string} owner */
-  const tokenHint = (owner) => {
-    const { me, ghHost } = settings(`${owner}/`);
+  /** What to check when the token may not write. @param {string} repo */
+  const tokenHint = (repo) => {
+    const { me, ghHost } = settings(repo);
+    const owner = repo.split("/")[0];
     return ghHost
       ? `check that ${me} may write to repositories of ${owner}`
       : `check the token's permissions, and that its resource owner is ${owner}`;
@@ -679,20 +680,20 @@ export function createActions({
   /**
    * Why GitHub refused a write: its own message, without credentials and cut
    * short, and what to check when the token is the likely cause.
-   * @param {HttpResponse} res @param {string} owner
+   * @param {HttpResponse} res @param {string} repo
    */
-  async function refusal(res, owner) {
+  async function refusal(res, repo) {
     if (res.problem) return res.problem;
     const body = await res.json().catch(() => null);
     const said = (typeof body?.message === "string" ? body.message : "")
-      .replaceAll(settings(`${owner}/`).token, "[redacted]")
+      .replaceAll(settings(repo).token, "[redacted]")
       .replace(/\/\/[^\s/@]+@/g, "//")
       .replace(/[\s\p{Cc}]+/gu, " ")
       .trim()
       .slice(0, 300);
     const reason = `GitHub answered ${res.status}${said && `: ${said}`}`;
     return res.status === 403 && (said === "" || /not accessible/i.test(said))
-      ? `${reason} (${tokenHint(owner)})`
+      ? `${reason} (${tokenHint(repo)})`
       : reason;
   }
 
@@ -726,7 +727,7 @@ export function createActions({
     }
     const o = failure(res);
     if ("retryAfter" in o) return { failed: fromOutcome(o) };
-    const reason = await refusal(res, p.split("/")[2]);
+    const reason = await refusal(res, p.split("/").slice(2, 4).join("/"));
     if (res.status === 404 || res.status === 422)
       return { failed: fail("invalid", reason) };
     if (res.status === 405 || res.status === 409)
@@ -845,7 +846,7 @@ export function createActions({
       if (PUSH_REFUSED.test(r.stderr)) {
         return fail(
           "unauthorized",
-          `GitHub refused the push credentials (${tokenHint(t.repo.split("/")[0])})`,
+          `GitHub refused the push credentials (${tokenHint(t.repo)})`,
         );
       }
       return fail("unavailable", "git push failed");

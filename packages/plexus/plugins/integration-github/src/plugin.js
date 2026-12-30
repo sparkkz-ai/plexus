@@ -64,7 +64,7 @@ const MAX_QUERY = 2000;
 /** Levels of sub-issues a watch follows. */
 const WATCH_LEVELS = 5;
 const SUB_ISSUE_PAGES = 5;
-/** The declared token secrets an account may name (`token_secret`). */
+/** The secrets `token_secret` may name; `token` names one without the prefix. */
 const TOKEN_SECRETS = Object.freeze([
   "github_token",
   "github_token_2",
@@ -93,7 +93,7 @@ const DECISIVE_REVIEWS = Object.freeze([
  * @typedef {{type: string, text: string, by?: string}} PollEvent
  * @typedef {{key: string, kind: string, title: string, url?: string, updated: string, refs?: Ref[], event?: PollEvent}} PollItem
  * @typedef {{item: PollItem, repo: string, n: number, updatedMs: number, createdMs: number, author: string, open: boolean}} Seen
- * @typedef {{me: string, token: string, secret: string, gh: import("./gh-sign-in.ts").GhSignIn | null, covers: (owner: string) => boolean}} Account `token` is the last one read when `gh` is set
+ * @typedef {{me: string, token: string, secret: string, gh: import("./gh-sign-in.ts").GhSignIn | null, covers: (repo: string) => boolean}} Account `token` is the last one read when `gh` is set
  */
 
 /** @param {string} name */
@@ -206,6 +206,19 @@ function authorMatcher(patterns) {
   return (login) => login.length > 0 && regexes.some((r) => r.test(login));
 }
 
+/**
+ * An account's `owners` as one test of `<owner>/<name>`, or of an owner alone:
+ * an entry with a slash is for repositories, any other for their owner.
+ * @param {unknown[]} owners @returns {(repo: string) => boolean}
+ */
+function repoMatcher(owners) {
+  const isRepo = (/** @type {unknown} */ o) => String(o).includes("/");
+  const repos = authorMatcher(owners.filter(isRepo));
+  const whole = authorMatcher(owners.filter((o) => !isRepo(o)));
+  return (repo) =>
+    whole(repo.split("/")[0]) || (repo.includes("/") && repos(repo));
+}
+
 /** @param {any} who */
 const loginOf = (who) => String(who?.login ?? "");
 
@@ -263,20 +276,20 @@ export function createPlugin({ now }) {
   };
 
   /**
-   * The account for a repository owner: the first whose `owners` match,
-   * else the first account.
-   * @param {string} owner @returns {Account}
+   * The account for a repository: the first whose `owners` match, else the
+   * first account.
+   * @param {string} repo `<owner>/<name>`, or an owner alone @returns {Account}
    */
-  const accountFor = (owner) =>
-    accounts.find((a) => a.covers(owner)) ?? accounts[0] ?? NONE;
+  const accountFor = (repo) =>
+    accounts.find((a) => a.covers(repo)) ?? accounts[0] ?? NONE;
 
   /**
-   * The account for a request path: its `/repos/<owner>/` owner, else the
+   * The account for a request path: its `/repos/<owner>/<name>`, else the
    * first account.
    * @param {string} path @returns {Account}
    */
   const accountOfPath = (path) =>
-    accountFor(/\/repos\/([^/?#]+)\//.exec(path)?.[1] ?? "");
+    accountFor(/\/repos\/([^/?#]+\/[^/?#]+)/.exec(path)?.[1] ?? "");
   /** @type {Map<string, CacheEntry>} */
   const cache = new Map();
 
@@ -619,7 +632,7 @@ export function createPlugin({ now }) {
       return missing ? issue(ctx, repo, n) : r.miss;
     }
     const pr = r.body;
-    const isMe = isLogin(accountFor(repo.split("/")[0]).me);
+    const isMe = isLogin(accountFor(repo).me);
     const base = common(pr, `https://github.com/${repo}/pull/${n}`);
     // The branch ties the pull request to a job's worktree, also once merged.
     const branch = String(pr?.head?.ref ?? "");
@@ -805,7 +818,7 @@ export function createPlugin({ now }) {
       // The timeline runs oldest first; recent events are on the last page.
       const last = linkOf(first.headers.get("link"), "last");
       if (last?.startsWith(`${api}/`)) {
-        const more = await read(ctx, last, accountFor(s.repo.split("/")[0]));
+        const more = await read(ctx, last, accountFor(s.repo));
         if ("miss" in more) {
           if (!notFound(more)) return more;
         } else if (Array.isArray(more.body)) {
@@ -926,25 +939,26 @@ export function createPlugin({ now }) {
       const listed = multi
         ? config.accounts
         : [
-            config.token === "gh"
-              ? { me: config.me, token: "gh" }
+            typeof config.token === "string"
+              ? { me: config.me, token: config.token }
               : { me: config.me, token_secret: "github_token" },
           ];
       accounts = listed.map((a) => {
-        const secret = TOKEN_SECRETS.includes(a?.token_secret)
-          ? a.token_secret
-          : "";
+        const gh = a?.token === "gh";
+        let secret = "";
+        if (typeof a?.token === "string" && !gh) {
+          secret = `github_token_${a.token}`;
+        } else if (TOKEN_SECRETS.includes(a?.token_secret)) {
+          secret = a.token_secret;
+        }
         const token = secret ? params?.secrets?.[secret] : "";
         return {
           me: typeof a?.me === "string" ? a.me : "",
-          gh:
-            a?.token === "gh"
-              ? createGhSignIn({ me: a.me, host: ghHost(api), now })
-              : null,
+          gh: gh ? createGhSignIn({ me: a.me, host: ghHost(api), now }) : null,
           token: typeof token === "string" ? token : "",
           secret,
           covers: Array.isArray(a?.owners)
-            ? authorMatcher(a.owners)
+            ? repoMatcher(a.owners)
             : NONE.covers,
         };
       });
@@ -1028,8 +1042,6 @@ export function createPlugin({ now }) {
         !multi && typeof config.me === "string" && config.me.length > 0
           ? config.me
           : account.me;
-      /** @param {string} repo */
-      const ownerAccount = (repo) => accountFor(repo.split("/")[0]);
       const repos = Array.isArray(config.repos)
         ? config.repos.filter((r) => typeof r === "string" && REPO.test(r))
         : null;
@@ -1046,7 +1058,7 @@ export function createPlugin({ now }) {
       /** @type {{account: Account, scope: string | null, issues: string}[]} */
       const searched = [];
       for (const account of accounts) {
-        const mine = (/** @type {string} */ r) => ownerAccount(r) === account;
+        const mine = (/** @type {string} */ r) => accountFor(r) === account;
         const own = repos?.filter(mine) ?? [];
         const none = repos && repos.length > 0 && own.length === 0;
         const issues = scopeOf(followed.filter(mine));
@@ -1227,7 +1239,7 @@ export function createPlugin({ now }) {
         }
       }
       /** @param {string} repo */
-      const usable = (repo) => !failed.has(ownerAccount(repo));
+      const usable = (repo) => !failed.has(accountFor(repo));
       const at = start ?? (Number.isNaN(serverNow) ? now() : serverNow);
 
       if (cutoff !== null) {
@@ -1291,7 +1303,7 @@ export function createPlugin({ now }) {
               ctx,
               s,
               cutoff,
-              whoOf(ownerAccount(s.repo)),
+              whoOf(accountFor(s.repo)),
               ignored,
               ownEvents,
             ),
@@ -1345,15 +1357,12 @@ export function createPlugin({ now }) {
       failure,
       fromOutcome: pollFailure,
       settings: (repo) => {
-        const { me, token, gh } = accountFor(repo.split("/")[0]);
+        const { me, token, gh } = accountFor(repo);
         return { me, token, ghHost: gh?.host ?? null, allowDefaultBranchPush };
       },
       signIn: (ctx, repo, refusedToken) =>
-        signIn(ctx, accountFor(repo.split("/")[0]), refusedToken),
-      ssoProblem: (repo) => {
-        const owner = repo.split("/")[0];
-        return ssoProblem(accountFor(owner), owner);
-      },
+        signIn(ctx, accountFor(repo), refusedToken),
+      ssoProblem: (repo) => ssoProblem(accountFor(repo), repo.split("/")[0]),
     }),
 
     refs: {
@@ -1494,8 +1503,8 @@ export function createPlugin({ now }) {
             ? `is:issue is:open repo:${root.id}`
             : issueQuery(query);
           // The account of the first repository or owner the query names.
-          const owner = /(?:repo|org|user):([^\s/]+)/i.exec(q)?.[1] ?? "";
-          const r = await search(ctx, q, accountFor(owner));
+          const named = /(?:repo|org|user):(\S+)/i.exec(q)?.[1] ?? "";
+          const r = await search(ctx, q, accountFor(named));
           if ("miss" in r) {
             return r.status === 422
               ? invalid(

@@ -388,7 +388,15 @@ export async function runPlugin({ pkgDir, manifest, plugin, inputs, options }) {
   const declared = (manifest.secrets ?? []).map((/** @type {any} */ s) =>
     typeof s === "string" ? s : s.name,
   );
-  const allowed = plugin.secrets ?? declared;
+  // A named secret also gives the plugin those stored as <its name>_<a name>.
+  const named = (manifest.secrets ?? [])
+    .filter((/** @type {any} */ d) => d?.named)
+    .flatMap((/** @type {any} */ d) =>
+      Object.keys(inputs.secrets ?? {}).filter((n) =>
+        n.startsWith(`${d.name}_`),
+      ),
+    );
+  const allowed = [...(plugin.secrets ?? declared), ...named];
   /** @type {Record<string, string>} */
   const secrets = {};
   for (const name of allowed) {

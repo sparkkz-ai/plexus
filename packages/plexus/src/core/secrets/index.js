@@ -10,6 +10,7 @@ export {
   wincredBackend,
 } from "./backends.js";
 export { createSecretCommands, SECRET_COMMANDS } from "./commands.js";
+export { createNamedSecrets } from "./named.ts";
 export { createRedactor, knownSecrets, REDACTED } from "./redact.js";
 export {
   createSecretStore,

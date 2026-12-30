@@ -178,7 +178,7 @@ export function registryList(loaded, version) {
  * @param {{ db: import("node:sqlite").DatabaseSync }} [options.state] The
  *   state database the inbox commands read and write.
  * @param {import("../intake/items/index.js").InboxOptions} [options.inbox]
- * @param {{store: import("../secrets/store.js").SecretStore, changed?: (name: string) => unknown}} [options.secrets]
+ * @param {{store: import("../secrets/store.js").SecretStore, named?: import("../secrets/named.ts").NamedSecrets, changed?: (name: string) => unknown}} [options.secrets]
  *   The secret store the `secret.*` commands use. Without it they answer
  *   like stubs.
  * @param {{commands: Record<string, Handler>}} [options.oauth] The
@@ -218,7 +218,7 @@ export function createHandlers(options) {
   const supervisorAny = /** @type {any} */ (options.supervisor);
   const schemas =
     typeof supervisorAny.def === "function"
-      ? createSchemaReader(supervisorAny)
+      ? createSchemaReader(supervisorAny, options.secrets?.named)
       : undefined;
   const plugins = createPluginCommands({
     supervisor: options.supervisor,
@@ -270,6 +270,7 @@ export function createHandlers(options) {
       table,
       createSecretCommands({
         store: options.secrets.store,
+        named: options.secrets.named,
         listPackages: /** @type {any} */ (options.packages["package.list"]),
         pluginSecrets: schemas
           ? () =>

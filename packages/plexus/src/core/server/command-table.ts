@@ -32,7 +32,7 @@ export function buildCommands(
 ): Record<string, Handler> {
   const { dataDir, configDir, clock, env, platform, version, log } = setup;
   const { state, writePath, now, layers } = folders;
-  const { supervisor, oauth, jobs, relay, scheduler } = services;
+  const { supervisor, namedSecrets, oauth, jobs, relay, scheduler } = services;
   const plexus = () => now.plexus;
   const setPlexus = (next: Record<string, any>) => {
     now.plexus = next;
@@ -92,6 +92,7 @@ export function buildCommands(
     },
     secrets: {
       store: setup.secrets,
+      named: namedSecrets,
       changed: async (name) => {
         await oauth.changed(name);
         await supervisor.secretChanged(name);

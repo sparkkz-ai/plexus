@@ -281,7 +281,7 @@ function SignIn(props: Props & { seen: number; changed: () => void }) {
 type Listed = { name: string; present: boolean; backend: string };
 
 function Secrets(props: Props) {
-  const { plugin, ctx } = props;
+  const { plugin, ctx, refetch } = props;
   const loader = useTabLoader<Listed[]>(props, async () => {
     const reply = await ctx.api.read("secret.list");
     return { rev: reply.rev, result: reply.result.secrets };
@@ -295,16 +295,94 @@ function Secrets(props: Props) {
             {secretRows(plugin.secrets ?? [], listed).map((row) => (
               <SecretRow
                 key={row.name}
+                label={row.label}
                 secret={{ ...listed.find((s) => s.name === row.name), ...row }}
                 ctx={ctx}
                 required={row.required}
                 usedBy={[plugin.id]}
-                onChanged={loader.refetch}
+                onChanged={() => Promise.all([loader.refetch(), refetch()])}
               />
             ))}
           </ul>
         )}
       </Loaded>
+      {plugin.secrets
+        ?.filter((s) => s.named)
+        .map((s) => (
+          <AddSecret
+            key={s.name}
+            base={s.name}
+            taken={plugin.secrets?.map((t) => t.name) ?? []}
+            ctx={ctx}
+            onAdded={() => Promise.all([loader.refetch(), refetch()])}
+          />
+        ))}
     </section>
+  );
+}
+
+/** Adds one more of a secret, under a name the user chooses. */
+function AddSecret(props: {
+  base: string;
+  taken: string[];
+  ctx: Props["ctx"];
+  onAdded: () => unknown;
+}) {
+  const { base, taken, ctx, onAdded } = props;
+  const [problem, setProblem] = useState("");
+  const add = async (form: HTMLFormElement) => {
+    const field = (name: string) =>
+      form.elements.namedItem(name) as HTMLInputElement;
+    const label = field("label").value.trim();
+    const name = `${base}_${label}`;
+    if (!/^[a-z][a-z0-9_]*$/.test(label) || name.length > 64) {
+      return setProblem(
+        "Use lowercase letters, digits and _, starting with a letter.",
+      );
+    }
+    if (taken.includes(name)) {
+      return setProblem(`${label} is already there. Press Replace on it.`);
+    }
+    if (field("value").value === "") return setProblem("Paste the value.");
+    setProblem("");
+    const args = { name, value: field("value").value };
+    let done: unknown;
+    try {
+      done = await ctx.run("secret.set", args, { thing: `Secret ${name}` });
+    } finally {
+      field("value").value = "";
+      args.value = "";
+    }
+    if (done === undefined) return;
+    form.reset();
+    await onAdded();
+  };
+  return (
+    <form
+      className="pt-entry"
+      aria-label={`Add another ${base}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void add(e.currentTarget);
+      }}
+    >
+      <input
+        name="label"
+        placeholder="name, such as work"
+        autoComplete="off"
+        aria-label={`Name of another ${base}`}
+      />
+      <input
+        name="value"
+        type="password"
+        placeholder="value"
+        autoComplete="off"
+        aria-label={`Value of another ${base}`}
+      />
+      <button type="submit" data-px-write="" aria-label={`Add ${base}`}>
+        Add
+      </button>
+      {problem && <span role="alert">{problem}</span>}
+    </form>
   );
 }
