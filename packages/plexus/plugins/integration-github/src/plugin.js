@@ -88,7 +88,7 @@ const DECISIVE_REVIEWS = Object.freeze([
  * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>, problem?: string}} HttpResponse `problem`: what the user can do about a refusal
  * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string, timedOut?: boolean}>, log?: {warn?: (msg: string, fields?: any) => void}}} Ctx
  * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}, assignee?: string, blocked?: true, detail?: {branch: string, merged?: true, checks?: string, head_sha?: string, mergeable?: string} | {default_branch: string, protected: boolean}}} Found
- * @typedef {{found: Found} | {code: string, detail?: string} | {retryAfter: number}} Outcome
+ * @typedef {{found: Found} | {code: string, detail?: string, problem?: string} | {retryAfter: number}} Outcome `problem`: what the user can do about it
  * @typedef {{at: number, outcome: Promise<Outcome>}} CacheEntry
  * @typedef {{type: string, text: string, by?: string}} PollEvent
  * @typedef {{key: string, kind: string, title: string, url?: string, updated: string, refs?: Ref[], event?: PollEvent}} PollItem
@@ -139,6 +139,8 @@ const rateLimited = (o) => ({
 function pollFailure(o) {
   if ("retryAfter" in o) return rateLimited(o);
   const code = "code" in o ? o.code : "internal";
+  if ("problem" in o && o.problem)
+    return { ok: false, code, reason: o.problem };
   const detail = "detail" in o && o.detail ? `: ${o.detail}` : "";
   return {
     ok: false,
@@ -334,6 +336,11 @@ export function createPlugin({ now }) {
         );
       }
     }
+    if (res.status === 401) {
+      return refused(
+        `GitHub refused the token in ${account.secret}; it may have expired or been revoked`,
+      );
+    }
     if (res.status === 403 && res.headers.has("x-github-sso")) {
       const owner = /\/repos\/([^/?#]+)\//.exec(path)?.[1] ?? "";
       return Object.assign(res, { problem: ssoProblem(account, owner) });
@@ -387,10 +394,10 @@ export function createPlugin({ now }) {
         (res.headers.get("x-ratelimit-remaining") === "0" ||
           res.headers.has("retry-after")));
     if (limited) return { retryAfter: retryAfter(res) };
-    const detail = res.problem ?? `HTTP ${res.status}`;
+    const detail = `HTTP ${res.status}`;
     if (res.status === 404) return { code: "not_found", detail };
     if (res.status === 401 || res.status === 403)
-      return { code: "unauthorized", detail };
+      return { code: "unauthorized", detail, problem: res.problem };
     if (res.status >= 500) return { code: "unavailable", detail };
     return { code: "internal", detail };
   }
@@ -953,6 +960,8 @@ export function createPlugin({ now }) {
       }
       // Together, so that slow keyrings do not add up past the init timeout.
       await Promise.all(accounts.map((a) => signIn(ctx, a)));
+      /** @type {string[]} */
+      const problems = [];
       for (const [i, a] of accounts.entries()) {
         let res;
         try {
@@ -966,6 +975,7 @@ export function createPlugin({ now }) {
             ...labelOf(a),
             reason: res.problem,
           });
+          problems.push(`${a.me}: ${res.problem}`);
           continue;
         }
         if (res.status === 401) {
@@ -984,7 +994,7 @@ export function createPlugin({ now }) {
           );
         }
       }
-      return { ok: true };
+      return { ok: true, ...(problems.length > 0 ? { problems } : {}) };
     },
 
     /**
@@ -1115,6 +1125,9 @@ export function createPlugin({ now }) {
       const failed = new Set();
       /** @type {Record<string, any> | null} */
       let firstFailure = null;
+      /** What the user should put right. @type {string[]} */
+      const problems = [];
+      const reported = () => (problems.length > 0 ? { problems } : {});
       for (const { account, scope, issues } of searched) {
         const who = whoOf(account);
         /** @type {[string, string | null, string][]} */
@@ -1156,6 +1169,7 @@ export function createPlugin({ now }) {
               field: "/config",
             });
             if (set) incomplete.add(set);
+            problems.push(`${account.me}: ${reason}`);
             ctx.log?.warn?.("a GitHub search was rejected", {
               ...labelOf(account),
               reason,
@@ -1183,6 +1197,9 @@ export function createPlugin({ now }) {
         if (failure) {
           failed.add(account);
           firstFailure ??= failure;
+          if (failure.code === "unauthorized") {
+            problems.push(`${account.me}: ${failure.reason}`);
+          }
           ctx.log?.warn?.("a GitHub account's searches failed", {
             ...labelOf(account),
             reason: failure.reason,
@@ -1304,6 +1321,7 @@ export function createPlugin({ now }) {
           items,
           cursor: JSON.stringify({ since: isoSecond(at) }),
           sets,
+          ...reported(),
         };
       }
       // A first poll's continuation has no `since`, so it stays a first poll.
@@ -1312,7 +1330,14 @@ export function createPlugin({ now }) {
       if (since !== null) next.since = isoSecond(since);
       next.after = order[MAX_ITEMS - 1];
       next.start = isoSecond(at);
-      return { ok: true, items, cursor: JSON.stringify(next), sets, more };
+      return {
+        ok: true,
+        items,
+        cursor: JSON.stringify(next),
+        sets,
+        more,
+        ...reported(),
+      };
     },
 
     actions: createActions({

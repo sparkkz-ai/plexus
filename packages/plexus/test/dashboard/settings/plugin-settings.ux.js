@@ -71,7 +71,7 @@ function server(initial = {}) {
         plugin("integration-extra", "disabled", {
           config_schema: EXTRA_SCHEMA,
         }),
-        plugin("host-plain", "ready"),
+        plugin("host-plain", "ready", { problems: ["one: sign in again"] }),
       ],
     }),
     "config.show": async (/** @type {any} */ args) => {
@@ -322,6 +322,11 @@ test("ux:UX-settings-plugin-04 what the form cannot draw is a YAML text area; th
       .textContent()) ?? "",
     /missing_secret/,
   );
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "host-plain" })
+    .getByText("one: sign in again")
+    .waitFor();
   await page
     .getByRole("button", { name: "Restart integration-github" })
     .waitFor();

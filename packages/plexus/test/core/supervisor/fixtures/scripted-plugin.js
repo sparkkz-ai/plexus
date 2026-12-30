@@ -1,7 +1,8 @@
 // A scripted plugin for supervisor tests that the fakes cannot cover: it
 // ignores `shutdown`, stdin closing and SIGTERM; it answers `refs.get` with an
 // id the server never sent; and it logs to stderr when it receives and answers
-// `poll`, which it answers after a short delay. It logs its pid at start.
+// `poll`, which it answers after a short delay. It logs its pid at start. Its
+// config's `problems` come back from `init` and `poll`; `fail` fails the poll.
 
 const id = process.env.PLEXUS_PLUGIN_ID;
 /** @param {string} text */
@@ -50,6 +51,11 @@ function handle(msg) {
       });
       return;
     case "init":
+      send({
+        id: msg.id,
+        result: { ok: true, problems: msg.params.config?.problems },
+      });
+      return;
     case "ping":
       send({ id: msg.id, result: { ok: true } });
       return;
@@ -63,7 +69,13 @@ function handle(msg) {
       log(`recv poll ${msg.id}`);
       setTimeout(() => {
         log(`reply poll ${msg.id}`);
-        send({ id: msg.id, result: { ok: true, items: [], cursor: "0" } });
+        const { problems, fail } = msg.params.config ?? {};
+        send({
+          id: msg.id,
+          result: fail
+            ? { ok: false, code: fail, reason: "poll refused" }
+            : { ok: true, items: [], cursor: "0", problems },
+        });
       }, 200);
       return;
     default:

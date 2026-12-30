@@ -373,6 +373,7 @@ test("plan:PS-5b-6 plugin.list results match the registry schema", async (t) => 
     state: "ready",
     crashes_10m: 0,
     last_error: null,
+    problems: [],
   });
   assert.equal(after.plugins[1].package, HOST);
 });
@@ -471,7 +472,52 @@ test("plan:PS-5b-8 plugin.enable with an invalid config is invalid; a failed sta
     state: "failed",
     state_reason: "init:internal",
   });
-  assert.equal((await listed(h, HOST)).last_error, "init:internal");
+  const why = "init:internal: fail configured for init";
+  assert.equal((await listed(h, HOST)).last_error, why);
+  assert.deepEqual(h.supervisor.doctorFindings(), [
+    {
+      check: "plugin_state",
+      severity: "error",
+      message: `Plugin ${HOST} did not start: ${why}`,
+      fix: `plexus plugin restart ${HOST}`,
+    },
+  ]);
+});
+
+test("plugins:problems-01 problems from init and poll are listed and in doctor until a later poll leaves them out", async (t) => {
+  const id = "integration-scripted";
+  const h = await setup(t, {
+    plugins: [scriptedDef()],
+    configs: { [id]: { problems: ["one: sign in"] } },
+  });
+  const check = resultValidator("plugin.list");
+  const problems = async () => {
+    const list = await commandsFor(h)["plugin.list"]({});
+    assert.deepEqual(check(list).errors, []);
+    return list.plugins[0].problems;
+  };
+  await h.supervisor.start(id);
+  assert.equal(h.supervisor.state(id).state, "ready");
+  assert.deepEqual(await problems(), ["one: sign in"]);
+  const [finding] = h.supervisor.doctorFindings();
+  assert.equal(finding.severity, "warn");
+  assert.equal(finding.message, `Plugin ${id}: one: sign in`);
+
+  const poll = (/** @type {any} */ config) =>
+    h.supervisor.call(id, "poll", { config, cursor: null, jobs: [] });
+  await poll({ problems: ["two: sign in", 7] });
+  assert.deepEqual(await problems(), ["two: sign in"]);
+  await poll({ fail: "unavailable" });
+  assert.deepEqual(
+    await problems(),
+    ["two: sign in"],
+    "an outage says nothing",
+  );
+  await poll({ fail: "unauthorized" });
+  assert.deepEqual(await problems(), ["poll refused"]);
+  await poll({});
+  assert.deepEqual(await problems(), []);
+  assert.deepEqual(h.supervisor.doctorFindings(), []);
 });
 
 test("plan:PS-5b-9 plugin results map to registry codes (README 4.3)", () => {

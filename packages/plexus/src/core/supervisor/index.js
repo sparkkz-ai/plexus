@@ -65,6 +65,10 @@ export const PLUGIN_STATES = Object.freeze([
 
 export const PROTOCOL = 1;
 
+/** Limits of `problems`, as in the plugin schemas. */
+const MAX_PROBLEMS = 20;
+const MAX_PROBLEM = 500;
+
 /**
  * @typedef {"stopped" | "starting" | "ready" | "failed" | "disabled"} PluginStateName
  * @typedef {string | {name: string, required?: boolean}} SecretDecl
@@ -91,8 +95,9 @@ export const PROTOCOL = 1;
  *   state: PluginStateName,
  *   crashes_10m: number,
  *   last_error: string | null,
+ *   problems: string[],
  * }} PluginInfo
- * @typedef {{check: "plugin_protocol" | "plugin_state", severity: "error", message: string, fix: string}} DoctorFinding
+ * @typedef {{check: "plugin_protocol" | "plugin_state", severity: "error" | "warn", message: string, fix: string}} DoctorFinding
  * @typedef {{type: "plugin.state", data: {plugin: string, state: "enabled" | "disabled" | "crashed" | "restarted", reason?: string}}} PluginStateEvent
  * @typedef {{
  *   def: PluginDef,
@@ -108,6 +113,7 @@ export const PROTOCOL = 1;
  *   protocol: number | null,
  *   version: string | null,
  *   lastError: string | null,
+ *   problems: string[],
  *   configErrors: ConfigError[],
  *   crashCount: number,
  *   crashTimes: number[],
@@ -205,6 +211,7 @@ export function createSupervisor(options) {
       protocol: null,
       version: null,
       lastError: null,
+      problems: [],
       configErrors: [],
       crashCount: 0,
       crashTimes: [],
@@ -384,13 +391,18 @@ export function createSupervisor(options) {
     rec.instance = inst;
     rec.declaredTimeouts = undefined;
     rec.configErrors = [];
+    rec.problems = [];
     inst.spawn();
 
-    /** @param {PluginStateName} state @param {string} reason */
-    const giveUp = async (state, reason) => {
+    /**
+     * @param {PluginStateName} state @param {string} reason
+     * @param {unknown} [why] what the plugin says about it
+     */
+    const giveUp = async (state, reason, why) => {
       await stopInstance(rec);
       setState(rec, state, reason);
-      rec.lastError = reason;
+      rec.lastError =
+        typeof why === "string" && why !== "" ? `${reason}: ${why}` : reason;
       if (state === "disabled") emit(rec, "disabled", reason);
     };
 
@@ -471,9 +483,14 @@ export function createSupervisor(options) {
     );
     if (inst.crashed) return;
     if (initialised.ok !== true) {
-      await giveUp("failed", `init:${initialised.code}`);
+      await giveUp(
+        "failed",
+        `init:${initialised.code}`,
+        redactSecrets(initialised.reason, passed),
+      );
       return;
     }
+    rec.problems = problemsOf(initialised);
     setState(rec, "ready");
   };
 
@@ -501,6 +518,7 @@ export function createSupervisor(options) {
     } finally {
       rec.stopping = false;
     }
+    rec.problems = [];
     if (rec.state === "ready" || rec.state === "starting") {
       setState(rec, "stopped");
     }
@@ -516,6 +534,7 @@ export function createSupervisor(options) {
     state: rec.state,
     crashes_10m: crashesInWindow(rec),
     last_error: rec.lastError,
+    problems: [...rec.problems],
   });
 
   return {
@@ -647,6 +666,21 @@ export function createSupervisor(options) {
                 ? `plexus plugin enable ${id}`
                 : `plexus plugin restart ${id}`,
           });
+        } else if (rec.state === "failed" && rec.reason?.startsWith("init:")) {
+          out.push({
+            check: "plugin_state",
+            severity: "error",
+            message: `Plugin ${id} did not start: ${rec.lastError}`,
+            fix: `plexus plugin restart ${id}`,
+          });
+        }
+        for (const problem of rec.problems) {
+          out.push({
+            check: "plugin_state",
+            severity: "warn",
+            message: `Plugin ${id}: ${problem}`,
+            fix: "Do what the message says; the next poll checks again",
+          });
         }
       }
       return out;
@@ -673,13 +707,21 @@ export function createSupervisor(options) {
         const state = rec.stopping ? "stopping" : rec.state;
         return serverFail("disabled", `plugin ${id} is ${state}`);
       }
-      return rec.instance.request(method, params, {
+      const inst = rec.instance;
+      const res = await inst.request(method, params, {
         timeoutMs: timeoutFor(
           method,
           rec.declaredTimeouts,
           callOptions.timeoutMs,
         ),
       });
+      if (method === "poll" && rec.instance === inst) {
+        if (res.ok === true) rec.problems = problemsOf(res);
+        else if (res.code === "unauthorized") {
+          rec.problems = [String(res.reason)];
+        }
+      }
+      return res;
     },
     /** @param {string} id @returns {{state: PluginStateName, reason?: string}} */
     state(id) {
@@ -732,6 +774,20 @@ export function createSupervisor(options) {
       await Promise.all([...records.keys()].map((id) => stop(id)));
     },
   };
+}
+
+/**
+ * What the user should put right although the plugin works, such as one
+ * account of several that cannot sign in: `problems` of an `init` or `poll`
+ * result.
+ * @param {Record<string, any>} res @returns {string[]}
+ */
+function problemsOf(res) {
+  if (!Array.isArray(res.problems)) return [];
+  return res.problems
+    .filter((/** @type {unknown} */ p) => typeof p === "string" && p !== "")
+    .slice(0, MAX_PROBLEMS)
+    .map((/** @type {string} */ p) => p.slice(0, MAX_PROBLEM));
 }
 
 /**

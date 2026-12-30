@@ -1272,7 +1272,8 @@ function PluginRow(props) {
         ] })
       ] })
     ] }),
-    (plugin.last_error || plugin.crashes_10m > 0) && /* @__PURE__ */ jsxs10("div", { className: "pt-trouble", children: [
+    (plugin.last_error || plugin.crashes_10m > 0 || !!plugin.problems?.length) && /* @__PURE__ */ jsxs10("div", { className: "pt-trouble", children: [
+      plugin.problems?.map((problem) => /* @__PURE__ */ jsx11("p", { children: problem }, problem)),
       plugin.last_error && /* @__PURE__ */ jsxs10("p", { children: [
         "last error: ",
         plugin.last_error
