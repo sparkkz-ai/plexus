@@ -218,6 +218,7 @@ function SecretRow(props) {
   return /* @__PURE__ */ jsxs2("li", { className: "pt-item", "data-testid": `secret-${name}`, children: [
     /* @__PURE__ */ jsxs2("div", { className: "pt-line", children: [
       /* @__PURE__ */ jsxs2("div", { className: "pt-what", children: [
+        props.label && /* @__PURE__ */ jsx3("b", { children: props.label }),
         /* @__PURE__ */ jsx3("code", { children: name }),
         props.showUse && /* @__PURE__ */ jsx3("span", { className: "px-muted", children: usedBy.join(", ") })
       ] }),
@@ -1193,7 +1194,7 @@ function SignIn(props) {
   ] });
 }
 function Secrets(props) {
-  const { plugin, ctx } = props;
+  const { plugin, ctx, refetch } = props;
   const loader = useTabLoader(props, async () => {
     const reply = await ctx.api.read("secret.list");
     return { rev: reply.rev, result: reply.result.secrets };
@@ -1203,15 +1204,90 @@ function Secrets(props) {
     /* @__PURE__ */ jsx10(Loaded, { loader, children: (listed) => /* @__PURE__ */ jsx10("ul", { className: "pt-list", children: secretRows(plugin.secrets ?? [], listed).map((row) => /* @__PURE__ */ jsx10(
       SecretRow,
       {
+        label: row.label,
         secret: { ...listed.find((s) => s.name === row.name), ...row },
         ctx,
         required: row.required,
         usedBy: [plugin.id],
-        onChanged: loader.refetch
+        onChanged: () => Promise.all([loader.refetch(), refetch()])
       },
       row.name
-    )) }) })
+    )) }) }),
+    plugin.secrets?.filter((s) => s.named).map((s) => /* @__PURE__ */ jsx10(
+      AddSecret,
+      {
+        base: s.name,
+        taken: plugin.secrets?.map((t) => t.name) ?? [],
+        ctx,
+        onAdded: () => Promise.all([loader.refetch(), refetch()])
+      },
+      s.name
+    ))
   ] });
+}
+function AddSecret(props) {
+  const { base, taken, ctx, onAdded } = props;
+  const [problem, setProblem] = useState7("");
+  const add = async (form) => {
+    const field = (name2) => form.elements.namedItem(name2);
+    const label = field("label").value.trim();
+    const name = `${base}_${label}`;
+    if (!/^[a-z][a-z0-9_]*$/.test(label) || name.length > 64) {
+      return setProblem(
+        "Use lowercase letters, digits and _, starting with a letter."
+      );
+    }
+    if (taken.includes(name)) {
+      return setProblem(`${label} is already there. Press Replace on it.`);
+    }
+    if (field("value").value === "") return setProblem("Paste the value.");
+    setProblem("");
+    const args = { name, value: field("value").value };
+    let done;
+    try {
+      done = await ctx.run("secret.set", args, { thing: `Secret ${name}` });
+    } finally {
+      field("value").value = "";
+      args.value = "";
+    }
+    if (done === void 0) return;
+    form.reset();
+    await onAdded();
+  };
+  return /* @__PURE__ */ jsxs9(
+    "form",
+    {
+      className: "pt-entry",
+      "aria-label": `Add another ${base}`,
+      onSubmit: (e) => {
+        e.preventDefault();
+        void add(e.currentTarget);
+      },
+      children: [
+        /* @__PURE__ */ jsx10(
+          "input",
+          {
+            name: "label",
+            placeholder: "name, such as work",
+            autoComplete: "off",
+            "aria-label": `Name of another ${base}`
+          }
+        ),
+        /* @__PURE__ */ jsx10(
+          "input",
+          {
+            name: "value",
+            type: "password",
+            placeholder: "value",
+            autoComplete: "off",
+            "aria-label": `Value of another ${base}`
+          }
+        ),
+        /* @__PURE__ */ jsx10("button", { type: "submit", "data-px-write": "", "aria-label": `Add ${base}`, children: "Add" }),
+        problem && /* @__PURE__ */ jsx10("span", { role: "alert", children: problem })
+      ]
+    }
+  );
 }
 
 // src/settings/plugins.tsx

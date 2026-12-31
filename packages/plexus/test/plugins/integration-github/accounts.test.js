@@ -198,6 +198,84 @@ describe("GH-ACCOUNTS config schema", () => {
   });
 });
 
+describe("GH-ACCOUNTS named tokens", () => {
+  test("GH-ACCOUNTS-20 token names a stored token, in both forms, with no limit on accounts", async () => {
+    const names = ["one", "two", "three", "four"];
+    const config = {
+      accounts: names.map((n) => ({ me: `octo-${n}`, owners: [n], token: n })),
+    };
+    const schema = JSON.parse(
+      fs.readFileSync(
+        new URL(
+          "../../../plugins/integration-github/config.schema.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    assert.equal(compileCustomSchema(schema)(config).ok, true);
+    const secrets = Object.fromEntries(
+      names.map((n) => [`github_token_${n}`, `github-fake-token-${n}`]),
+    );
+    const f = fakeCtx(
+      Object.fromEntries(
+        names.map((n) => [
+          `GET ${API}/user @github-fake-token-${n}`,
+          { status: 200, body: { login: `octo-${n}` } },
+        ]),
+      ),
+    );
+    const plugin = createPlugin({ now: () => 0 });
+    assert.deepEqual(await plugin.init({ config, secrets }, f.ctx), {
+      ok: true,
+    });
+    const single = await createPlugin({ now: () => 0 }).init(
+      { config: { me: "octo-one", token: "one" }, secrets },
+      f.ctx,
+    );
+    assert.deepEqual(single, { ok: true });
+    const missing = await plugin.init({ config, secrets: {} }, f.ctx);
+    assert.equal(missing.reason, "the secret github_token_one is not set");
+  });
+
+  test("GH-ACCOUNTS-21 owners takes a repository, and the first account that matches is used", async () => {
+    const config = {
+      accounts: [
+        {
+          me: "octo-work",
+          owners: ["example-org/Secret-*"],
+          token_secret: "github_token_2",
+        },
+        {
+          me: "octo-me",
+          owners: ["example-org"],
+          token_secret: "github_token",
+        },
+      ],
+    };
+    const { plugin, ctx, requests } = await started(
+      {
+        ...pullRoutes("example-org/secret-app", 1),
+        ...pullRoutes("example-org/app", 2),
+      },
+      config,
+    );
+    const ref = (/** @type {string} */ id) => ({
+      system: "github",
+      kind: "pr",
+      id,
+    });
+    await plugin.refs.get(
+      { refs: [ref("example-org/secret-app#1"), ref("example-org/app#2")] },
+      ctx,
+    );
+    assert.ok(requests.length >= 2);
+    for (const q of requests) {
+      assert.equal(q.token, q.key.includes("/secret-app/") ? T2 : T1, q.key);
+    }
+  });
+});
+
 describe("GH-ACCOUNTS init", () => {
   test("GH-ACCOUNTS-03 init checks each account's token with GET /user", async () => {
     const f = fakeCtx(USERS);

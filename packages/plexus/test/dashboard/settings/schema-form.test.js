@@ -201,12 +201,19 @@ test("ui:schemaForm secretRows marks each declared secret set or missing", () =>
       [
         { name: "github_token", required: true },
         { name: "other", required: false },
+        { name: "github_token_work", required: false, label: "work" },
       ],
       [{ name: "github_token", present: true }],
     ),
     [
       { name: "github_token", required: true, present: true },
       { name: "other", required: false, present: false },
+      {
+        name: "github_token_work",
+        label: "work",
+        required: false,
+        present: false,
+      },
     ],
   );
 });
@@ -222,7 +229,7 @@ test("ui:schemaForm carries the first schema example of an integration-github ac
     /** @type {any[]} */ (accounts.example).map(
       (a) => a.token ?? a.token_secret,
     ),
-    ["gh", "github_token"],
+    ["gh", "personal"],
   );
-  assert.match(accounts.help, /token_secret/);
+  assert.match(accounts.help, /token: gh/);
 });

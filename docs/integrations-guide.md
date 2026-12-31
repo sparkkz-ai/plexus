@@ -113,8 +113,8 @@ Set either `me` or `accounts`, not both. Everything else is optional.
 | Setting | Default | Meaning |
 |---|---|---|
 | `me` | | Your GitHub login. |
-| `token` | | `gh` to use [the GitHub CLI's sign-in](#signing-in-with-gh) for `me`. Left out, the token is `github_token`. |
-| `accounts` | | Up to three accounts, used in place of `me`. See [Several accounts](#several-accounts). |
+| `token` | | `gh` to use [the GitHub CLI's sign-in](#signing-in-with-gh) for `me`, or the name of a token you added. Left out, the token is `github_token`. |
+| `accounts` | | Several accounts, used in place of `me`. See [Several accounts](#several-accounts). |
 | `watch` | all three | Which searches run: `own_prs` (your pull requests and what happens on them), `review_requested` (open pull requests waiting for your review) and `assigned` (open issues and pull requests assigned to you). |
 | `repos` | every repository the token can see | Limits those searches to these `owner/name` repositories. |
 | `issue_repos` | none | Repositories whose open issues **all** come in, whoever has them. See [GitHub Issues as a tracker](#github-issues-as-a-tracker). |
@@ -165,12 +165,13 @@ plugins:
   integration-github:
     accounts:
       - { me: your-work-login, owners: [example-org], token: gh }
-      - { me: your-login, owners: ["*"], token_secret: github_token }
+      - { me: your-login, owners: ["*"], token: personal }
 ```
 
-- `owners` are the repository owners an account is for, exact or with `*`. A repository uses the first account that matches, or the first in the list when none does.
-- Each account has either `token: gh`, for [the GitHub CLI's sign-in](#signing-in-with-gh) of that login, or `token_secret`.
-- `token_secret` is `github_token`, `github_token_2` or `github_token_3`. Set each one on the plugin's form.
+- `owners` are the repository owners an account is for, exact or with `*`. An entry can also be one repository, such as `example-org/app`. A repository uses the first account that matches, or the first in the list when none does.
+- `token` is `gh`, for [the GitHub CLI's sign-in](#signing-in-with-gh) of that login, or the name of a token. Add as many tokens as you need under **Secrets** on the plugin's form: give each a name, such as `personal`, in lowercase letters, digits and `_`. From a terminal, `plexus secret set github_token_personal` does the same.
+- A token that an account uses cannot be removed until you change the account.
+- The older `token_secret`, with `github_token`, `github_token_2` or `github_token_3`, still works.
 - `me` can be the same login in both, when only the token differs.
 
 Each account runs its own searches. If one fails, the others still report.

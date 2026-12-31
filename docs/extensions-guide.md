@@ -72,6 +72,19 @@ secrets:
 
 The `id` of an integration plugin starts with `integration-`. A secret that is not always needed gets `required: false`.
 
+To let the user add more of a secret, each with a name, give it `named`:
+
+```yaml
+secrets:
+  - name: chat_token
+    required: false
+    named:
+      settings: [token, accounts.*.token]   # the settings that hold a name
+      reserved: [none]                      # names that mean something else there
+```
+
+The token the user calls `work` is stored as `chat_token_work`, and the plugin receives it under that name in `init`. A plugin never receives a name that does not start with a secret it declares.
+
 ### 3. List its settings
 
 Plexus draws the settings form from `config.schema.json`. Each `description` becomes the help text, each `default` the placeholder, and `required` is marked:

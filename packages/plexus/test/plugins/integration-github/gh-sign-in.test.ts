@@ -128,7 +128,7 @@ describe("GH-SIGNIN config schema", () => {
   test("GH-SIGNIN-01 token: gh works in both forms, and an account has one source", () => {
     assert.equal(accepts(CONFIG), true);
     assert.equal(accepts({ me: "octo-me", token: "gh" }), true);
-    assert.equal(accepts({ me: "octo-me", token: "other" }), false);
+    assert.equal(accepts({ me: "octo-me", token: "Not a name" }), false);
     assert.equal(accepts({ ...CONFIG, token: "gh" }), false);
     const both = { me: "a", token: "gh", token_secret: "github_token" };
     assert.equal(accepts({ accounts: [both] }), false);

@@ -11,8 +11,9 @@ import YAML from "yaml";
 
 /**
  * @param {DefSource} supervisor
+ * @param {Pick<import("../secrets/named.ts").NamedSecrets, "of">} [named]
  */
-export function createSchemaReader(supervisor) {
+export function createSchemaReader(supervisor, named) {
   /** @type {Map<string, { schema: Record<string, any> | null }>} */
   const cache = new Map();
 
@@ -45,17 +46,24 @@ export function createSchemaReader(supervisor) {
   }
 
   /**
-   * The secrets the plugin declares, with whether each is required.
+   * The secrets the plugin declares, with whether each is required, then
+   * those the user named. `named`: the user may add more of this one.
    * @param {string} id
-   * @returns {{ name: string, required: boolean }[]}
+   * @returns {{ name: string, required: boolean, named?: true, label?: string }[]}
    */
   function secrets(id) {
     if (!supervisor.has(id)) return [];
-    return (supervisor.def(id).secrets ?? []).map((d) =>
+    const declared = (supervisor.def(id).secrets ?? []).map((d) =>
       typeof d === "string"
         ? { name: d, required: true }
-        : { name: d.name, required: d.required !== false },
+        : {
+            name: d.name,
+            required: d.required !== false,
+            ...(d.named ? { named: /** @type {const} */ (true) } : {}),
+          },
     );
+    const own = (named?.of(id) ?? []).map((s) => ({ ...s, required: false }));
+    return [...declared, ...own];
   }
 
   return { schema, secrets };

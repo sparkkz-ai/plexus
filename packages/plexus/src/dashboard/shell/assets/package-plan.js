@@ -2,7 +2,7 @@
 // a plugin row and of a package plan.
 
 /**
- * @typedef {{ id: string, interface: string, package: string, version: string, protocol: number | null, state: string, crashes_10m: number, last_error: string | null, problems?: string[], config_schema?: Record<string, any> | null, secrets?: { name: string, required: boolean }[] }} Plugin
+ * @typedef {{ id: string, interface: string, package: string, version: string, protocol: number | null, state: string, crashes_10m: number, last_error: string | null, problems?: string[], config_schema?: Record<string, any> | null, secrets?: { name: string, required: boolean, named?: boolean, label?: string }[] }} Plugin
  * @typedef {{ id: string, version: string, source: string, plugins: string[], secrets: string[], installed: string }} Package
  * @typedef {{ interval: string | null, cron: string | null }} Timing
  */

@@ -56,6 +56,8 @@ function server(initial = {}) {
   /** @type {any[]} */
   const secretCalls = [];
   let tokenPresent = false;
+  /** @type {string[]} */
+  const added = [];
   const handlers = {
     "plugin.list": async () => ({
       plugins: [
@@ -66,7 +68,14 @@ function server(initial = {}) {
         plugin("integration-github", "failed", {
           last_error: "missing_secret:github_token",
           config_schema: schemaOf("integration-github"),
-          secrets: [{ name: "github_token", required: true }],
+          secrets: [
+            { name: "github_token", required: true, named: true },
+            ...added.map((name) => ({
+              name: `github_token_${name}`,
+              label: name,
+              required: false,
+            })),
+          ],
         }),
         plugin("integration-extra", "disabled", {
           config_schema: EXTRA_SCHEMA,
@@ -120,7 +129,8 @@ function server(initial = {}) {
     }),
     "secret.set": async (/** @type {any} */ args) => {
       secretCalls.push(["set", args.name, args.value]);
-      tokenPresent = true;
+      if (args.name === "github_token") tokenPresent = true;
+      else added.push(args.name.replace("github_token_", ""));
       return { name: args.name, present: true };
     },
     "secret.delete": async (/** @type {any} */ args) => {
@@ -381,4 +391,29 @@ test("ux:UX-settings-plugin-09 a YAML text area with examples and no default sho
   assert.match((await block.locator("pre").textContent()) ?? "", /me: octocat/);
   await area.fill("- me: x");
   assert.match((await block.locator("pre").textContent()) ?? "", /me: octocat/);
+});
+
+test("ux:UX-settings-plugin-10 another token is added under a name, which is checked first", {
+  timeout: UX_TIMEOUT_MS,
+}, async (t) => {
+  const s = server({});
+  const ux = await openPlugins(t, s);
+  if (!ux) return;
+  const { page } = ux;
+  await page
+    .getByRole("button", { name: "Settings of integration-github" })
+    .click();
+  const name = page.getByLabel("Name of another github_token");
+  const value = page.getByLabel("Value of another github_token");
+  const add = page.getByRole("button", { name: "Add github_token" });
+  await name.fill("My Work");
+  await value.fill("fake-value");
+  await add.click();
+  await page.getByText("Use lowercase letters").waitFor();
+  assert.deepEqual(s.secretCalls, []);
+  await name.fill("work");
+  await add.click();
+  await page.getByTestId("secret-github_token_work").waitFor();
+  assert.deepEqual(s.secretCalls, [["set", "github_token_work", "fake-value"]]);
+  assert.equal(await value.inputValue(), "");
 });
