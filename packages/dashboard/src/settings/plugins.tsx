@@ -94,8 +94,13 @@ function PluginRow(
           )}
         </div>
       </div>
-      {(plugin.last_error || plugin.crashes_10m > 0) && (
+      {(plugin.last_error ||
+        plugin.crashes_10m > 0 ||
+        !!plugin.problems?.length) && (
         <div className="pt-trouble">
+          {plugin.problems?.map((problem) => (
+            <p key={problem}>{problem}</p>
+          ))}
           {plugin.last_error && <p>last error: {plugin.last_error}</p>}
           <p>
             log: <code>{logPath(id)}</code>{" "}

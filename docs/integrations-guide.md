@@ -315,6 +315,7 @@ The first check starts from now and brings in no history, unless you set `backfi
 |---|---|
 | `missing_secret` | The token is not set. Set it on the plugin's form, then **Restart**. |
 | `config_invalid` | A setting is missing or wrong. The form shows the problem beside the field. |
-| `unauthorized` | The token has expired, or lacks a permission listed above. |
+| A line naming an account, such as `your-login: gh has no sign-in` | Do what it says. The other accounts keep working. The line goes when a later check succeeds. |
+| `unauthorized` | The token has expired, or lacks a permission listed above. The rest of the line says which, when the service does. |
 | Nothing new arrives | Look at the **Incoming** bar, or `plexus schedule list`, for the last error. |
 | Something else | Settings > **Plugins and packages** names the plugin's log file. `plexus doctor` checks everything. |

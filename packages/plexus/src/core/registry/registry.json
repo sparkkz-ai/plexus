@@ -2271,6 +2271,13 @@
       }
      ]
     },
+    "problems": {
+     "type": "array",
+     "description": "What the user should put right although the plugin works, such as one account of several that cannot sign in.",
+     "items": {
+      "type": "string"
+     }
+    },
     "config_schema": {
      "anyOf": [
       {

@@ -230,7 +230,11 @@ describe("GH-SIGNIN without a usable sign-in", () => {
   for (const [name, run, text] of cases) {
     test(`GH-SIGNIN-07 gh ${name}: the plugin starts, warns, and an action says what to do`, async () => {
       const f = setup({ gh: [run] });
-      assert.deepEqual(await f.init(), { ok: true });
+      const started: any = await f.init();
+      assert.equal(started.ok, true);
+      assert.equal(started.problems.length, 1);
+      assert.match(started.problems[0], /^octo-work: /);
+      assert.match(started.problems[0], text);
       assert.equal(f.warnings.length, 1);
       assert.equal(f.warnings[0].fields.gh, "octo-work");
       assert.match(f.warnings[0].fields.reason, text);
@@ -272,8 +276,12 @@ describe("GH-SIGNIN without a usable sign-in", () => {
     const first = await poll();
     assert.equal(first.ok, true);
     assert.deepEqual(first.sets, {});
+    assert.equal(first.problems.length, 1);
+    assert.match(first.problems[0], /^octo-work: gh has no sign-in/);
     f.s.time = 60_000;
-    assert.deepEqual((await poll()).sets, { review_requested: [] });
+    const second = await poll();
+    assert.deepEqual(second.sets, { review_requested: [] });
+    assert.equal("problems" in second, false);
   });
 
   test("GH-SIGNIN-09 a poll fails with what to do when no account can sign in", async () => {
@@ -287,6 +295,36 @@ describe("GH-SIGNIN without a usable sign-in", () => {
 });
 
 describe("GH-SIGNIN refusals", () => {
+  test("GH-SIGNIN-15 a stored token GitHub refuses is named in the poll's problems, an outage is not", async () => {
+    const search = (who: string) =>
+      `GET ${API}/search/issues?q=${encodeURIComponent(
+        `is:pr is:open review-requested:${who}`,
+      )}&sort=updated&order=desc&per_page=100`;
+    const found: Reply = {
+      status: 200,
+      body: { total_count: 0, incomplete_results: false, items: [] },
+    };
+    for (const [reply, problems] of [
+      [
+        DENIED,
+        [
+          "octo-me: GitHub refused the token in github_token; it may have expired or been revoked",
+        ],
+      ],
+      [{ status: 502 }, undefined],
+    ] as [Reply, string[] | undefined][]) {
+      const f = setup({
+        gh: [printed(OLD)],
+        routes: { [search("octo-work")]: found, [search("octo-me")]: reply },
+      });
+      await f.init();
+      const config = { ...CONFIG, watch: ["review_requested"] };
+      const r = await f.plugin.poll({ config, cursor: null, jobs: [] }, f.ctx);
+      assert.equal(r.ok, true);
+      assert.deepEqual(r.problems, problems);
+    }
+  });
+
   test("GH-SIGNIN-10 a 401 is tried once more with gh's newer token", async () => {
     const f = setup({
       gh: [printed(OLD), printed(NEW)],
