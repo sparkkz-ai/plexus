@@ -7,6 +7,7 @@ import {
   retryAfterSeconds,
 } from "plexus-plugin-sdk";
 import { createActions } from "./actions.js";
+import { createGhSignIn, ghHost } from "./gh-sign-in.ts";
 import { issueExtra, issueQuery } from "./issues.js";
 
 const DEFAULT_API = "https://api.github.com";
@@ -84,15 +85,15 @@ const DECISIVE_REVIEWS = Object.freeze([
 
 /**
  * @typedef {{system: string, kind: string, id: string, role?: string}} Ref
- * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>}} HttpResponse
- * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string}>, log?: {warn?: (msg: string, fields?: any) => void}}} Ctx
+ * @typedef {{status: number, ok: boolean, headers: Headers, json(): Promise<any>, problem?: string}} HttpResponse `problem`: what the user can do about a refusal
+ * @typedef {{http: (url: string, options?: any) => Promise<HttpResponse>, exec: (argv: string[], options?: any) => Promise<{exit: number, stdout: string, stderr: string, timedOut?: boolean}>, log?: {warn?: (msg: string, fields?: any) => void}}} Ctx
  * @typedef {{title: string, state: string, state_label: string, url: string, attention?: {reason: string}, assignee?: string, blocked?: true, detail?: {branch: string, merged?: true, checks?: string, head_sha?: string, mergeable?: string} | {default_branch: string, protected: boolean}}} Found
  * @typedef {{found: Found} | {code: string, detail?: string} | {retryAfter: number}} Outcome
  * @typedef {{at: number, outcome: Promise<Outcome>}} CacheEntry
  * @typedef {{type: string, text: string, by?: string}} PollEvent
  * @typedef {{key: string, kind: string, title: string, url?: string, updated: string, refs?: Ref[], event?: PollEvent}} PollItem
  * @typedef {{item: PollItem, repo: string, n: number, updatedMs: number, createdMs: number, author: string, open: boolean}} Seen
- * @typedef {{me: string, token: string, secret: string, covers: (owner: string) => boolean}} Account
+ * @typedef {{me: string, token: string, secret: string, gh: import("./gh-sign-in.ts").GhSignIn | null, covers: (owner: string) => boolean}} Account `token` is the last one read when `gh` is set
  */
 
 /** @param {string} name */
@@ -251,7 +252,13 @@ export function createPlugin({ now }) {
   let multi = false;
   let allowDefaultBranchPush = false;
   /** @type {Account} */
-  const NONE = { me: "", token: "", secret: "", covers: () => false };
+  const NONE = {
+    me: "",
+    token: "",
+    secret: "",
+    gh: null,
+    covers: () => false,
+  };
 
   /**
    * The account for a repository owner: the first whose `owners` match,
@@ -271,22 +278,87 @@ export function createPlugin({ now }) {
   /** @type {Map<string, CacheEntry>} */
   const cache = new Map();
 
+  /** Names an account in a log line. @param {Account} account */
+  const labelOf = (account) =>
+    account.gh ? { gh: account.me } : { secret: account.secret };
+
   /**
+   * The account's token, or why there is none. `refused` is a token GitHub
+   * answered 401 to.
+   * @param {Ctx} ctx @param {Account} account @param {string} [refused]
+   * @returns {Promise<import("./gh-sign-in.ts").SignIn>}
+   */
+  async function signIn(ctx, account, refused) {
+    if (!account.gh) return { token: account.token };
+    const got = await account.gh.get(ctx, refused);
+    if ("token" in got) account.token = got.token;
+    return got;
+  }
+
+  /** @param {Account} account @param {string} owner */
+  const ssoProblem = (account, owner) =>
+    `${owner || "an organisation"} needs SSO authorisation: ${
+      account.gh
+        ? `sign in to it in the browser, then run gh auth refresh --hostname ${account.gh.host}`
+        : "authorise the token for SSO in GitHub's token settings"
+    }`;
+
+  /**
+   * Sends a request with the account's token. A 401 to a token from gh is
+   * tried once more when gh has a newer one: GitHub refuses it before acting,
+   * so this cannot repeat a write. A response the user can put right carries
+   * `problem`.
    * @param {Ctx} ctx @param {string} path a path under api_url, or a URL
    * @param {string} [method] @param {unknown} [body] sent as JSON
    * @param {Account} [account] whose token is sent; by default the path's
    */
-  function request(
+  async function request(
     ctx,
     path,
     method = "GET",
     body = undefined,
     account = accountOfPath(path),
   ) {
+    const first = await signIn(ctx, account);
+    if ("problem" in first) return refused(first.problem);
+    let res = await send(ctx, path, method, body, first.token);
+    if (res.status === 401 && account.gh) {
+      const again = await signIn(ctx, account, first.token);
+      if ("problem" in again) return refused(again.problem);
+      if (again.token !== first.token) {
+        res = await send(ctx, path, method, body, again.token);
+      }
+      if (res.status === 401) {
+        return refused(
+          `GitHub refused gh's sign-in for ${account.me}; run gh auth login --hostname ${account.gh.host}`,
+        );
+      }
+    }
+    if (res.status === 403 && res.headers.has("x-github-sso")) {
+      const owner = /\/repos\/([^/?#]+)\//.exec(path)?.[1] ?? "";
+      return Object.assign(res, { problem: ssoProblem(account, owner) });
+    }
+    return res;
+  }
+
+  /** @param {string} problem @returns {HttpResponse} */
+  const refused = (problem) => ({
+    status: 401,
+    ok: false,
+    headers: new Headers(),
+    json: async () => null,
+    problem,
+  });
+
+  /**
+   * @param {Ctx} ctx @param {string} path @param {string} method
+   * @param {unknown} body @param {string} token
+   */
+  function send(ctx, path, method, body, token) {
     const url = /^https?:\/\//.test(path) ? path : api + path;
     /** @type {Record<string, string>} */
     const headers = {
-      authorization: `Bearer ${account.token}`,
+      authorization: `Bearer ${token}`,
       accept: "application/vnd.github+json",
       "x-github-api-version": "2022-11-28",
       "user-agent": "plexus-integration-github",
@@ -315,7 +387,7 @@ export function createPlugin({ now }) {
         (res.headers.get("x-ratelimit-remaining") === "0" ||
           res.headers.has("retry-after")));
     if (limited) return { retryAfter: retryAfter(res) };
-    const detail = `HTTP ${res.status}`;
+    const detail = res.problem ?? `HTTP ${res.status}`;
     if (res.status === 404) return { code: "not_found", detail };
     if (res.status === 401 || res.status === 403)
       return { code: "unauthorized", detail };
@@ -830,7 +902,8 @@ export function createPlugin({ now }) {
     },
 
     /**
-     * Checks each account's token with one cheap call (integration.md 1, 5).
+     * Checks each account's token with one cheap call. An account gh has no
+     * sign-in for does not stop the others; it works once the user signs in.
      * @param {any} params @param {Ctx} ctx
      * @returns {Promise<any>}
      */
@@ -845,7 +918,11 @@ export function createPlugin({ now }) {
       /** @type {any[]} */
       const listed = multi
         ? config.accounts
-        : [{ me: config.me, token_secret: "github_token" }];
+        : [
+            config.token === "gh"
+              ? { me: config.me, token: "gh" }
+              : { me: config.me, token_secret: "github_token" },
+          ];
       accounts = listed.map((a) => {
         const secret = TOKEN_SECRETS.includes(a?.token_secret)
           ? a.token_secret
@@ -853,6 +930,10 @@ export function createPlugin({ now }) {
         const token = secret ? params?.secrets?.[secret] : "";
         return {
           me: typeof a?.me === "string" ? a.me : "",
+          gh:
+            a?.token === "gh"
+              ? createGhSignIn({ me: a.me, host: ghHost(api), now })
+              : null,
           token: typeof token === "string" ? token : "",
           secret,
           covers: Array.isArray(a?.owners)
@@ -860,7 +941,7 @@ export function createPlugin({ now }) {
             : NONE.covers,
         };
       });
-      const unset = accounts.find((a) => a.token.length === 0);
+      const unset = accounts.find((a) => !a.gh && a.token.length === 0);
       if (unset || accounts.length === 0) {
         const name = unset?.secret || "github_token";
         accounts = [];
@@ -870,12 +951,21 @@ export function createPlugin({ now }) {
           reason: `the secret ${name} is not set`,
         };
       }
+      // Together, so that slow keyrings do not add up past the init timeout.
+      await Promise.all(accounts.map((a) => signIn(ctx, a)));
       for (const [i, a] of accounts.entries()) {
         let res;
         try {
           res = await request(ctx, "/user", "GET", undefined, a);
         } catch {
           // Unreachable at start-up: stay ready (integration.md 1).
+          continue;
+        }
+        if (a.gh && res.problem) {
+          ctx.log?.warn?.("a GitHub account cannot sign in", {
+            ...labelOf(a),
+            reason: res.problem,
+          });
           continue;
         }
         if (res.status === 401) {
@@ -889,7 +979,7 @@ export function createPlugin({ now }) {
         const login = loginOf(await res.json());
         if (login && login.toLowerCase() !== a.me.toLowerCase()) {
           return invalid(
-            `the token in ${a.secret} is for ${login}, not ${a.me}`,
+            `the token ${a.gh ? "from gh" : `in ${a.secret}`} is for ${login}, not ${a.me}`,
             `/config/accounts/${i}/me`,
           );
         }
@@ -1067,7 +1157,7 @@ export function createPlugin({ now }) {
             });
             if (set) incomplete.add(set);
             ctx.log?.warn?.("a GitHub search was rejected", {
-              secret: account.secret,
+              ...labelOf(account),
               reason,
             });
             continue;
@@ -1094,7 +1184,7 @@ export function createPlugin({ now }) {
           failed.add(account);
           firstFailure ??= failure;
           ctx.log?.warn?.("a GitHub account's searches failed", {
-            secret: account.secret,
+            ...labelOf(account),
             reason: failure.reason,
           });
           continue;
@@ -1229,10 +1319,16 @@ export function createPlugin({ now }) {
       request,
       failure,
       fromOutcome: pollFailure,
-      settings: (repo) => ({
-        token: accountFor(repo.split("/")[0]).token,
-        allowDefaultBranchPush,
-      }),
+      settings: (repo) => {
+        const { me, token, gh } = accountFor(repo.split("/")[0]);
+        return { me, token, ghHost: gh?.host ?? null, allowDefaultBranchPush };
+      },
+      signIn: (ctx, repo, refusedToken) =>
+        signIn(ctx, accountFor(repo.split("/")[0]), refusedToken),
+      ssoProblem: (repo) => {
+        const owner = repo.split("/")[0];
+        return ssoProblem(accountFor(owner), owner);
+      },
     }),
 
     refs: {

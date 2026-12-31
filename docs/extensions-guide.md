@@ -293,7 +293,7 @@ Rules that the test kit checks:
 
 - Answer `{ ok: true, ... }`, or a failure from `fail(code, reason)` or `invalid(reason, field)`. Use `unauthorized`, `not_found`, `rate_limited` or `unavailable` where they fit.
 - Check what you are given. Input of the wrong type gets `invalid`.
-- Use `ctx.http` for the network and `ctx.exec` for commands, so that tests can replay them.
+- Use `ctx.http` for the network and `ctx.exec` for commands, so that tests can replay them. If a command prints a secret, pass `{ secretOutput: "<name>" }` so that logs and recordings hide it. `{ timeoutMs }` stops a command that takes too long; its result then has `timedOut: true`.
 - Never write a secret to the log.
 
 The full message formats are the JSON schemas in [`schemas/defs/plugin`](../packages/plexus/src/core/schemas/defs/plugin/). The [bundled plugins](../packages/plexus/plugins/) are larger examples.

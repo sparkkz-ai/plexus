@@ -79,11 +79,32 @@ By default GitHub's `push`, `pr.create` and `ci.rerun` are `direct`, and everyth
 
 ### Token
 
-Use a fine-grained personal access token for the repositories you work in, with Contents, Pull requests, Issues and Actions set to read and write, and Checks and Commit statuses set to read. Store it as `github_token`.
+Plexus can use a personal access token, or the sign-in of the GitHub CLI (`gh`). If your organisation requires single sign-on or blocks personal access tokens, use [`gh`](#signing-in-with-gh).
+
+For a personal access token, use a fine-grained token for the repositories you work in, with Contents, Pull requests, Issues and Actions set to read and write, and Checks and Commit statuses set to read. Store it as `github_token`.
 
 A fine-grained token only covers repositories of its **Resource owner**. For an organisation's repositories, that must be the organisation: a token owned by your personal account cannot write to them, even with **All repositories**, although it can read the public ones. To work in both, make a second token and list [several accounts](#several-accounts).
 
 For `direct` actions, agents use your own `git` and `gh` sign-in and not this token, so `gh auth login` must have been run too.
+
+### Signing in with gh
+
+`gh auth login` opens your browser, where you sign in through your organisation's identity provider, and GitHub then gives `gh` a token. With `token: gh`, Plexus asks `gh` for that token and never stores it.
+
+1. Install GitHub CLI 2.40 or later, and run `gh auth login`. Sign in to your organisation in the browser first, so that the token is authorised for its single sign-on.
+2. If your pushes change files in `.github/workflows/`, run `gh auth refresh --scopes workflow`.
+3. Set `me` to the login exactly as `gh auth status` shows it, and add the setting:
+
+   ```yaml
+   plugins:
+     integration-github:
+       me: your-login
+       token: gh
+   ```
+
+Plexus uses the sign-in for `me`, whichever login is active in `gh`. It asks `gh` again every minute while it is working, so signing in again or signing out needs no restart. If `gh` has no sign-in for one of [several accounts](#several-accounts), the others keep working.
+
+This token can do whatever `gh` can: read and write every repository your login can reach. A fine-grained token can be limited to some of them.
 
 ### Settings
 
@@ -92,6 +113,7 @@ Set either `me` or `accounts`, not both. Everything else is optional.
 | Setting | Default | Meaning |
 |---|---|---|
 | `me` | | Your GitHub login. |
+| `token` | | `gh` to use [the GitHub CLI's sign-in](#signing-in-with-gh) for `me`. Left out, the token is `github_token`. |
 | `accounts` | | Up to three accounts, used in place of `me`. See [Several accounts](#several-accounts). |
 | `watch` | all three | Which searches run: `own_prs` (your pull requests and what happens on them), `review_requested` (open pull requests waiting for your review) and `assigned` (open issues and pull requests assigned to you). |
 | `repos` | every repository the token can see | Limits those searches to these `owner/name` repositories. |
@@ -142,11 +164,12 @@ When some repositories need a different login or token, such as an organisation'
 plugins:
   integration-github:
     accounts:
-      - { me: your-work-login, owners: [example-org], token_secret: github_token_2 }
+      - { me: your-work-login, owners: [example-org], token: gh }
       - { me: your-login, owners: ["*"], token_secret: github_token }
 ```
 
 - `owners` are the repository owners an account is for, exact or with `*`. A repository uses the first account that matches, or the first in the list when none does.
+- Each account has either `token: gh`, for [the GitHub CLI's sign-in](#signing-in-with-gh) of that login, or `token_secret`.
 - `token_secret` is `github_token`, `github_token_2` or `github_token_3`. Set each one on the plugin's form.
 - `me` can be the same login in both, when only the token differs.
 

@@ -219,8 +219,10 @@ test("ui:schemaForm carries the first schema example of an integration-github ac
   assert.equal(accounts.kind, "yaml");
   assert.equal(accounts.default, undefined);
   assert.deepEqual(
-    /** @type {any[]} */ (accounts.example).map((a) => a.token_secret),
-    ["github_token_2", "github_token"],
+    /** @type {any[]} */ (accounts.example).map(
+      (a) => a.token ?? a.token_secret,
+    ),
+    ["gh", "github_token"],
   );
   assert.match(accounts.help, /token_secret/);
 });
